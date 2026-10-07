@@ -283,7 +283,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     | None => raise("no atom names an image yet")
     }
   let drawn = () =>
-    markup(TiliaEditor.Image.render(value(), ~param={width: None, rotate: None}, ~display=false))
+    markup(TiliaEditor.Image.render(value(), ~param={float: None, width: None, rotate: None}, ~display=false))
   let source = () =>
     switch drawn()->String.match(/<img[^>]* src="([^"]*)"/) {
     | Some([_, Some(src)]) => Some(src)

@@ -1,8 +1,10 @@
 import path from "node:path"
 import {fileURLToPath} from "node:url"
 import {defineConfig} from "vite"
+import {saved} from "./src/croquis/ports.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const ports = saved()
 
 // The page is the one exposed port. The proxy carries the wire and /listen
 // to `radif dev` under /_radif/ and forwards Authorization untouched. Ben and
@@ -18,11 +20,11 @@ export default defineConfig({
   server: {
     fs: {allow: [path.resolve(here, "../.."), path.resolve(here, "../../../radif")]},
     host: "127.0.0.1",
-    port: 8080,
+    port: ports.page,
     strictPort: true,
     proxy: {
       "/_radif/": {
-        target: "http://127.0.0.1:8081",
+        target: `http://127.0.0.1:${ports.radif}`,
         rewrite: path => path.replace(/^\/_radif/, ""),
         ws: true,
       },

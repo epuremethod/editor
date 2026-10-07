@@ -463,10 +463,12 @@ the block the browser touched, keeps the model's selection level with the
 DOM's, draws each atom through the rule the host gives for it, and hands
 a pasted file to the host and embeds the atom it returns. It holds each
 atom as one tilia object, written in place, and a live atom that the
-rule's loader sets through a tilia source. It acts through the core's
-typed text: an act that keeps the block list waits for the host's save,
-and a landed row goes through the core's landing. Twenty-six scenarios of
-its own pass in jsdom. The Demo page of this site is that editor over the
+rule's loader sets through a tilia source. The image rule's editor is a
+placement widget: it floats the image left or right, sets its width from
+four sizes or its own, and replaces it with a file through the host. It
+acts through the core's typed text: an act that keeps the block list waits
+for the host's save, and a landed row goes through the core's landing.
+Thirty-three scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. A hundred and eighteen of
 the cards run in Chrome through the same fixtures; seventeen are skipped
@@ -495,7 +497,7 @@ keyed array's sequence merge are still to write there.
 | Copy and paste | paste from plain text; copy and HTML to come |
 | Undo | not started |
 | Block forms: headings and items | done |
-| Formulas and embeds | formulas done; the param, `embed` and `place` done; rules and live atoms done; images bound to radif, with upload and download progress |
+| Formulas and embeds | formulas done; the param, `embed` and `place` done; rules and live atoms done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
 | Radif: text diff3, the sequence merge, rows through the port | not started |
 

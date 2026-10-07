@@ -2,7 +2,8 @@
 // brought it, and a binding gives the loader that moves it. An image this
 // device uploads draws its file, with the upload over it. An image on its
 // way down draws a placeholder of its size, with the download in its
-// center. Once stored and on the device, it draws the image alone.
+// center. Once stored and on the device, it draws the image alone. Its
+// editor is the placement widget: the float, the width, and a new file.
 
 type meta = {
   record: string,
@@ -48,12 +49,16 @@ let said = (progress: option<progress<upload>>) =>
   | Some({state: Waiting}) | None => "Waiting"
   }
 
-type placement = {width: option<string>, rotate: option<string>}
+type placement = {float: option<string>, width: option<string>, rotate: option<string>}
 
 let placement: Rule.codec<placement> = {
-  decode: param => {width: param->Dict.get("width"), rotate: param->Dict.get("rotate")},
-  encode: ({width, rotate}) =>
-    [("width", width), ("rotate", rotate)]
+  decode: param => {
+    float: param->Dict.get("float"),
+    width: param->Dict.get("width"),
+    rotate: param->Dict.get("rotate"),
+  },
+  encode: ({float, width, rotate}) =>
+    [("float", float), ("width", width), ("rotate", rotate)]
     ->Array.filterMap(((key, value)) => value->Option.map(value => (key, value)))
     ->Dict.fromArray,
 }
@@ -69,11 +74,17 @@ let widthOf = (meta: meta, param: placement) =>
   | None => "100%"
   }
 
+let floated = (param: placement, className: string) =>
+  switch param.float {
+  | Some(("left" | "right") as side) => `${className} image--${side}`
+  | _ => className
+  }
+
 let render = (image: t, ~param: placement, ~display as _) =>
   switch image {
-  | Loading(_) => <span className="image__placeholder" />
+  | Loading(_) => <span className={floated(param, "image__placeholder")} />
   | Uploading({meta, src, progress}) =>
-    <span className="image__frame" style={{width: ?param.width}}>
+    <span className={floated(param, "image__frame")} style={{width: ?param.width}}>
       <img className="image" src alt={meta->Option.mapOr("", meta => meta.description)} />
       <span className="image__upload">
         <span className="image__state"> {React.string(said(progress))} </span>
@@ -88,7 +99,7 @@ let render = (image: t, ~param: placement, ~display as _) =>
     </span>
   | Downloading({meta, progress}) =>
     <span
-      className="image__placeholder"
+      className={floated(param, "image__placeholder")}
       style={{aspectRatio: ratio(meta), width: widthOf(meta, param), maxWidth: "100%"}}>
       {switch progress {
       | Some({state: Receiving | Checking} as progress) =>
@@ -111,18 +122,117 @@ let render = (image: t, ~param: placement, ~display as _) =>
       }}
     </span>
   | Missing(_) =>
-    <span className="image__missing"> {React.string("This image is not available.")} </span>
+    <span className={floated(param, "image__missing")}>
+      {React.string("This image is not available.")}
+    </span>
   | Ready({meta: {description}, src}) =>
-    <img className="image" src alt=description style={{width: ?param.width}} />
+    <img className={floated(param, "image")} src alt=description style={{width: ?param.width}} />
   }
 
+@val @scope("document") external hasFocus: unit => bool = "hasFocus"
+@send external click: Dom.element => unit = "click"
+@get external chosen: {..} => Browser.fileList = "files"
+@get external relatedTarget: ReactEvent.Focus.t => Nullable.t<Dom.element> = "relatedTarget"
+
+let floats = [("left", Some("left")), ("none", None), ("right", Some("right"))]
+let sizes = [("25%", Some("25%")), ("50%", Some("50%")), ("75%", Some("75%")), ("100%", Some("100%")), ("auto", None)]
+
+// The placement widget. It takes the focus when it opens and closes when
+// the focus leaves it. A file picker takes the window's focus, not the
+// widget's, so that blur leaves the widget open.
+module Widget = {
+  @react.component
+  let make = (
+    ~param: placement,
+    ~onChange: Rule.change => unit,
+    ~onClose: unit => unit,
+    ~replace: option<Browser.file => option<string>>,
+  ) => {
+    let root = React.useRef(Nullable.null)
+    let picker = React.useRef(Nullable.null)
+    React.useEffect0(() => {
+      root.current->Nullable.toOption->Option.forEach(Browser.focus)
+      None
+    })
+    let set = (next: placement) => onChange({param: placement.encode(next)})
+    let button = (label, ~pressed, ~onPress) =>
+      <button
+        key=label
+        type_="button"
+        ariaPressed={pressed ? #"true" : #"false"}
+        onMouseDown={ReactEvent.Mouse.preventDefault}
+        onClick={_ => onPress()}>
+        {React.string(label)}
+      </button>
+    <div
+      className="placement"
+      ref={ReactDOM.Ref.domRef(root)}
+      tabIndex={-1}
+      onKeyDown={event =>
+        if ReactEvent.Keyboard.key(event) == "Escape" {
+          onClose()
+        }}
+      onBlur={event => {
+        let inside = switch (root.current->Nullable.toOption, relatedTarget(event)->Nullable.toOption) {
+        | (Some(root), Some(target)) => root->Browser.contains(target)
+        | _ => false
+        }
+        if !inside && hasFocus() {
+          onClose()
+        }
+      }}>
+      <span className="placement__group">
+        {floats
+        ->Array.map(((label, float)) =>
+          button(label, ~pressed=param.float == float, ~onPress=() => set({...param, float}))
+        )
+        ->React.array}
+      </span>
+      <span className="placement__group">
+        {sizes
+        ->Array.map(((label, width)) =>
+          button(label, ~pressed=param.width == width, ~onPress=() => set({...param, width}))
+        )
+        ->React.array}
+      </span>
+      {switch replace {
+      | Some(replace) =>
+        <span className="placement__group">
+          {button("Replace…", ~pressed=false, ~onPress=() =>
+            picker.current->Nullable.toOption->Option.forEach(click)
+          )}
+          <input
+            ref={ReactDOM.Ref.domRef(picker)}
+            type_="file"
+            accept="image/*"
+            hidden=true
+            onChange={event => {
+              ReactEvent.Form.target(event)
+              ->chosen
+              ->Browser.fromFiles
+              ->Array.get(0)
+              ->Option.flatMap(replace)
+              ->Option.forEach(text => onChange({text: text}))
+            }}
+          />
+        </span>
+      | None => React.null
+      }}
+    </div>
+  }
+}
+
+// `replace` keeps a file from the computer as a new image and answers the
+// atom's new text, or nothing when it does not take the file.
 let rule = (
   ~loader: (Rule.atom, t, t => unit) => unit,
   ~leave: option<Rule.atom => unit>=?,
+  ~replace: option<Browser.file => option<string>>=?,
 ): Rule.rule<t, placement> => {
   param: placement,
   first: atom => Loading(atom.text),
   loader,
   render,
+  editor: (_, ~param, ~onChange, ~onClose) => <Widget param onChange onClose replace />,
   ?leave,
 }

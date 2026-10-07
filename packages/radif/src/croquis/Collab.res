@@ -203,7 +203,16 @@ let measure = async file => {
 let rules = (images: Images.t) =>
   Dict.fromArray([
     ("math", math),
-    ("image", TiliaEditor.Rule.make(TiliaEditor.Image.rule(~loader=images.loader, ~leave=images.leave))),
+    (
+      "image",
+      TiliaEditor.Rule.make(
+        TiliaEditor.Image.rule(
+          ~loader=images.loader,
+          ~leave=images.leave,
+          ~replace=file => images.paste(file)->Option.map(pasted => pasted.text),
+        ),
+      ),
+    ),
   ])
 
 // ── the page ────────────────────────────────────────────────────────────
@@ -482,7 +491,7 @@ type held = {
 // object's address goes through the page's proxy, as the client's requests
 // do. The bucket checks a signature against its own address, so it still
 // holds.
-let bucket = %re("/^http:\/\/127\.0\.0\.1:8081\//")
+let bucket = %re("/^http:\/\/127\.0\.0\.1:\d+\//")
 let network: Network.t = (href, init, reply) =>
   PlatformNetwork.network(href->String.replaceRegExp(bucket, "/_radif/"), init, reply)
 
@@ -757,6 +766,7 @@ let style = `
   h1 { font-size: 3rem; font-weight: 700; letter-spacing: -0.04em; margin: 0 0 2rem; }
   h1::after { content: ""; display: block; width: 5rem; height: 0.5rem; margin-top: 1rem; background: var(--red); }
   .editor { outline: none; caret-color: var(--red); border-top: 2px solid var(--black); padding-top: 1rem; }
+  .editor::after { content: ""; display: block; clear: both; }
   .editor p, .editor li { margin: 0 0 1rem; min-height: 1.5em; }
   .editor code { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; background: var(--faint); padding: 0.05em 0.3em; }
   .atom { display: inline-block; cursor: pointer; border-radius: 2px; }
@@ -776,6 +786,12 @@ let style = `
   .image__received { stroke: var(--black); }
   .image__share { color: var(--black); font-size: 0.7rem; }
   .image__missing { color: var(--grey); font-size: 0.85rem; }
+  .image--left { float: left; margin: 0.25rem 1.5rem 0.75rem 0; }
+  .image--right { float: right; margin: 0.25rem 0 0.75rem 1.5rem; }
+  .widget { z-index: 10; background: #fff; border: 1px solid var(--black); box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); padding: 0.3rem; }
+  .placement { display: flex; gap: 0.75rem; outline: none; }
+  .placement__group { display: flex; gap: 0.15rem; }
+  button[aria-pressed="true"] { background: var(--black); color: #fff; }
   .status { color: var(--grey); font-size: 0.85rem; border-top: 1px solid var(--faint); padding-top: 0.5rem; }
   .others { list-style: none; padding: 0; margin: 0.5rem 0; color: var(--grey); font-size: 0.85rem; }
   .others li { display: flex; align-items: center; gap: 0.75rem; margin: 0.25rem 0; }

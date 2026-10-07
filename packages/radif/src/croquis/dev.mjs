@@ -6,17 +6,18 @@
 import {execFileSync, spawn} from "node:child_process"
 import path from "node:path"
 import {fileURLToPath} from "node:url"
+import {remember} from "./ports.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const pkg = path.resolve(here, "../..")
 const data = path.join(pkg, ".data")
 const radif = path.join(pkg, "node_modules/@radif/server/bin/radif.mjs")
-const port = 8081
+const ports = await remember()
 
 // `radif dev` in the foreground; the first line carries the session and the
 // admission code.
 function serve() {
-  const args = [radif, "dev", data, "--port", String(port)]
+  const args = [radif, "dev", data, "--port", String(ports.radif)]
   const child = spawn("node", args, {stdio: ["ignore", "pipe", "inherit"]})
   const line = new Promise((resolve, reject) => {
     let said = ""
@@ -44,5 +45,5 @@ const leaving = () => {
 process.on("SIGINT", leaving)
 process.on("SIGTERM", leaving)
 
-console.log(`\nBen:   http://ben.localhost:8080/?radif-session=${session}`)
-console.log(`Aisha: http://aisha.localhost:8080/?radif-code=${code}\n`)
+console.log(`\nBen:   http://ben.localhost:${ports.page}/?radif-session=${session}`)
+console.log(`Aisha: http://aisha.localhost:${ports.page}/?radif-code=${code}\n`)

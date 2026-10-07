@@ -59,7 +59,7 @@ var:
       </main>
     </body>
     </html>
-  port: 54873
+  port: 51990
 build:
   - output: "{{output}}/index.html"
     input: "{{shell}}"

@@ -15,6 +15,7 @@ packages/tilia/dist/
 packages/tilia/dist-demo/
 packages/tilia/test-results/
 
-# The croquis: its dev deployment and its bundle.
+# The croquis: its dev deployment, its saved ports and its bundle.
 packages/radif/.data*/
+packages/radif/.ports.json
 packages/radif/dist/

@@ -285,3 +285,27 @@ center. A stored image draws nothing over it.
 
 Refused: one overlay for both ways. A downloaded image would carry a mark
 it does not need once ready, and the placeholder already holds the space.
+
+## 2026-10-07 — The croquis draws its ports once and keeps them
+
+The first `pnpm dev` draws two free ports, one for the page and one for
+`radif dev`, and saves them in `packages/radif/.ports.json`. Every later
+launch reads them back, as minidoc keeps its port.
+
+Refused: 8080 and 8081 fixed in the code. Another project on 8080 took the
+croquis's links without an error.
+
+Costs: the address differs from one machine to the next. A port held by
+another program stops the launch until it is freed or the file is deleted.
+
+## 2026-10-07 — Replacing an image makes a new row
+
+The placement widget's Replace hands the chosen file to the host's
+`paste`, and the atom's text becomes the new row's id. The param stays, so
+the float and the width carry over.
+
+Refused: writing the new bytes into the row the atom already names. That row
+may be shown elsewhere, and its upload, its size and its draft state would
+all need a second path beside the paste's.
+
+Costs: the old row stays under the document, named by no atom.

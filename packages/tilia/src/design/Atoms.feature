@@ -26,6 +26,12 @@ Feature: Live atoms
   without them is Downloading, with its size. A record still on its way
   leaves the previous value. An id with no record is Missing.
 
+  The `image` rule's editor is its placement widget. It floats the image
+  left or right, or not at all, and sets its width from a few sizes. It
+  replaces the image with a file from the computer: the host keeps the
+  file as a new record, and the atom's text becomes that record. The host
+  in these scenarios keeps a file as the record with the file's title.
+
   # ── Rules ──────────────────────────────────────────────────────────────
 
   Scenario: A formula's live atom is its text
@@ -445,3 +451,89 @@ Feature: Live atoms
     And the editor of atom "f2" closes
     Then no editor is open
     And the caret is after atom "f2"
+
+  # ── The image's placement ──────────────────────────────────────────────
+
+  Scenario: Pressing left floats the image left
+    Given a section
+      | block | text                                      |
+      | a     | :: {{f2}}                                 |
+      | b     | Three intervals cover the unit interval.║ |
+    And its atoms
+      | atom | rule  | source |
+      | f2   | image | r42    |
+    When the person presses "left" in the editor of atom "f2"
+    Then the param of atom "f2" is "float=left"
+
+  Scenario: Pressing none removes the float
+    Given a section
+      | block | text                                      |
+      | a     | :: {{f2}}                                 |
+      | b     | Three intervals cover the unit interval.║ |
+    And its atoms
+      | atom | rule  | source | param                 |
+      | f2   | image | r42    | float=left, width=50% |
+    When the person presses "none" in the editor of atom "f2"
+    Then the param of atom "f2" is "width=50%"
+
+  Scenario: Pressing a size sets the width
+    Given a section
+      | block | text                                      |
+      | a     | :: {{f2}}                                 |
+      | b     | Three intervals cover the unit interval.║ |
+    And its atoms
+      | atom | rule  | source | param      |
+      | f2   | image | r42    | float=left |
+    When the person presses "25%" in the editor of atom "f2"
+    Then the param of atom "f2" is "float=left, width=25%"
+
+  Scenario: Pressing auto removes the width
+    Given a section
+      | block | text                                      |
+      | a     | :: {{f2}}                                 |
+      | b     | Three intervals cover the unit interval.║ |
+    And its atoms
+      | atom | rule  | source | param     |
+      | f2   | image | r42    | width=50% |
+    When the person presses "auto" in the editor of atom "f2"
+    Then the param of atom "f2" is ""
+
+  Scenario: The widget presses the float and the size the image has
+    Given a section
+      | block | text                                      |
+      | a     | :: {{f2}}                                 |
+      | b     | Three intervals cover the unit interval.║ |
+    And its atoms
+      | atom | rule  | source | param                  |
+      | f2   | image | r42    | float=right, width=75% |
+    When the person clicks atom "f2"
+    Then the editor of atom "f2" presses "right, 75%"
+
+  Scenario: An image floated right draws to the right
+    Given a section
+      | block | text                                      |
+      | a     | :: {{f2}}                                 |
+      | b     | Three intervals cover the unit interval.║ |
+    And its atoms
+      | atom | rule  | source | param       |
+      | f2   | image | r42    | float=right |
+    And the records
+      | record | title     | description                        | width | height | bytes  |
+      | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
+    Then atom "f2" draws an image floated "right"
+
+  Scenario: Replacing the image keeps its placement
+    Given a section
+      | block | text                                      |
+      | a     | :: {{f2}}                                 |
+      | b     | Three intervals cover the unit interval.║ |
+    And its atoms
+      | atom | rule  | source | param                 |
+      | f2   | image | r42    | float=left, width=50% |
+    And the records
+      | record | title       | description                        | width | height | bytes  |
+      | r57    | cover-2.png | Two open intervals cover [0, 1].   | 800   | 400    | device |
+    When the person replaces the image of atom "f2" with the file "cover-2.png"
+    Then the typed text is
+      | atom | rule  | source | param                 |
+      | f2   | image | r57    | float=left, width=50% |

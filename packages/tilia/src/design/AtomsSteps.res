@@ -3,7 +3,8 @@ open Editor
 
 // Steps for Atoms.feature. The view renders into jsdom, and the acts go
 // through it. The image rule is the editor's own, over a fake loader that
-// reads a tilia table of records and remembers each run.
+// reads a tilia table of records and remembers each run, and a fake host
+// that keeps a file as the record with the file's title.
 
 %%raw("globalThis.IS_REACT_ACT_ENVIRONMENT = true")
 
@@ -19,6 +20,14 @@ open Editor
 @get external textContent: Dom.element => string = "textContent"
 @get external alt: Dom.element => string = "alt"
 @get @scope("style") external styleWidth: Dom.element => string = "width"
+@send external querySelectorAll: (Dom.element, string) => Dom.nodeList = "querySelectorAll"
+@val @scope("Array") external elements: Dom.nodeList => array<Dom.element> = "from"
+@new external event: (string, {"bubbles": bool}) => Dom.event = "Event"
+@new external file: (array<string>, string) => Browser.file = "File"
+@get external name: Browser.file => string = "name"
+@val @scope("Object")
+external defineFiles: (Dom.element, @as("files") _, {"value": array<Browser.file>}) => unit =
+  "defineProperty"
 
 type blockRow = {block: string, text: string}
 type atomRow = {atom: string, rule: string, source: string, param?: string}
@@ -130,13 +139,23 @@ given1("a section", (on, table: array<array<string>>) => {
     }
   }
 
+  let replace = (chosen: Browser.file) =>
+    records
+    ->Dict.toArray
+    ->Array.find(((_, record)) => record.title == chosen->name)
+    ->Option.map(((id, _)) => id)
+
   // The test editor holds the callbacks of the editor last opened.
   let opened: ref<option<(Rule.change => unit, unit => unit)>> = ref(None)
+  let base = Image.rule(~loader, ~replace)
   let image = Rule.make({
-    ...Image.rule(~loader),
-    editor: (_, ~param as _, ~onChange, ~onClose) => {
+    ...base,
+    editor: (live, ~param, ~onChange, ~onClose) => {
       opened := Some((onChange, onClose))
-      <div className="editor" />
+      switch base.editor {
+      | Some(editor) => editor(live, ~param, ~onChange, ~onClose)
+      | None => React.null
+      }
     },
   })
   let rules = Dict.fromArray([("math", math), ("image", image)])
@@ -220,6 +239,14 @@ given1("a section", (on, table: array<array<string>>) => {
     | None => panic(`The editor of atom ${id} did not open`)
     }
   }
+  let widgetOf = (id: string) => {
+    ignore(editorOf(id))
+    let (_, container) = settled()
+    switch container->querySelector(".placement")->Nullable.toOption {
+    | Some(widget) => widget
+    | None => panic(`The editor of atom ${id} draws no widget`)
+    }
+  }
   let atomOf = (id: string) => {
     let (state, _) = settled()
     switch state.live.atoms->Dict.get(id) {
@@ -286,6 +313,25 @@ given1("a section", (on, table: array<array<string>>) => {
     let (onChange, _) = editorOf(id)
     act(() => onChange({text: text}))
   })
+  on.step("the person presses {string} in the editor of atom {string}", (label: string, id: string) =>
+    switch widgetOf(id)
+    ->querySelectorAll("button")
+    ->elements
+    ->Array.find(button => button->textContent == label) {
+    | Some(button) => act(() => button->dispatchEvent(mouseEvent("click", {"bubbles": true})))
+    | None => panic(`The editor of atom ${id} has no button ${label}`)
+    }
+  )
+  on.step(
+    "the person replaces the image of atom {string} with the file {string}",
+    (id: string, title: string) =>
+      switch widgetOf(id)->querySelector(`input[type="file"]`)->Nullable.toOption {
+      | Some(input) =>
+        input->defineFiles({"value": [file([], title)]})
+        act(() => input->dispatchEvent(event("change", {"bubbles": true})))
+      | None => panic(`The editor of atom ${id} cannot replace its image`)
+      },
+  )
   on.step("the editor of atom {string} closes", (id: string) => {
     let (_, onClose) = editorOf(id)
     act(onClose)
@@ -338,6 +384,15 @@ given1("a section", (on, table: array<array<string>>) => {
     let (state, _) = settled()
     expect(state.editor).toEqual(Some(id))
   })
+  on.step("the editor of atom {string} presses {string}", (id: string, labels: string) =>
+    expect(
+      widgetOf(id)
+      ->querySelectorAll(`button[aria-pressed="true"]`)
+      ->elements
+      ->Array.map(textContent)
+      ->Array.join(", "),
+    ).toBe(labels)
+  )
   on.step("the caret is after atom {string}", (id: string) => {
     let doc = doc()
     let after = doc.blocks->Array.findMap(block =>
@@ -373,6 +428,10 @@ given1("a section", (on, table: array<array<string>>) => {
       | Some(img) => expect((img->styleWidth, img->alt)).toEqual((width, description))
       | None => panic(`Atom ${id} draws no image`)
       },
+  )
+
+  on.step("atom {string} draws an image floated {string}", (id: string, side: string) =>
+    expect(drawn(id)->querySelector(`.image--${side}`)->Nullable.toOption->Option.isSome).toBe(true)
   )
 
   on.step("the atoms are the same object", () => {
