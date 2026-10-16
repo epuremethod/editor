@@ -1,0 +1,235 @@
+// What a host hands the view about a conflicted section, and how the view
+// lays it out. A conflict is two whole sections: the original, the row the
+// person's edit was made over, and the local one, the person's edit. The
+// third version is the section as it stands. The view labels the first two
+// Before and Your edit.
+
+open Editor
+
+type t = {original: Section.t, local: Section.t}
+
+type merged<'v> = Merged('v) | Conflict
+
+// The host's merge of one entry: its three values, `None` where a version
+// does not hold it. `Merged(None)` removes the entry.
+type merge = {
+  block: (
+    ~original: option<string>,
+    ~local: option<string>,
+    ~current: option<string>,
+  ) => merged<option<string>>,
+  atom: (
+    ~original: option<Section.atom>,
+    ~local: option<Section.atom>,
+    ~current: option<Section.atom>,
+  ) => merged<option<Section.atom>>,
+}
+
+let none: merge = {
+  block: (~original as _, ~local as _, ~current as _) => Conflict,
+  atom: (~original as _, ~local as _, ~current as _) => Conflict,
+}
+
+type which = Original | Local
+
+let label = which =>
+  switch which {
+  | Original => "Before"
+  | Local => "Your edit"
+  }
+
+let key = which =>
+  switch which {
+  | Original => "original"
+  | Local => "local"
+  }
+
+type values<'v> = {original: option<'v>, local: option<'v>, current: option<'v>}
+
+type entry =
+  | Block({id: Doc.id, values: values<string>})
+  | Atom({id: Doc.id, values: values<Section.atom>})
+
+let idOf = entry =>
+  switch entry {
+  | Block({id}) | Atom({id}) => id
+  }
+
+let kindOf = entry =>
+  switch entry {
+  | Block(_) => "block"
+  | Atom(_) => "atom"
+  }
+
+let differs = ({original, local, current}: values<'v>) => !(original == local && local == current)
+
+let shows = entry =>
+  switch entry {
+  | Block({values}) => differs(values)
+  | Atom({values}) => differs(values)
+  }
+
+// The version the current one equals, if any. Before wins when both match,
+// which only happens when nothing differs.
+let equalOf = ({original, local, current}: values<'v>): option<which> =>
+  switch current {
+  | None => None
+  | Some(_) if current == original => Some(Original)
+  | Some(_) if current == local => Some(Local)
+  | _ => None
+  }
+
+let currentEquals = entry =>
+  switch entry {
+  | Block({values}) => equalOf(values)
+  | Atom({values}) => equalOf(values)
+  }
+
+let localEqualsOriginal = entry =>
+  switch entry {
+  | Block({values: {original, local}}) => local != None && local == original
+  | Atom({values: {original, local}}) => local != None && local == original
+  }
+
+// One block's place in the layout, with the entries drawn above it: the
+// block itself, then the atoms its versions name. `current` says whether
+// the section holds the block.
+type placed = {block: Doc.id, current: bool, entries: array<entry>}
+
+let lineOf = (section: Section.t, id) =>
+  section.blocks->Array.find(((other, _)) => other == id)->Option.map(((_, line)) => line)
+
+let atomOf = (section: Section.t, id) => section.atoms->Array.find(atom => atom.id == id)
+
+let named: string => array<string> = %raw(`line => [...line.matchAll(/\{\{([^}]+)\}\}/g)].map(m => m[1])`)
+
+// Every block any of the three holds, in the current order. A block only a
+// version holds comes after the nearest block before it there that is
+// already placed, or first when none is.
+let order = (~current: Section.t, ~versions: array<Section.t>): array<Doc.id> => {
+  let ids = current.blocks->Array.map(((id, _)) => id)
+  versions->Array.forEach(version => {
+    let theirs = version.blocks->Array.map(((id, _)) => id)
+    theirs->Array.forEachWithIndex((id, index) =>
+      if !(ids->Array.includes(id)) {
+        let before =
+          theirs->Array.slice(~start=0, ~end=index)->Array.findLast(other => ids->Array.includes(other))
+        let at = switch before {
+        | Some(other) => ids->Array.indexOf(other) + 1
+        | None => 0
+        }
+        ids->Array.splice(~start=at, ~remove=0, ~insert=[id])
+      }
+    )
+  })
+  ids
+}
+
+let layout = (conflict: t, ~current: Section.t): array<placed> => {
+  let sides = [current, conflict.local, conflict.original]
+  let seen = []
+  order(~current, ~versions=[conflict.local, conflict.original])->Array.map(id => {
+    let values = {
+      original: lineOf(conflict.original, id),
+      local: lineOf(conflict.local, id),
+      current: lineOf(current, id),
+    }
+    let atoms =
+      [values.current, values.local, values.original]
+      ->Array.filterMap(line => line)
+      ->Array.flatMap(named)
+      ->Array.filter(atom =>
+        if seen->Array.includes(atom) || sides->Array.every(side => atomOf(side, atom) == None) {
+          false
+        } else {
+          seen->Array.push(atom)
+          true
+        }
+      )
+      ->Array.map(atom => Atom({
+        id: atom,
+        values: {
+          original: atomOf(conflict.original, atom),
+          local: atomOf(conflict.local, atom),
+          current: atomOf(current, atom),
+        },
+      }))
+    {block: id, current: values.current != None, entries: [Block({id, values}), ...atoms]}
+  })
+}
+
+// What the host's merge answers for an entry, when it differs from the
+// section: the value a merge button writes.
+let offered = (merge: merge, entry): option<entry> =>
+  switch entry {
+  | Block({id, values}) =>
+    switch merge.block(~original=values.original, ~local=values.local, ~current=values.current) {
+    | Merged(value) if value != values.current => Some(Block({id, values: {...values, current: value}}))
+    | _ => None
+    }
+  | Atom({id, values}) =>
+    switch merge.atom(~original=values.original, ~local=values.local, ~current=values.current) {
+    | Merged(value) if value != values.current => Some(Atom({id, values: {...values, current: value}}))
+    | _ => None
+    }
+  }
+
+let without = (entries, id, ~key) => entries->Array.filter(entry => key(entry) != id)
+
+// The section with one entry's new current value: replaced, inserted
+// after the nearest block before it in the person's edit, or removed. The
+// atoms an inserted block names come from the person's edit when the
+// section lacks them.
+let write = (section: Section.t, conflict: t, entry): Section.t =>
+  switch entry {
+  | Block({id, values: {current: None}}) => {
+      ...section,
+      blocks: section.blocks->without(id, ~key=((id, _)) => id),
+    }
+  | Block({id, values: {current: Some(line)}}) =>
+    let atoms =
+      named(line)->Array.reduce(section.atoms, (atoms, atom) =>
+        switch (atoms->Array.find(held => held.id == atom), atomOf(conflict.local, atom)) {
+        | (None, Some(found)) => atoms->Array.concat([found])
+        | _ => atoms
+        }
+      )
+    let blocks = switch section.blocks->Array.findIndex(((other, _)) => other == id) {
+    | -1 =>
+      let theirs = conflict.local.blocks->Array.map(((id, _)) => id)
+      let index = theirs->Array.indexOf(id)
+      let before =
+        theirs
+        ->Array.slice(~start=0, ~end=Math.Int.max(index, 0))
+        ->Array.findLast(other => section.blocks->Array.some(((held, _)) => held == other))
+      let at = switch before {
+      | Some(other) => section.blocks->Array.findIndex(((held, _)) => held == other) + 1
+      | None => 0
+      }
+      section.blocks->Array.toSpliced(~start=at, ~remove=0, ~insert=[(id, line)])
+    | at => section.blocks->Array.with(at, (id, line))
+    }
+    {...section, blocks, atoms}
+  | Atom({id, values: {current: None}}) => {
+      ...section,
+      atoms: section.atoms->without(id, ~key=(atom: Section.atom) => atom.id),
+    }
+  | Atom({id, values: {current: Some(atom)}}) => {
+      ...section,
+      atoms: switch section.atoms->Array.findIndex(held => held.id == id) {
+      | -1 => section.atoms->Array.concat([atom])
+      | at => section.atoms->Array.with(at, atom)
+      },
+    }
+  }
+
+// The merge act: the document with the entry's merged value, its selection
+// kept where its blocks still are.
+let merged = (doc: Doc.t, conflict: t, entry): Doc.t => {
+  let next = Storage.read(write(Storage.write(doc, ~id=""), conflict, entry))
+  let holds = (point: Doc.point) => Doc.block(next, point.block) != None
+  {
+    ...next,
+    selection: doc.selection->Option.filter(({anchor, focus}) => holds(anchor) && holds(focus)),
+  }
+}

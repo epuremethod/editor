@@ -19,7 +19,14 @@ type rule<'a, 'p> = {
   // changes, and receives the previous live atom.
   loader?: (atom, 'a, 'a => unit) => unit,
   render: ('a, ~param: 'p, ~display: bool) => React.element,
-  editor?: ('a, ~param: 'p, ~onChange: change => unit, ~onClose: unit => unit) => React.element,
+  // A read-only editor opens and shows as always, and changes nothing.
+  editor?: (
+    'a,
+    ~param: 'p,
+    ~readonly: bool,
+    ~onChange: change => unit,
+    ~onClose: unit => unit,
+  ) => React.element,
   // Called when the atom's id leaves the section, to release what the
   // rule holds for it.
   leave?: atom => unit,
@@ -32,7 +39,13 @@ type t = {
   loader: option<(atom, unknown, unknown => unit) => unit>,
   draw: (atom, unknown, ~display: bool) => React.element,
   editor: option<
-    (atom, unknown, ~onChange: change => unit, ~onClose: unit => unit) => React.element,
+    (
+      atom,
+      unknown,
+      ~readonly: bool,
+      ~onChange: change => unit,
+      ~onClose: unit => unit,
+    ) => React.element,
   >,
   leave: option<atom => unit>,
 }
@@ -45,8 +58,8 @@ let make = (rule: rule<'a, 'p>): t => {
   draw: (atom: atom, live, ~display) =>
     rule.render(Obj.magic(live), ~param=rule.param.decode(atom.param), ~display),
   editor: rule.editor->Option.map(editor =>
-    (atom: atom, live, ~onChange, ~onClose) =>
-      editor(Obj.magic(live), ~param=rule.param.decode(atom.param), ~onChange, ~onClose)
+    (atom: atom, live, ~readonly, ~onChange, ~onClose) =>
+      editor(Obj.magic(live), ~param=rule.param.decode(atom.param), ~readonly, ~onChange, ~onClose)
   ),
   leave: rule.leave,
 }

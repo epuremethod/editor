@@ -260,11 +260,10 @@ An image that only came down shows no overlay once it is ready.
 block, `.atom--display { display: block; }`. An atom otherwise shrinks to
 its content, and a placeholder wider than the column would overflow it.
 
-A row that does not answer may still be on its way: a client cannot tell
-a row it has not pulled from a row that does not exist. So the radif
-loader sets `Missing` only once the client is in step and no pull has
-brought anything for 500 milliseconds. Offline, the image stays a
-placeholder.
+A row that does not answer may still be on its way. Radif says which: a
+read that finds no row claims fresh only while the client is in step, and
+then the row is absent. So the radif loader sets `Missing` on a fresh no
+match. Out of step, and offline, the image stays a placeholder.
 
 A click on an image opens the rule's editor. It writes the title and the
 description to the record, and the new values come back through the

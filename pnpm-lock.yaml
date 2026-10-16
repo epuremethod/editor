@@ -78,8 +78,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       '@tilia/query':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: ^0.1.1
+        version: 0.1.1
       '@tilia/react':
         specifier: 6.0.1
         version: 6.0.1(react@19.3.0)
@@ -590,8 +590,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@tilia/query@0.1.0':
-    resolution: {integrity: sha512-yM5WzSTj7o23Q86ACNGp1w5RLPVxF4Hb5ImSMeXYuA4dQWd5hV0qbFIkSC7wej0Hj5Oqa9iv6DVlasoN3zcEuw==}
+  '@tilia/query@0.1.1':
+    resolution: {integrity: sha512-aXWRl6/NMo1X653Dt0Grab54DoCoANo/yEYkKeKSuPtWi/rXdh62xoWlk6F8CQZkzaPQldoWF+2u/zOatWbPyA==}
 
   '@tilia/react@6.0.1':
     resolution: {integrity: sha512-eao2qaThHsFY63OqrIwEoY9xS3GWA71ntJuXi3wrRKAr38JDup+31UQoPoAmTxhaE44CKlIfGcipC/P9R1z/aA==}
@@ -1337,7 +1337,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.63.5':
     optional: true
 
-  '@tilia/query@0.1.0':
+  '@tilia/query@0.1.1':
     dependencies:
       tilia: 6.0.1
 

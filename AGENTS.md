@@ -15,6 +15,13 @@ math, LaTeX blocks, Greek and double-struck letters composed from several
 keys, definitions and theorems as callouts, and schemas. Do not write
 "hello world"; write a sentence the course would hold.
 
+The graph is access and sync. It is not structure. Its edges decide who
+reaches a row and what a client pulls. A browser may show the graph, and an
+app may browse with it until it has views of its own, such as "my projects".
+But structured data, such as a book and its chapters in order, is data on
+the rows: `Attached` and the app's own relations. Never build that structure
+from the graph.
+
 Write plain, natural English. Use common words, short sentences, active
 voice, and concrete subjects. Put one claim in each sentence. Keep a
 scenario title to one action or assertion.

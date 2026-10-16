@@ -1,6 +1,6 @@
 {
   "name": "@radif/editor",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "The radif binding of @epure/editor: the port filled with rows, a section as one record whose blocks and atoms are two lists.",
   "files": [
     "src",
@@ -31,7 +31,7 @@
     "@radif/types": "link:../../../radif/packages/types",
     "@rescript/react": "^0.15.0",
     "@rescript/runtime": "^12.3.0",
-    "@tilia/query": "0.1.0",
+    "@tilia/query": "^0.1.1",
     "@tilia/react": "6.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

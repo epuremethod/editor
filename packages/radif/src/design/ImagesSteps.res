@@ -1,8 +1,8 @@
 open EpureVitest
 open RadifDb.App
-open RadifDb.Data
 open RadifDb.Wire
 open Radif.Query
+open! World
 
 // Steps for Images.feature. Ben's clients are real ones over a memory kv,
 // memory blobs and a memory cache, against the `radif dev` that `server.mjs` starts. Each
@@ -12,9 +12,6 @@ open Radif.Query
 // object until its bytes arrive. "Draws" renders the image rule's renderer
 // to markup and reads it.
 
-type radif = {base: string, session: string}
-@module("vitest") external inject: string => radif = "inject"
-
 @new
 external file: (array<Uint8Array.t>, string, {"type": string}) => TiliaEditor.Browser.file =
   "File"
@@ -23,159 +20,7 @@ external file: (array<Uint8Array.t>, string, {"type": string}) => TiliaEditor.Br
 @module("react-dom/server")
 external markup: React.element => string = "renderToStaticMarkup"
 
-let raise = message => JsError.throwWithMessage(message)
-
-let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
-  Promise.make((resolve, reject) =>
-    run({ok: resolve, error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason)))})
-  )
-
-let found = (run: Reply.find<'a> => unit): promise<option<'a>> =>
-  Promise.make((resolve, reject) =>
-    run({
-      found: value => resolve(Some(value)),
-      missing: () => resolve(None),
-      error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason))),
-    })
-  )
-
-let settle = ms => Promise.make((resolve, _) => setTimeout(() => resolve(), ms)->ignore)
-
-// A step waits for the state it names, up to a bound. The expect after it
-// says what stood.
-let until = async (check: unit => bool) => {
-  let rec wait = async left =>
-    if !check() && left > 0 {
-      await settle(20)
-      await wait(left - 1)
-    }
-  await wait(250)
-}
-
 let bytesOf = (name: string) => encoder()["encode"](`the bytes of ${name}`)
-
-// The network of one of Ben's clients. It counts the pushes and the object
-// reads. A read carries the customer key in its headers, and a part goes up
-// to a presigned address that names its number. While `holding` is set, it holds every read of an object, and
-// `halving` makes a read report half its body received and hold the rest.
-// It can hold the parts sent, after reporting half of each, hold the
-// pushes, and refuse the first part, holding the parts after it.
-type network = {
-  network: Network.t,
-  mutable holding: bool,
-  mutable halving: bool,
-  mutable held: array<unit => unit>,
-  mutable sendingHalf: bool,
-  mutable holdingParts: bool,
-  mutable refusing: bool,
-  mutable holdingPushes: bool,
-  mutable parked: array<unit => unit>,
-  mutable pushes: int,
-  mutable landed: int,
-  mutable reads: int,
-}
-
-let networked = () => {
-  let rec self = {
-    network: (href, init, reply) => {
-      let object =
-        init.headers
-        ->Option.flatMap(headers =>
-          headers->Dict.get("x-amz-server-side-encryption-customer-key")
-        )
-        ->Option.isSome
-      let part = init.method_ == Some("PUT") && href->String.includes("partNumber=")
-      let read = object && init.method_ != Some("PUT")
-      let pushing = href->String.includes("/push")
-      if pushing {
-        self.pushes = self.pushes + 1
-      }
-      if read {
-        self.reads = self.reads + 1
-      }
-      let send = () =>
-        PlatformNetwork.network(
-          href,
-          init,
-          {
-            ...reply,
-            received: (done, total) =>
-              if !self.halving {
-                reply.received(done, total)
-              },
-            found: answer => {
-              if pushing && answer.ok {
-                self.landed = self.landed + 1
-              }
-              if read && self.halving {
-                let size = answer.body->TypedArray.length->Int.toFloat
-                reply.received(size /. 2.0, size)
-                self.held->Array.push(() => {
-                  reply.received(size, size)
-                  reply.found(answer)
-                })
-              } else {
-                reply.found(answer)
-              }
-            },
-          },
-        )
-      if read && self.holding {
-        self.held->Array.push(send)
-      } else if part && self.refusing {
-        self.refusing = false
-        self.holdingParts = true
-        reply.found(Network.answer(403, "refused"))
-      } else if part && self.sendingHalf {
-        let size = Network.size(init.body)
-        reply.sent(size /. 2.0, size)
-        self.parked->Array.push(send)
-      } else if part && self.holdingParts {
-        self.parked->Array.push(send)
-      } else if pushing && self.holdingPushes {
-        self.parked->Array.push(send)
-      } else {
-        send()
-      }
-    },
-    holding: false,
-    halving: false,
-    held: [],
-    sendingHalf: false,
-    holdingParts: false,
-    refusing: false,
-    holdingPushes: false,
-    parked: [],
-    pushes: 0,
-    landed: 0,
-    reads: 0,
-  }
-  self
-}
-
-// What a device keeps across a reload: its kv, the files it keeps until
-// their push lands, and the files it cached.
-type memory = {kv: Kv.t, blobs: Blobs.t, cache: Blobs.t}
-
-let remembered = () => {
-  kv: MemoryKv.make().kv,
-  blobs: MemoryBlobs.make().blobs,
-  cache: MemoryBlobs.make().blobs,
-}
-
-let opens = async (~network=?, ~memory=remembered()) => {
-  let {base, session} = inject("radif")
-  let client = await Client.make({
-    base,
-    token: session,
-    kv: memory.kv,
-    blobs: memory.blobs,
-    cache: memory.cache,
-    ?network,
-  })
-  let binding = RadifTilia.make(~client, ~clock=SystemClock.make())
-  (client, binding)
-}
 
 // Ben's device as the course sees it now. Opening the course again
 // replaces each part.
@@ -184,24 +29,6 @@ type ben = {
   mutable binding: RadifTilia.t,
   mutable images: Images.t,
   mutable network: network,
-}
-
-let loaded = loadable =>
-  switch loadable {
-  | Radif.Loaded({data}) => Some(data)
-  | _ => None
-  }
-
-let personalOf = async (client: Client.t, binding: RadifTilia.t) => {
-  let read = () =>
-    binding.load(Radif.under(RadifStore.Personal.klass)(client.actor))
-    ->loaded
-    ->Option.flatMap(personals => personals->Array.get(0))
-  await until(() => read()->Option.isSome)
-  switch read() {
-  | Some(personal) => personal.entity.id
-  | None => raise("Ben's client reaches no Personal node")
-  }
 }
 
 let image = (binding: RadifTilia.t, id) =>
@@ -438,7 +265,6 @@ given1("Ben's course {string}", async (on, title: string) => {
     }
     await outcome(reply => device.upsert([RadifStore.Image.record(row)], reply))
     await until(() => device.status() == Clear)
-    await ben.client.online()
     await until(() => drawn()->String.includes("aspect-ratio") || source()->Option.isSome)
   }
   on.step(

@@ -1,0 +1,249 @@
+// One section open in the editor, over a radif client: the view's state,
+// the port filled with the section's record, the save after a pause, the
+// rows that land, and the conflicts radif keeps. The croquis and the
+// scenarios both open a section through it.
+
+open RadifDb.App
+open RadifDb.Data
+open Editor
+
+let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
+  Promise.make((resolve, reject) =>
+    run({
+      ok: resolve,
+      error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason))),
+    })
+  )
+
+// ── the port ────────────────────────────────────────────────────────────
+
+let port = (section: RadifStore.Section.t): Section.t => {
+  id: section.entity.id,
+  blocks: section.section.blocks->Array.map(entry => (entry.id, entry.value)),
+  atoms: section.section.atoms->Array.map(({id, value, param}): Section.atom => {
+    id,
+    text: value,
+    param,
+  }),
+}
+
+let written = (section: RadifStore.Section.t, port: Section.t): RadifStore.Section.t => {
+  ...section,
+  section: {
+    blocks: port.blocks->Array.map(((id, value)): Radif.entry<string> => {id, value}),
+    atoms: port.atoms->Array.map(({id, text, param}): Radif.placed<string> => {
+      id,
+      value: text,
+      param,
+    }),
+  },
+}
+
+// A block or an atom changed here since the last write keeps the local
+// one: what arrived is older than what the person typed, and the next write
+// carries it. Anything else takes what arrived. One made here and not yet
+// written, such as the atom of a paste into an empty paragraph, stays after
+// the one it follows here.
+let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t => {
+  let keep = (base, local, remote, ~key) => {
+    let find = (entries, id) => entries->Array.find(entry => key(entry) == id)
+    let merged = remote->Array.map(entry =>
+      switch (find(base, key(entry)), find(local, key(entry))) {
+      | (Some(was), Some(here)) if was != here => here
+      | _ => entry
+      }
+    )
+    local->Array.forEachWithIndex((entry, index) =>
+      if find(base, key(entry)) == None && find(remote, key(entry)) == None {
+        let before = local->Array.slice(~start=0, ~end=index)->Array.findLast(previous =>
+          find(merged, key(previous)) != None
+        )
+        let at = switch before {
+        | Some(previous) => merged->Array.findIndex(other => key(other) == key(previous)) + 1
+        | None => 0
+        }
+        merged->Array.splice(~start=at, ~remove=0, ~insert=[entry])
+      }
+    )
+    merged
+  }
+  {
+    id: remote.id,
+    blocks: keep(base.blocks, local.blocks, remote.blocks, ~key=((id, _)) => id),
+    atoms: keep(base.atoms, local.atoms, remote.atoms, ~key=(atom: Section.atom) => atom.id),
+  }
+}
+
+// ── the conflicts ───────────────────────────────────────────────────────
+
+// One value whole: a side that changed alone wins, and two different
+// changes conflict.
+let whole = (~original, ~local, ~current): TiliaEditor.Conflict.merged<'v> =>
+  if local == original || local == current {
+    Merged(current)
+  } else if current == original {
+    Merged(local)
+  } else {
+    Conflict
+  }
+
+// A block that all three hold merges its words through radif. Any other
+// block, and every atom, merges whole.
+let merging: TiliaEditor.Conflict.merge = {
+  block: (~original, ~local, ~current) =>
+    switch (original, local, current) {
+    | (Some(original), Some(mine), Some(remote)) =>
+      switch Merge.prose(~original, ~local=mine, ~remote) {
+      | Merged(text) => Merged(Some(text))
+      | Clash => Conflict
+      }
+    | _ => whole(~original, ~local, ~current)
+    },
+  atom: (~original, ~local, ~current) => whole(~original, ~local, ~current),
+}
+
+let conflictsOf = (binding: RadifTilia.t, id) =>
+  switch binding.conflicts(RadifStore.Section.klass, Some(id)) {
+  | Radif.Loaded({data}) =>
+    data->Array.map(({original, local}): TiliaEditor.Conflict.t => {
+      original: port(original),
+      local: port(local),
+    })
+  | _ => []
+  }
+
+// ── the section ─────────────────────────────────────────────────────────
+
+// A record is plain JSON data. A copy leaves the live record, which tilia
+// wraps and every fold writes into.
+let copy: Radif.record => Radif.record = %raw(`record => JSON.parse(JSON.stringify(record))`)
+
+type t = {
+  client: Client.t,
+  binding: RadifTilia.t,
+  state: TiliaEditor.View.state,
+  /** The live record the binding hands out: every fold lands on it. */
+  section: RadifStore.Section.t,
+  mutable storage: Section.storage,
+  /** The record as it stood when the first unsaved change was typed. A
+      save writes over it, so radif merges what landed since. */
+  mutable typedOn: option<Radif.record>,
+  mutable saved: int,
+  /** Blocks a delivery changed on screen. */
+  mutable changed: int,
+  /** Blocks a fold left alone because they had changed here since the
+      last write. */
+  mutable held: int,
+  /** Typed text that nothing wrote yet. */
+  mutable pending: bool,
+  /** The pause: restarted by every act, fires when the person stops. */
+  mutable quiet: option<timeoutId>,
+  /** The cap: started by the first unsaved change, restarted by nothing. */
+  mutable cap: option<timeoutId>,
+}
+
+// A save goes out when the person pauses for one second, and no later
+// than one second after the first unsaved change.
+let pause = 1_000
+let atMost = 1_000
+
+// Writes the typed text now.
+let flush = (self: t) =>
+  if self.pending {
+    self.pending = false
+    self.quiet->Option.forEach(clearTimeout)
+    self.cap->Option.forEach(clearTimeout)
+    self.quiet = None
+    self.cap = None
+    TiliaEditor.View.save(self.state, self.storage)
+  }
+
+// Done: the typed text is written, then every conflict of the section
+// leaves.
+let done = async (self: t) => {
+  flush(self)
+  await outcome(reply => self.client.resolve(~id=self.section.entity.id, reply))
+}
+
+let make = (
+  ~client: Client.t,
+  ~binding: RadifTilia.t,
+  ~rules: dict<TiliaEditor.Rule.t>,
+  first: RadifStore.Section.t,
+) => {
+  let self = Tilia.tilia({
+    client,
+    binding,
+    state: TiliaEditor.View.prepare(port(first), ~rules),
+    section: first,
+    storage: {sections: [], update: _ => (), merge: (~base as _, ~local as _, ~remote) => remote},
+    typedOn: None,
+    saved: 0,
+    changed: 0,
+    held: 0,
+    pending: false,
+    quiet: None,
+    cap: None,
+  })
+  let storage: Section.storage = {
+    sections: [port(first)],
+    update: sections =>
+      sections->Array.forEach(changed =>
+        if changed.id == self.section.entity.id {
+          let over = self.typedOn->Option.getOr(RadifStore.Section.record(self.section))
+          self.typedOn = None
+          outcome(reply =>
+            client.edit(~over, RadifStore.Section.record(written(self.section, changed)), reply)
+          )
+          ->Promise.thenResolve(() => self.saved = self.saved + 1)
+          ->Promise.ignore
+        }
+      ),
+    merge,
+  }
+  self.storage = storage
+  // The binding folds every answer onto the live record, own write or
+  // other device, before any hook hears the delivery. The watch reads the
+  // record's blocks and atoms, so it runs on a fold that moved one of them.
+  let _ = Tilia.watch(
+    () => port(self.section),
+    section => {
+      let held = TiliaEditor.View.typed(self.state).blocks->Array.length
+      let changed = TiliaEditor.View.land(self.state, self.storage, section)
+      self.changed = self.changed + changed->Array.length
+      self.held = self.held + held
+    },
+  )
+  // Typed text starts the pause and the cap; a save clears it. The first
+  // unsaved change keeps a copy of the record it was typed on: the live
+  // record moves with every fold.
+  let _ = Tilia.watch(
+    () => TiliaEditor.View.typed(self.state),
+    typed =>
+      if typed.blocks->Array.length > 0 || typed.atoms->Array.length > 0 {
+        if !self.pending {
+          self.typedOn = Some(copy(RadifStore.Section.record(self.section)))
+        }
+        self.pending = true
+        self.quiet->Option.forEach(clearTimeout)
+        self.quiet = Some(setTimeout(() => flush(self), pause))
+        if self.cap == None {
+          self.cap = Some(setTimeout(() => flush(self), atMost))
+        }
+      },
+  )
+  // A save over an older record can end in a conflict, which leaves the
+  // record as it stood while the view still holds the typed text. A new
+  // conflict lands the record again, so the view shows it as it stands.
+  let _ = Tilia.watch(
+    () => conflictsOf(binding, first.entity.id),
+    conflicts => {
+      let grew = conflicts->Array.length > self.state.conflicts->Array.length
+      TiliaEditor.View.conflicts(self.state, conflicts)
+      if grew {
+        ignore(TiliaEditor.View.land(self.state, self.storage, port(self.section)))
+      }
+    },
+  )
+  self
+}

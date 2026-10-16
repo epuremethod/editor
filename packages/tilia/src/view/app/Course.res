@@ -86,10 +86,11 @@ let video = Rule.make({
   first: atom => atom,
   render: (atom: Rule.atom, ~param as _, ~display as _) =>
     <span className="video"> {React.string("▶ " ++ atom.text)} </span>,
-  editor: (atom, ~param as _, ~onChange, ~onClose) =>
+  editor: (atom, ~param as _, ~readonly, ~onChange, ~onClose) =>
     <textarea
       className="widget__source"
       defaultValue=atom.text
+      readOnly=readonly
       rows=2
       onChange={event => onChange({text: ReactEvent.Form.target(event)["value"]})}
       onKeyDown={event =>

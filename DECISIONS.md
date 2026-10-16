@@ -309,3 +309,53 @@ may be shown elsewhere, and its upload, its size and its draft state would
 all need a second path beside the paste's.
 
 Costs: the old row stays under the document, named by no atom.
+
+## 2026-10-16 — Radif flags a conflict, and the UI shows three versions
+
+Radif detects a conflict, breaks the save (radif's D19), and keeps three
+rows on the device, the original, the person's edit and the remote row,
+until the app resolves or discards them. The only merge it exports is a
+prose's, which answers a merged text or a clash; the UI compares every
+other value itself. The editor shows a conflicted
+section as it stands, and only the person changes it. Clicking the pill
+shows Before and Your edit above each entry that differs, read-only, with
+"removed" where a version lacks the entry and a merge button where radif's
+merge answers a value. Only Done ends the conflicts; saving does not. The
+same view can show a proposed draft. This replaces the git markers that
+the merge wrote into the text, and the cost in the decision of 2026-09-26
+of a marker on the type line.
+
+Refused: git markers in the text. They break the inline model, a reader
+sees them as text, and they reach the wire as content.
+
+Refused: a merged view, and any merge written into the section without a
+click. The section would change under the person, and "mine" and
+"theirs" confuse. Three plain versions, and a merge the person asks for,
+read clearly.
+
+Refused: radif listing where the rows clashed. Which merge suits a field
+depends on how a UI shows it, a form or a section, so the UI calls the
+merge itself.
+
+Refused: a conflict on the Section row, or a draft per conflict, to keep
+it. The row reaches everyone, and a draft is for sharing a conflict, which
+can come later. Radif keeps it on the device, beside the outbox.
+
+Refused: conflicts in the core's `Section.t`. Only the binding and the
+view need to know.
+
+Refused: the versions in fixed floaters outside the editable root, with a
+margin measured to make room. The panels sit in the flow, inside the root,
+and `contentEditable=false`: the input layer reads only the focused
+block's element, a selection outside a block element maps to no point, and
+the view handles no copy. A version's elements take no `block-` id and no
+`data-ref`, so nothing that looks up the section finds them.
+
+Refused: a save over the live record when text was typed before a row
+landed. It would write over the other person's words with no conflict.
+The binding keeps a copy of the record the first unsaved change was typed
+on, and writes over it, so radif merges what landed since.
+
+Costs a version panel above every entry that differs, and a merge the UI
+runs again for each entry. It also costs an edit typed before a row lands
+that radif must merge like any other local edit.

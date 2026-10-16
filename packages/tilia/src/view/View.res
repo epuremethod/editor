@@ -5,6 +5,13 @@
 
 open Editor
 
+// A conflict the host gave, with a read-only live section for each of its
+// two versions, so their atoms load and draw through their rules.
+type shown = {conflict: Conflict.t, original: Live.t, local: Live.t}
+
+// An atom of a version, opened read-only.
+type opened = {which: Conflict.which, id: Doc.id}
+
 type state = {
   live: Live.t,
   // Bumped for a block whose content changed, so React rebuilds its DOM
@@ -14,6 +21,12 @@ type state = {
   // The atom whose rule's editor is open under its atom, if any. The box
   // is the model's state; an editor is the view's.
   mutable editor: option<Doc.id>,
+  mutable conflicts: array<shown>,
+  // Whether the person clicked the conflict pill, and which conflict the
+  // versions show.
+  mutable showing: bool,
+  mutable at: int,
+  mutable version: option<opened>,
 }
 
 // The state of an editor over a section, a tilia tree the view observes.
@@ -23,6 +36,10 @@ let prepare = (section: Section.t, ~rules: dict<Rule.t>=Dict.make()): state =>
     revisions: Dict.make(),
     composing: false,
     editor: None,
+    conflicts: [],
+    showing: false,
+    at: 0,
+    version: None,
   })
 
 let doc = (state: state) => state.live.typed.doc
@@ -83,6 +100,36 @@ let land = (state: state, storage: Section.storage, remote: Section.t) => {
 }
 
 let typed = (state: state) => Typed.typed(state.live.typed)
+
+let liveOf = (state: state, section: Section.t) =>
+  Live.make(~row=section, ~doc=Storage.read(section), ~rules=state.live.rules)
+
+// The conflicts of the section, oldest first, as the host keeps them.
+let conflicts = (state: state, list: array<Conflict.t>) => {
+  state.conflicts = list->Array.map(conflict => {
+    conflict,
+    original: liveOf(state, conflict.original),
+    local: liveOf(state, conflict.local),
+  })
+  let count = list->Array.length
+  if state.at >= count {
+    state.at = Math.Int.max(count - 1, 0)
+  }
+  if count == 0 {
+    state.showing = false
+  }
+  state.version = None
+}
+
+let versionOf = (state: state, which: Conflict.which) =>
+  state.conflicts
+  ->Array.get(state.at)
+  ->Option.map(shown =>
+    switch which {
+    | Original => shown.original
+    | Local => shown.local
+    }
+  )
 
 // What the host makes of a pasted file: the rule and the text of a new
 // atom, or nothing when it takes no file of that kind.
@@ -174,6 +221,7 @@ module Box = {
     ~onChange: (string, int) => unit,
     ~onKey: string => bool,
     ~onBlur: unit => unit,
+    ~readonly=false,
   ) => {
     let source = React.useRef(Nullable.null)
     // Focus after every layout effect has run, so the editor's own effect,
@@ -198,6 +246,7 @@ module Box = {
       className="box__source"
       ref={ReactDOM.Ref.domRef(source)}
       value=atom.text
+      readOnly=readonly
       rows=1
       onChange={event => {
         let node = ReactEvent.Form.target(event)
@@ -338,6 +387,7 @@ module Atom = {
     ~live: Live.t,
     ~display: bool,
     ~onOpen: Doc.id => unit,
+    ~version: option<Conflict.which>=?,
   ) => {
     TiliaReact.useTilia()
     let drawn = switch live.atoms->Dict.get(id) {
@@ -349,13 +399,21 @@ module Atom = {
     | None => <span className="atom__missing"> {React.string(text)} </span>
     }
     // The data attributes are set on the node: JSX types no `data-` prop.
+    // A version's atom takes other names, so that nothing looking for the
+    // section's atoms finds it.
     let tagged = ReactDOM.Ref.callbackDomRef(node => {
       node
       ->Nullable.toOption
-      ->Option.forEach(node => {
-        node->Browser.setAttribute("data-atom", text)
-        node->Browser.setAttribute("data-ref", id)
-      })
+      ->Option.forEach(node =>
+        switch version {
+        | Some(which) =>
+          node->Browser.setAttribute("data-version", Conflict.key(which))
+          node->Browser.setAttribute("data-version-ref", id)
+        | None =>
+          node->Browser.setAttribute("data-atom", text)
+          node->Browser.setAttribute("data-ref", id)
+        }
+      )
       None
     })
     // A zero-width space on each side: Chrome's scaffolding for a caret
@@ -387,9 +445,13 @@ module Block = {
     ~block: Doc.block,
     ~live: Live.t,
     ~onOpen: Doc.id => unit,
+    ~version: option<Conflict.which>=?,
   ) => {
     let pieces = Runs.segments(block.content)
-    let id = "block-" ++ block.id
+    let id = switch version {
+    | Some(which) => `version-${Conflict.key(which)}-${block.id}`
+    | None => "block-" ++ block.id
+    }
     let inner =
       pieces->Array.length == 0
         ? <br />
@@ -403,7 +465,7 @@ module Block = {
             )
             let core = switch reference {
             | Some(ref) =>
-              <Atom id=ref text live display={block.form == Display} onOpen />
+              <Atom id=ref text live display={block.form == Display} onOpen ?version />
             | None => React.string(text)
             }
             <React.Fragment key={Int.toString(index)}>
@@ -464,6 +526,107 @@ let grouped = (blocks: array<Doc.block>): array<array<Doc.block>> => {
   out
 }
 
+// The versions of one entry, drawn above it in the flow and outside the
+// editing: Before and Your edit side by side, each as the editor draws that
+// entry, or "removed" where a version does not hold it. A version that
+// equals Before says so, and so does the section's entry below. Your edit
+// carries a merge button when the host's merge offers a value.
+module Versions = {
+  @react.component
+  let make = (
+    ~entry: Conflict.entry,
+    ~shown: shown,
+    ~list: bool,
+    ~offered: option<Conflict.entry>,
+    ~onMerge: Conflict.entry => unit,
+    ~onOpen: (Conflict.which, Doc.id) => unit,
+  ) => {
+    let id = Conflict.idOf(entry)
+    let removed = <span className="versions__removed"> {React.string("removed")} </span>
+    let drawn = (which: Conflict.which) => {
+      let live = switch which {
+      | Original => shown.original
+      | Local => shown.local
+      }
+      let onOpen = id => onOpen(which, id)
+      switch entry {
+      | Block({values}) =>
+        let held = switch which {
+        | Original => values.original
+        | Local => values.local
+        }
+        switch (held, Doc.block(live.typed.doc, id)) {
+        | (Some(_), Some(block)) => <Block block live onOpen version=which />
+        | _ => removed
+        }
+      | Atom({values}) =>
+        let held = switch which {
+        | Original => values.original
+        | Local => values.local
+        }
+        switch held {
+        | Some(_) => <Atom id text={`{{${id}}}`} live display=false onOpen version=which />
+        | None => removed
+        }
+      }
+    }
+    let side = (which: Conflict.which) =>
+      <div className="versions__version" key={Conflict.key(which)} ref={ReactDOM.Ref.callbackDomRef(node => {
+        node->Nullable.toOption->Option.forEach(node => node->Browser.setAttribute("data-which", Conflict.key(which)))
+        None
+      })}>
+        <span className="versions__label"> {React.string(Conflict.label(which))} </span>
+        {which == Local && Conflict.localEqualsOriginal(entry)
+          ? <span className="versions__equals"> {React.string("equals Before")} </span>
+          : React.null}
+        <div className="versions__content"> {drawn(which)} </div>
+        {switch (which, offered) {
+        | (Local, Some(merged)) =>
+          <button
+            type_="button"
+            className="versions__merge"
+            onMouseDown={ReactEvent.Mouse.preventDefault}
+            onClick={_ => onMerge(merged)}>
+            {React.string("merge")}
+          </button>
+        | _ => React.null
+        }}
+      </div>
+    let inner =
+      <>
+        <div className="versions__pair"> {side(Original)} {side(Local)} </div>
+        {switch Conflict.currentEquals(entry) {
+        | Some(which) =>
+          <p className="versions__current">
+            {React.string("equals " ++ Conflict.label(which))}
+          </p>
+        | None => React.null
+        }}
+      </>
+    let tag = ReactDOM.Ref.callbackDomRef(node => {
+      node
+      ->Nullable.toOption
+      ->Option.forEach(node => node->Browser.setAttribute("data-entry", `${Conflict.kindOf(entry)}:${id}`))
+      None
+    })
+    list
+      ? <li className="versions" contentEditable=false ref=tag> {inner} </li>
+      : <div className="versions" contentEditable=false ref=tag> {inner} </div>
+  }
+}
+
+// A block the section does not hold, in the place a version gives it.
+let removedAt = (id: Doc.id, ~list) => {
+  let tag = ReactDOM.Ref.callbackDomRef(node => {
+    node->Nullable.toOption->Option.forEach(node => node->Browser.setAttribute("data-removed", id))
+    None
+  })
+  let text = React.string("removed")
+  list
+    ? <li key={"removed-" ++ id} className="removed" contentEditable=false ref=tag> {text} </li>
+    : <div key={"removed-" ++ id} className="removed" contentEditable=false ref=tag> {text} </div>
+}
+
 @react.component
 let make = (
   ~state: state,
@@ -471,6 +634,8 @@ let make = (
   ~mint: option<unit => string>=?,
   ~mintAtom: option<unit => string>=?,
   ~paste: option<paste>=?,
+  ~merge: Conflict.merge=Conflict.none,
+  ~onDone: unit => unit=() => (),
 ) => {
   TiliaReact.useTilia()
   let own = React.useMemo0(() =>
@@ -815,6 +980,7 @@ let make = (
         {editor(
           atom,
           value,
+          ~readonly=false,
           ~onChange=change =>
             apply(doc => {
               let doc = change.text->Option.mapOr(doc, text => Edit.edit(doc, ~id, ~text))
@@ -831,12 +997,154 @@ let make = (
   | None => React.null
   }
 
+  // An atom of a version, opened from its versions: its rule's editor
+  // read-only, whose changes go nowhere, or the box read-only.
+  let closeVersion = () => state.version = None
+  let version = switch state.version {
+  | Some({which, id}) =>
+    switch versionOf(state, which) {
+    | Some(live) =>
+      let anchor = () =>
+        root.current
+        ->Nullable.toOption
+        ->Option.flatMap(root =>
+          root
+          ->Browser.query(`[data-version="${Conflict.key(which)}"][data-version-ref="${id}"]`)
+          ->Nullable.toOption
+        )
+      switch (
+        live.atoms->Dict.get(id),
+        live.atoms->Dict.get(id)->Option.flatMap(atom => live.rules->Dict.get(atom.rule)),
+        live.live->Dict.get(id),
+        live.typed.doc.atoms->Dict.get(id),
+      ) {
+      | (Some(atom), Some({editor: Some(editor)}), Some(value), _) =>
+        <Floater key={"version-" ++ id} anchor className="widget">
+          {editor(atom, value, ~readonly=true, ~onChange=_ => (), ~onClose=closeVersion)}
+        </Floater>
+      | (_, _, _, Some(atom)) =>
+        <Floater key={"version-" ++ id} anchor className="box">
+          <Box
+            atom
+            offset=0
+            readonly=true
+            onChange={(_, _) => ()}
+            onKey={key => key == "Escape" ? {closeVersion(); true} : false}
+            onBlur=closeVersion
+          />
+        </Floater>
+      | _ => React.null
+      }
+    | None => React.null
+    }
+  | None => React.null
+  }
+
+  let count = state.conflicts->Array.length
+  let shown = state.conflicts->Array.get(state.at)
+  let bar = switch (count, state.showing) {
+  | (0, _) => React.null
+  | (_, false) =>
+    <button
+      type_="button" className="conflict-pill" onClick={_ => state.showing = true}>
+      {React.string("Conflict")}
+    </button>
+  | (_, true) =>
+    <div className="conflicts">
+      <button
+        type_="button"
+        className="conflicts__prev"
+        disabled={state.at == 0}
+        onClick={_ => {
+          state.at = Math.Int.max(state.at - 1, 0)
+          state.version = None
+        }}>
+        {React.string("prev")}
+      </button>
+      <span className="conflicts__at">
+        {React.string(`${Int.toString(state.at + 1)} of ${Int.toString(count)}`)}
+      </span>
+      <button
+        type_="button"
+        className="conflicts__next"
+        disabled={state.at == count - 1}
+        onClick={_ => {
+          state.at = Math.Int.min(state.at + 1, count - 1)
+          state.version = None
+        }}>
+        {React.string("next")}
+      </button>
+      <button
+        type_="button"
+        className="conflicts__done"
+        onClick={_ => {
+          state.showing = false
+          state.version = None
+          onDone()
+        }}>
+        {React.string("Done")}
+      </button>
+    </div>
+  }
+
+  // While the conflict shows, the layout places every block of the three
+  // versions, and the panels of the entries that differ.
+  let placed = switch (state.showing, shown) {
+  | (true, Some(shown)) =>
+    Conflict.layout(shown.conflict, ~current=Storage.write(doc(state), ~id=""))
+  | _ => []
+  }
+  let onMerge = entry =>
+    shown->Option.forEach(shown => apply(doc => Conflict.merged(doc, shown.conflict, entry)))
+  let onVersion = (which, id) => state.version = Some({which, id})
+  let panels = (place: Conflict.placed, ~list) =>
+    switch shown {
+    | Some(shown) =>
+      place.entries
+      ->Array.filter(Conflict.shows)
+      ->Array.map(entry =>
+        <Versions
+          key={`versions-${Conflict.kindOf(entry)}-${Conflict.idOf(entry)}`}
+          entry
+          shown
+          list
+          offered={Conflict.offered(merge, entry)}
+          onMerge
+          onOpen=onVersion
+        />
+      )
+      ->React.array
+    | None => React.null
+    }
+  let placeOf = id => placed->Array.find(place => place.block == id)
+  // The blocks the section lacks, each after the block of the section
+  // before it in the layout, or before every block.
+  let following = (id: option<Doc.id>) => {
+    let start = switch id {
+    | Some(id) => placed->Array.findIndex(place => place.block == id) + 1
+    | None => 0
+    }
+    let rest = placed->Array.slice(~start, ~end=placed->Array.length)
+    let stop = rest->Array.findIndex(place => place.current)
+    rest->Array.slice(~start=0, ~end=stop == -1 ? rest->Array.length : stop)
+  }
+  let lacking = (id, ~list) =>
+    following(id)
+    ->Array.map(place =>
+      <React.Fragment key={"lacking-" ++ place.block}>
+        {panels(place, ~list)}
+        {removedAt(place.block, ~list)}
+      </React.Fragment>
+    )
+    ->React.array
+
   // `pre-wrap` keeps every space as typed: without it Chrome drops a space it
   // deems collapsed while editing, and the model's diff sees a replacement
   // where a letter was inserted.
   // The box comes after the editor: React attaches refs in tree order, and
   // the box finds its atom by one.
   <>
+    {bar}
     <div
       className="editor"
       style={{whiteSpace: "pre-wrap"}}
@@ -850,19 +1158,25 @@ let make = (
         readBack()
       }}
     >
+      {lacking(None, ~list=false)}
       {grouped(doc(state).blocks)
       ->Array.map(group => {
+        let list = (group->Array.getUnsafe(0)).form == Item
         let drawn =
           group
           ->Array.map(block =>
-            <Block
-              key={block.id ++
-              ":" ++
-              Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
-              block
-              live=state.live
-              onOpen=open_
-            />
+            <React.Fragment key={block.id}>
+              {placeOf(block.id)->Option.mapOr(React.null, place => panels(place, ~list))}
+              <Block
+                key={block.id ++
+                ":" ++
+                Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+                block
+                live=state.live
+                onOpen=open_
+              />
+              {lacking(Some(block.id), ~list)}
+            </React.Fragment>
           )
           ->React.array
         (group->Array.getUnsafe(0)).form == Item
@@ -873,5 +1187,6 @@ let make = (
     </div>
     {box}
     {editor}
+    {version}
   </>
 }

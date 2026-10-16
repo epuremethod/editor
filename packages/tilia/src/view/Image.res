@@ -139,11 +139,13 @@ let sizes = [("25%", Some("25%")), ("50%", Some("50%")), ("75%", Some("75%")), (
 
 // The placement widget. It takes the focus when it opens and closes when
 // the focus leaves it. A file picker takes the window's focus, not the
-// widget's, so that blur leaves the widget open.
+// widget's, so that blur leaves the widget open. Read-only, it shows the
+// placement and changes nothing.
 module Widget = {
   @react.component
   let make = (
     ~param: placement,
+    ~readonly: bool,
     ~onChange: Rule.change => unit,
     ~onClose: unit => unit,
     ~replace: option<Browser.file => option<string>>,
@@ -154,7 +156,10 @@ module Widget = {
       root.current->Nullable.toOption->Option.forEach(Browser.focus)
       None
     })
-    let set = (next: placement) => onChange({param: placement.encode(next)})
+    let set = (next: placement) =>
+      if !readonly {
+        onChange({param: placement.encode(next)})
+      }
     let button = (label, ~pressed, ~onPress) =>
       <button
         key=label
@@ -195,7 +200,7 @@ module Widget = {
         )
         ->React.array}
       </span>
-      {switch replace {
+      {switch readonly ? None : replace {
       | Some(replace) =>
         <span className="placement__group">
           {button("Replace…", ~pressed=false, ~onPress=() =>
@@ -233,6 +238,7 @@ let rule = (
   first: atom => Loading(atom.text),
   loader,
   render,
-  editor: (_, ~param, ~onChange, ~onClose) => <Widget param onChange onClose replace />,
+  editor: (_, ~param, ~readonly, ~onChange, ~onClose) =>
+    <Widget param readonly onChange onClose replace />,
   ?leave,
 }

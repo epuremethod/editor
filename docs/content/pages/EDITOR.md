@@ -20,8 +20,8 @@ sharing, a section in two documents.
 ## Vocabulary
 
 A **document** is a row that orders sections. A chapter of the course is a
-document. A book is a document too, with chapters under it in place of
-sections, because a row may hang under a row of the same class.
+document. A book is a document too, with chapters attached to it in place
+of sections, because a row may name a row of its own class in `parents`.
 
 A **section** is a row, and it is the unit of everything social. It is what a
 person shares, drafts, proposes or transcludes. It is also the smallest thing
@@ -97,7 +97,7 @@ Order lives on the child, not on the parent. A section's entry for a parent
 holds a string position, a fractional key that always has room for one more
 between two neighbours. The children of a chapter are one indexed hop back
 along that relation, sorted by position. Inserting a section writes one row,
-the section, and the edge that hangs it. The chapter row is not touched. This
+the section, and its parent edge. The chapter row is not touched. This
 is what lets a contributor with `append` add a section, and what lets a
 proposed section place itself. It also means a reader who cannot reach a
 section never receives its id, since the entry that orders it travels with the
@@ -156,18 +156,47 @@ Radif merges a record three ways against the base it keeps. A plain field
 takes the newer stamp, and two edits to one field conflict whole. This is
 the only way built today. A text field will run diff3, so two edits to
 different places in one paragraph both land, and two edits to the same place
-surface as a conflict with markers a person or an AI can read. The keyed
+surface as a conflict. The keyed
 array is the third way. The last two are the merge work this editor asks of
 radif.
 
 A keyed array merges entry by entry first, and as texts second. Against the
 base, every entry outside the longest run still in base order has moved, and
 each side's moves are played after the entry before them. Then every id
-whose text changed on both sides runs diff3 over its words, with git markers
-where both sides changed one stretch. The atoms of a section are a second
-keyed array and merge the same way. So a conflict lands on one block or one
-atom, not on the section, and the view can show it in place. How a block
-draws the markers it received is still open.
+whose text changed on both sides runs diff3 over its words. The atoms of a
+section are a second keyed array and merge the same way. So a conflict lands
+on one block or one atom, not on the section, and the view can show it in
+place.
+
+The word-level merge makes a conflict rare. Radif keeps one when it
+happens. A row that lands over a local edit is merged in the client, and
+any conflict breaks the save whole: the record takes the remote row, and
+the person's whole edit waits on the device until the app resolves or
+discards it (radif's rule D19). No push carries it, and it survives a
+reload. A later write to the record pushes as any edit does. Radif keeps
+three rows: the original the edit was made over, the person's edit, and
+the remote row as it landed. The only merge it exports is a prose's, word
+by word, which answers a merged text or a clash. The UI compares every
+other value itself.
+
+The editor shows a conflicted section as it stands, with a conflict pill.
+Only the person changes it, and it saves as always. Clicking the pill
+shows the conflict. Every entry that any of the three versions holds takes
+its place. Above each entry whose versions are not all the same, two
+smaller versions sit side by side: Before, from the base, and Your edit.
+A version that does not hold the entry says "removed". The versions can be
+read and copied, not edited: an atom's version opens its rule's editor
+read-only. A version that equals another says so. Where radif's merge of
+Your edit over the entry answers a value, Your edit shows a merge button,
+and only a click writes it into the section. With several conflicts, prev
+and next step through them. No git markers enter the text. Only Done ends
+the conflicts. Saving does not.
+
+The radif binding reads the rows radif keeps and hands the view each
+conflict as two sections, the original and the edit, with a merge built on
+radif's prose merge. The view shows the record as it stands as the third. The view draws
+the rest from that, for any host: a proposed draft is the same three
+versions. The core knows nothing of conflicts.
 
 The shapes to name are few. Edited here and deleted there is a conflict.
 Moved here and moved there is a conflict. Inserted at the same gap by both is
@@ -424,21 +453,8 @@ content is fields of its class.
 
 ## Open
 
-A conflicted block. The merge writes git markers inside one text, which is
-one line on the port, and the editor has no rule yet for drawing a block
-that holds them.
-
 Bullet points. Where a list is one paragraph block and where each item is its
 own block. The previous answer was to split into blocks past ten items.
-
-The evaluator trigger on a relation change, sibling of the trigger on an
-`under` edge, is a cost to schedule on the radif side.
-
-Four radif gaps the croquis works around in `Collab.res`: the back-query
-along `attached.parents`, the bucket of `radif dev` without CORS, a read
-by id that answers "no match" offline, and a Node client that is not told
-to pull. The image loader waits for the client to be in step and quiet
-for 500 milliseconds before it says an image is missing.
 
 ## Where it stands
 
@@ -468,7 +484,13 @@ placement widget: it floats the image left or right, sets its width from
 four sizes or its own, and replaces it with a file through the host. It
 acts through the core's typed text: an act that keeps the block list waits
 for the host's save, and a landed row goes through the core's landing.
-Thirty-three scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
+A conflicted section draws a pill. Clicking it shows Before and Your edit
+above each entry that differs, read-only and drawn as the editor draws
+the entry, with "removed" where a version lacks it, markers where two
+versions are equal, a merge button where the host's merge offers a value,
+and prev, next and Done for several conflicts. A rule's editor takes a
+read-only flag for a version's atom. Fifty-five scenarios of its own pass
+in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. A hundred and eighteen of
 the cards run in Chrome through the same fixtures; seventeen are skipped
@@ -480,13 +502,20 @@ image is a draft row of `Image` under the document, and its loader follows
 radif's transfers: an upload draws over the file, a download draws a ring
 in a placeholder of the image's size. A file pasted before a reload
 uploads after it, and a stored or read image comes from radif's cache.
-Twenty-two scenarios pass against a real `radif dev`. In the croquis, the
-founder makes a Document with one Section and offers it at `edit`. A
-member accepts and reaches the Section through `@radif/tilia`, and an
-image one of them pastes reaches the other in Chrome. Nothing on the rows
+`Sections` opens a section over a client: the port, the save after a
+pause, the landed rows and the conflicts radif keeps. A save writes over
+the record the text was typed on, so radif merges what landed since. A
+block's merge button runs radif's `Merge.prose`, and Done resolves the
+conflicts. Thirty-one scenarios pass against a real `radif dev`. In the croquis, the
+founder makes a Document with one Section attached to it, and offers the
+Document at `edit`. A member joins through the Domain's link with a
+sign-in code, accepts the offer, and reads the Section back along
+`attached.parents` through `@radif/tilia`. An edit or an image one of them
+pastes reaches the other in Chrome. Nothing on the rows
 and reach pages is built.
-`@radif/db` merges a record field by field; diff3 on a text field and the
-keyed array's sequence merge are still to write there.
+`@radif/db` merges a record field by field, a prose word by word, and
+keeps a conflict as three rows on the device. The keyed array's sequence
+merge is still to write there.
 
 | Stage | State |
 | --- | --- |
@@ -499,7 +528,8 @@ keyed array's sequence merge are still to write there.
 | Block forms: headings and items | done |
 | Formulas and embeds | formulas done; the param, `embed` and `place` done; rules and live atoms done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
-| Radif: text diff3, the sequence merge, rows through the port | not started |
+| Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |
+| Radif: text diff3, the sequence merge, rows through the port | prose diff3 and rows through the port done; the sequence merge not started |
 
 ## Order of work
 

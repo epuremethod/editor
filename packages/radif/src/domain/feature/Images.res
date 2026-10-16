@@ -24,8 +24,6 @@ type t = {
 @get external media: TiliaEditor.Browser.file => string = "type"
 @get external name: TiliaEditor.Browser.file => string = "name"
 
-@val external later: (unit => unit, int) => unit = "setTimeout"
-
 let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
   Promise.make((resolve, reject) =>
     run({ok: resolve, error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason)))})
@@ -61,18 +59,6 @@ let make = (
 ): t => {
   let pasted: dict<string> = Dict.make()
 
-  // A row is absent once the client is in step and no pull has brought
-  // anything for `quiet` milliseconds. Before that, a row that does not
-  // answer may still be on its way. The loader reads `inStep`, so it runs
-  // again when the client comes back online.
-  let quiet = 500
-  let (inStep, setInStep) = Tilia.signal(false)
-  let heard = ref(Date.now())
-  let _ = client.synced(stepped => {
-    heard := Date.now()
-    setInStep(stepped)
-  })
-  let _ = client.receives(_ => heard := Date.now())
   // Each run of a loader, by atom id: a check that a later run overtook
   // sets nothing.
   let runs: dict<int> = Dict.make()
@@ -140,27 +126,20 @@ let make = (
       blob->Option.forEach(src =>
         set(TiliaEditor.Image.Uploading({record: id, meta, src, progress: None}))
       )
+    // A no match claims fresh only while the client is in step, and then
+    // the row is absent. Out of step it claims partial: the row may still
+    // be on its way.
     let row = switch binding.load(RadifStore.Image.one->withDrafts->at(id)) {
     | Loaded({data}) => Ok(Some(data))
-    | NoData({reason: NoMatch(_)}) => Ok(None)
+    | NoData({reason: NoMatch({claim: Fresh})}) => Ok(None)
     | _ => Error()
     }
-    let online = inStep.value
-    let rec absent = () =>
-      if current() {
-        let silent = (Date.now() -. heard.contents)->Float.toInt
-        silent >= quiet ? set(TiliaEditor.Image.Missing(id)) : later(absent, quiet - silent)
-      }
     switch row {
     // A pasted row is written once its size and bytes are known: until
     // then the blob stands for it.
     | Error() | Ok(None) if blob != None => uploading(None)
     | Error() => set(Loading(id))
-    | Ok(None) =>
-      set(Loading(id))
-      if online {
-        later(absent, quiet)
-      }
+    | Ok(None) => set(Missing(id))
     | Ok(Some(row)) =>
       let meta: TiliaEditor.Image.meta = {
         record: id,

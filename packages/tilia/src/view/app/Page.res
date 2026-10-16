@@ -79,6 +79,22 @@ let style = `
   .box__source { display: block; width: 24rem; min-height: 1.6em; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }
   .widget { z-index: 10; background: #fff; border: 2px solid var(--red); box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 0.4rem; }
   .widget__source { display: block; width: 24rem; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; }
+  .conflict-pill { margin: 0 0 0.75rem; padding: 0.15rem 0.7rem; border: 1px solid var(--red); border-radius: 1rem; background: #fff; color: var(--red); font: inherit; font-size: 0.8rem; cursor: pointer; }
+  .conflicts { display: flex; gap: 0.5rem; align-items: center; margin: 0 0 0.75rem; font-size: 0.8rem; }
+  .conflicts button { font: inherit; padding: 0.1rem 0.6rem; border: 1px solid var(--black); background: #fff; cursor: pointer; }
+  .conflicts button:disabled { opacity: 0.4; cursor: default; }
+  .conflicts__done { margin-left: auto; border-color: var(--red) !important; color: var(--red); }
+  .versions { list-style: none; margin: 0 0 0.25rem; font-size: 0.8em; color: var(--grey); user-select: text; }
+  .versions__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .versions__version { border-left: 2px solid var(--faint); padding-left: 0.5rem; min-width: 0; }
+  .versions__version[data-which="local"] { border-left-color: var(--red); }
+  .versions__label, .versions__equals, .versions__current { font-size: 0.75em; letter-spacing: 0.1em; text-transform: uppercase; }
+  .versions__equals { margin-left: 0.5rem; }
+  .versions__content p, .versions__content h1, .versions__content h2, .versions__content h3, .versions__content li { margin: 0; font-size: 1em; }
+  .versions__removed, .removed { font-style: italic; color: var(--grey); }
+  .versions__merge { margin-top: 0.2rem; font: inherit; font-size: 0.8em; padding: 0 0.5rem; border: 1px solid var(--red); background: #fff; color: var(--red); cursor: pointer; }
+  .versions__current { margin: 0.2rem 0 0; }
+  .removed { list-style: none; margin: 0 0 1rem; }
   .video { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; background: var(--faint); padding: 0.05em 0.3em; }
   .collaborator { margin: 2rem 0 0; font-size: 0.85rem; color: var(--grey); }
   .collaborator__last { display: block; margin-top: 0.3rem; font-family: "IBM Plex Mono", monospace; font-size: 0.75rem; }

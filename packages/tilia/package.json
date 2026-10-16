@@ -1,6 +1,6 @@
 {
   "name": "@tilia/editor",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "The rendering of @epure/editor: React over contentEditable, input events into acts, block views keyed by id through tilia.",
   "files": [
     "src",

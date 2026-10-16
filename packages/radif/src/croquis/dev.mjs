@@ -40,7 +40,7 @@ function serve() {
 }
 
 // A link for many uses to the founder's Domain, at `read`. The Domain
-// hangs under the workspace, which is the founder's Personal node.
+// is a child of the workspace, which is the founder's Personal node.
 async function linked(session) {
   const dev = JSON.parse(readFileSync(path.join(data, "dev.json"), "utf8"))
   const ask = async (route, init = {}) => {

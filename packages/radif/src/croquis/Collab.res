@@ -1,7 +1,6 @@
 open RadifDb.App
 open RadifDb.Data
 open Radif.Query
-open Editor
 
 // Two people, one document: the croquis. The page opens a radif client on
 // the session in its address and mounts today's `@tilia/editor` over the
@@ -145,9 +144,6 @@ let openingAtoms: array<Radif.placed<string>> = [
   },
 ]
 
-let save = (client: Client.t, section: RadifStore.Section.t) =>
-  outcome(reply => client.upsert([RadifStore.Section.record(section)], reply))
-
 // The founder's first document, under their Personal node, and its one
 // section under it and attached to it.
 let opened = (client: Client.t, standing: standing) => {
@@ -171,51 +167,10 @@ let opened = (client: Client.t, standing: standing) => {
   )
 }
 
-// The sections attached to a document, in their position under it. The
-// back-query along `attached.parents` answers no section today, so the
-// sections are read under the document, where the croquis makes them, and
-// kept when they are attached to it.
+// The sections attached to a document, in their position under it: one
+// seek back along `attached.parents`, whose index orders them by position.
 let sections = (binding: RadifTilia.t, ~document: Radif.id) =>
-  switch binding.load(Radif.under(RadifStore.Section.klass)(document)) {
-  | Loaded({claim, data}) =>
-    let data =
-      data->Array.filter(section =>
-        section.attached.parents->Array.some(parent => parent.id == document)
-      )
-    let position = (section: RadifStore.Section.t) =>
-      section.attached.parents
-      ->Array.find(parent => parent.id == document)
-      ->Option.mapOr("", parent => parent.value)
-    Radif.Loaded({
-      claim,
-      data: data->Array.toSorted((a, b) => String.compare(position(a), position(b))),
-    })
-  | other => other
-  }
-
-// ── the port ────────────────────────────────────────────────────────────
-
-let port = (section: RadifStore.Section.t): Section.t => {
-  id: section.entity.id,
-  blocks: section.section.blocks->Array.map(entry => (entry.id, entry.value)),
-  atoms: section.section.atoms->Array.map(({id, value, param}): Section.atom => {
-    id,
-    text: value,
-    param,
-  }),
-}
-
-let written = (section: RadifStore.Section.t, port: Section.t): RadifStore.Section.t => {
-  ...section,
-  section: {
-    blocks: port.blocks->Array.map(((id, value)): Radif.entry<string> => {id, value}),
-    atoms: port.atoms->Array.map(({id, text, param}): Radif.placed<string> => {
-      id,
-      value: text,
-      param,
-    }),
-  },
-}
+  binding.load(RadifStore.Section.all->whose(RadifStore.Attached.parents)->at(document))
 
 // ── the types ───────────────────────────────────────────────────────────
 
@@ -279,78 +234,23 @@ type opened = {
   document: RadifStore.Document.t,
   /** Images pasted into the document, and the loader of every image. */
   images: Images.t,
-  state: TiliaEditor.View.state,
+  /** The section open in the editor. */
+  opened: Sections.t,
   /** The other members, read by the founder alone. */
   others: array<other>,
-  /** The live record the binding hands out: every fold lands on it. */
-  section: RadifStore.Section.t,
-  mutable storage: Section.storage,
   mutable synced: bool,
-  mutable saved: int,
   /** Deliveries naming the section. */
   mutable received: int,
-  /** Blocks a delivery changed on screen. */
-  mutable changed: int,
   /** Deliveries that met this device's own write still in its outbox: the
       client answers the outbox's row, so the fold changes nothing. */
   mutable skipped: int,
-  /** Typed text that nothing wrote yet. */
-  mutable pending: bool,
-  /** The pause: restarted by every act, fires when the person stops. */
-  mutable quiet: option<timeoutId>,
-  /** The cap: started by the first unsaved change, restarted by nothing. */
-  mutable cap: option<timeoutId>,
-  /** Blocks a fold left alone because they had changed here since the
-      last write. */
-  mutable held: int,
 }
 
-// A save goes out when the person pauses for one second, and no later
-// than one second after the first unsaved change, and at once when the
-// page loses the person: blur, the tab hidden, the page going away.
-let pause = 1_000
-let atMost = 1_000
-
+// A save goes out at once when the page loses the person: blur, the tab
+// hidden, the page going away.
 @val @scope("window") external onWindow: (string, unit => unit) => unit = "addEventListener"
 @val @scope("document") external onDocument: (string, unit => unit) => unit = "addEventListener"
 @val @scope("document") external hidden: bool = "hidden"
-
-// ── the arrival ─────────────────────────────────────────────────────────
-
-// A block or an atom changed here since the last write keeps the local
-// one: what arrived is older than what the person typed, and the next write
-// carries it. Anything else takes what arrived. One made here and not yet
-// written, such as the atom of a paste into an empty paragraph, stays after
-// the one it follows here.
-let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t => {
-  let keep = (base, local, remote, ~key) => {
-    let find = (entries, id) => entries->Array.find(entry => key(entry) == id)
-    let merged = remote->Array.map(entry =>
-      switch (find(base, key(entry)), find(local, key(entry))) {
-      | (Some(was), Some(here)) if was != here => here
-      | _ => entry
-      }
-    )
-    local->Array.forEachWithIndex((entry, index) =>
-      if find(base, key(entry)) == None && find(remote, key(entry)) == None {
-        let before = local->Array.slice(~start=0, ~end=index)->Array.findLast(previous =>
-          find(merged, key(previous)) != None
-        )
-        let at = switch before {
-        | Some(previous) => merged->Array.findIndex(other => key(other) == key(previous)) + 1
-        | None => 0
-        }
-        merged->Array.splice(~start=at, ~remove=0, ~insert=[entry])
-      }
-    )
-    merged
-  }
-  {
-    id: remote.id,
-    blocks: keep(base.blocks, local.blocks, remote.blocks, ~key=((id, _)) => id),
-    atoms: keep(base.atoms, local.atoms, remote.atoms, ~key=(atom: Section.atom) => atom.id),
-  }
-}
 
 // ── the people ──────────────────────────────────────────────────────────
 
@@ -358,10 +258,9 @@ let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
 // person who redeemed the Domain's link, naming their Author and the Inbox
 // where Memberships reach them, and the way to it. A Contact the founder
 // typed a name into names no Inbox yet. The target reaches every
-// Membership under it, so the founder reads the one each member's Author
-// joined through. The edge from the member's Inbox to a pending Membership
-// never reaches the founder, so a pending Membership names nobody here:
-// while one stands, every member who has not joined reads as invited.
+// Membership under it, so the founder reads each member's: the one that
+// names their Contact, which an offer through the Contact writes, and the
+// one their Author joined through.
 let joining = (memberships: array<RadifStore.Membership.t>) => {
   let stands = state => memberships->Array.some(row => row.membership.state == state)
   if stands("accepted") {
@@ -383,9 +282,6 @@ let others = (
   ~document: Radif.id,
 ) => {
   let memberships = binding.load(Radif.under(RadifStore.Membership.klass)(document))->listed
-  let unclaimed = memberships->Array.some(row =>
-    row.membership.state == "pending" && row.joined->Option.isNone
-  )
   binding.load(Radif.under(RadifStore.AddressBook.klass)(standing.domain))
   ->listed
   ->Array.flatMap(book =>
@@ -398,14 +294,12 @@ let others = (
           inbox,
           way: [actor, standing.personal, standing.domain, book.entity.id, contact.entity.id, inbox],
           name: contact.contact.name,
-          joining: switch memberships
+          joining: memberships
           ->Array.filter(row =>
-            row.joined->Option.mapOr(false, joined => joined.by == contact.contact.subject)
+            row.membership.contact == Some(contact.entity.id) ||
+              row.joined->Option.mapOr(false, joined => joined.by == contact.contact.subject)
           )
-          ->joining {
-          | (None | Some(Ended)) as joining => unclaimed ? Some(Invited) : joining
-          | joining => joining
-          },
+          ->joining,
         })
       | _ => None
       }
@@ -448,7 +342,7 @@ let editing = (
     standing,
     document,
     images,
-    state: TiliaEditor.View.prepare(port(first), ~rules=rules(images)),
+    opened: Sections.make(~client, ~binding, ~rules=rules(images), first),
     others: Tilia.computed(() =>
       standing.founder
         ? others(
@@ -460,40 +354,11 @@ let editing = (
           )
         : []
     ),
-    section: first,
-    storage: {sections: [], update: _ => (), merge: (~base as _, ~local as _, ~remote) => remote},
     synced: false,
-    saved: 0,
     received: 0,
-    changed: 0,
     skipped: 0,
-    pending: false,
-    quiet: None,
-    cap: None,
-    held: 0,
   })
-  let flush = () =>
-    if self.pending {
-      self.pending = false
-      self.quiet->Option.forEach(clearTimeout)
-      self.cap->Option.forEach(clearTimeout)
-      self.quiet = None
-      self.cap = None
-      TiliaEditor.View.save(self.state, self.storage)
-    }
-  let storage: Section.storage = {
-    sections: [port(first)],
-    update: sections =>
-      sections->Array.forEach(changed =>
-        if changed.id == self.section.entity.id {
-          save(client, written(self.section, changed))
-          ->Promise.thenResolve(() => self.saved = self.saved + 1)
-          ->Promise.ignore
-        }
-      ),
-    merge,
-  }
-  self.storage = storage
+  let flush = () => Sections.flush(self.opened)
   onWindow("blur", flush)
   onWindow("pagehide", flush)
   onDocument("visibilitychange", () =>
@@ -502,36 +367,10 @@ let editing = (
     }
   )
   let _ = client.synced(synced => self.synced = synced)
-  // The binding folds every answer onto the live record, own write or
-  // other device, before any hook hears the delivery. The watch reads the
-  // record's blocks and atoms, so it runs on a fold that moved one of them
-  // and lands the fold on the view.
-  let _ = Tilia.watch(
-    () => port(self.section),
-    section => {
-      let held = TiliaEditor.View.typed(self.state).blocks->Array.length
-      let changed = TiliaEditor.View.land(self.state, self.storage, section)
-      self.changed = self.changed + changed->Array.length
-      self.held = self.held + held
-    },
-  )
-  // Typed text starts the pause and the cap; a save clears it.
-  let _ = Tilia.watch(
-    () => TiliaEditor.View.typed(self.state),
-    typed =>
-      if typed.blocks->Array.length > 0 || typed.atoms->Array.length > 0 {
-        self.pending = true
-        self.quiet->Option.forEach(clearTimeout)
-        self.quiet = Some(setTimeout(flush, pause))
-        if self.cap == None {
-          self.cap = Some(setTimeout(flush, atMost))
-        }
-      },
-  )
   // The deliveries are counted, and nothing else is done with them here.
   let _ = client.receives(delivery => {
     delivery.entities->Array.forEach(arrival =>
-      if Radif.recordId(Radif.unpack(arrival.remote)) == self.section.entity.id {
+      if Radif.recordId(Radif.unpack(arrival.remote)) == first.entity.id {
         self.received = self.received + 1
         if arrival.edit->Option.isSome {
           self.skipped = self.skipped + 1
@@ -588,15 +427,6 @@ type held = {
 
 @val external later: (unit => unit, int) => unit = "setTimeout"
 
-// The page is the one exposed port. `radif dev` names its bucket by its own
-// address, which the browser cannot reach from another origin, so an
-// object's address goes through the page's proxy, as the client's requests
-// do. The bucket checks a signature against its own address, so it still
-// holds.
-let bucket = %re("/^http:\/\/127\.0\.0\.1:\d+\//")
-let network: Network.t = (href, init, reply) =>
-  PlatformNetwork.network(href->String.replaceRegExp(bucket, "/_radif/"), init, reply)
-
 // One browser database a session, as the board keeps it.
 let open_ = async (token: string) => {
   let indexed = await outcome(reply => IndexedDbKv.make(~name=`radif:${token}`, reply))
@@ -606,7 +436,6 @@ let open_ = async (token: string) => {
     kv: indexed.kv,
     blobs: indexed.blobs,
     cache: indexed.cache,
-    network,
   })
   let binding = RadifTilia.make(~client, ~clock=SystemClock.make())
   page.browse = Some(Browse.make(~actor=client.actor, ~binding))
@@ -700,28 +529,44 @@ let accept = (waiting: waiting, offer: offer) =>
   })
   ->Promise.ignore
 
-// The link is spent by two `POST /redeem`s. The first, with a name and an
-// email, has the server send a sign-in code; the second, with the code,
-// answers the person's session, which is theirs from here on.
-let redeem = (~link, ~name, ~email, ~code=?) =>
+// A person signs in with two `POST /session`s. The first, with a name and
+// an email, has the server send a sign-in code; the second, with the code,
+// answers the session, which is theirs from here on. The same email signs
+// in to the same Account.
+let signIn = (~name, ~email, ~code=?) =>
   steward(
-    "redeem",
+    "session",
     Array.concat(
-      [
-        ("link", JSON.String(link)),
-        ("name", JSON.String(name)),
-        ("email", JSON.String(email)),
-      ],
+      [("name", JSON.String(name)), ("email", JSON.String(email))],
       code->Option.mapOr([], code => [("code", JSON.String(code))]),
     ),
   )
 
+// A refusal answers its reason as JSON.
+let refused = (error, reason) =>
+  error
+  ->JsExn.fromException
+  ->Option.flatMap(JsExn.message)
+  ->Option.flatMap(message =>
+    switch JSON.parseOrThrow(message) {
+    | answer => answer->named("reason")
+    | exception _ => None
+    }
+  ) == Some(reason)
+
+// The link is spent once signed in. A member who comes back spends it
+// again, and the server refuses it: they are in already.
 let join = async (~link, ~name, ~email, ~code) => {
-  switch (await redeem(~link, ~name, ~email, ~code))->named("session") {
+  switch (await signIn(~name, ~email, ~code))->named("session") {
   | Some(token) =>
+    try {
+      let _ = await steward(~token, "redeem", [("link", JSON.String(link))])
+    } catch {
+    | error if refused(error, "already a member") => ()
+    }
     replaceState(Nullable.null, "", `?radif-session=${token}`)
     await open_(token)
-  | None => JsError.throwWithMessage("the redeem answers no session")
+  | None => JsError.throwWithMessage("the sign-in answers no session")
   }
 }
 
@@ -732,12 +577,12 @@ module Status = {
     <p className="status">
       {React.string(
         (opened.synced ? "in step" : "out of step") ++
-        ` · saved ${opened.saved->Int.toString}` ++
+        ` · saved ${opened.opened.saved->Int.toString}` ++
         ` · received ${opened.received->Int.toString}` ++
-        ` · changed ${opened.changed->Int.toString}` ++
-        ` · held ${opened.held->Int.toString}` ++
+        ` · changed ${opened.opened.changed->Int.toString}` ++
+        ` · held ${opened.opened.held->Int.toString}` ++
         ` · skipped ${opened.skipped->Int.toString}` ++ (
-          opened.pending ? " · unsaved" : ""
+          opened.opened.pending ? " · unsaved" : ""
         ),
       )}
     </p>
@@ -773,7 +618,16 @@ module Editor = {
   let make = (~opened: opened) =>
     <main>
       <h1> {React.string(opened.document.titled.title)} </h1>
-      <TiliaEditor.View state=opened.state storage=opened.storage paste=opened.images.paste />
+      <TiliaEditor.View
+        state=opened.opened.state
+        storage=opened.opened.storage
+        paste=opened.images.paste
+        merge=Sections.merging
+        onDone={() => Sections.done(opened.opened)->Promise.catch(error => {
+          failed(error)
+          Promise.resolve()
+        })->Promise.ignore}
+      />
       <Status opened />
       {opened.standing.founder ? <Others opened /> : React.null}
     </main>
@@ -823,7 +677,7 @@ module Join = {
       switch (sent, name, email, code) {
       | (_, "", _, _) | (_, _, "", _) | (true, _, _, "") => ()
       | (false, _, _, _) =>
-        redeem(~link, ~name, ~email)
+        signIn(~name, ~email)
         ->Promise.thenResolve(_ => setSent(_ => true))
         ->Promise.catch(error => {
           failed(error)
@@ -918,6 +772,22 @@ let style = `
   .image--left { float: left; margin: 0.25rem 1.5rem 0.75rem 0; }
   .image--right { float: right; margin: 0.25rem 0 0.75rem 1.5rem; }
   .widget { z-index: 10; background: #fff; border: 1px solid var(--black); box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); padding: 0.3rem; }
+  .conflict-pill { margin: 0 0 0.75rem; padding: 0.15rem 0.7rem; border: 1px solid var(--red); border-radius: 1rem; background: #fff; color: var(--red); font: inherit; font-size: 0.8rem; cursor: pointer; }
+  .conflicts { display: flex; gap: 0.5rem; align-items: center; margin: 0 0 0.75rem; font-size: 0.8rem; }
+  .conflicts button { font: inherit; padding: 0.1rem 0.6rem; border: 1px solid var(--black); background: #fff; cursor: pointer; }
+  .conflicts button:disabled { opacity: 0.4; cursor: default; }
+  .conflicts__done { margin-left: auto; border-color: var(--red) !important; color: var(--red); }
+  .versions { list-style: none; margin: 0 0 0.25rem; font-size: 0.8em; color: var(--grey); user-select: text; }
+  .versions__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .versions__version { border-left: 2px solid var(--faint); padding-left: 0.5rem; min-width: 0; }
+  .versions__version[data-which="local"] { border-left-color: var(--red); }
+  .versions__label, .versions__equals, .versions__current { font-size: 0.75em; letter-spacing: 0.1em; text-transform: uppercase; }
+  .versions__equals { margin-left: 0.5rem; }
+  .versions__content p, .versions__content h1, .versions__content h2, .versions__content h3, .versions__content li { margin: 0; font-size: 1em; }
+  .versions__removed, .removed { font-style: italic; color: var(--grey); }
+  .versions__merge { margin-top: 0.2rem; font: inherit; font-size: 0.8em; padding: 0 0.5rem; border: 1px solid var(--red); background: #fff; color: var(--red); cursor: pointer; }
+  .versions__current { margin: 0.2rem 0 0; }
+  .removed { list-style: none; margin: 0 0 1rem; }
   .placement { display: flex; gap: 0.75rem; outline: none; }
   .placement__group { display: flex; gap: 0.15rem; }
   button[aria-pressed="true"] { background: var(--black); color: #fff; }
