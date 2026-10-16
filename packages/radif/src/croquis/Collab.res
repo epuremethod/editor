@@ -7,8 +7,9 @@ open Editor
 // the session in its address and mounts today's `@tilia/editor` over the
 // document's first section. The founder finds or makes the document under
 // their Personal node, with one section attached to it, and invites every
-// other member to edit the document. A member joins with the admission code
-// in the address, waits for the offer, accepts it onto their Personal node,
+// other member to edit the document. A member joins through the Domain's
+// link in the address, signing in with a name, an email and the code
+// `radif dev` prints, waits for the offer, accepts it onto their Personal node,
 // and edits the same section. Every read goes through `@radif/tilia`, rows
 // and edges, so what the page shows moves as the client's rows do: the
 // documents under the person's Personal node are one live list, and the
@@ -23,18 +24,51 @@ type params
 @send external asked: (params, string) => Nullable.t<string> = "get"
 
 let session = params(search)->asked("radif-session")->Nullable.toOption
-let code = params(search)->asked("radif-code")->Nullable.toOption
+let link = params(search)->asked("radif-link")->Nullable.toOption
 
 // The session stays in the address and never in local storage, so two tabs
-// are two people. A redeemed code is spent, so the address takes the
+// are two people. A link is spent by its redeem, so the address takes the
 // session it answered before the page opens on it.
 @val @scope(("window", "history"))
 external replaceState: (Nullable.t<string>, string, string) => unit = "replaceState"
 
 let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
   Promise.make((resolve, reject) =>
-    run({ok: resolve, error: message => reject(JsError.make(message))})
+    run({ok: resolve, error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason)))})
   )
+
+type request = {method: string, headers: dict<string>, body: string}
+type response = {ok: bool}
+@send external text: response => promise<string> = "text"
+@val external fetch: (string, request) => promise<response> = "fetch"
+
+// The client has no verb for a Membership: the server writes the row and
+// its edges. A path is the ids from the Account to the node it names.
+let path = (ids: array<Radif.id>) => JSON.Array(ids->Array.map(id => JSON.String(id)))
+
+let steward = async (~token=?, route, body: array<(string, JSON.t)>) => {
+  let headers = [("Content-Type", "application/json")]
+  token->Option.forEach(token => headers->Array.push(("Authorization", token)))
+  let response = await fetch(
+    `/_radif/${route}`,
+    {
+      method: "POST",
+      headers: Dict.fromArray(headers),
+      body: JSON.stringify(JSON.Object(Dict.fromArray(body))),
+    },
+  )
+  let answer = await response->text
+  if !response.ok {
+    JsError.throwWithMessage(answer)
+  }
+  JSON.parseOrThrow(answer)
+}
+
+let named = (answer: JSON.t, field) =>
+  answer
+  ->JSON.Decode.object
+  ->Option.flatMap(fields => fields->Dict.get(field))
+  ->Option.flatMap(JSON.Decode.string)
 
 let listed = loadable =>
   switch loadable {
@@ -48,32 +82,41 @@ let loaded = loadable =>
   | _ => None
   }
 
-// Where the person stands: the Domain their Account reads, at `admin` for
-// the founder and `read` for a member, and their own Inbox and Personal
-// node. The three are the nodes under the Account, each of its class.
-// `None` while the reads load.
+// Where the person stands: their own Inbox and Personal node, under their
+// Account, and the Domain the Personal node reaches, at `admin` for the
+// founder and `read` for a member who redeemed its link. `None` while the
+// reads load.
 type standing = {domain: Radif.id, founder: bool, inbox: Radif.id, personal: Radif.id}
 
 let standing = (binding: RadifTilia.t, ~account) => {
-  let edges = binding.edges(Some(Edge.From(account)))
-  let domains = binding.load(Radif.under(RadifStore.Domain.klass)(account))
   let inboxes = binding.load(Radif.under(RadifStore.Inbox.klass)(account))
   let personals = binding.load(Radif.under(RadifStore.Personal.klass)(account))
-  switch (edges, domains, inboxes, personals) {
-  | (Loaded({data: edges}), Loaded({data: domains}), Loaded({data: inboxes}), Loaded({data: personals})) =>
-    switch (domains->Array.get(0), inboxes->Array.get(0), personals->Array.get(0)) {
-    | (Some(domain), Some(inbox), Some(personal)) =>
-      Some(
-        Ok({
-          domain: domain.entity.id,
-          founder: edges->Array.some(edge =>
-            edge.to == domain.entity.id && edge.level == Radif.Access.admin
-          ),
-          inbox: inbox.entity.id,
-          personal: personal.entity.id,
-        }),
-      )
-    | _ => Some(Error("the client reaches no Domain, Inbox or Personal node"))
+  switch (inboxes, personals) {
+  | (Loaded({data: inboxes}), Loaded({data: personals})) =>
+    switch (inboxes->Array.get(0), personals->Array.get(0)) {
+    | (Some(inbox), Some(personal)) =>
+      let personal = personal.entity.id
+      let edges = binding.edges(Some(Edge.From(personal)))
+      let domains = binding.load(Radif.under(RadifStore.Domain.klass)(personal))
+      switch (edges, domains) {
+      | (Loaded({data: edges}), Loaded({data: domains})) =>
+        switch domains->Array.get(0) {
+        | Some(domain) =>
+          Some(
+            Ok({
+              domain: domain.entity.id,
+              founder: edges->Array.some(edge =>
+                edge.to == domain.entity.id && edge.level == Radif.Access.admin
+              ),
+              inbox: inbox.entity.id,
+              personal,
+            }),
+          )
+        | None => Some(Error("the Personal node reaches no Domain"))
+        }
+      | _ => None
+      }
+    | _ => Some(Error("the client reaches no Inbox or Personal node"))
     }
   | _ => None
   }
@@ -217,12 +260,20 @@ let rules = (images: Images.t) =>
 
 // ── the page ────────────────────────────────────────────────────────────
 
-// Another member of the Domain, as the founder sees them: their Inbox, the
-// name their Author carries, and where the offer of the document stands.
-type other = {inbox: Radif.id, name: string, offered: option<Radif.access>}
+// Where a member's Membership of the document stands. A declined,
+// withdrawn, expired or left Membership has ended.
+type joining = Invited | Joined | Ended
+
+// Another member of the Domain, as the founder sees them: their Inbox and
+// the path to it, the name the Domain's book gives them, and where their
+// Membership stands, if any.
+type other = {inbox: Radif.id, way: array<Radif.id>, name: string, joining: option<joining>}
 
 type opened = {
   client: Client.t,
+  /** The session, which a Steward operation carries. */
+  token: string,
+
   standing: standing,
   /** The document the section is attached to: what the founder shares. */
   document: RadifStore.Document.t,
@@ -303,49 +354,88 @@ let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
 
 // ── the people ──────────────────────────────────────────────────────────
 
-// The other members, read off the Domain: every Inbox under it, but the
-// person's own, named by the Author who owns it, and the level the offer of
-// the document stands at, where one runs. An accepted offer moves onto the
-// member's Personal node, which the founder does not reach, so from here
-// an acceptance and no offer read the same: the founder's store cannot say
-// who edits the document.
-let others = (binding: RadifTilia.t, standing: standing, ~document: Radif.id) => {
-  let offers = binding.edges(Some(Edge.To(document)))->listed
-  binding.load(Radif.under(RadifStore.Inbox.klass)(standing.domain))
+// The other members, read off the Domain's address book: one Contact a
+// person who redeemed the Domain's link, naming their Author and the Inbox
+// where Memberships reach them, and the way to it. A Contact the founder
+// typed a name into names no Inbox yet. The target reaches every
+// Membership under it, so the founder reads the one each member's Author
+// joined through. The edge from the member's Inbox to a pending Membership
+// never reaches the founder, so a pending Membership names nobody here:
+// while one stands, every member who has not joined reads as invited.
+let joining = (memberships: array<RadifStore.Membership.t>) => {
+  let stands = state => memberships->Array.some(row => row.membership.state == state)
+  if stands("accepted") {
+    Some(Joined)
+  } else if stands("pending") {
+    Some(Invited)
+  } else if memberships->Array.length > 0 {
+    Some(Ended)
+  } else {
+    None
+  }
+}
+
+let others = (
+  binding: RadifTilia.t,
+  standing: standing,
+  ~actor: Radif.id,
+  ~author: Radif.id,
+  ~document: Radif.id,
+) => {
+  let memberships = binding.load(Radif.under(RadifStore.Membership.klass)(document))->listed
+  let unclaimed = memberships->Array.some(row =>
+    row.membership.state == "pending" && row.joined->Option.isNone
+  )
+  binding.load(Radif.under(RadifStore.AddressBook.klass)(standing.domain))
   ->listed
-  ->Array.filter(inbox => inbox.entity.id != standing.inbox)
-  ->Array.filterMap(inbox =>
-    binding.load(RadifStore.Author.one->at(inbox.owned.owner))
-    ->loaded
-    ->Option.map(author => {
-      inbox: inbox.entity.id,
-      name: author.titled.title,
-      offered: offers
-      ->Array.find(edge => edge.from == inbox.entity.id)
-      ->Option.map(edge => edge.level),
-    })
+  ->Array.flatMap(book =>
+    binding.load(Radif.under(RadifStore.Contact.klass)(book.entity.id))
+    ->listed
+    ->Array.filterMap(contact =>
+      switch contact.contact.inbox {
+      | Some(inbox) if contact.contact.subject != author =>
+        Some({
+          inbox,
+          way: [actor, standing.personal, standing.domain, book.entity.id, contact.entity.id, inbox],
+          name: contact.contact.name,
+          joining: switch memberships
+          ->Array.filter(row =>
+            row.joined->Option.mapOr(false, joined => joined.by == contact.contact.subject)
+          )
+          ->joining {
+          | (None | Some(Ended)) as joining => unclaimed ? Some(Invited) : joining
+          | joining => joining
+          },
+        })
+      | _ => None
+      }
+    )
   )
 }
 
-// An offer standing in the person's Inbox: the node it runs to and the
-// title the sealed Invitation carries.
-type offer = {to: Radif.id, title: string}
+// A pending Membership standing in the person's Inbox, and who wrote it.
+// A Membership carries no title, and the document stays out of reach
+// until the person accepts.
+type offer = {membership: Radif.id, from: string}
 
 let offers = (binding: RadifTilia.t, standing: standing) =>
   binding.edges(Some(Edge.From(standing.inbox)))
   ->listed
-  ->Array.filter(edge => edge.level == Radif.Access.invited)
-  ->Array.map(edge => {
-    to: edge.to,
-    title: edge.payload
-    ->Option.flatMap(payload => binding.load(RadifStore.Invitation.one->at(payload))->loaded)
-    ->Option.mapOr("a document", invitation => invitation.titled.title),
+  ->Array.filter(edge => edge.level == Radif.Access.read)
+  ->Array.filterMap(edge => binding.load(RadifStore.Membership.one->at(edge.to))->loaded)
+  ->Array.filter(row => row.membership.state == "pending")
+  ->Array.map(row => {
+    membership: row.entity.id,
+    from: binding.load(RadifStore.Author.one->at(row.entity.author))
+    ->loaded
+    ->Option.mapOr("an offer to edit", author => `${author.titled.title} offers a document`),
   })
 
 // ── the editing ─────────────────────────────────────────────────────────
 
 let editing = (
   client: Client.t,
+  ~token,
   binding: RadifTilia.t,
   standing: standing,
   document: RadifStore.Document.t,
@@ -354,12 +444,21 @@ let editing = (
   let images = Images.make(~client, ~binding, ~document=document.entity.id, ~measure)
   let self = Tilia.tilia({
     client,
+    token,
     standing,
     document,
     images,
     state: TiliaEditor.View.prepare(port(first), ~rules=rules(images)),
     others: Tilia.computed(() =>
-      standing.founder ? others(binding, standing, ~document=document.entity.id) : []
+      standing.founder
+        ? others(
+            binding,
+            standing,
+            ~actor=client.actor,
+            ~author=client.context.author,
+            ~document=document.entity.id,
+          )
+        : []
     ),
     section: first,
     storage: {sections: [], update: _ => (), merge: (~base as _, ~local as _, ~remote) => remote},
@@ -444,24 +543,27 @@ let editing = (
 }
 
 let invite = (opened: opened, other: other) =>
-  outcome(reply =>
-    opened.client.invite(
-      ~inbox=other.inbox,
-      ~to=opened.document.entity.id,
-      ~level=Radif.Access.edit,
-      reply,
-    )
-  )->Promise.ignore
+  steward(
+    ~token=opened.token,
+    "membership",
+    [
+      ("path", path([opened.client.actor, opened.standing.personal, opened.document.entity.id])),
+      ("inbox_path", path(other.way)),
+      ("level", JSON.String("edit")),
+    ],
+  )
+  ->Promise.thenResolve(_ => ())
+  ->Promise.ignore
 
 // ── the screens ─────────────────────────────────────────────────────────
 
 // What the page shows: the join form on a code, the wait on a session that
 // holds no section yet, the editor once one stands.
-type waiting = {client: Client.t, standing: standing, offers: array<offer>}
+type waiting = {client: Client.t, token: string, standing: standing, offers: array<offer>}
 
 type screen =
   | Opening
-  | Naming(string)
+  | Joining(string)
   | Waiting(waiting)
   | Editing(opened)
   | Failed(string)
@@ -536,17 +638,18 @@ let open_ = async (token: string) => {
   let _ = Tilia.observe(() =>
     switch (held.standing, held.documents, held.sections, page.screen) {
     | (_, _, _, Editing(_) | Failed(_)) => ()
-    | (Some(Error(message)), _, _, _)
-    | (_, NoData({reason: Failed({message})}), _, _)
-    | (_, _, NoData({reason: Failed({message})}), _) =>
-      later(() => page.screen = Failed(message), 0)
+    | (Some(Error(message)), _, _, _) => later(() => page.screen = Failed(message), 0)
+    | (_, NoData({reason: Failed({refusal})}), _, _)
+    | (_, _, NoData({reason: Failed({refusal})}), _) =>
+      later(() => page.screen = Failed(Radif.Refusal.text(refusal.reason)), 0)
     | (Some(Ok(standing)), Loaded({data: documents}), sections, screen) =>
       switch (documents->Array.get(0), sections, screen) {
       | (Some(document), Loaded({data}), _) =>
         switch data->Array.get(0) {
         | Some(first) =>
           later(
-            () => page.screen = Editing(editing(client, binding, standing, document, first)),
+            () =>
+              page.screen = Editing(editing(client, ~token, binding, standing, document, first)),
             0,
           )
         | None => ()
@@ -570,6 +673,7 @@ let open_ = async (token: string) => {
       | (None, _, _) =>
         let waiting = Tilia.tilia({
           client,
+          token,
           standing,
           offers: Tilia.computed(() => offers(binding, standing)),
         })
@@ -580,43 +684,44 @@ let open_ = async (token: string) => {
   )
 }
 
-let accept = (client: Client.t, standing: standing, offer: offer) =>
-  outcome(reply =>
-    client.accept(~to=offer.to, ~anchor=standing.personal, reply)
+let accept = (waiting: waiting, offer: offer) =>
+  steward(
+    ~token=waiting.token,
+    "accept",
+    [
+      ("membership", JSON.String(offer.membership)),
+      ("path", path([waiting.client.actor, waiting.standing.personal])),
+    ],
   )
+  ->Promise.thenResolve(_ => ())
   ->Promise.catch(error => {
     failed(error)
     Promise.resolve()
   })
   ->Promise.ignore
 
-// One `POST /member` with the code and the name: the session it answers is
-// the person's from here on.
-type request = {method: string, headers: dict<string>, body: string}
-type response = {ok: bool}
-@send external text: response => promise<string> = "text"
-@val external fetch: (string, request) => promise<response> = "fetch"
-
-let join = async (code: string, name: string) => {
-  let response = await fetch(
-    "/_radif/member",
-    {
-      method: "POST",
-      headers: Dict.fromArray([("Content-Type", "application/json")]),
-      body: JSON.stringifyAny({"code": code, "author": name})->Option.getOr("{}"),
-    },
+// The link is spent by two `POST /redeem`s. The first, with a name and an
+// email, has the server send a sign-in code; the second, with the code,
+// answers the person's session, which is theirs from here on.
+let redeem = (~link, ~name, ~email, ~code=?) =>
+  steward(
+    "redeem",
+    Array.concat(
+      [
+        ("link", JSON.String(link)),
+        ("name", JSON.String(name)),
+        ("email", JSON.String(email)),
+      ],
+      code->Option.mapOr([], code => [("code", JSON.String(code))]),
+    ),
   )
-  let body = await response->text
-  if !response.ok {
-    JsError.throwWithMessage(body)
-  }
-  switch JSON.parseOrThrow(body)
-  ->JSON.Decode.object
-  ->Option.flatMap(fields => fields->Dict.get("session")->Option.flatMap(JSON.Decode.string)) {
+
+let join = async (~link, ~name, ~email, ~code) => {
+  switch (await redeem(~link, ~name, ~email, ~code))->named("session") {
   | Some(token) =>
     replaceState(Nullable.null, "", `?radif-session=${token}`)
     await open_(token)
-  | None => JsError.throwWithMessage("the member answer names no session")
+  | None => JsError.throwWithMessage("the redeem answers no session")
   }
 }
 
@@ -640,7 +745,7 @@ module Status = {
 }
 
 // The founder's side of the share: one line a member, one button to offer
-// the section at `edit`, and the level the offer stands at once made.
+// the document at `edit`, and where the member's Membership stands.
 module Others = {
   @react.component
   let make = (~opened: opened) => {
@@ -650,11 +755,11 @@ module Others = {
       ->Array.map(other =>
         <li key=other.inbox>
           {React.string(other.name)}
-          {switch other.offered {
-          | None =>
+          {switch other.joining {
+          | None | Some(Ended) =>
             <button onClick={_ => invite(opened, other)}> {React.string("invite to edit")} </button>
-          | Some(level) if level == Radif.Access.invited => React.string(" · invited")
-          | Some(level) => React.string(` · ${Radif.Access.name(level)}s`)
+          | Some(Invited) => React.string(" · invited")
+          | Some(Joined) => React.string(" · edits")
           }}
         </li>
       )
@@ -679,7 +784,7 @@ module Wait = {
   @react.component
   let make = (~waiting: waiting) => {
     TiliaReact.useTilia()
-    let {client, standing, offers} = waiting
+    let {offers} = waiting
     <main>
       <p className="status">
         {React.string(offers->Array.length == 0 ? "waiting for an invitation" : "invited")}
@@ -687,9 +792,9 @@ module Wait = {
       <ul className="others">
         {offers
         ->Array.map(offer =>
-          <li key=offer.to>
-            {React.string(offer.title)}
-            <button onClick={_ => accept(client, standing, offer)}>
+          <li key=offer.membership>
+            {React.string(offer.from)}
+            <button onClick={_ => accept(waiting, offer)}>
               {React.string("accept")}
             </button>
           </li>
@@ -700,16 +805,34 @@ module Wait = {
   }
 }
 
-// The join form: a name, and the code the address carries.
+// The join form: a name and an email, then the sign-in code the server
+// sent. The link is the address's.
 module Join = {
   @react.component
-  let make = (~code) => {
+  let make = (~link) => {
     let (name, setName) = React.useState(() => "")
+    let (email, setEmail) = React.useState(() => "")
+    let (code, setCode) = React.useState(() => "")
+    let (sent, setSent) = React.useState(() => false)
+    let typed = (set, event) => set(_ => ReactEvent.Form.target(event)["value"])
     let joining = event => {
       ReactEvent.Form.preventDefault(event)
-      if name->String.trim != "" {
+      let name = name->String.trim
+      let email = email->String.trim
+      let code = code->String.trim
+      switch (sent, name, email, code) {
+      | (_, "", _, _) | (_, _, "", _) | (true, _, _, "") => ()
+      | (false, _, _, _) =>
+        redeem(~link, ~name, ~email)
+        ->Promise.thenResolve(_ => setSent(_ => true))
+        ->Promise.catch(error => {
+          failed(error)
+          Promise.resolve()
+        })
+        ->Promise.ignore
+      | (true, _, _, _) =>
         page.screen = Opening
-        join(code, name->String.trim)
+        join(~link, ~name, ~email, ~code)
         ->Promise.catch(error => {
           failed(error)
           Promise.resolve()
@@ -721,13 +844,19 @@ module Join = {
       <form className="join" onSubmit=joining>
         <label>
           {React.string("your name")}
-          <input
-            value=name
-            autoFocus=true
-            onChange={event => setName(_ => ReactEvent.Form.target(event)["value"])}
-          />
+          <input id="name" value=name autoFocus=true disabled=sent onChange={typed(setName, ...)} />
         </label>
-        <button type_="submit"> {React.string("join")} </button>
+        <label>
+          {React.string("your email")}
+          <input id="email" type_="email" value=email disabled=sent onChange={typed(setEmail, ...)} />
+        </label>
+        {sent
+          ? <label>
+              {React.string("the code radif dev printed")}
+              <input id="code" value=code autoFocus=true onChange={typed(setCode, ...)} />
+            </label>
+          : React.null}
+        <button type_="submit"> {React.string(sent ? "join" : "send a code")} </button>
       </form>
     </main>
   }
@@ -743,7 +872,7 @@ module Croquis = {
         <main>
           <p className="status"> {React.string("opening")} </p>
         </main>
-      | Naming(code) => <Join code />
+      | Joining(link) => <Join link />
       | Waiting(waiting) => <Wait waiting />
       | Editing(opened) => <Editor opened />
       | Failed(message) =>
@@ -811,7 +940,7 @@ ReactDOM.querySelector("#root")->Option.forEach(root =>
   )
 )
 
-switch (session, code) {
+switch (session, link) {
 | (Some(token), _) =>
   open_(token)
   ->Promise.catch(error => {
@@ -819,6 +948,6 @@ switch (session, code) {
     Promise.resolve()
   })
   ->Promise.ignore
-| (None, Some(code)) => page.screen = Naming(code)
-| (None, None) => page.screen = Failed("the address names no session and no code")
+| (None, Some(link)) => page.screen = Joining(link)
+| (None, None) => page.screen = Failed("the address names no session and no link")
 }

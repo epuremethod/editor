@@ -27,7 +27,7 @@ let raise = message => JsError.throwWithMessage(message)
 
 let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
   Promise.make((resolve, reject) =>
-    run({ok: resolve, error: message => reject(JsError.make(message))})
+    run({ok: resolve, error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason)))})
   )
 
 let found = (run: Reply.find<'a> => unit): promise<option<'a>> =>
@@ -35,7 +35,7 @@ let found = (run: Reply.find<'a> => unit): promise<option<'a>> =>
     run({
       found: value => resolve(Some(value)),
       missing: () => resolve(None),
-      error: message => reject(JsError.make(message)),
+      error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason))),
     })
   )
 

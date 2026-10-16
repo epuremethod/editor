@@ -32,7 +32,7 @@ export default async function setup(project) {
     let said = ""
     child.stdout.on("data", chunk => {
       said += chunk
-      const match = said.match(/^dev .* on (\d+) session=(\S+) code=(\S+)/m)
+      const match = said.match(/^dev .* on (\d+) session=(\S+)/m)
       if (match) resolve(match[2])
     })
     child.on("exit", code => reject(new Error(`radif dev left with ${code}: ${said}`)))

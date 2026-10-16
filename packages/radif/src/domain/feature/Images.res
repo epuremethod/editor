@@ -28,7 +28,7 @@ type t = {
 
 let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
   Promise.make((resolve, reject) =>
-    run({ok: resolve, error: message => reject(JsError.make(message))})
+    run({ok: resolve, error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason)))})
   )
 
 // Radif's words for an upload, as the image model says them.
@@ -37,7 +37,7 @@ let reasonOf = (reason: Transfer.Upload.reason) =>
   | PartRefused => "a part was refused"
   | CommitRefused => "the upload was not completed"
   | UploadLost => "the upload was lost"
-  | RowRefused(message) | Transport(message) => message
+  | RowRefused(refusal) | Transport(refusal) => Radif.Refusal.text(refusal.reason)
   }
 
 let uploadOf = (state: Transfer.Upload.t): TiliaEditor.Image.upload =>

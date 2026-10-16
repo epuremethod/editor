@@ -1,7 +1,12 @@
 {
   "name": "@radif/editor",
-  "version": "0.0.0",
+  "version": "0.1.0-beta.0",
   "description": "The radif binding of @epure/editor: the port filled with rows, a section as one record whose blocks and atoms are two lists.",
+  "files": [
+    "src",
+    "!src/**/*.res.mjs",
+    "rescript.json"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -15,18 +20,18 @@
   },
   "dependencies": {
     "@epure/editor": "workspace:^",
-    "@radif/db": "link:../../../radif/packages/db",
-    "@radif/tilia": "link:../../../radif/packages/tilia",
-    "@radif/types": "link:../../../radif/packages/types",
     "@tilia/editor": "workspace:^",
-    "@tilia/query": "0.1.0",
     "katex": "^0.18.9"
   },
   "devDependencies": {
     "@epure/vitest": "2.0.0",
+    "@radif/db": "link:../../../radif/packages/db",
     "@radif/server": "link:../../../radif/packages/server",
+    "@radif/tilia": "link:../../../radif/packages/tilia",
+    "@radif/types": "link:../../../radif/packages/types",
     "@rescript/react": "^0.15.0",
     "@rescript/runtime": "^12.3.0",
+    "@tilia/query": "0.1.0",
     "@tilia/react": "6.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -34,5 +39,17 @@
     "tilia": "6.0.1",
     "vite": "^7.1.0",
     "vitest": "^3.2.7"
+  },
+  "peerDependencies": {
+    "@radif/db": "^0.1.0-beta.0",
+    "@radif/tilia": "^0.1.0-beta.0",
+    "@radif/types": "^0.1.0-beta.0",
+    "@rescript/react": "^0.15.0",
+    "@rescript/runtime": "^12.3.0",
+    "@tilia/query": "^0.1.0",
+    "@tilia/react": "^6.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tilia": "^6.0.0"
   }
 }

@@ -4,5 +4,6 @@ packages:
 
 minimumReleaseAgeExclude:
   - "@epure/*"
+  - "@radif/*"
   - "@tilia/*"
   - tilia

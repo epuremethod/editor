@@ -59,7 +59,7 @@ let names = Dict.fromArray([
   (Radif.Root.personal, "Personal"),
   (Radif.Root.domain, "Domain"),
   (Radif.Root.app, "App"),
-  (Radif.Root.invitation, "Invitation"),
+  (Radif.Root.membership, "Membership"),
   (Radif.Root.klass, "Class"),
   (section, "Section"),
 ])
@@ -98,7 +98,7 @@ let drawings =
       ],
     ),
     (Radif.Root.author, [stroke("M19 81l6 -25 44 -44 19 19 -44 44Z"), stroke("M59 28 72 41")]),
-    (Radif.Root.invitation, [stroke("M12 25h76v56H12Z"), stroke("M12 28l38 31 38 -31")]),
+    (Radif.Root.membership, [stroke("M12 25h76v56H12Z"), stroke("M12 28l38 31 38 -31")]),
     (section, [stroke("M19 25h62M19 44h62M19 63h44M19 81h31")]),
     (Radif.Root.app, cube),
     (Radif.Root.klass, cube),
