@@ -190,6 +190,9 @@ given1("Ben's course {string}", async (on, title: string) => {
   })
   on.step("Ben opens the course again", async () => {
     let text = followed().text
+    // The paste writes its row only once the file is hashed and encrypted.
+    // A client closed before that loses the row, as a real reload would.
+    await until(() => pastedRow()->Option.isSome)
     ben.client.close()
     let network = networked()
     network.holdingParts = true
