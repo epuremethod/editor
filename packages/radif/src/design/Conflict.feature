@@ -155,3 +155,18 @@ Feature: Conflicts
     And Ben presses Done
     When Ben opens the course again
     Then the section is not conflicted
+
+  # ── Closing ────────────────────────────────────────────────────────────
+
+  Scenario: A closed section does not show a row that lands
+    When Ben closes the section
+    And a row from Aisha lands
+      | block | text                                                   |
+      | a     | A topology on a set X is a set τ of subsets of X.      |
+      | b     | The empty set and X are open: {{e1}}.                  |
+      | c     | Unions and finite intersections of open sets are open. |
+    Then the editor shows
+      | block | text                                                             |
+      | a     | A topology on a set X is a family τ of subsets of X.             |
+      | b     | The empty set and X are open: {{e1}}.                            |
+      | c     | Arbitrary unions and finite intersections of open sets are open. |

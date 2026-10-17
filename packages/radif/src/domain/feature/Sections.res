@@ -140,6 +140,8 @@ type t = {
   mutable quiet: option<timeoutId>,
   /** The cap: started by the first unsaved change, restarted by nothing. */
   mutable cap: option<timeoutId>,
+  /** Stops the watches `make` set up. */
+  mutable stops: array<unit => unit>,
 }
 
 // A save goes out when the person pauses for one second, and no later
@@ -160,6 +162,19 @@ let flush = (self: t) =>
 
 // Done: the typed text is written, then every conflict of the section
 // leaves.
+/** Closes the section: writes what was typed, then stops its watches and
+    timers. Nothing lands on it after. Its conflicts query is no longer
+    observed, so the binding tears its channel down at its next eviction. */
+let close = (self: t) => {
+  flush(self)
+  self.stops->Array.forEach(stop => stop())
+  self.stops = []
+  self.quiet->Option.forEach(clearTimeout)
+  self.quiet = None
+  self.cap->Option.forEach(clearTimeout)
+  self.cap = None
+}
+
 let done = async (self: t) => {
   flush(self)
   await outcome(reply => self.client.resolve(~id=self.section.entity.id, reply))
@@ -184,6 +199,7 @@ let make = (
     pending: false,
     quiet: None,
     cap: None,
+    stops: [],
   })
   let storage: Section.storage = {
     sections: [port(first)],
@@ -205,7 +221,7 @@ let make = (
   // The binding folds every answer onto the live record, own write or
   // other device, before any hook hears the delivery. The watch reads the
   // record's blocks and atoms, so it runs on a fold that moved one of them.
-  let _ = Tilia.watch(
+  let stopsLanding = Tilia.watch(
     () => port(self.section),
     section => {
       let held = TiliaEditor.View.typed(self.state).blocks->Array.length
@@ -217,7 +233,7 @@ let make = (
   // Typed text starts the pause and the cap; a save clears it. The first
   // unsaved change keeps a copy of the record it was typed on: the live
   // record moves with every fold.
-  let _ = Tilia.watch(
+  let stopsPausing = Tilia.watch(
     () => TiliaEditor.View.typed(self.state),
     typed =>
       if typed.blocks->Array.length > 0 || typed.atoms->Array.length > 0 {
@@ -235,7 +251,7 @@ let make = (
   // A save over an older record can end in a conflict, which leaves the
   // record as it stood while the view still holds the typed text. A new
   // conflict lands the record again, so the view shows it as it stands.
-  let _ = Tilia.watch(
+  let stopsConflicts = Tilia.watch(
     () => conflictsOf(binding, first.entity.id),
     conflicts => {
       let grew = conflicts->Array.length > self.state.conflicts->Array.length
@@ -245,5 +261,6 @@ let make = (
       }
     },
   )
+  self.stops = [stopsLanding, stopsPausing, stopsConflicts]
   self
 }

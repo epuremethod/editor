@@ -247,6 +247,10 @@ given1("Ben's course {string}", async (on, title: string) => {
     | None => raise("no conflict shows")
     }
   })
+  on.step("Ben closes the section", async () => {
+    await settled()
+    Sections.close(ben())
+  })
   on.step("Ben presses Done", async () => {
     await settled()
     await Sections.done(ben())
