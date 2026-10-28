@@ -1,7 +1,8 @@
 // One section open in the editor, over a radif client: the view's state,
 // the port filled with the section's record, the save after a pause, the
-// rows that land, and the conflicts radif keeps. The croquis and the
-// scenarios both open a section through it.
+// rows of its pastes written with it, the rows that land, and the
+// conflicts radif keeps. The croquis and the scenarios both open a section
+// through it.
 
 open RadifDb.App
 open RadifDb.Data
@@ -194,6 +195,7 @@ let make = (
   ~client: Client.t,
   ~binding: RadifTilia.t,
   ~rules: dict<TiliaEditor.Rule.t>,
+  ~images: option<Images.t>=?,
   first: RadifStore.Section.t,
 ) => {
   let self = Tilia.tilia({
@@ -211,6 +213,24 @@ let make = (
     cap: None,
     stops: [],
   })
+  // A save whose uses name the row of a paste writes the row with the
+  // section: radif refuses a section whose uses name a row it does not
+  // hold. The save waits for the row's size and bytes, and each save after
+  // it waits its turn. While the section stands at the revision the edit
+  // was made over, `client.edit` is a plain upsert. Then one upsert writes
+  // the rows and the section, and one push carries them. Otherwise the
+  // rows are written first, and the edit merges over what landed.
+  let waiting = ref(0)
+  let writing = ref(Promise.resolve())
+  let withRows = async (~over, record, rows) => {
+    let at = RadifStore.Section.from(over)->Option.flatMap(over => over.entity.revision)
+    if at == self.section.entity.revision {
+      await outcome(reply => client.upsert(rows->Array.concat([record]), reply))
+    } else {
+      await outcome(reply => client.upsert(rows, reply))
+      await outcome(reply => client.edit(~over, record, reply))
+    }
+  }
   let storage: Section.storage = {
     sections: [port(first)],
     update: sections =>
@@ -218,11 +238,35 @@ let make = (
         if changed.id == self.section.entity.id {
           let over = self.typedOn->Option.getOr(RadifStore.Section.record(self.section))
           self.typedOn = None
-          outcome(reply =>
-            client.edit(~over, RadifStore.Section.record(written(self.section, changed)), reply)
-          )
-          ->Promise.thenResolve(() => self.saved = self.saved + 1)
-          ->Promise.ignore
+          let section = written(self.section, changed)
+          let rows =
+            images->Option.flatMap(images =>
+              images.take(section.section.uses->Array.map(use => use.value))
+            )
+          switch (rows, waiting.contents) {
+          | (None, 0) =>
+            outcome(reply => client.edit(~over, RadifStore.Section.record(section), reply))
+            ->Promise.thenResolve(() => self.saved = self.saved + 1)
+            ->Promise.ignore
+          | _ =>
+            let over = copy(over)
+            let record = copy(RadifStore.Section.record(section))
+            waiting := waiting.contents + 1
+            writing :=
+              writing.contents
+              ->Promise.then(async () => {
+                switch await rows->Option.getOr(Promise.resolve([])) {
+                | [] => await outcome(reply => client.edit(~over, record, reply))
+                | rows => await withRows(~over, record, rows)
+                }
+                self.saved = self.saved + 1
+              })
+              ->Promise.catch(error => {
+                Console.error2("the section was not written", error)
+                Promise.resolve()
+              })
+              ->Promise.finally(() => waiting := waiting.contents - 1)
+          }
         }
       ),
     merge,

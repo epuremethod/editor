@@ -11,7 +11,8 @@ Feature: Images
   (radif's rule D27). Its required description is a generated name:
   `paste01` for the first image the course holds, then the next number. It sits under the
   document, and it carries no `Attached`: the use names it, and no list
-  shows it.
+  shows it. The row goes out in the same push as the section that shows
+  it: radif refuses a section whose uses name a row it does not hold.
 
   `image` is the loader of the image rule. It reads the row its use `src`
   names, drafts included, and the bytes the row names. While the image loads, it draws
@@ -30,8 +31,9 @@ Feature: Images
   download has gone.
 
   The world is Ben's course, "Open sets", over a real client and a wire
-  that each scenario answers. A row "from another device" is one that a
-  pull brings.
+  that each scenario answers. Ben pastes into a section of the course,
+  open in the editor. A row "from another device" is one that a pull
+  brings.
 
   Background:
     Given Ben's course "Open sets"
@@ -55,6 +57,10 @@ Feature: Images
     Then the course holds a standing image
       | title      | description | width | height |
       | finite.png | paste02     | 600   | 300    |
+
+  Scenario: A pasted image and the section that shows it go out in one push
+    When Ben pastes the image "cover.png" of 800 × 400 pixels
+    Then one push carries the section and the pasted image
 
   Scenario: The pasted image is attached to nothing
     When Ben pastes the image "cover.png" of 800 × 400 pixels

@@ -7,9 +7,11 @@ open Radif.Query
 // and its bytes. A pasted image stands under the document: the section
 // that shows it stands, and a standing row references no draft (radif's
 // D27). Its required description is a generated name. It carries no
-// `Attached`: the use names it. The blob of each image this device pasted
-// stays on screen as its source, from the paste until the image leaves
-// the section, so it never blinks. The loader follows
+// `Attached`: the use names it. The save of the section that shows the
+// row takes it and writes it with the section: radif refuses a section
+// whose uses name a row it does not hold. The blob of each image this
+// device pasted stays on screen as its source, from the paste until the
+// image leaves the section, so it never blinks. The loader follows
 // what radif says of the bytes: an upload draws the file with its
 // progress, and a download draws a placeholder with its own.
 
@@ -19,6 +21,10 @@ type t = {
   leave: TiliaEditor.Rule.atom => unit,
   /** An object URL of each blob this device pasted, by row id. */
   pasted: dict<string>,
+  /** The rows of the pastes among `ids` that no save has taken, once
+      their size and bytes are known, or `None` when no paste among `ids`
+      waits. A row taken is the taker's to write. */
+  take: array<Radif.id> => option<promise<array<Radif.record>>>,
 }
 
 @val @scope("URL") external createObjectURL: 'blob => string = "createObjectURL"
@@ -75,9 +81,8 @@ let make = (
   ~measure: TiliaEditor.Browser.file => promise<(int, int)>,
 ): t => {
   let pasted: dict<string> = Dict.make()
-  // The rows this device pasted and has not written yet. A loader reads
-  // it, so it runs again once the row is written.
-  let unwritten: dict<bool> = Tilia.tilia(Dict.make())
+  // The row of each paste that no save has taken, by id.
+  let waiting: dict<promise<option<Radif.record>>> = Dict.make()
   // The names this binding gave, so that a second paste before the first
   // row is read back takes the next number.
   let names: array<string> = []
@@ -121,7 +126,7 @@ let make = (
     })
 
   // The row is made first, so its id answers the paste at once. The size
-  // and the bytes come after, and one upsert writes the row.
+  // and the bytes come after.
   let paste = (file: TiliaEditor.Browser.file) =>
     if !(file->media->String.startsWith("image/")) {
       None
@@ -137,21 +142,20 @@ let make = (
       )
       let id = row.entity.id
       pasted->Dict.set(id, createObjectURL(file))
-      unwritten->Dict.set(id, true)
-      let written = async () => {
+      let kept = async () => {
         let (width, height) = await measure(file)
         let bytes = await outcome(reply => client.bytes(~row=id, Obj.magic(file), reply))
         row.file = {bytes: bytes}
         row.sized = {width: Int.toFloat(width), height: Int.toFloat(height)}
-        await outcome(reply => client.upsert([RadifStore.Image.record(row)], reply))
-        unwritten->Dict.delete(id)
+        Some(RadifStore.Image.record(row))
       }
-      written()
-      ->Promise.catch(error => {
-        Console.error2("the pasted image was not written", error)
-        Promise.resolve()
-      })
-      ->ignore
+      waiting->Dict.set(
+        id,
+        kept()->Promise.catch(error => {
+          Console.error2("the pasted image was not kept", error)
+          Promise.resolve(None)
+        }),
+      )
       Some({TiliaEditor.View.format: "image", value: String(""), uses: [("src", id)]})
     }
 
@@ -169,14 +173,8 @@ let make = (
       )
     // A no match claims fresh only while the client is in step, and then
     // the row is absent. Out of step it claims partial: the row may still
-    // be on its way.
-    // An atom with no use names no row. A row this device pasted is read
-    // once it is written: a find on an id that answered no match does not
-    // hear a standing row written there on this device.
-    let found =
-      id == "" || unwritten->Dict.get(id) == Some(true)
-        ? None
-        : Some(binding.load(RadifStore.Image.one->withDrafts->at(id)))
+    // be on its way. An atom with no use names no row.
+    let found = id == "" ? None : Some(binding.load(RadifStore.Image.one->withDrafts->at(id)))
     let row = switch found {
     | None => Ok(None)
     | Some(Loaded({data})) => Ok(Some(data))
@@ -289,5 +287,16 @@ let make = (
     )
   }
 
-  {paste, loader, leave, pasted}
+  let take = ids => {
+    let taken = ids->Array.filterMap(id => {
+      let row = waiting->Dict.get(id)
+      waiting->Dict.delete(id)
+      row
+    })
+    taken->Array.length == 0
+      ? None
+      : Some(Promise.all(taken)->Promise.thenResolve(rows => rows->Array.filterMap(row => row)))
+  }
+
+  {paste, loader, leave, pasted, take}
 }

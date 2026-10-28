@@ -57,7 +57,8 @@ let until = async (check: unit => bool) => {
 }
 
 // The network of one of Ben's clients. It counts the pushes and the object
-// reads. A read is a GET of a presigned address, and a part goes up to a
+// reads, and keeps the ids of the rows each push carries. A read is a GET
+// of a presigned address, and a part goes up to a
 // presigned address that names its number. While `holding` is set, it holds every read of an object, and
 // `halving` makes a read report half its body received and hold the rest.
 // It can hold the parts sent, after reporting half of each, hold the
@@ -76,9 +77,26 @@ type network = {
   mutable parked: array<unit => unit>,
   mutable parts: int,
   mutable pushes: int,
+  mutable carried: array<array<Radif.id>>,
   mutable landed: int,
   mutable reads: int,
 }
+
+// The ids of the rows a push's body carries.
+let rowsOf = (body: option<Network.body>): array<Radif.id> =>
+  switch body {
+  | Some(Text(text)) =>
+    switch JSON.parseOrThrow(text) {
+    | Object(fields) =>
+      switch fields->Dict.get("entities") {
+      | Some(Array(entities)) =>
+        entities->Array.filterMap(json => Store.entityOfJson(json)->Result.mapOr(None, Gate.idOf))
+      | _ => []
+      }
+    | _ => []
+    }
+  | _ => []
+  }
 
 let networked = () => {
   let rec self = {
@@ -89,6 +107,7 @@ let networked = () => {
       let pushing = href->String.includes("/push")
       if pushing {
         self.pushes = self.pushes + 1
+        self.carried->Array.push(rowsOf(init.body))
       }
       if read {
         self.reads = self.reads + 1
@@ -151,6 +170,7 @@ let networked = () => {
     parked: [],
     parts: 0,
     pushes: 0,
+    carried: [],
     landed: 0,
     reads: 0,
   }

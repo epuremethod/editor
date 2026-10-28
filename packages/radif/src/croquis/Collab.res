@@ -352,7 +352,7 @@ let editing = (
     standing,
     document,
     images,
-    opened: Sections.make(~client, ~binding, ~rules=rules(images), first),
+    opened: Sections.make(~client, ~binding, ~rules=rules(images), ~images, first),
     others: Tilia.computed(() =>
       standing.founder
         ? others(

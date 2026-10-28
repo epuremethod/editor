@@ -6,7 +6,9 @@ open! World
 
 // Steps for Images.feature. Ben's clients are real ones over a memory kv,
 // memory blobs and a memory cache, against the `radif dev` that `server.mjs` starts. Each
-// scenario makes its own course. "Another device" is a second client of
+// scenario makes its own course, with one section open through
+// `Sections`, as the croquis opens it: a paste goes into it as the view's
+// paste does. "Another device" is a second client of
 // Ben's: what it writes reaches the first through a real pull. The first
 // client's network wraps the platform's, and can hold the reads of an
 // object until its bytes arrive. "Draws" renders the image rule's renderer
@@ -64,6 +66,23 @@ given1("Ben's course {string}", async (on, title: string) => {
       )
     )
   let ben = {client, binding, images: imagesOf(client, binding), network}
+
+  let line = "An open cover of the unit interval:"
+  let made = RadifStore.Section.make(
+    client.context,
+    ~under=document,
+    ~section={blocks: [{id: "a", value: line}], atoms: [], uses: []},
+    ~attached={parents: [{id: document, value: "a", param: Dict.make()}]},
+  )
+  await outcome(reply => client.upsert([RadifStore.Section.record(made)], reply))
+  await until(() => synced(client))
+  let read = () => binding.load(RadifStore.Section.one->at(made.entity.id))->loaded
+  await until(() => read()->Option.isSome)
+  let section = switch read() {
+  | Some(found) => Sections.make(~client, ~binding, ~rules=Dict.make(), ~images=ben.images, found)
+  | None => raise("Ben's client reads no section")
+  }
+  on.test.onTestFinished(_ => Sections.close(section))
 
   // The atom a scenario follows, its live atom, and what the paste answered.
   let atom: ref<option<TiliaEditor.Rule.atom>> = ref(None)
@@ -139,12 +158,9 @@ given1("Ben's course {string}", async (on, title: string) => {
   }
   let imagesOfCourse = () =>
     ben.binding.load(Radif.under(RadifStore.Image.klass)(document))->loaded->Option.getOr([])
-  // The pasted row, as the course's images hold it. A find on its id
-  // opened before the row is written would not hear the write.
   let pastedId = () =>
     answered.contents->Option.flatMap(answer => answer)->Option.flatMap(usedBy(_, "src"))
-  let pastedRow = () =>
-    pastedId()->Option.flatMap(id => imagesOfCourse()->Array.find(row => row.entity.id == id))
+  let pastedRow = () => pastedId()->Option.flatMap(id => image(ben.binding, id)->loaded)
 
   on.step("Ben is offline", () => ben.client.offline())
 
@@ -155,6 +171,14 @@ given1("Ben's course {string}", async (on, title: string) => {
       pushedBefore := ben.network.pushes
       let answer = ben.images.paste(file([bytesOf(name)], name, {"type": "image/png"}))
       answered := Some(answer)
+      answer->Option.forEach(({format, value, uses}) => {
+        let caret: Editor.Doc.point = {block: "a", offset: line->String.length}
+        TiliaEditor.View.act(section.state, section.storage, doc =>
+          doc
+          ->Editor.Edit.select(~anchor=caret, ~focus=caret)
+          ->Editor.Edit.embed(~atom="f2", ~block="b", ~format, ~value, ~uses)
+        )
+      })
       answer->Option.flatMap(usedBy(_, "src"))->Option.forEach(id => follow(id))
     },
   )
@@ -172,17 +196,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     )
   })
   on.step("every read has answered", async () =>
-    await until(() =>
-      switch pastedId() {
-      | Some(id) =>
-        pastedRow()->Option.isSome &&
-          switch image(ben.binding, id) {
-          | Loaded(_) | NoData(_) => true
-          | _ => false
-          }
-      | None => true
-      }
-    )
+    await until(() => pastedId()->Option.isNone || pastedRow()->Option.isSome)
   )
   on.step("the image leaves the section", () => ben.images.leave(followed()))
 
@@ -200,9 +214,11 @@ given1("Ben's course {string}", async (on, title: string) => {
   })
   on.step("Ben opens the course again", async () => {
     let text = src(followed())
-    // The paste writes its row only once the file is hashed and encrypted.
-    // A client closed before that loses the row, as a real reload would.
+    // The save writes the pasted row only once the file is hashed and
+    // encrypted. A client closed before that loses the row, as a real
+    // reload would.
     await until(() => pastedRow()->Option.isSome)
+    Sections.close(section)
     ben.client.close()
     let network = networked()
     network.holdingParts = true
@@ -358,6 +374,14 @@ given1("Ben's course {string}", async (on, title: string) => {
         row: {"title": string, "description": string, "width": string, "height": string},
       ) => (true, row["title"], row["description"], row["width"], row["height"]))
     expect(shown).toEqual(wanted->Array.get(0))
+  })
+  on.step("one push carries the section and the pasted image", async () => {
+    let id = section.section.entity.id
+    let since = () => ben.network.carried->Array.slice(~start=pushedBefore.contents)
+    await until(() => since()->Array.some(rows => rows->Array.includes(id)))
+    let first = since()->Array.find(rows => rows->Array.includes(id))
+    let pasted = pastedId()->Option.getOr("")
+    expect(first->Option.map(rows => rows->Array.includes(pasted))).toEqual(Some(true))
   })
   on.step("the pasted image has no parents", async () => {
     await until(() => pastedRow()->Option.isSome)
