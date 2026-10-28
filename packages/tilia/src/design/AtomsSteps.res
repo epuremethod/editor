@@ -5,8 +5,26 @@ open World
 // Steps for Atoms.feature. The view renders into jsdom, and the acts go
 // through it.
 
+// The typed text as a table shows it: each atom that differs from the row,
+// by itself or by one of its uses, as it stands, with all of its uses.
+let typedAtoms = (typed: Section.t, ~shown: Section.t) => {
+  let ids =
+    typed.atoms
+    ->Array.map(atom => atom.id)
+    ->Array.concat(typed.uses->Array.map(((key, _)) => key->String.split(".")->Array.getUnsafe(0)))
+    ->Array.reduce([], (ids, id) => ids->Array.includes(id) ? ids : ids->Array.concat([id]))
+  let atoms = shown.atoms->Array.filter(atom => ids->Array.includes(atom.id))
+  let uses =
+    shown.uses->Array.filter(((key, _)) =>
+      ids->Array.some(id => key->String.startsWith(id ++ "."))
+    )
+  (atoms, uses)
+}
+
 given1("a section", (on, table: array<array<string>>) => {
   let given = ref(sectionOf(table))
+  let givenAtoms: ref<array<Section.atom>> = ref([])
+  let givenUses: ref<array<Doc.use>> = ref([])
   let records: dict<record> = Tilia.tilia(Dict.make())
   let runs: array<run> = []
 
@@ -48,14 +66,14 @@ given1("a section", (on, table: array<array<string>>) => {
   // A landed row waits for its atoms, the next step, and lands with none
   // when no atoms follow.
   let landing: ref<option<array<Section.block>>> = ref(None)
-  let land = (atoms: array<Section.atom>) =>
+  let land = (atoms: array<Section.atom>, uses: array<Doc.use>) =>
     landing.contents->Option.forEach(blocks => {
       landing := None
       let (state, _) = ensure()
-      act(() => ignore(View.land(state, storage, {id: "s", blocks, atoms})))
+      act(() => ignore(View.land(state, storage, {id: "s", blocks, atoms, uses})))
     })
   let settled = () => {
-    land([])
+    land([], [])
     ensure()
   }
 
@@ -111,9 +129,15 @@ given1("a section", (on, table: array<array<string>>) => {
 
   on.step("its atoms", (table: array<array<string>>) =>
     switch landing.contents {
-    | Some(_) => land(atomsOf(table))
+    | Some(_) => land(atomsOf(table), usesOf(table))
     | None =>
-      given := {...given.contents, atoms: Storage.readAtoms(atomsOf(table))}
+      givenAtoms := atomsOf(table)
+      givenUses := usesOf(table)
+      given := {
+          ...given.contents,
+          atoms: Storage.readAtoms(givenAtoms.contents),
+          uses: givenUses.contents,
+        }
     }
   )
   on.step("the records", (table: array<array<string>>) => recordsOf(records, table))
@@ -145,9 +169,16 @@ given1("a section", (on, table: array<array<string>>) => {
     let (onChange, _) = editorOf(id)
     act(() => onChange({param: paramOf(param)}))
   })
-  on.step("the editor of atom {string} changes its text to {string}", (id: string, text: string) => {
-    let (onChange, _) = editorOf(id)
-    act(() => onChange({text: text}))
+  on.step(
+    "the editor of atom {string} writes its use {string} as {string}",
+    (id: string, slot: string, row: string) => {
+      let (onChange, _) = editorOf(id)
+      act(() => onChange({uses: Dict.fromArray([(`${id}.${slot}`, row)])}))
+    },
+  )
+  on.step("the section is saved", () => {
+    let (state, _) = settled()
+    act(() => View.save(state, storage))
   })
   on.step("the person presses {string} in the editor of atom {string}", (label: string, id: string) =>
     switch widgetOf(id)
@@ -177,8 +208,8 @@ given1("a section", (on, table: array<array<string>>) => {
     let (state, _) = settled()
     let shownOf = (id: string) =>
       switch (state.live.atoms->Dict.get(id), state.live.live->Dict.get(id)) {
-      | (Some({rule: "image"}), Some(value)) => shown(Obj.magic(value))
-      | (Some(_), Some(value)) => (Obj.magic(value): Rule.atom).text
+      | (Some({format: "image"}), Some(value)) => shown(Obj.magic(value))
+      | (Some(_), Some(value)) => shownValue((Obj.magic(value): Rule.atom).value)
       | _ => "nothing"
       }
     let expected = toRecords(table)->Array.map((row: liveRow) => (row.atom, row.live))
@@ -196,7 +227,7 @@ given1("a section", (on, table: array<array<string>>) => {
     expect(runs).toEqual(
       toRecords(table)->Array.map((row: runRow): run => {
         atom: row.atom,
-        source: row.source,
+        use: row.use,
         previous: row.previous,
       }),
     )
@@ -241,8 +272,10 @@ given1("a section", (on, table: array<array<string>>) => {
     )
   })
 
-  on.step("atom {string} draws {string}", (id: string, text: string) =>
-    expect(drawn(id)->textContent).toBe(text)
+  on.step("atom {string} draws missing {string}", (id: string, format: string) =>
+    expect(
+      drawn(id)->querySelector(".atom__missing")->Nullable.toOption->Option.map(textContent),
+    ).toEqual(Some(format))
   )
   on.step("atom {string} draws a placeholder", (id: string) => {
     let element = drawn(id)
@@ -294,10 +327,24 @@ given1("a section", (on, table: array<array<string>>) => {
 
   on.step("the typed text is", (table: array<array<string>>) => {
     let (state, _) = settled()
-    expect(Typed.typed(state.live.typed).atoms).toEqual(atomsOf(table))
+    expect(
+      typedAtoms(Typed.typed(state.live.typed), ~shown=Typed.shown(state.live.typed)),
+    ).toEqual((atomsOf(table), usesOf(table)))
   })
   on.step("the port receives nothing", () => {
     ignore(settled())
     expect(received.contents).toEqual([])
+  })
+  on.step("the port receives atom {string} as it came", (id: string) => {
+    ignore(settled())
+    let ofAtom = (section: Section.t) => (
+      section.atoms->Array.find(atom => atom.id == id),
+      section.uses->Array.filter(((key, _)) => key->String.startsWith(id ++ ".")),
+    )
+    let came: Section.t = {id: "s", blocks: [], atoms: givenAtoms.contents, uses: givenUses.contents}
+    switch received.contents->Array.last {
+    | Some(section) => expect(ofAtom(section)).toEqual(ofAtom(came))
+    | None => panic("The port received nothing")
+    }
   })
 })

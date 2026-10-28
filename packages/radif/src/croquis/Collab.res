@@ -136,10 +136,10 @@ let opening: array<Radif.entry<string>> = [
   {id: "f", value: ":: {{f1}}"},
 ]
 
-let openingAtoms: array<Radif.placed<string>> = [
+let openingAtoms: array<Radif.placed<Radif.custom>> = [
   {
     id: "f1",
-    value: "math\n\\emptyset \\in \\tau \\quad\\text{and}\\quad X \\in \\tau",
+    value: ("latex", String("\\emptyset \\in \\tau \\quad\\text{and}\\quad X \\in \\tau")),
     param: Dict.make(),
   },
 ]
@@ -156,7 +156,7 @@ let opened = (client: Client.t, standing: standing) => {
   let section = RadifStore.Section.make(
     client.context,
     ~under=document.entity.id,
-    ~section={blocks: opening, atoms: openingAtoms},
+    ~section={blocks: opening, atoms: openingAtoms, uses: []},
     ~attached={parents: [{id: document.entity.id, value: "a", param: Dict.make()}]},
   )
   outcome(reply =>
@@ -177,14 +177,20 @@ let sections = (binding: RadifTilia.t, ~document: Radif.id) =>
 type katexOptions = {displayMode: bool, throwOnError: bool}
 @module("katex") external renderToString: (string, katexOptions) => string = "renderToString"
 
-let math = TiliaEditor.Rule.make({
+let latex = TiliaEditor.Rule.make({
   param: TiliaEditor.Rule.raw,
   first: atom => atom,
   render: (atom, ~param as _, ~display) =>
     <span
       className="math"
       dangerouslySetInnerHTML={{
-        "__html": renderToString(atom.text, {displayMode: display, throwOnError: false}),
+        "__html": renderToString(
+          switch atom.value {
+          | String(text) => text
+          | _ => ""
+          },
+          {displayMode: display, throwOnError: false},
+        ),
       }}
     />,
 })
@@ -197,17 +203,21 @@ let measure = async file => {
   (width, height)
 }
 
-// The formula, and the image over the document's binding.
+// The formula, and the image over the document's binding. A replaced
+// image takes the row of the new file's paste.
 let rules = (images: Images.t) =>
   Dict.fromArray([
-    ("math", math),
+    ("latex", latex),
     (
       "image",
       TiliaEditor.Rule.make(
         TiliaEditor.Image.rule(
           ~loader=images.loader,
           ~leave=images.leave,
-          ~replace=file => images.paste(file)->Option.map(pasted => pasted.text),
+          ~replace=file =>
+            images.paste(file)->Option.flatMap(pasted =>
+              pasted.uses->Array.find(((slot, _)) => slot == "src")->Option.map(((_, row)) => row)
+            ),
         ),
       ),
     ),
@@ -366,7 +376,12 @@ let editing = (
       flush()
     }
   )
-  let _ = client.synced(synced => self.synced = synced)
+  let _ = client.state(state =>
+    self.synced = switch state {
+    | Offline | Pulling => false
+    | Refused(_) | Pushing | Synced => true
+    }
+  )
   // The deliveries are counted, and nothing else is done with them here.
   let _ = client.receives(delivery => {
     delivery.entities->Array.forEach(arrival =>

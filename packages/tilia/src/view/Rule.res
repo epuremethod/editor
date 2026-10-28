@@ -1,16 +1,29 @@
-// What the host knows about one kind of atom: how its param reads, the
+// What the host knows about one format of atom: how its param reads, the
 // live atom it starts from, how it loads, how it draws and, optionally, its
-// own editor. An atom names its rule by the first line of its text.
+// own editor. An atom names its rule by its format.
 
 // The atom as the editor holds it: one tilia object for each atom id,
-// written in place by every change.
-type atom = {id: string, mutable rule: string, mutable text: string, param: dict<string>}
+// written in place by every change. Its uses are the rows it shows, by key,
+// `<atom id>.<slot>`.
+type atom = {
+  id: string,
+  mutable format: string,
+  mutable value: JSON.t,
+  param: dict<string>,
+  uses: dict<string>,
+}
+
+// The key of an atom's use in a slot its rule names.
+let key = (atom: atom, slot: string) => atom.id ++ "." ++ slot
+
+// The row an atom shows in a slot, if it has one.
+let use = (atom: atom, slot: string) => atom.uses->Dict.get(key(atom, slot))
 
 type codec<'p> = {decode: dict<string> => 'p, encode: 'p => dict<string>}
 
-// A change from a rule's editor: a new text, a new param that replaces the
-// old one, or both.
-type change = {text?: string, param?: dict<string>}
+// A change from a rule's editor: a new value, a new param that replaces
+// the old one, new uses by key, or any of them.
+type change = {value?: JSON.t, param?: dict<string>, uses?: dict<string>}
 
 type rule<'a, 'p> = {
   param: codec<'p>,
@@ -21,6 +34,7 @@ type rule<'a, 'p> = {
   render: ('a, ~param: 'p, ~display: bool) => React.element,
   // A read-only editor opens and shows as always, and changes nothing.
   editor?: (
+    atom,
     'a,
     ~param: 'p,
     ~readonly: bool,
@@ -33,7 +47,7 @@ type rule<'a, 'p> = {
 }
 
 // A rule with its live atom and its param erased, so that one dict holds
-// the rules of every kind.
+// the rules of every format.
 type t = {
   first: atom => unknown,
   loader: option<(atom, unknown, unknown => unit) => unit>,
@@ -59,7 +73,14 @@ let make = (rule: rule<'a, 'p>): t => {
     rule.render(Obj.magic(live), ~param=rule.param.decode(atom.param), ~display),
   editor: rule.editor->Option.map(editor =>
     (atom: atom, live, ~readonly, ~onChange, ~onClose) =>
-      editor(Obj.magic(live), ~param=rule.param.decode(atom.param), ~readonly, ~onChange, ~onClose)
+      editor(
+        atom,
+        Obj.magic(live),
+        ~param=rule.param.decode(atom.param),
+        ~readonly,
+        ~onChange,
+        ~onClose,
+      )
   ),
   leave: rule.leave,
 }

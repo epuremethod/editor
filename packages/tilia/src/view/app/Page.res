@@ -10,7 +10,7 @@ let mintAtom = mintAtom(state)
 let collaborator = Collaborator.make(section)
 
 // An atom as a fixture writes it. An atom without a param has an empty one.
-type given = {@as("type") type_: string, text: string, param?: dict<string>}
+type given = {format: string, value: JSON.t, param?: dict<string>}
 
 // The hook a browser test drives: load a document in the notation with its
 // atoms, read it back in the notation, and read its atoms.
@@ -33,8 +33,8 @@ window->expose({
         ->Nullable.toOption
         ->Option.getOr(Dict.make())
         ->Dict.mapValues((atom): Doc.atom => {
-          type_: atom.type_,
-          text: atom.text,
+          format: atom.format,
+          value: atom.value,
           param: atom.param->Option.getOr(Dict.make()),
         }),
         editing: editing->Nullable.toOption,

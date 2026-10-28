@@ -18,8 +18,10 @@ Feature: Conflicts
   versions can be read and copied, not edited. A version that equals
   another says so, and the entry below says so too.
 
-  A block's version draws as a block. An atom's version draws through its
-  rule. A click on it opens its rule's editor, or the box, read-only.
+  A block's version draws as a block. An atom's version draws through the
+  rule of its format, with the uses of that version. A use belongs to its
+  atom: when the use `f2.src` differs, atom `f2` shows its versions. A
+  click on a version opens its rule's editor, or the box, read-only.
 
   For each entry, the view asks the host's merge for Your edit over the
   section as it stands. Where the merge answers a value, Your edit shows a
@@ -115,22 +117,22 @@ Feature: Conflicts
     When the person clicks the conflict pill
     Then the versions above block "a" are not editable
 
-  Scenario: An atom draws its versions through its rule
+  Scenario: An atom draws its versions through its rule, with each version's uses
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
       | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r63    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r63 |
     And the records
       | record | title      | description                        | width | height | bytes  |
       | r42    | cover.png  | Three open intervals cover [0, 1]. | 800   | 400    | device |
       | r57    | finite.png | Two of the intervals cover [0, 1]. | 800   | 400    | device |
       | r63    | arcs.png   | Four open arcs cover [0, 1].       | 800   | 400    | device |
     And its conflicts
-      | conflict | entry | id | before | your edit |
-      | 1        | atom  | f2 | r42    | r57       |
+      | conflict | entry | id     | before | your edit |
+      | 1        | use   | f2.src | r42    | r57       |
     When the person clicks the conflict pill
     Then atom "f2" shows above it
       | version   | draws an image described as        |
@@ -142,8 +144,8 @@ Feature: Conflicts
       | block | text                                   |
       | a     | The empty set and X are open: {{e1}}.║ |
     And its atoms
-      | atom | rule | source        |
-      | e1   | math | \{\} \in \tau |
+      | atom | format | value         | uses |
+      | e1   | latex  | \{\} \in \tau |      |
     And its conflicts
       | conflict | entry | id | before             | your edit            |
       | 1        | atom  | e1 | \emptyset \in \tau | \varnothing \in \tau |
@@ -158,11 +160,11 @@ Feature: Conflicts
       | a     | An open cover of the unit interval:║ |
       | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r63    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r63 |
     And its conflicts
-      | conflict | entry | id | before | your edit |
-      | 1        | atom  | f2 | r42    | r57       |
+      | conflict | entry | id     | before | your edit |
+      | 1        | use   | f2.src | r42    | r57       |
     When the person clicks the conflict pill
     And the person presses "left" in the editor of the "Your edit" version of atom "f2"
     Then the "Your edit" version of atom "f2" has no param

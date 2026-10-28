@@ -29,8 +29,9 @@ let act = (state: t, storage: Section.storage, edit: Doc.t => Doc.t): t => {
 let differs = (held, entry, ~key) =>
   held->Array.find(other => key(other) == key(entry)) != Some(entry)
 
-// The blocks and atoms that differ from the row, in the document's order.
-// An atom differs by its text or by its param.
+// The blocks, atoms and uses that differ from the row, in the document's
+// order. An atom differs by its format, its value or its param, and a use
+// by its row.
 let typed = (state: t): Section.t => {
   let section = shown(state)
   {
@@ -39,6 +40,7 @@ let typed = (state: t): Section.t => {
     atoms: section.atoms->Array.filter(
       differs(state.row.atoms, _, ~key=(atom: Section.atom) => atom.id),
     ),
+    uses: section.uses->Array.filter(differs(state.row.uses, _, ~key=((key, _)) => key)),
   }
 }
 
@@ -82,8 +84,11 @@ let land = (state: t, storage: Section.storage, remote: Section.t): t => {
   }
   let editing = switch state.doc.editing {
   | Some({atom, offset}) =>
-    switch (state.doc.atoms->Dict.get(atom), doc.atoms->Dict.get(atom)) {
-    | (Some(was), Some(is)) => Some({Doc.atom, offset: mapped(offset, ~old=was.text, ~new=is.text)})
+    switch (
+      state.doc.atoms->Dict.get(atom)->Option.flatMap(Doc.textOf),
+      doc.atoms->Dict.get(atom)->Option.flatMap(Doc.textOf),
+    ) {
+    | (Some(old), Some(new)) => Some({Doc.atom, offset: mapped(offset, ~old, ~new)})
     | _ => None
     }
   | None => None

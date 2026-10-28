@@ -3,11 +3,13 @@ open RadifDb.Data
 open Radif.Query
 
 // The radif side of an image: `paste` makes a row of `Image` from a pasted
-// file, and `loader` brings an image from its row and its bytes. A pasted
-// image is a draft under the document, since it has no description yet,
-// and carries no `Attached`: the atom names it. The blob of each image
-// this device pasted stays on screen as its source, from the paste until
-// the image leaves the section, so it never blinks. The loader follows
+// file, and `loader` brings the image of an atom's use `src` from its row
+// and its bytes. A pasted image stands under the document: the section
+// that shows it stands, and a standing row references no draft (radif's
+// D27). Its required description is a generated name. It carries no
+// `Attached`: the use names it. The blob of each image this device pasted
+// stays on screen as its source, from the paste until the image leaves
+// the section, so it never blinks. The loader follows
 // what radif says of the bytes: an upload draws the file with its
 // progress, and a download draws a placeholder with its own.
 
@@ -51,6 +53,21 @@ let uploadOf = (state: Transfer.Upload.t): TiliaEditor.Image.upload =>
 // What a required `Bytes` field holds before the blob is kept.
 let blank: Radif.bytes = {object: "", key: "", digest: "", size: 0.0, media: ""}
 
+let generated = /^paste(\d+)$/
+
+// The number of a generated name, `paste07` is 7, or 0 for any other.
+let numberOf = (description: string) =>
+  switch generated->RegExp.exec(description) {
+  | Some(found) =>
+    found
+    ->RegExp.Result.matches
+    ->Array.get(0)
+    ->Option.flatMap(x => x)
+    ->Option.flatMap(digits => Int.fromString(digits))
+    ->Option.getOr(0)
+  | None => 0
+  }
+
 let make = (
   ~client: Client.t,
   ~binding: RadifTilia.t,
@@ -58,6 +75,28 @@ let make = (
   ~measure: TiliaEditor.Browser.file => promise<(int, int)>,
 ): t => {
   let pasted: dict<string> = Dict.make()
+  // The rows this device pasted and has not written yet. A loader reads
+  // it, so it runs again once the row is written.
+  let unwritten: dict<bool> = Tilia.tilia(Dict.make())
+  // The names this binding gave, so that a second paste before the first
+  // row is read back takes the next number.
+  let names: array<string> = []
+
+  // `paste01` for the first image the document holds, then one past the
+  // highest generated name among its images and the names given here.
+  let nextName = () => {
+    let held = switch binding.load(Radif.under(RadifStore.Image.klass)(document)) {
+    | Loaded({data}) => data->Array.map(image => image.described.description)
+    | _ => []
+    }
+    let next =
+      held
+      ->Array.concat(names)
+      ->Array.reduce(0, (top, description) => Math.Int.max(top, numberOf(description))) + 1
+    let named = "paste" ++ next->Int.toString->String.padStart(2, "0")
+    names->Array.push(named)
+    named
+  }
 
   // Each run of a loader, by atom id: a check that a later run overtook
   // sets nothing.
@@ -92,19 +131,20 @@ let make = (
         ~under=document,
         ~document={extension: file->media->String.slice(~start=6)},
         ~file={bytes: blank},
-        ~described={description: ""},
+        ~described={description: nextName()},
         ~sized={width: 0.0, height: 0.0},
         ~titled={title: file->name},
-        ~draft={by: [{id: client.context.author, value: ""}], state: "draft"},
       )
       let id = row.entity.id
       pasted->Dict.set(id, createObjectURL(file))
+      unwritten->Dict.set(id, true)
       let written = async () => {
         let (width, height) = await measure(file)
         let bytes = await outcome(reply => client.bytes(~row=id, Obj.magic(file), reply))
         row.file = {bytes: bytes}
         row.sized = {width: Int.toFloat(width), height: Int.toFloat(height)}
         await outcome(reply => client.upsert([RadifStore.Image.record(row)], reply))
+        unwritten->Dict.delete(id)
       }
       written()
       ->Promise.catch(error => {
@@ -112,15 +152,16 @@ let make = (
         Promise.resolve()
       })
       ->ignore
-      Some({TiliaEditor.View.rule: "image", text: id})
+      Some({TiliaEditor.View.format: "image", value: String(""), uses: [("src", id)]})
     }
 
   let loader = (atom: TiliaEditor.Rule.atom, previous: TiliaEditor.Image.t, set) => {
-    let id = atom.text
+    let id = TiliaEditor.Rule.use(atom, "src")->Option.getOr("")
     let blob = pasted->Dict.get(id)
     let run = runs->Dict.get(atom.id)->Option.getOr(0) + 1
     runs->Dict.set(atom.id, run)
-    let current = () => runs->Dict.get(atom.id) == Some(run) && atom.text == id
+    let current = () =>
+      runs->Dict.get(atom.id) == Some(run) && TiliaEditor.Rule.use(atom, "src") == Some(id)
     unfollow(atom.id)
     let uploading = meta =>
       blob->Option.forEach(src =>
@@ -129,10 +170,18 @@ let make = (
     // A no match claims fresh only while the client is in step, and then
     // the row is absent. Out of step it claims partial: the row may still
     // be on its way.
-    let row = switch binding.load(RadifStore.Image.one->withDrafts->at(id)) {
-    | Loaded({data}) => Ok(Some(data))
-    | NoData({reason: NoMatch({claim: Fresh})}) => Ok(None)
-    | _ => Error()
+    // An atom with no use names no row. A row this device pasted is read
+    // once it is written: a find on an id that answered no match does not
+    // hear a standing row written there on this device.
+    let found =
+      id == "" || unwritten->Dict.get(id) == Some(true)
+        ? None
+        : Some(binding.load(RadifStore.Image.one->withDrafts->at(id)))
+    let row = switch found {
+    | None => Ok(None)
+    | Some(Loaded({data})) => Ok(Some(data))
+    | Some(NoData({reason: NoMatch({claim: Fresh})})) => Ok(None)
+    | Some(_) => Error()
     }
     switch row {
     // A pasted row is written once its size and bytes are known: until
@@ -230,12 +279,14 @@ let make = (
   let leave = (atom: TiliaEditor.Rule.atom) => {
     unfollow(atom.id)
     release(atom.id)
-    pasted
-    ->Dict.get(atom.text)
-    ->Option.forEach(url => {
-      revokeObjectURL(url)
-      pasted->Dict.delete(atom.text)
-    })
+    TiliaEditor.Rule.use(atom, "src")->Option.forEach(id =>
+      pasted
+      ->Dict.get(id)
+      ->Option.forEach(url => {
+        revokeObjectURL(url)
+        pasted->Dict.delete(id)
+      })
+    )
   }
 
   {paste, loader, leave, pasted}

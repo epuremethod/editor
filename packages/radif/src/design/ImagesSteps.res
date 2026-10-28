@@ -15,12 +15,9 @@ open! World
 @new
 external file: (array<Uint8Array.t>, string, {"type": string}) => TiliaEditor.Browser.file =
   "File"
-@new external encoder: unit => {"encode": string => Uint8Array.t} = "TextEncoder"
-@new external blob: (array<Uint8Array.t>, {"type": string}) => Blobs.blob = "Blob"
 @module("react-dom/server")
 external markup: React.element => string = "renderToStaticMarkup"
 
-let bytesOf = (name: string) => encoder()["encode"](`the bytes of ${name}`)
 
 // Ben's device as the course sees it now. Opening the course again
 // replaces each part.
@@ -33,6 +30,13 @@ type ben = {
 
 let image = (binding: RadifTilia.t, id) =>
   binding.load(RadifStore.Image.one->withDrafts->at(id))
+
+// The row an atom shows in the slot `src`, or the empty id.
+let src = (atom: TiliaEditor.Rule.atom) => TiliaEditor.Rule.use(atom, "src")->Option.getOr("")
+
+// The row a paste answers in a slot.
+let usedBy = (pasted: TiliaEditor.View.pasted, slot) =>
+  pasted.uses->Array.find(((name, _)) => name == slot)->Option.map(((_, row)) => row)
 
 given1("Ben's course {string}", async (on, title: string) => {
   let network = networked()
@@ -71,23 +75,27 @@ given1("Ben's course {string}", async (on, title: string) => {
   // gives them.
   let other: ref<option<(Client.t, RadifTilia.t)>> = ref(None)
   let rows: dict<RadifStore.Image.t> = Dict.make()
+  // The other device writes under the course, so it waits until a pull
+  // has brought the course.
   let otherDevice = async () =>
     switch other.contents {
     | Some(opened) => opened
     | None =>
       let opened = await opens()
-      let (device, _) = opened
+      let (device, theirs) = opened
       on.test.onTestFinished(_ => device.close())
+      await until(() => theirs.load(RadifStore.Document.one->at(document))->loaded->Option.isSome)
       other := Some(opened)
       opened
     }
 
-  let follow = (id: string) => {
+  let follow = (~slot="src", id: string) => {
     let followed: TiliaEditor.Rule.atom = Tilia.tilia({
       TiliaEditor.Rule.id: "f2",
-      rule: "image",
-      text: id,
+      format: "image",
+      value: String(""),
       param: Dict.make(),
+      uses: Dict.fromArray([(`f2.${slot}`, id)]),
     })
     let {loader} = ben.images
     let held = Tilia.tilia({
@@ -116,7 +124,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     | Some([_, Some(src)]) => Some(src)
     | _ => None
     }
-  let pastedUrl = () => ben.images.pasted->Dict.get(followed().text)
+  let pastedUrl = () => ben.images.pasted->Dict.get(src(followed()))
   let idOf = name =>
     switch rows->Dict.get(name) {
     | Some(row) => row.entity.id
@@ -125,17 +133,18 @@ given1("Ben's course {string}", async (on, title: string) => {
   let named = name => {
     let row = rows->Dict.get(name)
     switch (row, atom.contents) {
-    | (Some(row), Some(atom)) if atom.text == row.entity.id => ()
-    | _ => raise(`the atom does not name ${name}`)
+    | (Some(row), Some(atom)) if src(atom) == row.entity.id => ()
+    | _ => raise(`the atom's use "src" does not name ${name}`)
     }
   }
   let imagesOfCourse = () =>
     ben.binding.load(Radif.under(RadifStore.Image.klass)(document))->loaded->Option.getOr([])
+  // The pasted row, as the course's images hold it. A find on its id
+  // opened before the row is written would not hear the write.
+  let pastedId = () =>
+    answered.contents->Option.flatMap(answer => answer)->Option.flatMap(usedBy(_, "src"))
   let pastedRow = () =>
-    switch answered.contents {
-    | Some(Some({text})) => image(ben.binding, text)->loaded
-    | _ => None
-    }
+    pastedId()->Option.flatMap(id => imagesOfCourse()->Array.find(row => row.entity.id == id))
 
   on.step("Ben is offline", () => ben.client.offline())
 
@@ -146,7 +155,7 @@ given1("Ben's course {string}", async (on, title: string) => {
       pushedBefore := ben.network.pushes
       let answer = ben.images.paste(file([bytesOf(name)], name, {"type": "image/png"}))
       answered := Some(answer)
-      answer->Option.forEach(({text}) => follow(text))
+      answer->Option.flatMap(usedBy(_, "src"))->Option.forEach(id => follow(id))
     },
   )
   on.step("Ben pastes the file {string}", (name: string) => {
@@ -164,13 +173,14 @@ given1("Ben's course {string}", async (on, title: string) => {
   })
   on.step("every read has answered", async () =>
     await until(() =>
-      switch answered.contents {
-      | Some(Some({text})) =>
-        switch image(ben.binding, text) {
-        | Loaded(_) | NoData(_) => true
-        | _ => false
-        }
-      | _ => true
+      switch pastedId() {
+      | Some(id) =>
+        pastedRow()->Option.isSome &&
+          switch image(ben.binding, id) {
+          | Loaded(_) | NoData(_) => true
+          | _ => false
+          }
+      | None => true
       }
     )
   )
@@ -189,7 +199,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     await until(() => ben.network.holdingParts)
   })
   on.step("Ben opens the course again", async () => {
-    let text = followed().text
+    let text = src(followed())
     // The paste writes its row only once the file is hashed and encrypted.
     // A client closed before that loses the row, as a real reload would.
     await until(() => pastedRow()->Option.isSome)
@@ -206,7 +216,9 @@ given1("Ben's course {string}", async (on, title: string) => {
     follow(text)
   })
 
-  on.step("an atom names the row {string} that no pull has brought", async (name: string) => {
+  on.step(
+    "an atom's use {string} names the row {string} that no pull has brought",
+    async (slot: string, name: string) => {
     let (device, _) = await otherDevice()
     rows->Dict.set(
       name,
@@ -221,9 +233,9 @@ given1("Ben's course {string}", async (on, title: string) => {
       ),
     )
     ben.client.offline()
-    follow(idOf(name))
+    follow(~slot, idOf(name))
   })
-  on.step("an atom names the row {string}", async (name: string) => {
+  on.step("an atom's use {string} names the row {string}", async (slot: string, name: string) => {
     let (device, _) = await otherDevice()
     rows->Dict.set(
       name,
@@ -238,7 +250,7 @@ given1("Ben's course {string}", async (on, title: string) => {
       ),
     )
     ben.network.holding = true
-    follow(idOf(name))
+    follow(~slot, idOf(name))
   })
   on.step("the pull answers that {string} does not exist", async (name: string) => {
     named(name)
@@ -267,7 +279,7 @@ given1("Ben's course {string}", async (on, title: string) => {
       row.draft = Some({by: [{id: device.context.author, value: ""}], state: "draft"})
     }
     await outcome(reply => device.upsert([RadifStore.Image.record(row)], reply))
-    await until(() => device.status() == Clear)
+    await until(() => synced(device))
     await until(() => drawn()->String.includes("aspect-ratio") || source()->Option.isSome)
   }
   on.step(
@@ -302,32 +314,49 @@ given1("Ben's course {string}", async (on, title: string) => {
     )
   })
 
-  on.step("the paste answers an atom of rule {string}", (rule: string) =>
-    expect(answered.contents->Option.flatMap(answer => answer)->Option.map(({rule}) => rule)).toEqual(
-      Some(rule),
-    )
+  on.step("the paste answers an atom of format {string}", (format: string) =>
+    expect(
+      answered.contents->Option.flatMap(answer => answer)->Option.map(({format}) => format),
+    ).toEqual(Some(format))
   )
-  on.step("its text is the id of a new row of Image", async () => {
+  on.step("its use {string} is the id of a new row of Image", async (slot: string) => {
     await until(() => pastedRow()->Option.isSome)
-    expect(pastedRow()->Option.map(row => row.entity.id)).toEqual(
-      answered.contents->Option.flatMap(answer => answer)->Option.map(({text}) => text),
+    let used = answered.contents->Option.flatMap(answer => answer)->Option.flatMap(usedBy(_, slot))
+    expect(used->Option.isSome).toBe(true)
+    expect(pastedRow()->Option.map(row => row.entity.id)).toEqual(used)
+  })
+  on.step("the course holds an image described {string}", async (description: string) => {
+    let row = RadifStore.Image.make(
+      ben.client.context,
+      ~under=document,
+      ~document={extension: "png"},
+      ~file={bytes: Images.blank},
+      ~described={description: description},
+      ~sized={width: 800.0, height: 400.0},
+      ~titled={title: "cover.png"},
+    )
+    let cover = blob([bytesOf("cover.png")], {"type": "image/png"})
+    let bytes = await outcome(reply => ben.client.bytes(~row=row.entity.id, cover, reply))
+    row.file = {bytes: bytes}
+    await outcome(reply => ben.client.upsert([RadifStore.Image.record(row)], reply))
+    await until(() =>
+      imagesOfCourse()->Array.some(image => image.described.description == description)
     )
   })
-  on.step("the course holds an image draft", async (table: array<array<string>>) => {
+  on.step("the course holds a standing image", async (table: array<array<string>>) => {
     await until(() => pastedRow()->Option.isSome)
     let shown =
       pastedRow()->Option.map(row => (
-        row.draft->Option.isSome,
+        row.draft->Option.isNone,
         row.titled.title,
+        row.described.description,
         Float.toString(row.sized.width),
         Float.toString(row.sized.height),
       ))
-    let wanted = toRecords(table)->Array.map((row: {"title": string, "width": string, "height": string}) => (
-      true,
-      row["title"],
-      row["width"],
-      row["height"],
-    ))
+    let wanted =
+      toRecords(table)->Array.map((
+        row: {"title": string, "description": string, "width": string, "height": string},
+      ) => (true, row["title"], row["description"], row["width"], row["height"]))
     expect(shown).toEqual(wanted->Array.get(0))
   })
   on.step("the pasted image has no parents", async () => {
@@ -376,7 +405,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     ).toBe(true)
   )
   on.step("the pasted file is released", () =>
-    expect(ben.images.pasted->Dict.get(followed().text)).toEqual(None)
+    expect(ben.images.pasted->Dict.get(src(followed()))).toEqual(None)
   )
   on.step("the image {string} draws a placeholder", (name: string) => {
     named(name)

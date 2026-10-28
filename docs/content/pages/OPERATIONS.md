@@ -38,27 +38,32 @@ Hello world
 - The act is a word, with its argument in parentheses: `backspace`,
   `delete`, `enter`, `bold`, `italic`, `code`, `link(/open-sets)`,
   `heading(2)`, `paragraph`, `item`, `display`, `moveUp`, `moveDown`,
-  `paste(...)`, `insert(math, U \in \tau)`, `edit(a8f1, U \in \tau)`,
-  `embed(image, r42)`, `place(f2, width=50%, rotate=90)` and
+  `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
+  `embed(image, src=r42)`, `use(f2.src, r57)`,
+  `place(f2, width=50%, rotate=90)` and
   `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
   none are read in it. The argument of `paste` is a document in the notation,
   one line per pasted block.
 - A scenario may carry `atoms`, the section's dictionary beside its
-  blocks: an id, a type and a text. `atomsAfter` says what it holds after
-  the act, and when absent the atoms are not compared. An atom the act
-  mints takes `e1`, then `e2`. A pipe in an atom's text is the caret of
-  the box under it, so the box is open on that atom at that offset.
-  The course writes a literal bar as `\lvert` or `\mid`.
+  blocks: an id, a format and a value. A value is a string or any other
+  value, such as a dictionary. `atomsAfter` says what it holds after the
+  act, and when absent the atoms are not compared. An atom the act mints
+  takes `e1`, then `e2`. A pipe in an atom's string value is the caret of
+  the box under it, so the box is open on that atom at that offset. The
+  course writes a literal bar as `\lvert` or `\mid`.
 - An atom may carry a `param`: a dictionary of texts, such as
   `{width: 50%}`. An atom without one has an empty param.
+- A scenario may carry `uses`, the rows the atoms show: each under its
+  key, the atom's id and a slot, such as `f2.src: r42`. `usesAfter` says
+  what they are after the act, and when absent the uses are not compared.
 - An id between double braces in a line, such as `{{`a8f1`}}`, is a
   reference: characters of the plain text under a mark of its own. It is
   read before the selection markers, so a selection may open right before
   one and close right after it. A line that starts with `:: ` is a display
   block, which holds one reference alone. A card draws a reference as the
-  editor does, the atom rendered by its type, and never as its characters.
+  editor does, the atom rendered by its format, and never as its characters.
 
 The text of every scenario comes from one course on topology. The course
 needs what the editor finds hard: inline math, LaTeX blocks, letters composed
@@ -176,24 +181,26 @@ leaves the list, and backspace at the start of an item turns it into prose.
 ## Reference
 
 A reference holds an atom in a block: the id between double braces, under a
-mark of its own. The editor draws the atom by its type, and the browser may
-not edit it. The caret never sits inside an atom.
-What the arrows do at one is the type's to say. A type that enters, such as
-a formula, opens its box: right before the atom opens it with the caret at
-the start of the source, and left after the atom opens it at the end. Inside
-the box the arrows move through the source, and at its edges they leave it,
-after the atom on the right and before it on the left. Escape leaves after
-the atom. A type with a widget of its own, such as a video, is skipped whole,
-and so is a reference to no atom. Typing beside an atom lands outside it,
+mark of its own. The editor draws the atom by its format, and the browser
+may not edit it. The caret never sits inside an atom.
+What the arrows do at one is the format's to say. A format that enters,
+such as a formula, opens its box on a value that is a string: right before
+the atom opens it with the caret at the start of the source, and left after
+the atom opens it at the end. Inside the box the arrows move through the
+source, and at its edges they leave it, after the atom on the right and
+before it on the left. Escape leaves after the atom. A format with a widget
+of its own, such as a video, is skipped whole, and so is a reference to no
+atom. Typing beside an atom lands outside it,
 and a mark toggled over a range that holds one covers it whole. Backspace
 after an atom selects it, and delete before one does the same, so nothing
 invisible is ever removed; the next backspace removes it and leaves its
-atom in the section. `edit` changes the text of an atom and no block, and
-in an open box it leaves the caret after what was typed. `insert` mints an
-atom and places its reference at the caret; in the editor it is Cmd+M, and
-the box takes the source. A pasted reference copies its atom under a new
-id, so two references never share one atom by accident, and a reference to
-an atom the section does not hold stays as it is.
+atom in the section. `edit` sets the value of an atom to a string and
+changes no block, and in an open box it leaves the caret after what was
+typed. `insert` mints an atom and places its reference at the caret; in the
+editor it is Cmd+M, and the box takes the source. A pasted reference copies
+its atom under a new id, with its param and its uses, so two references
+never share one atom by accident, and a reference to an atom the section
+does not hold stays as it is.
 
 {{referenceOps}}
 
@@ -202,7 +209,7 @@ an atom the section does not hold stays as it is.
 A display is a block form, beside paragraph, heading and item: it holds one
 reference alone and draws it as a block. A formula on its own line is a
 display, and the same formula in a sentence is inline; the atom is the same
-and its type says how it draws in each place. Only a block holding one
+and its format says how it draws in each place. Only a block holding one
 reference alone takes the form, and a block that no longer does, after any
 edit, is prose again. Backspace at the start of a display joins it to the
 paragraph above and its atom lands inline. Enter at its end opens a
@@ -217,17 +224,24 @@ contains the caret. The text of that block stays whole, and a selection
 stays as text. An empty paragraph becomes the display block itself and
 keeps its id. The caret lands after the atom, and an open box closes. The
 core never makes the atom: the code that fills the port makes it, from a
-pasted file, and the core places it. `embed` knows no image, and it serves
-any atom that draws as a block.
+pasted file, and the core places it. The atom's uses come by slot, and the
+core writes each under the atom's key: `embed(image, src=r42)` writes
+`e1.src`. `embed` knows no image, and it serves any atom that draws as a
+block.
 
 {{embedOps}}
 
 ## Place
 
-An atom has a param beside its text: a dictionary of texts that the app
+An atom has a param beside its value: a dictionary of texts that the app
 owns, such as the width of an image. `place` replaces the whole param of
-an atom. It changes no block and no text.
+an atom. It changes no block and no value.
 The core never reads a key. It stores the param, compares it and hands it
 to the port, and a pasted reference copies it with its atom.
+
+An atom holds no row id. The rows it shows are its uses, each under the
+atom's key and a slot its rule names. `use` writes the row under one key
+and leaves the other keys. It changes no block. Removing a reference keeps
+its atom and the atom's uses.
 
 {{placeOps}}

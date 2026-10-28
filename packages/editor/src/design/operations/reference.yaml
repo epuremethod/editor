@@ -4,95 +4,95 @@ background:
 examples:
   - scenario: right before a formula enters its box, with the caret at the start of the source
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set |{{a8f1}} is open by definition.
     when: ->
     after: |
       A set |{{a8f1}} is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: '|U \in \tau'}
+      a8f1: {format: latex, value: '|U \in \tau'}
 
   - scenario: right inside the box moves the caret one character
     atoms:
-      a8f1: {type: math, text: '|U \in \tau'}
+      a8f1: {format: latex, value: '|U \in \tau'}
     before: |
       A set |{{a8f1}} is open by definition.
     when: ->
     after: |
       A set |{{a8f1}} is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U| \in \tau'}
+      a8f1: {format: latex, value: 'U| \in \tau'}
 
   - scenario: right at the end of the source leaves the box, after the atom
     atoms:
-      a8f1: {type: math, text: 'U \in \tau|'}
+      a8f1: {format: latex, value: 'U \in \tau|'}
     before: |
       A set |{{a8f1}} is open by definition.
     when: ->
     after: |
       A set {{a8f1}}| is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
 
   - scenario: left after a formula enters its box, with the caret at the end of the source
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{a8f1}}| is open by definition.
     when: <-
     after: |
       A set {{a8f1}}| is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau|'}
+      a8f1: {format: latex, value: 'U \in \tau|'}
 
   - scenario: left at the start of the source leaves the box, before the atom
     atoms:
-      a8f1: {type: math, text: '|U \in \tau'}
+      a8f1: {format: latex, value: '|U \in \tau'}
     before: |
       A set {{a8f1}}| is open by definition.
     when: <-
     after: |
       A set |{{a8f1}} is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
 
   - scenario: escape leaves the box after the atom
     atoms:
-      a8f1: {type: math, text: 'U| \in \tau'}
+      a8f1: {format: latex, value: 'U| \in \tau'}
     before: |
       A set |{{a8f1}} is open by definition.
     when: escape
     after: |
       A set {{a8f1}}| is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
 
   - scenario: an edit in the box leaves the caret after what was typed
     atoms:
-      a8f1: {type: math, text: '|U \in \tau'}
+      a8f1: {format: latex, value: '|U \in \tau'}
     before: |
       A set |{{a8f1}} is open by definition.
     when: 'edit(a8f1, U \subseteq X)'
     after: |
       A set |{{a8f1}} is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U \subseteq X|'}
+      a8f1: {format: latex, value: 'U \subseteq X|'}
 
   - scenario: right before an atom of a type with a widget skips it whole
     atoms:
-      b2c3: {type: video, text: '{"row": "0f3a9c1e2b4d6a7f", "width": "wide"}'}
+      b2c3: {format: video, value: ''}
     before: |
       Watch |{{b2c3}} before the proof.
     when: ->
     after: |
       Watch {{b2c3}}| before the proof.
     atomsAfter:
-      b2c3: {type: video, text: '{"row": "0f3a9c1e2b4d6a7f", "width": "wide"}'}
+      b2c3: {format: video, value: ''}
 
   - scenario: left after an atom of a type with a widget skips it whole
     atoms:
-      b2c3: {type: video, text: '{"row": "0f3a9c1e2b4d6a7f", "width": "wide"}'}
+      b2c3: {format: video, value: ''}
     before: |
       Watch {{b2c3}}| before the proof.
     when: <-
@@ -108,7 +108,7 @@ examples:
 
   - scenario: a letter typed after a reference lands outside it
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{a8f1}}| is open by definition.
     when: "input(A set {{a8f1}},| is open by definition.)"
@@ -117,7 +117,7 @@ examples:
 
   - scenario: a letter typed before a reference lands outside it
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set |{{a8f1}} is open by definition.
     when: "input(A set U, |{{a8f1}} is open by definition.)"
@@ -126,7 +126,7 @@ examples:
 
   - scenario: backspace after a reference selects it
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{a8f1}}| is open by definition.
     when: backspace
@@ -135,18 +135,18 @@ examples:
 
   - scenario: backspace over a selected reference removes it and keeps its atom
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{{a8f1}}} is open by definition.
     when: backspace
     after: |
       A set | is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
 
   - scenario: delete before a reference selects it
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set |{{a8f1}} is open by definition.
     when: delete
@@ -155,7 +155,7 @@ examples:
 
   - scenario: a selection across a reference removes it with the rest
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A {set {{a8f1}} is} open by definition.
     when: backspace
@@ -164,7 +164,7 @@ examples:
 
   - scenario: enter beside a reference splits around it
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{a8f1}}| is open by definition.
     when: enter
@@ -174,7 +174,7 @@ examples:
 
   - scenario: a join keeps a reference whole
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{a8f1}}
       |is open by definition.
@@ -184,7 +184,7 @@ examples:
 
   - scenario: bold over a selection holding a reference covers it whole
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       {A set {{a8f1}} is open} by definition.
     when: bold
@@ -193,7 +193,7 @@ examples:
 
   - scenario: bold pending after a reference does not reach into it
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{a8f1}}| is open by definition.
     when: [bold, "input(A set {{a8f1}}U| is open by definition.)"]
@@ -202,71 +202,76 @@ examples:
 
   - scenario: edit changes the text of an atom and no block
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       A set {{a8f1}}| is open by definition.
     when: 'edit(a8f1, U \subseteq X)'
     after: |
       A set {{a8f1}}| is open by definition.
     atomsAfter:
-      a8f1: {type: math, text: 'U \subseteq X'}
+      a8f1: {format: latex, value: 'U \subseteq X'}
 
   - scenario: insert mints an atom and places its reference at the caret
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       Every open ball | is open.
-    when: "insert(math, B(x, r))"
+    when: "insert(latex, B(x, r))"
     after: |
       Every open ball {{e1}}| is open.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
-      e1: {type: math, text: 'B(x, r)'}
+      a8f1: {format: latex, value: 'U \in \tau'}
+      e1: {format: latex, value: 'B(x, r)'}
 
   - scenario: insert over a selection replaces it
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       Every open ball {B} is open.
-    when: "insert(math, B(x, r))"
+    when: "insert(latex, B(x, r))"
     after: |
       Every open ball {{e1}}| is open.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
-      e1: {type: math, text: 'B(x, r)'}
+      a8f1: {format: latex, value: 'U \in \tau'}
+      e1: {format: latex, value: 'B(x, r)'}
 
   - scenario: pasting a reference copies its atom under a new id
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       Both | are open.
     when: "paste({{a8f1}} and {{a8f1}})"
     after: |
       Both {{e1}} and {{e2}}| are open.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
-      e1: {type: math, text: 'U \in \tau'}
-      e2: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
+      e1: {format: latex, value: 'U \in \tau'}
+      e2: {format: latex, value: 'U \in \tau'}
 
   - scenario: pasting a reference to an unknown atom keeps it dangling
     atoms:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       See | for the proof.
     when: "paste({{zz99}})"
     after: |
       See {{zz99}}| for the proof.
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
+      a8f1: {format: latex, value: 'U \in \tau'}
 
-  - scenario: a pasted reference copies its atom's param
+  - scenario: a pasted reference copies its atom's param and uses
     atoms:
-      f2: {type: image, text: r42, param: {width: 50%}}
+      f2: {format: image, value: '', param: {width: 50%}}
+    uses:
+      f2.src: r42
     before: |
       The same cover, drawn again: |
     when: "paste({{f2}})"
     after: |
       The same cover, drawn again: {{e1}}|
     atomsAfter:
-      f2: {type: image, text: r42, param: {width: 50%}}
-      e1: {type: image, text: r42, param: {width: 50%}}
+      f2: {format: image, value: '', param: {width: 50%}}
+      e1: {format: image, value: '', param: {width: 50%}}
+    usesAfter:
+      f2.src: r42
+      e1.src: r42

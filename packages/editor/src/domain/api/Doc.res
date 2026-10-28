@@ -30,20 +30,33 @@ type point = {block: id, offset: int}
 // has one state per side, and `pending` says which.
 type selection = {anchor: point, focus: point, pending: array<kind>}
 
-// An atom: a type the host knows, a text the type reads, and a param the
-// app owns. A formula is an atom of type math whose text is its LaTeX
-// source. The core knows no type and reads no key of a param.
-type atom = {@as("type") type_: string, text: string, param: dict<string>}
+// An atom: the name of a format the host knows, a value of the format's
+// shape, and a param the app owns. A formula is an atom of format latex
+// whose value is its LaTeX source as a string. The core knows no format,
+// reads no value but a string, and reads no key of a param.
+type atom = {format: string, value: JSON.t, param: dict<string>}
+
+// The text the box edits: the atom's value when it is a string.
+let textOf = (atom: atom) =>
+  switch atom.value {
+  | String(text) => Some(text)
+  | _ => None
+  }
 
 // The box: an atom whose source is being edited, and the caret in it. It
 // exists only for a type that enters. The block selection stays where the
 // box was entered from, and the atom caret is the live one.
 type editing = {atom: id, offset: int}
 
+// A use: the key `<atom id>.<slot>` and the id of the row the atom shows
+// there. An atom holds no row id, and one row may stand under two keys.
+type use = (string, string)
+
 type t = {
   blocks: array<block>,
   selection: option<selection>,
   atoms: dict<atom>,
+  uses: array<use>,
   editing: option<editing>,
 }
 

@@ -34,7 +34,9 @@ let whichOf = (label: string) =>
   }
 
 // One version: the section with each row's value over its entry, an
-// absent value removing it. An atom keeps the section's rule and param.
+// absent value removing it. A block's value is its line, an atom's its
+// value as a string, and a use's its row. An atom keeps the section's
+// format and param, and is a formula when the section lacks it.
 let versionOf = (section: Section.t, rows: array<conflictRow>, ~pick): Section.t =>
   rows->Array.reduce(section, (section, row) => {
     let text = pick(row)
@@ -52,14 +54,14 @@ let versionOf = (section: Section.t, rows: array<conflictRow>, ~pick): Section.t
       {...section, blocks}
     | "atom" =>
       let held = section.atoms->Array.find(atom => atom.id == row.id)
-      let rule = held->Option.mapOr("math", atom => Storage.readAtom(atom.text).type_)
       let atoms = section.atoms->Array.filter(atom => atom.id != row.id)
       let atoms = if text == absent {
         atoms
       } else {
         let atom: Section.atom = {
           id: row.id,
-          text: rule ++ "\n" ++ text,
+          format: held->Option.mapOr("latex", atom => atom.format),
+          value: String(text),
           param: held->Option.mapOr(Dict.make(), atom => atom.param),
         }
         switch section.atoms->Array.findIndex(atom => atom.id == row.id) {
@@ -68,7 +70,18 @@ let versionOf = (section: Section.t, rows: array<conflictRow>, ~pick): Section.t
         }
       }
       {...section, atoms}
-    | entry => panic(`An entry is a block or an atom, not ${entry}`)
+    | "use" =>
+      let uses = section.uses->Array.filter(((key, _)) => key != row.id)
+      let uses = if text == absent {
+        uses
+      } else {
+        switch section.uses->Array.findIndex(((key, _)) => key == row.id) {
+        | -1 => uses->Array.concat([(row.id, text)])
+        | at => section.uses->Array.with(at, (row.id, text))
+        }
+      }
+      {...section, uses}
+    | entry => panic(`An entry is a block, an atom or a use, not ${entry}`)
     }
   })
 
@@ -105,10 +118,10 @@ given1("a section", (on, table: array<array<string>>) => {
       },
     atom: (~original as _, ~local, ~current as _) =>
       switch local {
-      | Some(atom) =>
-        answer(~entry="atom", ~id=atom.id, source => {
-          ...atom,
-          text: Storage.readAtom(atom.text).type_ ++ "\n" ++ source,
+      | Some(held) =>
+        answer(~entry="atom", ~id=held.atom.id, value => {
+          ...held,
+          atom: {...held.atom, value: String(value)},
         })
       | None => Conflict
       },
@@ -175,7 +188,7 @@ given1("a section", (on, table: array<array<string>>) => {
     toRecords(table)->Array.map((row: blockRow) => (row.block, row.text))
 
   on.step("its atoms", (table: array<array<string>>) =>
-    given := {...given.contents, atoms: Storage.readAtoms(atomsOf(table))}
+    given := {...given.contents, atoms: Storage.readAtoms(atomsOf(table)), uses: usesOf(table)}
   )
   on.step("the records", (table: array<array<string>>) => recordsOf(records, table))
   on.step("its conflicts", (table: array<array<string>>) => rows := toRecords(table))

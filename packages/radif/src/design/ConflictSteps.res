@@ -13,7 +13,7 @@ open Editor
 // the merge act.
 
 type blockRow = {block: string, text: string}
-type atomRow = {atom: string, rule: string, source: string}
+type atomRow = {atom: string, format: string, value: string, uses?: string}
 type conflictRow = {
   conflict: string,
   entry: string,
@@ -23,13 +23,7 @@ type conflictRow = {
 }
 type entryRow = {conflict: string, before: string, @as("your edit") yours: string}
 
-let math = TiliaEditor.Rule.make({
-  param: TiliaEditor.Rule.raw,
-  first: atom => atom,
-  render: (atom, ~param as _, ~display as _) =>
-    <span className="math"> {React.string(atom.text)} </span>,
-})
-let rules = Dict.fromArray([("math", math)])
+let rules = Dict.fromArray([("latex", latex)])
 
 let blocksOf = (table): array<Section.block> =>
   toRecords(table)->Array.map((row: blockRow) => (row.block, row.text))
@@ -37,24 +31,18 @@ let blocksOf = (table): array<Section.block> =>
 let atomsOf = (table): array<Section.atom> =>
   toRecords(table)->Array.map((row: atomRow): Section.atom => {
     id: row.atom,
-    text: row.rule ++ "\n" ++ row.source,
+    format: row.format,
+    value: valueOf(row.value),
     param: Dict.make(),
   })
 
-// The document with the given blocks' lines in place of theirs.
-let lined = (doc: Doc.t, blocks: array<Section.block>): Doc.t => {
-  let section = Storage.write(doc, ~id="")
-  let next = Storage.read({
-    ...section,
-    blocks: section.blocks->Array.map(((id, line)) => (
-      id,
-      blocks->Array.find(((other, _)) => other == id)->Option.mapOr(line, ((_, line)) => line),
-    )),
-  })
-  {...next, selection: None}
-}
+// The uses a table gives each atom by slot, under the atom's key.
+let usesOf = (table): array<Doc.use> =>
+  toRecords(table)->Array.flatMap((row: atomRow) =>
+    pairsOf(row.uses->Option.getOr(""))->Array.map(((slot, used)) => (row.atom ++ "." ++ slot, used))
+  )
 
-let sourceOf = (atom: Section.atom) => Storage.readAtom(atom.text).text
+let sourceOf = (atom: Section.atom) => shownValue(atom.value)
 
 given1("Ben's course {string}", async (on, title: string) => {
   let memory = remembered()
@@ -128,12 +116,12 @@ given1("Ben's course {string}", async (on, title: string) => {
       let current = Sections.port(row)
       let written = Sections.written(row, {...current, blocks, atoms: atoms->Option.getOr(current.atoms)})
       await outcome(reply => device.upsert([RadifStore.Section.record(written)], reply))
-      await until(() => device.status() == Clear)
+      await until(() => synced(device))
       let before = Sections.port(ben().section)
       if offline.contents {
         await client.contents.online()
       }
-      await until(() => client.contents.status() == Clear && Sections.port(ben().section) != before)
+      await until(() => synced(client.contents) && Sections.port(ben().section) != before)
       if offline.contents {
         client.contents.offline()
       }
@@ -184,16 +172,19 @@ given1("Ben's course {string}", async (on, title: string) => {
         ~under=course.entity.id,
         ~section={
           blocks: blocks.contents->Array.map(((id, value)): Radif.entry<string> => {id, value}),
-          atoms: atomsOf(table)->Array.map(({id, text, param}): Radif.placed<string> => {
+          atoms: atomsOf(table)->Array.map(({id, format, value, param}): Radif.placed<
+            Radif.custom,
+          > => {
             id,
-            value: text,
+            value: (format, value),
             param,
           }),
+          uses: usesOf(table)->Array.map(((id, value)): Radif.entry<Radif.id> => {id, value}),
         },
         ~attached={parents: [{id: course.entity.id, value: "a", param: Dict.make()}]},
       )
       await outcome(reply => first.upsert([RadifStore.Section.record(made)], reply))
-      await until(() => first.status() == Clear)
+      await until(() => synced(first))
       id := Some(made.entity.id)
       await opensSection()
     }
@@ -221,9 +212,16 @@ given1("Ben's course {string}", async (on, title: string) => {
     await settled()
     landing := Some(blocksOf(table))
   })
+  // The save waits until the row has landed: its timers stop here, and the
+  // landing changes the typed text, which starts them again.
   on.step("a row from Aisha lands before the save", async (table: array<array<string>>) => {
     await settled()
-    expect(ben().pending).toBe(true)
+    let opened = ben()
+    expect(opened.pending).toBe(true)
+    opened.quiet->Option.forEach(clearTimeout)
+    opened.cap->Option.forEach(clearTimeout)
+    opened.quiet = None
+    opened.cap = None
     landing := Some(blocksOf(table))
   })
   on.step("Ben presses merge on block {string}", async (block: string) => {

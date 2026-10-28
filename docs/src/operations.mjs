@@ -47,25 +47,36 @@ const rank = {Link: 0, Bold: 1, Italic: 2, Code: 3, Ref: 4}
 const name = kind => (typeof kind === "string" ? kind : kind.TAG)
 const initial = {Bold: "B", Italic: "I", Code: "`", Link: "K"}
 
+// An atom's value as text: a string as it is, any other value as JSON.
+const shownValue = value => (typeof value === "string" ? value : JSON.stringify(value))
+
+// The uses of one atom, each its slot and its row.
+const usesOf = (uses, id) =>
+  Object.entries(uses ?? {})
+    .filter(([key]) => key.startsWith(`${id}.`))
+    .map(([key, row]) => [key.slice(id.length + 1), row])
+
 // An atom, drawn the way the editor draws it: a formula through KaTeX,
 // inline or in display mode by its block's form, an image as a frame around
-// the file it names, any other type as its source, and a reference to no
-// atom as itself. The card shows what the person sees, never the source in
-// the line.
-function atom(id, atoms, display) {
+// the row its use `src` names, any other format as its value, and a
+// reference to no atom as itself. The card shows what the person sees,
+// never the source in the line.
+function atom(id, atoms, uses, display) {
   const atom = atoms[id]
+  const value = atom === undefined ? "" : shownValue(atom.value).replace("|", "")
+  const src = usesOf(uses, id).find(([slot]) => slot === "src")
   const inner =
     atom === undefined
       ? `<span class="tree__missing">${escape(`{{${id}}}`)}</span>`
-      : atom.type === "math"
-        ? katex.renderToString(atom.text.replace("|", ""), {displayMode: display, throwOnError: false})
-        : atom.type === "image"
-          ? `<span class="tree__source"><span aria-hidden="true">▣ </span>${escape(atom.text.replace("|", ""))}</span>`
-          : `<span class="tree__source">${escape(atom.text.replace("|", ""))}</span>`
+      : atom.format === "latex"
+        ? katex.renderToString(value, {displayMode: display, throwOnError: false})
+        : atom.format === "image"
+          ? `<span class="tree__source"><span aria-hidden="true">▣ </span>${escape(src ? src[1] : value)}</span>`
+          : `<span class="tree__source">${escape(value)}</span>`
   return `<span class="tree__atom${display ? " tree__atom--display" : ""}">${inner}</span>`
 }
 
-function wrap(mark, inner, {atoms, display}) {
+function wrap(mark, inner, {atoms, uses, display}) {
   switch (name(mark.kind)) {
     case "Bold":
       return `<strong>${inner}</strong>`
@@ -74,7 +85,7 @@ function wrap(mark, inner, {atoms, display}) {
     case "Code":
       return `<code>${inner}</code>`
     case "Ref":
-      return atom(mark.kind._0, atoms, display)
+      return atom(mark.kind._0, atoms, uses, display)
     default:
       return `<a href="${escape(mark.kind._0)}">${inner}</a>`
   }
@@ -96,9 +107,9 @@ function caretHtml(content, at, pending) {
   return `<span class="tree__caret"></span>${shown ? `<span class="tree__pending">${label}</span>` : ""}`
 }
 
-function text(doc, block, atoms = {}) {
+function text(doc, block, atoms = {}, uses = {}) {
   const content = block.content
-  const context = {atoms, display: block.form === "Display"}
+  const context = {atoms, uses, display: block.form === "Display"}
   const {caret, pending, range} = within(doc, block)
   const cuts = new Set([0, content.text.length])
   content.marks.forEach(mark => cuts.add(mark.start).add(mark.stop))
@@ -127,9 +138,9 @@ function lead(block) {
   return ""
 }
 
-// The atoms under a document: id, type, source and param. A pipe in a
-// source is the box's caret, drawn as the caret is drawn in a block. A
-// param is written as `place` takes it.
+// The atoms under a document: id, format, value, param and uses. A pipe in
+// a value is the box's caret, drawn as the caret is drawn in a block. A
+// param is written as `place` takes it, and a use as its slot and row.
 function sourceHtml(text) {
   const at = text.indexOf("|")
   if (at === -1) return escape(text)
@@ -141,22 +152,27 @@ function paramHtml(param) {
   return pairs.length ? ` <span class="tree__param">${escape(pairs.join(", "))}</span>` : ""
 }
 
-function listed(atoms) {
-  const rows = Object.entries(atoms ?? {}).map(
-    ([id, atom]) =>
-      `<div class="tree__atom${atom.text.includes("|") ? " tree__atom--open" : ""}"><span class="tree__id">${escape(id)}</span><span class="tree__type">${escape(atom.type)}</span><span class="tree__source">${sourceHtml(atom.text)}${paramHtml(atom.param)}</span></div>`,
-  )
+function usesHtml(uses, id) {
+  const pairs = usesOf(uses, id).map(([slot, row]) => `${slot} → ${row}`)
+  return pairs.length ? ` <span class="tree__use">${escape(pairs.join(", "))}</span>` : ""
+}
+
+function listed(atoms, uses) {
+  const rows = Object.entries(atoms ?? {}).map(([id, atom]) => {
+    const value = shownValue(atom.value)
+    return `<div class="tree__atom${typeof atom.value === "string" && value.includes("|") ? " tree__atom--open" : ""}"><span class="tree__id">${escape(id)}</span><span class="tree__type">${escape(atom.format)}</span><span class="tree__source">${sourceHtml(value)}${paramHtml(atom.param)}${usesHtml(uses, id)}</span></div>`
+  })
   return rows.length ? `<div class="tree__atoms">${rows.join("")}</div>` : ""
 }
 
-function tree(doc, atoms) {
+function tree(doc, atoms, uses) {
   const blocks = doc.blocks
     .map(
       block =>
-        `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${typeof block.form === "object" ? " tree__text--heading" : ""}">${lead(block)}${text(doc, block, atoms) || '<span class="tree__empty">—</span>'}</span></li>`,
+        `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${typeof block.form === "object" ? " tree__text--heading" : ""}">${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}</span></li>`,
     )
     .join("")
-  return `<ol class="tree">${blocks}</ol>${listed(atoms)}`
+  return `<ol class="tree">${blocks}</ol>${listed(atoms, uses)}`
 }
 
 // The argument of `input`, plain text with its caret, drawn the way a block
@@ -168,9 +184,9 @@ function line(source) {
 
 // The argument of `paste`, a document in the notation, drawn one block a
 // line, its references drawn from the atoms the section holds.
-function lines(source, atoms) {
+function lines(source, atoms, uses) {
   const {doc} = read(source)
-  return doc.blocks.map(block => text(doc, block, atoms)).join("\n")
+  return doc.blocks.map(block => text(doc, block, atoms, uses)).join("\n")
 }
 
 const actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
@@ -208,6 +224,7 @@ const keys = {
   escape: "⎋",
   embed: "⌘V",
   place: "⤢",
+  use: "⇄",
 }
 
 function sign(name) {
@@ -223,36 +240,42 @@ function acts(when) {
     .join("")
 }
 
-function arguments_(when, atoms) {
+function arguments_(when, atoms, uses) {
   const rows = parsed(when).map(({name, argument}) => {
     const shown =
       argument === undefined
         ? ""
-        : `<span class="op__argument-text">${name === "input" ? line(argument) : name === "paste" ? lines(argument, atoms) : escape(argument)}</span>`
+        : `<span class="op__argument-text">${name === "input" ? line(argument) : name === "paste" ? lines(argument, atoms, uses) : escape(argument)}</span>`
     return `<div class="op__argument"><kbd class="op__act-name">${escape(name)}</kbd>${shown}</div>`
   })
   return `<div class="op__arguments">${rows.join("")}</div>`
 }
 
-// `embed(type, text)` makes an atom whose id the fixture names only in the
-// document after it. A reference there to no atom is that atom, in the order
-// the acts run.
-function minted(when, doc, atoms) {
+// `embed(format, slot=row)` makes an atom whose id the fixture names only
+// in the document after it, with an empty value and its uses under its
+// key. A reference there to no atom is that atom, in the order the acts
+// run.
+function minted(when, doc, atoms, uses) {
   const made = parsed(when)
     .filter(({name, argument}) => name === "embed" && argument !== undefined)
     .map(({argument}) => {
-      const [type, ...text] = argument.split(",")
-      return {type: type.trim(), text: text.join(",").trim()}
+      const [format, ...slots] = argument.split(",").map(part => part.trim())
+      return {format, slots: slots.filter(Boolean).map(pair => pair.split("="))}
     })
   const unknown = doc.blocks
     .flatMap(block => block.content.marks)
     .filter(mark => name(mark.kind) === "Ref" && atoms[mark.kind._0] === undefined)
     .map(mark => mark.kind._0)
   const found = {...atoms}
+  const used = {...uses}
   ;[...new Set(unknown)].forEach((id, index) => {
-    if (made[index]) found[id] = made[index]
+    const one = made[index]
+    if (one) {
+      found[id] = {format: one.format, value: ""}
+      one.slots.forEach(([slot, row]) => (used[`${id}.${slot}`] = row))
+    }
   })
-  return found
+  return {atoms: found, uses: used}
 }
 
 function card(example, feature) {
@@ -264,16 +287,17 @@ function card(example, feature) {
   const before = read(example.before).doc
   const after = read(example.after).doc
   const atoms = example.atoms ?? {}
-  const atomsAfter = minted(example.when, after, example.atomsAfter ?? atoms)
+  const uses = example.uses ?? {}
+  const made = minted(example.when, after, example.atomsAfter ?? atoms, example.usesAfter ?? uses)
   return [
     `<figure class="op" id="${slugify(example.scenario)}">`,
     `<figcaption class="op__head"><span class="op__title">${escape(example.scenario)}</span><span class="op__feature">${escape(feature)}</span></figcaption>`,
     '<div class="op__grid">',
-    `<section class="op__side op__side--before"><p class="op__label">Before</p>${tree(before, atoms)}</section>`,
+    `<section class="op__side op__side--before"><p class="op__label">Before</p>${tree(before, atoms, uses)}</section>`,
     `<div class="op__act">${acts(example.when)}</div>`,
-    `<section class="op__side op__side--after"><p class="op__label">After</p>${tree(after, atomsAfter)}</section>`,
+    `<section class="op__side op__side--after"><p class="op__label">After</p>${tree(after, made.atoms, made.uses)}</section>`,
     "</div>",
-    arguments_(example.when, atoms),
+    arguments_(example.when, atoms, uses),
     "</figure>",
   ].join("")
 }

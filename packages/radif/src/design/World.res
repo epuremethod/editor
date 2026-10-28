@@ -1,11 +1,13 @@
-// What the steps of Images.feature and Conflict.feature share: the radif
-// server that `server.mjs` starts, real clients over a memory kv, memory
-// blobs and a memory cache, a network that each scenario can hold, and the
-// waits a step makes for the state it names.
+// What the steps of Images.feature, Conflict.feature and Uses.feature
+// share: the radif server that `server.mjs` starts, real clients over a
+// memory kv, memory blobs and a memory cache, a network that each scenario
+// can hold, the waits a step makes for the state it names, and how a table
+// writes an atom.
 
 open RadifDb.App
 open RadifDb.Data
 open RadifDb.Wire
+open Editor
 
 type radif = {base: string, session: string}
 @module("vitest") external inject: string => radif = "inject"
@@ -27,6 +29,21 @@ let found = (run: Reply.find<'a> => unit): promise<option<'a>> =>
   )
 
 let settle = ms => Promise.make((resolve, _) => setTimeout(() => resolve(), ms)->ignore)
+
+// Whether a client is in step with everything it composed landed: what a
+// step waits for after a write. The client's hook says its state at once.
+let synced = (client: Client.t) => {
+  let now = ref(false)
+  let {cancel} = client.state(state =>
+    now :=
+      switch state {
+      | Client.Synced => true
+      | _ => false
+      }
+  )
+  cancel()
+  now.contents
+}
 
 // A step waits for the state it names, up to a bound. The expect after it
 // says what stood.
@@ -182,3 +199,55 @@ let personalOf = async (client: Client.t, binding: RadifTilia.t) => {
   }
 }
 
+// Pairs as a table writes them, in order: `src=r42, alt=r43`.
+let pairsOf = (written: string): array<(string, string)> =>
+  written
+  ->String.split(", ")
+  ->Array.filter(pair => pair != "")
+  ->Array.map(pair =>
+    switch pair->String.indexOf("=") {
+    | -1 => raise(`Pairs are key=value, not ${pair}`)
+    | at => (pair->String.slice(~start=0, ~end=at), pair->String.slice(~start=at + 1))
+    }
+  )
+
+// A value as a table writes it: JSON when it starts with `{` or `[`, a
+// string otherwise.
+let valueOf = (written: string): JSON.t =>
+  written->String.startsWith("{") || written->String.startsWith("[")
+    ? JSON.parseOrThrow(written)
+    : String(written)
+
+// A value as a cell shows it: a string as it is, any other value as JSON.
+let shownValue = (value: JSON.t) =>
+  switch value {
+  | String(text) => text
+  | other => JSON.stringify(other)
+  }
+
+// The formula's rule: its live atom is the atom, drawn as its value.
+let latex = TiliaEditor.Rule.make({
+  param: TiliaEditor.Rule.raw,
+  first: atom => atom,
+  render: (atom, ~param as _, ~display as _) =>
+    <span className="math"> {React.string(shownValue(atom.value))} </span>,
+})
+
+@new external encoder: unit => {"encode": string => Uint8Array.t} = "TextEncoder"
+@new external blob: (array<Uint8Array.t>, {"type": string}) => Blobs.blob = "Blob"
+
+// The bytes of a file, by its name.
+let bytesOf = (name: string) => encoder()["encode"](`the bytes of ${name}`)
+
+// The document with the given blocks' lines in place of theirs.
+let lined = (doc: Doc.t, blocks: array<Section.block>): Doc.t => {
+  let section = Storage.write(doc, ~id="")
+  let next = Storage.read({
+    ...section,
+    blocks: section.blocks->Array.map(((id, line)) => (
+      id,
+      blocks->Array.find(((other, _)) => other == id)->Option.mapOr(line, ((_, line)) => line),
+    )),
+  })
+  {...next, selection: None}
+}

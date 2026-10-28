@@ -20,30 +20,39 @@ let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
 let port = (section: RadifStore.Section.t): Section.t => {
   id: section.entity.id,
   blocks: section.section.blocks->Array.map(entry => (entry.id, entry.value)),
-  atoms: section.section.atoms->Array.map(({id, value, param}): Section.atom => {
-    id,
-    text: value,
-    param,
+  atoms: section.section.atoms->Array.map((entry): Section.atom => {
+    let (format, value) = entry.value
+    {id: entry.id, format, value, param: entry.param}
   }),
+  uses: section.section.uses->Array.map(entry => (entry.id, entry.value)),
 }
 
+// The uses written are those whose atom the section still holds: the core
+// keeps a use whose atom is gone, so that undo finds it, and the record
+// drops it. A key is the atom's id, a dot, and the slot.
 let written = (section: RadifStore.Section.t, port: Section.t): RadifStore.Section.t => {
-  ...section,
-  section: {
-    blocks: port.blocks->Array.map(((id, value)): Radif.entry<string> => {id, value}),
-    atoms: port.atoms->Array.map(({id, text, param}): Radif.placed<string> => {
-      id,
-      value: text,
-      param,
-    }),
-  },
+  let holds = ((key, _)) => port.atoms->Array.some(atom => key->String.startsWith(atom.id ++ "."))
+  {
+    ...section,
+    section: {
+      blocks: port.blocks->Array.map(((id, value)): Radif.entry<string> => {id, value}),
+      atoms: port.atoms->Array.map(({id, format, value, param}): Radif.placed<Radif.custom> => {
+        id,
+        value: (format, value),
+        param,
+      }),
+      uses: port.uses
+      ->Array.filter(holds)
+      ->Array.map(((id, value)): Radif.entry<Radif.id> => {id, value}),
+    },
+  }
 }
 
-// A block or an atom changed here since the last write keeps the local
-// one: what arrived is older than what the person typed, and the next write
-// carries it. Anything else takes what arrived. One made here and not yet
-// written, such as the atom of a paste into an empty paragraph, stays after
-// the one it follows here.
+// A block, an atom or a use changed here since the last write keeps the
+// local one: what arrived is older than what the person typed, and the
+// next write carries it. Anything else takes what arrived. One made here
+// and not yet written, such as the atom of a paste into an empty
+// paragraph, stays after the one it follows here.
 let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t => {
   let keep = (base, local, remote, ~key) => {
     let find = (entries, id) => entries->Array.find(entry => key(entry) == id)
@@ -71,6 +80,7 @@ let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
     id: remote.id,
     blocks: keep(base.blocks, local.blocks, remote.blocks, ~key=((id, _)) => id),
     atoms: keep(base.atoms, local.atoms, remote.atoms, ~key=(atom: Section.atom) => atom.id),
+    uses: keep(base.uses, local.uses, remote.uses, ~key=((key, _)) => key),
   }
 }
 
@@ -220,7 +230,8 @@ let make = (
   self.storage = storage
   // The binding folds every answer onto the live record, own write or
   // other device, before any hook hears the delivery. The watch reads the
-  // record's blocks and atoms, so it runs on a fold that moved one of them.
+  // record's blocks, atoms and uses, so it runs on a fold that moved one of
+  // them.
   let stopsLanding = Tilia.watch(
     () => port(self.section),
     section => {
@@ -236,7 +247,11 @@ let make = (
   let stopsPausing = Tilia.watch(
     () => TiliaEditor.View.typed(self.state),
     typed =>
-      if typed.blocks->Array.length > 0 || typed.atoms->Array.length > 0 {
+      if (
+        typed.blocks->Array.length > 0 ||
+        typed.atoms->Array.length > 0 ||
+        typed.uses->Array.length > 0
+      ) {
         if !self.pending {
           self.typedOn = Some(copy(RadifStore.Section.record(self.section)))
         }

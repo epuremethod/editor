@@ -6,24 +6,29 @@ open EpureVitest
 //
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
 // `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
-// `embed(image, r42)`, `place(f2, width=50%)`,
-// `input(For every ε| there is a δ.)`. The two arrows, `->` and `<-`, are
-// acts too. Several acts make a list. The argument of `paste` is a document
-// in the notation, one line per pasted block. The argument of `input` is one block as the browser left
-// it: plain text and the selection, with no marks, since the browser knows
-// none.
+// `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
+// `place(f2, width=50%)`, `input(For every ε| there is a δ.)`. The two
+// arrows, `->` and `<-`, are acts too. Several acts make a list. The
+// argument of `paste` is a document in the notation, one line per pasted
+// block. The argument of `input` is one block as the browser left it:
+// plain text and the selection, with no marks, since the browser knows
+// none. `embed` takes the format and the atom's uses by slot; the atom's
+// value is the empty string.
 
 // An atom as a fixture writes it. An atom without a param has an empty one.
-type given = {@as("type") type_: string, text: string, param?: dict<string>}
+type given = {format: string, value: JSON.t, param?: dict<string>}
 
 // `atoms` is the dictionary the document starts with, and `atomsAfter`
 // what it holds after the acts; when absent, atoms are not compared.
+// `uses` and `usesAfter` are the same for the uses, each a key and a row.
 type example = {
   before: string,
   @as("when") when_: JSON.t,
   after: string,
   atoms?: dict<given>,
   atomsAfter?: dict<given>,
+  uses?: dict<string>,
+  usesAfter?: dict<string>,
 }
 
 let actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
@@ -45,12 +50,12 @@ let mintMany = (doc: Doc.t, count) => {
 
 let mint = (doc: Doc.t) => mintMany(doc, 1)->Array.getUnsafe(0)
 
-// The harness's one rule for what enters: a type with a widget skips, and
-// video is the type with a widget in the fixtures.
-let enters: Edit.enters = atom => atom.type_ != "video"
+// The harness's one rule for what enters: a format with a widget skips,
+// and video is the format with a widget in the fixtures.
+let enters: Edit.enters = atom => atom.format != "video"
 
 // The atoms of a scenario, with the box's caret: a pipe in an atom's
-// text is the caret, and the atom with it is the one being edited.
+// string value is the caret, and the atom with it is the one being edited.
 let atomsOf = (given: option<dict<given>>): (dict<Doc.atom>, option<Doc.editing>) => {
   let atoms = Dict.make()
   let editing = ref(None)
@@ -58,22 +63,26 @@ let atomsOf = (given: option<dict<given>>): (dict<Doc.atom>, option<Doc.editing>
   ->Option.getOr(Dict.make())
   ->Dict.forEachWithKey((given, id) => {
     let atom: Doc.atom = {
-      type_: given.type_,
-      text: given.text,
+      format: given.format,
+      value: given.value,
       param: given.param->Option.getOr(Dict.make()),
     }
-    switch atom.text->String.indexOf("|") {
-    | -1 => atoms->Dict.set(id, atom)
-    | offset =>
+    switch atom.value {
+    | String(text) if text->String.includes("|") =>
       if editing.contents != None {
         panic("one atom at most holds the caret")
       }
-      editing := Some({Doc.atom: id, offset})
-      atoms->Dict.set(id, {...atom, text: atom.text->String.replace("|", "")})
+      editing := Some({Doc.atom: id, offset: text->String.indexOf("|")})
+      atoms->Dict.set(id, {...atom, value: String(text->String.replace("|", ""))})
+    | _ => atoms->Dict.set(id, atom)
     }
   })
   (atoms, editing.contents)
 }
+
+// The uses of a scenario, in the order it writes them.
+let usesOf = (given: option<dict<string>>): array<Doc.use> =>
+  given->Option.getOr(Dict.make())->Dict.toArray
 
 // A minted atom takes `e1`, `e2` and on, skipping ids the document holds.
 let mintAtoms = (doc: Doc.t, count) => {
@@ -97,18 +106,20 @@ let twoParts = (argument: string, ~act) =>
   | at => (argument->String.slice(~start=0, ~end=at), argument->String.slice(~start=at + 2))
   }
 
-// A param as an act writes it: `width=50%, rotate=90`.
-let paramOf = (written: string): dict<string> =>
+// Pairs as an act writes them, in order: `width=50%, rotate=90`.
+let pairsOf = (written: string): array<(string, string)> =>
   written
   ->String.split(", ")
   ->Array.filter(pair => pair != "")
   ->Array.map(pair =>
     switch pair->String.indexOf("=") {
-    | -1 => panic(`A param is key=value pairs, not ${pair}`)
+    | -1 => panic(`Pairs are key=value, not ${pair}`)
     | at => (pair->String.slice(~start=0, ~end=at), pair->String.slice(~start=at + 1))
     }
   )
-  ->Dict.fromArray
+
+// A param as an act writes it: `width=50%, rotate=90`.
+let paramOf = (written: string): dict<string> => pairsOf(written)->Dict.fromArray
 
 let act = (doc: Doc.t, said: string) => {
   let (name, argument) = switch actLine->RegExp.exec(said->String.trim) {
@@ -132,11 +143,21 @@ let act = (doc: Doc.t, said: string) => {
     let (id, text) = twoParts(argument, ~act="edit")
     Edit.edit(doc, ~id, ~text)
   | ("insert", Some(argument)) =>
-    let (type_, text) = twoParts(argument, ~act="insert")
-    Edit.insert(doc, ~id=mintAtoms(doc, 1)->Array.getUnsafe(0), ~type_, ~text)
+    let (format, text) = twoParts(argument, ~act="insert")
+    Edit.insert(doc, ~id=mintAtoms(doc, 1)->Array.getUnsafe(0), ~format, ~value=String(text))
   | ("embed", Some(argument)) =>
-    let (type_, text) = twoParts(argument, ~act="embed")
-    Edit.embed(doc, ~atom=mintAtoms(doc, 1)->Array.getUnsafe(0), ~block=mint(doc), ~type_, ~text)
+    let (format, uses) = twoParts(argument, ~act="embed")
+    Edit.embed(
+      doc,
+      ~atom=mintAtoms(doc, 1)->Array.getUnsafe(0),
+      ~block=mint(doc),
+      ~format,
+      ~value=String(""),
+      ~uses=pairsOf(uses),
+    )
+  | ("use", Some(argument)) =>
+    let (key, row) = twoParts(argument, ~act="use")
+    Edit.use(doc, ~key, ~row)
   | ("place", Some(argument)) =>
     let (id, param) = twoParts(argument, ~act="place")
     Edit.place(doc, ~id, ~param=paramOf(param))
@@ -197,7 +218,7 @@ given1("an editor", (_on, example: example) => {
   let after = Notation.read(example.after)
   let labels = after.labeled
   let (atoms, editing) = atomsOf(example.atoms)
-  let start = {...before.doc, atoms, editing}
+  let start = {...before.doc, atoms, uses: usesOf(example.uses), editing}
   let result = acts(example.when_)->Array.reduce(start, act)
   expect(Notation.write(result, ~labels)).toBe(Notation.write(after.doc, ~labels))
   switch example.atomsAfter {
@@ -205,6 +226,10 @@ given1("an editor", (_on, example: example) => {
     let (atoms, editing) = atomsOf(Some(given))
     expect(result.atoms).toEqual(atoms)
     expect(result.editing).toEqual(editing)
+  | None => ()
+  }
+  switch example.usesAfter {
+  | Some(given) => expect(result.uses).toEqual(usesOf(Some(given)))
   | None => ()
   }
 })

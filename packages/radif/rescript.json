@@ -37,6 +37,9 @@
   "jsx": {
     "version": 4
   },
+  "experimental-features": {
+    "LetUnwrap": true
+  },
   "dependencies": [
     "@radif/types",
     "@radif/db",

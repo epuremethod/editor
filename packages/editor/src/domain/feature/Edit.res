@@ -465,20 +465,21 @@ let select = (doc: Doc.t, ~anchor: Doc.point, ~focus: Doc.point, ~forward=true):
 let placeAt = (doc: Doc.t, point: Doc.point, ~forward=true) =>
   select(doc, ~anchor=point, ~focus=point, ~forward)
 
-// Whether an atom enters: the host says by its type. A reference to no
+// Whether an atom enters: the host says by its format. A reference to no
 // atom never enters.
 type enters = Doc.atom => bool
 
 let entering = (doc: Doc.t, ~enters: enters, id: Doc.id) =>
   doc.atoms->Dict.get(id)->Option.mapOr(false, enters)
 
-// Opens the box of an atom at an offset of its source, the end when none
-// is given. The block selection stays where it is.
+// Opens the box of an atom at an offset of its text, the end when none is
+// given. The block selection stays where it is. The box edits a value that
+// is a string, and opens on no other.
 let enter = (doc: Doc.t, ~id: Doc.id, ~offset=?): Doc.t =>
-  switch doc.atoms->Dict.get(id) {
-  | Some(atom) => {
+  switch doc.atoms->Dict.get(id)->Option.flatMap(Doc.textOf) {
+  | Some(text) => {
       ...doc,
-      editing: Some({atom: id, offset: offset->Option.getOr(atom.text->String.length)}),
+      editing: Some({atom: id, offset: offset->Option.getOr(text->String.length)}),
     }
   | None => doc
   }
@@ -514,9 +515,9 @@ let leave = (doc: Doc.t, ~after=true): Doc.t =>
 let right = (doc: Doc.t, ~enters: enters): Doc.t =>
   switch (doc.editing, doc.selection) {
   | (Some({atom, offset}), _) =>
-    switch doc.atoms->Dict.get(atom) {
-    | Some(text) if offset < text.text->String.length =>
-      enter(doc, ~id=atom, ~offset=Runs.forward(text.text, offset))
+    switch doc.atoms->Dict.get(atom)->Option.flatMap(Doc.textOf) {
+    | Some(text) if offset < text->String.length =>
+      enter(doc, ~id=atom, ~offset=Runs.forward(text, offset))
     | _ => leave(doc, ~after=true)
     }
   | (None, None) => doc
@@ -544,8 +545,8 @@ let right = (doc: Doc.t, ~enters: enters): Doc.t =>
 let left = (doc: Doc.t, ~enters: enters): Doc.t =>
   switch (doc.editing, doc.selection) {
   | (Some({atom, offset}), _) =>
-    switch doc.atoms->Dict.get(atom) {
-    | Some(text) if offset > 0 => enter(doc, ~id=atom, ~offset=Runs.back(text.text, offset))
+    switch doc.atoms->Dict.get(atom)->Option.flatMap(Doc.textOf) {
+    | Some(text) if offset > 0 => enter(doc, ~id=atom, ~offset=Runs.back(text, offset))
     | _ => leave(doc, ~after=false)
     }
   | (None, None) => doc
@@ -659,8 +660,9 @@ let renamed = (text: Doc.text, ~take: Doc.id => option<Doc.id>): Doc.text => {
 // after, both the way a join does, and the rest sit between as new blocks.
 // The new blocks take `ids`, one per block after the first, and the copied
 // atoms take `atomIds`, one per adopted reference, both minted by the
-// caller. A reference to an atom the document does not hold stays as it
-// is. The caret lands at the end of what was pasted.
+// caller. A copied atom takes the uses of the atom it copies, under its own
+// key. A reference to an atom the document does not hold stays as it is.
+// The caret lands at the end of what was pasted.
 let rec paste = (
   doc: Doc.t,
   ~blocks: array<Doc.text>,
@@ -677,6 +679,7 @@ let rec paste = (
       panic("paste takes one atom id for every reference it copies")
     }
     let atoms = doc.atoms->Dict.copy
+    let uses = doc.uses->Array.copy
     let next = ref(0)
     let take = old =>
       switch doc.atoms->Dict.get(old) {
@@ -684,11 +687,17 @@ let rec paste = (
         let fresh = atomIds->Array.getUnsafe(next.contents)
         next := next.contents + 1
         atoms->Dict.set(fresh, atom)
+        let prefix = old ++ "."
+        doc.uses->Array.forEach(((key, row)) =>
+          if key->String.startsWith(prefix) {
+            uses->Array.push((fresh ++ key->String.slice(~start=old->String.length), row))
+          }
+        )
         Some(fresh)
       | None => None
       }
     let blocks = blocks->Array.map(text => renamed(text, ~take))
-    let doc = {...doc, atoms}
+    let doc = {...doc, atoms, uses}
     let index = indexOf(doc, block)
     let content = blockAt(doc, index).content
     let count = blocks->Array.length
@@ -732,31 +741,43 @@ let rec paste = (
     }
   }
 
-// Sets the text of an atom. No block changes: the blocks hold references.
-// When the atom's box is open, its caret lands at `offset`, the end of the
-// text when none is given.
-let edit = (doc: Doc.t, ~id: Doc.id, ~text: string, ~offset=?): Doc.t =>
+// Sets the value of an atom. No block changes: the blocks hold references.
+// The box closes when the atom it edits takes a value that is not a string.
+let value = (doc: Doc.t, ~id: Doc.id, ~value: JSON.t): Doc.t =>
   switch doc.atoms->Dict.get(id) {
   | Some(atom) =>
     let atoms = doc.atoms->Dict.copy
-    atoms->Dict.set(id, {...atom, text})
+    let atom = {...atom, value}
+    atoms->Dict.set(id, atom)
     let editing = switch doc.editing {
-    | Some({atom}) if atom == id =>
-      Some({Doc.atom: id, offset: offset->Option.getOr(text->String.length)})
+    | Some({atom: editing}) if editing == id && Doc.textOf(atom) == None => None
     | other => other
     }
     {...doc, atoms, editing}
   | None => panic(`The atom ${id} is not in the document`)
   }
 
+// Sets the text of an atom, its value as a string. When the atom's box is
+// open, its caret lands at `offset`, the end of the text when none is
+// given.
+let edit = (doc: Doc.t, ~id: Doc.id, ~text: string, ~offset=?): Doc.t => {
+  let doc = value(doc, ~id, ~value=String(text))
+  let editing = switch doc.editing {
+  | Some({atom}) if atom == id =>
+    Some({Doc.atom: id, offset: offset->Option.getOr(text->String.length)})
+  | other => other
+  }
+  {...doc, editing}
+}
+
 // Mints an atom under `id`, which the caller minted, and places its
 // reference at the caret, over the selection when there is one. The caret
 // lands after the atom.
-let rec insert = (doc: Doc.t, ~id: Doc.id, ~type_: string, ~text: string): Doc.t =>
+let rec insert = (doc: Doc.t, ~id: Doc.id, ~format: string, ~value: JSON.t): Doc.t =>
   switch doc.selection {
   | None => doc
   | Some(selection) if !collapsed(selection) =>
-    insert(deleteRange(doc, selection), ~id, ~type_, ~text)
+    insert(deleteRange(doc, selection), ~id, ~format, ~value)
   | Some({focus: {block, offset}}) =>
     let index = indexOf(doc, block)
     let reference = "{{" ++ id ++ "}}"
@@ -771,7 +792,7 @@ let rec insert = (doc: Doc.t, ~id: Doc.id, ~type_: string, ~text: string): Doc.t
     )
     let offset = offset + reference->String.length
     let atoms = doc.atoms->Dict.copy
-    atoms->Dict.set(id, {type_, text, param: Dict.make()})
+    atoms->Dict.set(id, {format, value, param: Dict.make()})
     {
       ...replace(doc, index, content),
       atoms,
@@ -816,9 +837,17 @@ let place = (doc: Doc.t, ~id: Doc.id, ~param: dict<string>): Doc.t =>
 // Mints an atom under `atom` and places its reference alone in a display
 // block, under the block where the selection ends. An empty paragraph
 // becomes that display block; any other block stays whole, and a new one
-// takes `block`. Both ids are the caller's. The box closes and the caret
-// lands after the atom.
-let embed = (doc: Doc.t, ~atom: Doc.id, ~block: Doc.id, ~type_: string, ~text: string): Doc.t =>
+// takes `block`. Both ids are the caller's. The atom's uses come by slot
+// and are written under its key. The box closes and the caret lands after
+// the atom.
+let embed = (
+  doc: Doc.t,
+  ~atom: Doc.id,
+  ~block: Doc.id,
+  ~format: string,
+  ~value: JSON.t,
+  ~uses: array<Doc.use>,
+): Doc.t =>
   switch doc.selection {
   | None => doc
   | Some(selection) =>
@@ -840,12 +869,24 @@ let embed = (doc: Doc.t, ~atom: Doc.id, ~block: Doc.id, ~type_: string, ~text: s
         ->Array.concat([display])
         ->Array.concat(doc.blocks->Array.slice(~start=index + 1, ~end=doc.blocks->Array.length))
     let atoms = doc.atoms->Dict.copy
-    atoms->Dict.set(atom, {type_, text, param: Dict.make()})
+    atoms->Dict.set(atom, {format, value, param: Dict.make()})
     let offset = reference->String.length
     {
       blocks,
       atoms,
+      uses: doc.uses->Array.concat(uses->Array.map(((slot, row)) => (atom ++ "." ++ slot, row))),
       editing: None,
       selection: caret(id, offset, Runs.placed(content, offset)),
     }
   }
+
+// Writes the row a use names, under its key `<atom id>.<slot>`: in its
+// place when the key is held, after the other uses when it is new. No
+// block changes.
+let use = (doc: Doc.t, ~key: string, ~row: string): Doc.t => {
+  ...doc,
+  uses: switch doc.uses->Array.findIndex(((held, _)) => held == key) {
+  | -1 => doc.uses->Array.concat([(key, row)])
+  | at => doc.uses->Array.with(at, (key, row))
+  },
+}

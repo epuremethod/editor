@@ -3,15 +3,18 @@ Feature: Images
   For a reader of the course who pastes a figure into a section, and for
   the people who edit the course with them.
 
-  A pasted image is a row of `Image`. The section holds an atom whose rule
-  is `image` and whose text is the row's id. `paste` makes the row from the
-  file and answers the atom at once: it never waits for a save or an
-  upload. The row is a draft, since it has no description yet. It sits
-  under the document, and it carries no `Attached`: the atom names it, and
-  no list shows it.
+  A pasted image is a row of `Image`. The section holds an atom of format
+  `image` with an empty value, and the atom's use `src` is the row. The
+  atom holds no row id. `paste` makes the row from the file and answers the
+  atom at once: it never waits for a save or an upload. The row stands,
+  since the section references it and a standing row references no draft
+  (radif's rule D27). Its required description is a generated name:
+  `paste01` for the first image the course holds, then the next number. It sits under the
+  document, and it carries no `Attached`: the use names it, and no list
+  shows it.
 
-  `image` is the loader of the image rule. It reads the row, drafts
-  included, and the bytes the row names. While the image loads, it draws
+  `image` is the loader of the image rule. It reads the row its use `src`
+  names, drafts included, and the bytes the row names. While the image loads, it draws
   the blob when the device holds it, and a placeholder when it does not.
   Once the bytes are stored and on the device, it draws the stored image.
   So a pasted image shows at once, before its row is read back. It keeps
@@ -37,14 +40,21 @@ Feature: Images
 
   Scenario: Pasting an image answers an image atom at once
     When Ben pastes the image "cover.png" of 800 × 400 pixels
-    Then the paste answers an atom of rule "image"
-    And its text is the id of a new row of Image
+    Then the paste answers an atom of format "image"
+    And its use "src" is the id of a new row of Image
 
-  Scenario: The pasted image is a draft under the course
+  Scenario: The pasted image stands under the course, described by a generated name
     When Ben pastes the image "cover.png" of 800 × 400 pixels
-    Then the course holds an image draft
-      | title     | width | height |
-      | cover.png | 800   | 400    |
+    Then the course holds a standing image
+      | title     | description | width | height |
+      | cover.png | paste01     | 800   | 400    |
+
+  Scenario: A pasted image takes the next generated name
+    Given the course holds an image described "paste01"
+    When Ben pastes the image "finite.png" of 600 × 300 pixels
+    Then the course holds a standing image
+      | title      | description | width | height |
+      | finite.png | paste02     | 600   | 300    |
 
   Scenario: The pasted image is attached to nothing
     When Ben pastes the image "cover.png" of 800 × 400 pixels
@@ -57,7 +67,7 @@ Feature: Images
   Scenario: Pasting while offline still answers the atom
     Given Ben is offline
     When Ben pastes the image "cover.png" of 800 × 400 pixels
-    Then the paste answers an atom of rule "image"
+    Then the paste answers an atom of format "image"
     And nothing was pushed
 
   Scenario: A file that is not an image is not taken
@@ -124,35 +134,35 @@ Feature: Images
     Then the pasted file is released
 
   Scenario: An image whose row has not arrived draws a placeholder
-    When an atom names the row "r42" that no pull has brought
+    When an atom's use "src" names the row "r42" that no pull has brought
     Then the image "r42" draws a placeholder
 
   Scenario: An image the reader cannot reach says so
-    When an atom names the row "r42"
+    When an atom's use "src" names the row "r42"
     And the pull answers that "r42" does not exist
     Then the image "r42" says it is not available
 
   Scenario: An image from another device draws a placeholder of its size
-    When an atom names the row "r42"
+    When an atom's use "src" names the row "r42"
     And a pull brings the image "r42" titled "finite.png" of 600 × 300 pixels
     Then the image "r42" draws a placeholder of 600 × 300
 
   Scenario: An image from another device shows how far its download has gone
-    When an atom names the row "r42"
+    When an atom's use "src" names the row "r42"
     And a pull brings the image "r42" titled "finite.png" of 600 × 300 pixels
     And half of its bytes arrive
     Then the image "r42" draws a placeholder of 600 × 300
     And the image "r42" shows its download at 50%
 
   Scenario: An image from another device shows once its bytes arrive
-    When an atom names the row "r42"
+    When an atom's use "src" names the row "r42"
     And a pull brings the image "r42" titled "finite.png" of 600 × 300 pixels
     And its bytes arrive
     Then the image "r42" draws the stored bytes
     And the image "r42" shows no upload
 
   Scenario: An image draft from another device shows like a stored image
-    When an atom names the row "r42"
+    When an atom's use "src" names the row "r42"
     And a pull brings the image draft "r42" titled "finite.png" of 600 × 300 pixels
     And its bytes arrive
     Then the image "r42" draws the stored bytes

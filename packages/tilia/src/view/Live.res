@@ -19,13 +19,13 @@ let liveOf = (rule: Rule.t, atom: Rule.atom): unknown =>
   }
 
 let hold = (live: t, id: string, atom: Rule.atom) =>
-  switch live.rules->Dict.get(atom.rule) {
+  switch live.rules->Dict.get(atom.format) {
   | Some(rule) => live.live->Dict.set(id, liveOf(rule, atom))
   | None => live.live->Dict.delete(id)
   }
 
 // A key whose value did not change is not written: tilia would notify its
-// readers for nothing.
+// readers for nothing. A param and the uses of an atom merge this way.
 let merge = (held: dict<string>, param: dict<string>) => {
   held
   ->Dict.keysToArray
@@ -41,9 +41,16 @@ let merge = (held: dict<string>, param: dict<string>) => {
   )
 }
 
+// The uses of one atom, by key.
+let usesOf = (uses: array<Doc.use>, id: string) => {
+  let prefix = id ++ "."
+  uses->Array.filter(((key, _)) => key->String.startsWith(prefix))->Dict.fromArray
+}
+
 let sync = (live: t) =>
   Tilia.batch(() => {
     let atoms = live.typed.doc.atoms
+    let uses = live.typed.doc.uses
     live.atoms
     ->Dict.keysToArray
     ->Array.forEach(id =>
@@ -52,7 +59,7 @@ let sync = (live: t) =>
         ->Dict.get(id)
         ->Option.forEach(held =>
           live.rules
-          ->Dict.get(held.rule)
+          ->Dict.get(held.format)
           ->Option.flatMap(rule => rule.leave)
           ->Option.forEach(leave => leave(held))
         )
@@ -63,18 +70,25 @@ let sync = (live: t) =>
     atoms->Dict.forEachWithKey((atom, id) =>
       switch live.atoms->Dict.get(id) {
       | Some(held) =>
-        if held.text != atom.text {
-          held.text = atom.text
+        if held.value != atom.value {
+          held.value = atom.value
         }
         merge(held.param, atom.param)
-        if held.rule != atom.type_ {
-          held.rule = atom.type_
+        merge(held.uses, usesOf(uses, id))
+        if held.format != atom.format {
+          held.format = atom.format
           hold(live, id, held)
         }
       | None =>
         live.atoms->Dict.set(
           id,
-          {id, rule: atom.type_, text: atom.text, param: Dict.copy(atom.param)},
+          {
+            id,
+            format: atom.format,
+            value: atom.value,
+            param: Dict.copy(atom.param),
+            uses: usesOf(uses, id),
+          },
         )
         live.atoms->Dict.get(id)->Option.forEach(held => hold(live, id, held))
       }

@@ -1,5 +1,6 @@
 // The image rule: the live atom is the image as far as the storage has
-// brought it, and a binding gives the loader that moves it. An image this
+// brought it, and a binding gives the loader that moves it. The row it
+// shows is the atom's use `src`. An image this
 // device uploads draws its file, with the upload over it. An image on its
 // way down draws a placeholder of its size, with the download in its
 // center. Once stored and on the device, it draws the image alone. Its
@@ -140,10 +141,11 @@ let sizes = [("25%", Some("25%")), ("50%", Some("50%")), ("75%", Some("75%")), (
 // The placement widget. It takes the focus when it opens and closes when
 // the focus leaves it. A file picker takes the window's focus, not the
 // widget's, so that blur leaves the widget open. Read-only, it shows the
-// placement and changes nothing.
+// placement and changes nothing. A new file writes the use `src`.
 module Widget = {
   @react.component
   let make = (
+    ~src: string,
     ~param: placement,
     ~readonly: bool,
     ~onChange: Rule.change => unit,
@@ -217,7 +219,7 @@ module Widget = {
               ->Browser.fromFiles
               ->Array.get(0)
               ->Option.flatMap(replace)
-              ->Option.forEach(text => onChange({text: text}))
+              ->Option.forEach(row => onChange({uses: Dict.fromArray([(src, row)])}))
             }}
           />
         </span>
@@ -228,17 +230,17 @@ module Widget = {
 }
 
 // `replace` keeps a file from the computer as a new image and answers the
-// atom's new text, or nothing when it does not take the file.
+// id of its row, or nothing when it does not take the file.
 let rule = (
   ~loader: (Rule.atom, t, t => unit) => unit,
   ~leave: option<Rule.atom => unit>=?,
   ~replace: option<Browser.file => option<string>>=?,
 ): Rule.rule<t, placement> => {
   param: placement,
-  first: atom => Loading(atom.text),
+  first: atom => Loading(Rule.use(atom, "src")->Option.getOr("")),
   loader,
   render,
-  editor: (_, ~param, ~readonly, ~onChange, ~onClose) =>
-    <Widget param readonly onChange onClose replace />,
+  editor: (atom, _, ~param, ~readonly, ~onChange, ~onClose) =>
+    <Widget src={Rule.key(atom, "src")} param readonly onChange onClose replace />,
   ?leave,
 }

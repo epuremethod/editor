@@ -30,8 +30,8 @@ Feature: Conflicts
       | b     | The empty set and X are open: {{e1}}.                    |
       | c     | Unions and finite intersections of open sets are open.   |
     And its atoms
-      | atom | rule | source             |
-      | e1   | math | \emptyset \in \tau |
+      | atom | format | value              | uses |
+      | e1   | latex  | \emptyset \in \tau |      |
     And Ben is offline
     And Ben saves blocks
       | block | text                                                             |
@@ -83,8 +83,8 @@ Feature: Conflicts
       | b     | The empty set and X are open: {{e1}}.                  |
       | c     | Unions and finite intersections of open sets are open. |
     And its atoms
-      | atom | rule | source        |
-      | e1   | math | \{\} \in \tau |
+      | atom | format | value         | uses |
+      | e1   | latex  | \{\} \in \tau |      |
     Then the editor's conflicts on atom "e1" are
       | conflict | before             | your edit            |
       | 1        | \emptyset \in \tau | \varnothing \in \tau |

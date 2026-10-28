@@ -131,18 +131,19 @@ let versionOf = (state: state, which: Conflict.which) =>
     }
   )
 
-// What the host makes of a pasted file: the rule and the text of a new
-// atom, or nothing when it takes no file of that kind.
-type pasted = {rule: string, text: string}
+// What the host makes of a pasted file: the format, the value and the
+// uses by slot of a new atom, or nothing when it takes no file of that
+// kind.
+type pasted = {format: string, value: JSON.t, uses: array<Doc.use>}
 type paste = Browser.file => option<pasted>
 
-// An atom whose rule has no editor enters the box; so does an atom whose
-// rule the host does not give.
+// An atom whose rule has no editor enters the box. An atom whose format
+// has no rule never does.
 let entersOf = (rules: dict<Rule.t>): Edit.enters =>
   atom =>
-    switch rules->Dict.get(atom.type_) {
+    switch rules->Dict.get(atom.format) {
     | Some(rule) => rule.editor->Option.isNone
-    | None => true
+    | None => false
     }
 
 // Floating UI positions the box under an atom, above it when there is no
@@ -216,7 +217,7 @@ module Floater = {
 module Box = {
   @react.component
   let make = (
-    ~atom: Doc.atom,
+    ~text: string,
     ~offset: int,
     ~onChange: (string, int) => unit,
     ~onKey: string => bool,
@@ -245,7 +246,7 @@ module Box = {
     <textarea
       className="box__source"
       ref={ReactDOM.Ref.domRef(source)}
-      value=atom.text
+      value=text
       readOnly=readonly
       rows=1
       onChange={event => {
@@ -375,10 +376,10 @@ let wrap = (kind: Doc.kind, inner: React.element) =>
 
 // An atom: the atom a reference names, drawn by its rule, and never edited
 // by the browser. `data-atom` holds the reference's characters, so the atom
-// counts as them. An atom whose rule the host does not give shows its
-// source, and a reference to no atom draws as a placeholder. A mouse down
-// opens the box. The atom observes its own reads, so a new text or param
-// draws it again and leaves its block alone.
+// counts as them. An atom whose format has no rule shows as missing, with
+// the format's name, and a reference to no atom draws as missing too. A
+// mouse down opens it. The atom observes its own reads, so a new value, use
+// or param draws it again and leaves its block alone.
 module Atom = {
   @react.component
   let make = (
@@ -392,9 +393,9 @@ module Atom = {
     TiliaReact.useTilia()
     let drawn = switch live.atoms->Dict.get(id) {
     | Some(atom) =>
-      switch (live.rules->Dict.get(atom.rule), live.live->Dict.get(id)) {
+      switch (live.rules->Dict.get(atom.format), live.live->Dict.get(id)) {
       | (Some(rule), Some(value)) => rule.draw(atom, value, ~display)
-      | _ => <span className="source"> {React.string(atom.text)} </span>
+      | _ => <span className="atom__missing"> {React.string(atom.format)} </span>
       }
     | None => <span className="atom__missing"> {React.string(text)} </span>
     }
@@ -648,8 +649,8 @@ let make = (
   let apply = edit => act(state, storage, edit)
 
   // A click on an atom: the caret lands after the atom, and then the rule
-  // decides. A rule with an editor opens it; any other atom opens the box
-  // at the end of its source.
+  // decides. A rule with an editor opens it, a rule without one opens the
+  // box at the end of its text, and a format with no rule opens nothing.
   let open_ = (id: Doc.id) => {
     doc(state).blocks->Array.forEach(block =>
       block.content.marks->Array.forEach(mark =>
@@ -661,8 +662,9 @@ let make = (
     )
     switch doc(state).atoms->Dict.get(id) {
     | Some(atom) if enters(atom) => apply(doc => Edit.enter(doc, ~id))
-    | Some(_) => state.editor = Some(id)
-    | None => ()
+    | Some(atom) if state.live.rules->Dict.get(atom.format)->Option.isSome =>
+      state.editor = Some(id)
+    | _ => ()
     }
   }
 
@@ -727,12 +729,12 @@ let make = (
     switch (paste, event->Browser.clipboard->Nullable.toOption) {
     | (Some(paste), Some(transfer)) =>
       switch transfer->Browser.files->Array.findMap(paste) {
-      | Some({rule, text}) =>
+      | Some({format, value, uses}) =>
         Browser.prevent(event)
         sync()
         let atom = mintAtom()
         let block = mint()
-        apply(doc => Edit.embed(doc, ~atom, ~block, ~type_=rule, ~text))
+        apply(doc => Edit.embed(doc, ~atom, ~block, ~format, ~value, ~uses))
       | None => ()
       }
     | _ => ()
@@ -842,7 +844,9 @@ let make = (
     | "m" if command =>
       event->ReactEvent.Keyboard.preventDefault
       let id = mintAtom()
-      apply(doc => Edit.insert(doc, ~id, ~type_="math", ~text="")->Edit.enter(~id, ~offset=0))
+      apply(doc =>
+        Edit.insert(doc, ~id, ~format="latex", ~value=String(""))->Edit.enter(~id, ~offset=0)
+      )
     | "ArrowUp" if command && event->ReactEvent.Keyboard.shiftKey =>
       event->ReactEvent.Keyboard.preventDefault
       apply(Edit.moveUp)
@@ -933,11 +937,11 @@ let make = (
 
   let box = switch doc(state).editing {
   | Some({atom: id, offset}) =>
-    switch doc(state).atoms->Dict.get(id) {
-    | Some(atom) =>
+    switch doc(state).atoms->Dict.get(id)->Option.flatMap(Doc.textOf) {
+    | Some(text) =>
       <Floater key=id anchor={anchorOf(id)} className="box">
         <Box
-          atom
+          text
           offset
           onChange={(text, offset) => apply(doc => Edit.edit(doc, ~id, ~text, ~offset))}
           onKey={key =>
@@ -971,7 +975,7 @@ let make = (
       state.live.atoms->Dict.get(id),
       state.live.atoms
       ->Dict.get(id)
-      ->Option.flatMap(atom => state.live.rules->Dict.get(atom.rule))
+      ->Option.flatMap(atom => state.live.rules->Dict.get(atom.format))
       ->Option.flatMap(rule => rule.editor),
       state.live.live->Dict.get(id),
     ) {
@@ -983,8 +987,12 @@ let make = (
           ~readonly=false,
           ~onChange=change =>
             apply(doc => {
-              let doc = change.text->Option.mapOr(doc, text => Edit.edit(doc, ~id, ~text))
-              change.param->Option.mapOr(doc, param => Edit.place(doc, ~id, ~param))
+              let doc = change.value->Option.mapOr(doc, value => Edit.value(doc, ~id, ~value))
+              let doc = change.param->Option.mapOr(doc, param => Edit.place(doc, ~id, ~param))
+              change.uses
+              ->Option.getOr(Dict.make())
+              ->Dict.toArray
+              ->Array.reduce(doc, (doc, (key, row)) => Edit.use(doc, ~key, ~row))
             }),
           ~onClose=() => {
             state.editor = None
@@ -1014,18 +1022,18 @@ let make = (
         )
       switch (
         live.atoms->Dict.get(id),
-        live.atoms->Dict.get(id)->Option.flatMap(atom => live.rules->Dict.get(atom.rule)),
+        live.atoms->Dict.get(id)->Option.flatMap(atom => live.rules->Dict.get(atom.format)),
         live.live->Dict.get(id),
-        live.typed.doc.atoms->Dict.get(id),
+        live.typed.doc.atoms->Dict.get(id)->Option.flatMap(Doc.textOf),
       ) {
       | (Some(atom), Some({editor: Some(editor)}), Some(value), _) =>
         <Floater key={"version-" ++ id} anchor className="widget">
           {editor(atom, value, ~readonly=true, ~onChange=_ => (), ~onClose=closeVersion)}
         </Floater>
-      | (_, _, _, Some(atom)) =>
+      | (_, Some({editor: None}), _, Some(text)) =>
         <Floater key={"version-" ++ id} anchor className="box">
           <Box
-            atom
+            text
             offset=0
             readonly=true
             onChange={(_, _) => ()}

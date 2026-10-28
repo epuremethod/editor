@@ -4,7 +4,7 @@ background:
 examples:
   - scenario: display turns a block holding one reference alone into a display block
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       Two sets are always open:
       {{a8f1}}|
@@ -15,7 +15,7 @@ examples:
 
   - scenario: display on a block holding text beside its reference changes nothing
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       Two sets are always open: {{a8f1}}|
     when: display
@@ -24,7 +24,7 @@ examples:
 
   - scenario: paragraph turns a display block back into a paragraph
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       :: {{a8f1}}|
     when: paragraph
@@ -33,20 +33,20 @@ examples:
 
   - scenario: a display formula under a paragraph is an enter, an insert and the form
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       Two sets are always open:|
-    when: [enter, 'insert(math, \emptyset \in \tau)', display]
+    when: [enter, 'insert(latex, \emptyset \in \tau)', display]
     after: |
       Two sets are always open:
       :: {{e1}}|
     atomsAfter:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
-      e1: {type: math, text: '\emptyset \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      e1: {format: latex, value: '\emptyset \in \tau'}
 
   - scenario: a letter typed beside the atom makes the block a paragraph again
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       :: {{a8f1}}|
     when: "input({{a8f1}} holds|)"
@@ -55,7 +55,7 @@ examples:
 
   - scenario: right from the paragraph above enters the display block before its atom
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       Two sets are always open:|
       :: {{a8f1}}
@@ -66,7 +66,7 @@ examples:
 
   - scenario: right again enters the display's box
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       Two sets are always open:|
       :: {{a8f1}}
@@ -75,11 +75,11 @@ examples:
       Two sets are always open:
       :: |{{a8f1}}
     atomsAfter:
-      a8f1: {type: math, text: '|\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '|\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
 
   - scenario: backspace at the start of a display block joins it to the paragraph above, inline
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       Two sets are always open:
       :: |{{a8f1}}
@@ -89,7 +89,7 @@ examples:
 
   - scenario: backspace after the atom selects it
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       :: {{a8f1}}|
     when: backspace
@@ -98,7 +98,7 @@ examples:
 
   - scenario: backspace over the selected atom leaves an empty paragraph
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       :: {{{a8f1}}}
     when: backspace
@@ -107,7 +107,7 @@ examples:
 
   - scenario: enter at the end of a display block opens a paragraph under it
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       :: {{a8f1}}|
     when: enter
@@ -117,7 +117,7 @@ examples:
 
   - scenario: enter at the start of a display block opens a paragraph above it
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       :: |{{a8f1}}
     when: enter
@@ -127,7 +127,7 @@ examples:
 
   - scenario: the same atom draws inline in one block and as a display block in another
     atoms:
-      a8f1: {type: math, text: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     before: |
       The pair {{a8f1}} is the first axiom.|
       :: {{a8f1}}

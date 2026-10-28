@@ -10,6 +10,10 @@ type t = {original: Section.t, local: Section.t}
 
 type merged<'v> = Merged('v) | Conflict
 
+// An atom as a version holds it: the atom, and its uses by key. A use
+// belongs to its atom, so a use that differs is a difference of the atom.
+type held = {atom: Section.atom, uses: array<Doc.use>}
+
 // The host's merge of one entry: its three values, `None` where a version
 // does not hold it. `Merged(None)` removes the entry.
 type merge = {
@@ -19,10 +23,10 @@ type merge = {
     ~current: option<string>,
   ) => merged<option<string>>,
   atom: (
-    ~original: option<Section.atom>,
-    ~local: option<Section.atom>,
-    ~current: option<Section.atom>,
-  ) => merged<option<Section.atom>>,
+    ~original: option<held>,
+    ~local: option<held>,
+    ~current: option<held>,
+  ) => merged<option<held>>,
 }
 
 let none: merge = {
@@ -48,7 +52,7 @@ type values<'v> = {original: option<'v>, local: option<'v>, current: option<'v>}
 
 type entry =
   | Block({id: Doc.id, values: values<string>})
-  | Atom({id: Doc.id, values: values<Section.atom>})
+  | Atom({id: Doc.id, values: values<held>})
 
 let idOf = entry =>
   switch entry {
@@ -99,7 +103,15 @@ type placed = {block: Doc.id, current: bool, entries: array<entry>}
 let lineOf = (section: Section.t, id) =>
   section.blocks->Array.find(((other, _)) => other == id)->Option.map(((_, line)) => line)
 
-let atomOf = (section: Section.t, id) => section.atoms->Array.find(atom => atom.id == id)
+let usesOf = (section: Section.t, id) => {
+  let prefix = id ++ "."
+  section.uses->Array.filter(((key, _)) => key->String.startsWith(prefix))
+}
+
+let atomOf = (section: Section.t, id): option<held> =>
+  section.atoms
+  ->Array.find(atom => atom.id == id)
+  ->Option.map(atom => {atom, uses: usesOf(section, id)})
 
 let named: string => array<string> = %raw(`line => [...line.matchAll(/\{\{([^}]+)\}\}/g)].map(m => m[1])`)
 
@@ -187,13 +199,15 @@ let write = (section: Section.t, conflict: t, entry): Section.t =>
       blocks: section.blocks->without(id, ~key=((id, _)) => id),
     }
   | Block({id, values: {current: Some(line)}}) =>
-    let atoms =
-      named(line)->Array.reduce(section.atoms, (atoms, atom) =>
-        switch (atoms->Array.find(held => held.id == atom), atomOf(conflict.local, atom)) {
-        | (None, Some(found)) => atoms->Array.concat([found])
-        | _ => atoms
+    let adopted =
+      named(line)->Array.filterMap(atom =>
+        switch (section.atoms->Array.find(held => held.id == atom), atomOf(conflict.local, atom)) {
+        | (None, Some(found)) => Some(found)
+        | _ => None
         }
       )
+    let atoms = section.atoms->Array.concat(adopted->Array.map(found => found.atom))
+    let uses = section.uses->Array.concat(adopted->Array.flatMap(found => found.uses))
     let blocks = switch section.blocks->Array.findIndex(((other, _)) => other == id) {
     | -1 =>
       let theirs = conflict.local.blocks->Array.map(((id, _)) => id)
@@ -209,17 +223,22 @@ let write = (section: Section.t, conflict: t, entry): Section.t =>
       section.blocks->Array.toSpliced(~start=at, ~remove=0, ~insert=[(id, line)])
     | at => section.blocks->Array.with(at, (id, line))
     }
-    {...section, blocks, atoms}
+    {...section, blocks, atoms, uses}
   | Atom({id, values: {current: None}}) => {
       ...section,
       atoms: section.atoms->without(id, ~key=(atom: Section.atom) => atom.id),
     }
-  | Atom({id, values: {current: Some(atom)}}) => {
+  | Atom({id, values: {current: Some({atom, uses})}}) =>
+    let prefix = id ++ "."
+    {
       ...section,
       atoms: switch section.atoms->Array.findIndex(held => held.id == id) {
       | -1 => section.atoms->Array.concat([atom])
       | at => section.atoms->Array.with(at, atom)
       },
+      uses: section.uses
+      ->Array.filter(((key, _)) => !(key->String.startsWith(prefix)))
+      ->Array.concat(uses),
     }
   }
 

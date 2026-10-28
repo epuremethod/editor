@@ -81,29 +81,26 @@ examples:
 
   - scenario: a reference reads into a mark and writes back as it was
     atoms:
-      a8f1: |-
-        math
-        U \in \tau
+      a8f1: {format: latex, value: 'U \in \tau'}
     blocks:
       - "A set {{a8f1}} is open by definition."
 
-  - scenario: one atom is drawn inline in a sentence and as a display block from one text
+  - scenario: one atom is drawn inline in a sentence and as a display block from one value
     atoms:
-      a8f1: |-
-        math
-        \emptyset \in \tau \quad\text{and}\quad X \in \tau
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
     blocks:
       - "The pair {{a8f1}} is the first axiom."
       - ":: {{a8f1}}"
 
-  - scenario: an atom keeps its newlines, and its type is its first line
+  - scenario: an atom keeps the newlines of its value
     atoms:
-      a8f1: |-
-        math
-        \begin{aligned}
-        \emptyset &\in \tau \\
-        X &\in \tau
-        \end{aligned}
+      a8f1:
+        format: latex
+        value: |-
+          \begin{aligned}
+          \emptyset &\in \tau \\
+          X &\in \tau
+          \end{aligned}
     blocks:
       - ":: {{a8f1}}"
 
@@ -121,30 +118,33 @@ examples:
 
   - scenario: an atom the host holds is on the port and never in a block
     atoms:
-      a8f1: |-
-        math
-        U \in \tau
-      b2c3: |-
-        video
-        {"row": "0f3a9c1e2b4d6a7f", "width": "wide"}
+      a8f1: {format: latex, value: 'U \in \tau'}
+      b2c3: {format: video, value: '', param: {width: wide}}
     blocks:
       - "A set {{a8f1}} is open by definition."
       - ":: {{b2c3}}"
 
-  - scenario: an atom with no source is its type and a newline
+  - scenario: a value of any shape crosses the port unchanged
     atoms:
-      a8f1: |-
-        math
+      s1:
+        format: com.midasum.muse/score
+        value: {rules: year2, lesson: 6, seed: 4417, bars: [1, 2]}
     blocks:
-      - "An empty formula {{a8f1}} draws nothing yet."
-    canonicalAtoms:
-      a8f1: "math\n"
+      - "Read the cover's melody at sight:"
+      - ":: {{s1}}"
 
-  - scenario: an atom's param crosses the port beside its text
+  - scenario: an atom's param crosses the port beside its value
     atoms:
-      f2:
-        text: "image\nr42"
-        param: {width: 50%, rotate: '90'}
+      f2: {format: image, value: '', param: {width: 50%, rotate: '90'}}
+    blocks:
+      - "An open cover of the unit interval:"
+      - ":: {{f2}}"
+
+  - scenario: the rows the atoms show cross the port as uses, each under its key
+    atoms:
+      f2: {format: image, value: ''}
+    uses:
+      f2.src: r42
     blocks:
       - "An open cover of the unit interval:"
       - ":: {{f2}}"
@@ -152,31 +152,27 @@ examples:
   - scenario: an edit of an atom hands the section back with its atoms
     given: an editor over a section
     atoms:
-      a8f1: |-
-        math
-        U \in \tau
+      a8f1: {format: latex, value: 'U \in \tau'}
     before: |
       @a A set {{a8f1}}| is open by definition.
     when: 'edit(a8f1, U \subseteq X)'
     update: |
       @a A set {{a8f1}} is open by definition.
     atomsAfter:
-      a8f1: |-
-        math
-        U \subseteq X
+      a8f1: {format: latex, value: 'U \subseteq X'}
 
-  - scenario: removing a reference hands the section back with the atom still in it
+  - scenario: removing a reference hands the section back with the atom and its uses still in it
     given: an editor over a section
     atoms:
-      a8f1: |-
-        math
-        U \in \tau
+      f2: {format: image, value: ''}
+    uses:
+      f2.src: r42
     before: |
-      @a A set {{{a8f1}}} is open by definition.
+      @a The cover {{{f2}}} is drawn below.
     when: backspace
     update: |
-      @a A set  is open by definition.
+      @a The cover  is drawn below.
     atomsAfter:
-      a8f1: |-
-        math
-        U \in \tau
+      f2: {format: image, value: ''}
+    usesAfter:
+      f2.src: r42

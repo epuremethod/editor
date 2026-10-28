@@ -31,7 +31,7 @@ external defineFiles: (Dom.element, @as("files") _, {"value": array<Browser.file
   "defineProperty"
 
 type blockRow = {block: string, text: string}
-type atomRow = {atom: string, rule: string, source: string, param?: string}
+type atomRow = {atom: string, format: string, value: string, uses?: string, param?: string}
 type recordRow = {
   record: string,
   title: string,
@@ -41,7 +41,7 @@ type recordRow = {
   bytes: string,
 }
 type liveRow = {atom: string, live: string}
-type runRow = {atom: string, source: string, previous: string}
+type runRow = {atom: string, use: string, previous: string}
 type idRow = {atom: string}
 
 type record = {
@@ -51,31 +51,54 @@ type record = {
   height: int,
   mutable bytes: string,
 }
-type run = {atom: string, source: string, previous: string}
+type run = {atom: string, use: string, previous: string}
 
 let caret = "║"
 
-let paramOf = (written: string): dict<string> =>
+// Pairs as a table writes them, in order: `width=50%, rotate=90`.
+let pairsOf = (written: string): array<(string, string)> =>
   written
   ->String.split(", ")
   ->Array.filter(pair => pair != "")
   ->Array.map(pair =>
     switch pair->String.indexOf("=") {
-    | -1 => panic(`A param is key=value pairs, not ${pair}`)
+    | -1 => panic(`Pairs are key=value, not ${pair}`)
     | at => (pair->String.slice(~start=0, ~end=at), pair->String.slice(~start=at + 1))
     }
   )
-  ->Dict.fromArray
+
+let paramOf = (written: string): dict<string> => pairsOf(written)->Dict.fromArray
 
 let sorted = (param: dict<string>) =>
   param->Dict.toArray->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
 
+// A value as a table writes it: JSON when it starts with `{` or `[`, a
+// string otherwise.
+let valueOf = (written: string): JSON.t =>
+  written->String.startsWith("{") || written->String.startsWith("[")
+    ? JSON.parseOrThrow(written)
+    : String(written)
+
+// A value as a cell shows it: a string as it is, any other value as JSON.
+let shownValue = (value: JSON.t) =>
+  switch value {
+  | String(text) => text
+  | other => JSON.stringify(other)
+  }
+
 let atomsOf = (table): array<Section.atom> =>
   toRecords(table)->Array.map((row: atomRow): Section.atom => {
     id: row.atom,
-    text: row.rule ++ "\n" ++ row.source,
+    format: row.format,
+    value: valueOf(row.value),
     param: paramOf(row.param->Option.getOr("")),
   })
+
+// The uses a table gives each atom by slot, under the atom's key.
+let usesOf = (table): array<Doc.use> =>
+  toRecords(table)->Array.flatMap((row: atomRow) =>
+    pairsOf(row.uses->Option.getOr(""))->Array.map(((slot, used)) => (row.atom ++ "." ++ slot, used))
+  )
 
 let blocksOf = (table): array<Section.block> =>
   toRecords(table)->Array.map((row: blockRow) => (
@@ -102,11 +125,11 @@ let shown = (image: Image.t) =>
   | Ready({meta}) => `Ready(${sized(meta)})`
   }
 
-let math: Rule.t = Rule.make({
+let latex: Rule.t = Rule.make({
   param: Rule.raw,
   first: atom => atom,
   render: (atom, ~param as _, ~display as _) =>
-    <span className="math"> {React.string(atom.text)} </span>,
+    <span className="math"> {React.string(shownValue(atom.value))} </span>,
 })
 
 // The rules a scenario's host gives, over its records. The test editor
@@ -117,8 +140,8 @@ let rules = (
   ~opened: ref<option<(Rule.change => unit, unit => unit)>>,
 ) => {
   let loader = (atom: Rule.atom, previous: Image.t, set: Image.t => unit) => {
-    let text = atom.text
-    runs->Array.push({atom: atom.id, source: text, previous: shown(previous)})
+    let text = Rule.use(atom, "src")->Option.getOr("")
+    runs->Array.push({atom: atom.id, use: text, previous: shown(previous)})
     switch records->Dict.get(text) {
     | None => set(Missing(text))
     | Some(found) =>
@@ -147,15 +170,15 @@ let rules = (
   let base = Image.rule(~loader, ~replace)
   let image = Rule.make({
     ...base,
-    editor: (live, ~param, ~readonly, ~onChange, ~onClose) => {
+    editor: (atom, live, ~param, ~readonly, ~onChange, ~onClose) => {
       opened := Some((onChange, onClose))
       switch base.editor {
-      | Some(editor) => editor(live, ~param, ~readonly, ~onChange, ~onClose)
+      | Some(editor) => editor(atom, live, ~param, ~readonly, ~onChange, ~onClose)
       | None => React.null
       }
     },
   })
-  Dict.fromArray([("math", math), ("image", image)])
+  Dict.fromArray([("latex", latex), ("image", image)])
 }
 
 // The section a scenario gives, in the notation, with its caret.

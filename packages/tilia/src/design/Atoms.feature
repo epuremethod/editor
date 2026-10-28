@@ -2,24 +2,30 @@ Feature: Live atoms
 
   For a reader of the course whose section holds formulas and figures.
 
-  The host hands the editor its rules by name, and each atom names its rule.
-  A rule decodes the param, gives a first value, loads the live atom, and
-  draws it.
+  The host hands the editor its rules by format, and each atom names its
+  format. A rule decodes the param, gives a first value, loads the live
+  atom, and draws it. An atom whose format has no rule shows as missing,
+  opens nothing, and is saved as it came.
 
-  The editor holds each atom as one object, with its rule, its text and its
-  param. The object stays the same while its id stays in the section. A new
-  text or a new param is written into it, and the param object is merged
-  key by key. So a change reaches only what reads the part that changed.
+  An atom holds no row id. The rows it shows are its uses, each under the
+  key of the atom's id and the rule's slot: the image of atom `f2` is the
+  use `f2.src`. A table writes an atom's uses by slot. A value that starts
+  with `{` or `[` is JSON, and any other value is a string.
+
+  The editor holds each atom as one object, with its format, its value,
+  its uses and its param. The object stays the same while its id stays in
+  the section. A new value, a new use or a new param is written into it,
+  and the param object is merged key by key. So a change reaches only what reads the part that changed.
   "The same object" in a scenario compares with the object the editor held
   before the first act.
 
   The editor holds one live atom for each atom id. The loader runs when
   the live atom is first drawn. It runs again when a value it read changes:
-  the atom's text, or the record it loads. It then receives the previous
+  the atom's value, its use, or the record it loads. It then receives the previous
   live atom, so a new image can keep the old one on screen until it is
   ready. A new param is not read by the loader, so it runs no loader.
 
-  The `math` rule's live atom is the atom object itself. The `image` rule's
+  The `latex` rule's live atom is the atom object itself. The `image` rule's
   live atom is the image model: Loading, Uploading, Downloading, Missing or
   Ready. The image loader in these scenarios reads the records of the
   scenario. A record with its bytes on the device is Ready. A record
@@ -29,109 +35,143 @@ Feature: Live atoms
   The `image` rule's editor is its placement widget. It floats the image
   left or right, or not at all, and sets its width from a few sizes. It
   replaces the image with a file from the computer: the host keeps the
-  file as a new record, and the atom's text becomes that record. The host
+  file as a new record, and the atom's use `src` becomes that record. The host
   in these scenarios keeps a file as the record with the file's title.
 
   # ── Rules ──────────────────────────────────────────────────────────────
 
-  Scenario: A formula's live atom is its text
+  Scenario: A formula's live atom is its value
     Given a section
-      | block | text                                  |
+      | block | text                                   |
       | a     | A set {{a8f1}} is open by definition.║ |
     And its atoms
-      | atom | rule | source     |
-      | a8f1 | math | U \in \tau |
+      | atom | format | value      | uses |
+      | a8f1 | latex  | U \in \tau |      |
     Then the live atoms are
       | atom | live       |
       | a8f1 | U \in \tau |
 
   Scenario: An atom whose rule has no editor enters the box on a click
     Given a section
-      | block | text                                  |
+      | block | text                                   |
       | a     | A set {{a8f1}} is open by definition.║ |
     And its atoms
-      | atom | rule | source     |
-      | a8f1 | math | U \in \tau |
+      | atom | format | value      | uses |
+      | a8f1 | latex  | U \in \tau |      |
     When the person clicks atom "a8f1"
     Then the box holds atom "a8f1"
     And no editor is open
 
   Scenario: An atom whose rule has an editor opens it on a click
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
-      | record | title     | description                          | width | height | bytes  |
-      | r42    | cover.png | Three open intervals cover [0, 1].   | 800   | 400    | device |
+      | record | title     | description                        | width | height | bytes  |
+      | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
     When the person clicks atom "f2"
     Then the editor of atom "f2" is open
     And the box is closed
 
-  Scenario: An atom whose rule the host does not give shows its source
+  Scenario: An atom whose format has no rule shows as missing
     Given a section
-      | block | text                                     |
-      | a     | The proof is in {{q7}}.║                 |
+      | block | text                     |
+      | a     | The proof is in {{q7}}.║ |
     And its atoms
-      | atom | rule | source           |
-      | q7   | quiz | Is [0, 1] open?  |
-    Then atom "q7" draws "Is [0, 1] open?"
+      | atom | format           | value                           | uses |
+      | q7   | com.example/quiz | {"question": "Is [0, 1] open?"} |      |
+    Then atom "q7" draws missing "com.example/quiz"
+
+  Scenario: An atom whose format has no rule opens nothing on a click
+    Given a section
+      | block | text                     |
+      | a     | The proof is in {{q7}}.║ |
+    And its atoms
+      | atom | format           | value                           | uses |
+      | q7   | com.example/quiz | {"question": "Is [0, 1] open?"} |      |
+    When the person clicks atom "q7"
+    Then the box is closed
+    And no editor is open
+
+  Scenario: An atom whose format has no rule is saved as it came
+    Given a section
+      | block | text                     |
+      | a     | The proof is in {{q7}}.║ |
+    And its atoms
+      | atom | format           | value                           | uses  | param     |
+      | q7   | com.example/quiz | {"question": "Is [0, 1] open?"} | to=r9 | width=50% |
+    When the person types "The proof is in {{q7}}, below.║"
+    And the section is saved
+    Then the port receives atom "q7" as it came
 
   # ── Loading ────────────────────────────────────────────────────────────
 
   Scenario: An image whose record is on its way shows the first value
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
-      | record | title     | description                        | width | height | bytes   |
-      | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | on way  |
+      | record | title     | description                        | width | height | bytes  |
+      | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | on way |
     Then the live atoms are
-      | atom | live          |
-      | f2   | Loading(r42)  |
+      | atom | live         |
+      | f2   | Loading(r42) |
 
   Scenario: An image with no record is missing
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     Then the live atoms are
-      | atom | live          |
-      | f2   | Missing(r42)  |
+      | atom | live         |
+      | f2   | Missing(r42) |
+
+  Scenario: An image with no use is missing
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses |
+      | f2   | image  |       |      |
+    Then the live atoms are
+      | atom | live      |
+      | f2   | Missing() |
 
   Scenario: An image whose bytes are on the device is ready
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
     Then the live atoms are
-      | atom | live                    |
-      | f2   | Ready(r42, 800 × 400)   |
+      | atom | live                  |
+      | f2   | Ready(r42, 800 × 400) |
 
   Scenario: An image whose bytes are not on the device is downloading with its size
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | remote |
@@ -141,36 +181,36 @@ Feature: Live atoms
 
   Scenario: The live atom follows the record when its bytes arrive
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | remote |
     When the bytes of record "r42" arrive
     Then the live atoms are
-      | atom | live                    |
-      | f2   | Ready(r42, 800 × 400)   |
+      | atom | live                  |
+      | f2   | Ready(r42, 800 × 400) |
 
   # ── When the loader runs ───────────────────────────────────────────────
 
   Scenario: The loader runs once for each atom
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
-      | c     | A finite subcover: {{f3}}           |
+      | b     | :: {{f2}}                            |
+      | c     | A finite subcover: {{f3}}            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
-      | f3   | image | r57    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+      | f3   | image  |       | src=r57 |
     And the records
-      | record | title      | description                         | width | height | bytes  |
-      | r42    | cover.png  | Three open intervals cover [0, 1].  | 800   | 400    | device |
-      | r57    | finite.png | Two of the intervals cover [0, 1].  | 800   | 400    | device |
+      | record | title      | description                        | width | height | bytes  |
+      | r42    | cover.png  | Three open intervals cover [0, 1]. | 800   | 400    | device |
+      | r57    | finite.png | Two of the intervals cover [0, 1]. | 800   | 400    | device |
     When the person types "An open cover of the closed unit interval:║"
     Then the loader was called once for each atom
       | atom |
@@ -183,8 +223,8 @@ Feature: Live atoms
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}║                          |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
@@ -193,26 +233,26 @@ Feature: Live atoms
       | atom |
       | f2   |
 
-  Scenario: A new text runs the loader with the previous live atom
+  Scenario: A new use runs the loader with the previous live atom
     Given a section
       | block | text                                |
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}║                          |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title      | description                        | width | height | bytes  |
       | r42    | cover.png  | Three open intervals cover [0, 1]. | 800   | 400    | device |
       | r57    | finite.png | Two of the intervals cover [0, 1]. | 600   | 300    | device |
-    When the person edits atom "f2" to read "r57"
+    When the editor of atom "f2" writes its use "src" as "r57"
     Then the loader has run
-      | atom | source | previous              |
-      | f2   | r42    | Loading(r42)          |
-      | f2   | r57    | Ready(r42, 800 × 400) |
+      | atom | use | previous              |
+      | f2   | r42 | Loading(r42)          |
+      | f2   | r57 | Ready(r42, 800 × 400) |
     And the live atoms are
-      | atom | live                   |
-      | f2   | Ready(r57, 600 × 300)  |
+      | atom | live                  |
+      | f2   | Ready(r57, 600 × 300) |
 
   Scenario: A new image on its way keeps the previous image on screen
     Given a section
@@ -220,26 +260,26 @@ Feature: Live atoms
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}║                          |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title      | description                        | width | height | bytes  |
       | r42    | cover.png  | Three open intervals cover [0, 1]. | 800   | 400    | device |
       | r57    | finite.png | Two of the intervals cover [0, 1]. | 600   | 300    | on way |
-    When the person edits atom "f2" to read "r57"
+    When the editor of atom "f2" writes its use "src" as "r57"
     Then the live atoms are
-      | atom | live                   |
-      | f2   | Ready(r42, 800 × 400)  |
+      | atom | live                  |
+      | f2   | Ready(r42, 800 × 400) |
     And atom "f2" draws an image described as "Three open intervals cover [0, 1]."
 
   Scenario: An atom that leaves the section loses its live atom
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
@@ -250,7 +290,7 @@ Feature: Live atoms
 
   Scenario: An atom that lands from another device gets a live atom
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
     And the records
       | record | title     | description                        | width | height | bytes  |
@@ -260,11 +300,11 @@ Feature: Live atoms
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}                           |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     Then the live atoms are
-      | atom | live                   |
-      | f2   | Ready(r42, 800 × 400)  |
+      | atom | live                  |
+      | f2   | Ready(r42, 800 × 400) |
 
   # ── What stays the same object ─────────────────────────────────────────
 
@@ -274,8 +314,8 @@ Feature: Live atoms
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}║                          |
     And its atoms
-      | atom | rule  | source | param     |
-      | f2   | image | r42    | width=50% |
+      | atom | format | value | uses    | param     |
+      | f2   | image  |       | src=r42 | width=50% |
     When the person places atom "f2" at "width=30%"
     Then atom "f2" is the same object
     And the param of atom "f2" is the same object
@@ -287,8 +327,8 @@ Feature: Live atoms
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}║                          |
     And its atoms
-      | atom | rule  | source | param                |
-      | f2   | image | r42    | width=50%, rotate=90 |
+      | atom | format | value | uses    | param                |
+      | f2   | image  |       | src=r42 | width=50%, rotate=90 |
     When the person places atom "f2" at "width=50%"
     Then the param of atom "f2" is the same object
     And the param of atom "f2" is "width=50%"
@@ -298,8 +338,8 @@ Feature: Live atoms
       | block | text                                   |
       | a     | A set {{a8f1}} is open by definition.║ |
     And its atoms
-      | atom | rule | source     |
-      | a8f1 | math | U \in \tau |
+      | atom | format | value      | uses |
+      | a8f1 | latex  | U \in \tau |      |
     When the person edits atom "a8f1" to read "U \subseteq X"
     Then atom "a8f1" is the same object
     And the live atom of "a8f1" is the same object
@@ -313,9 +353,9 @@ Feature: Live atoms
       | a     | A set {{a8f1}} is open by definition.║ |
       | b     | :: {{f2}}                              |
     And its atoms
-      | atom | rule  | source     | param     |
-      | a8f1 | math  | U \in \tau |           |
-      | f2   | image | r42        | width=50% |
+      | atom | format | value      | uses    | param     |
+      | a8f1 | latex  | U \in \tau |         |           |
+      | f2   | image  |            | src=r42 | width=50% |
     When the person types "A set {{a8f1}} is open by its definition.║"
     Then the atoms are the same object
     And atom "a8f1" is the same object
@@ -326,12 +366,12 @@ Feature: Live atoms
 
   Scenario: A landed row writes into the same atom
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source | param     |
-      | f2   | image | r42    | width=50% |
+      | atom | format | value | uses    | param     |
+      | f2   | image  |       | src=r42 | width=50% |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
@@ -340,8 +380,8 @@ Feature: Live atoms
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}                           |
     And its atoms
-      | atom | rule  | source | param     |
-      | f2   | image | r42    | width=30% |
+      | atom | format | value | uses    | param     |
+      | f2   | image  |       | src=r42 | width=30% |
     Then atom "f2" is the same object
     And the param of atom "f2" is the same object
     And the param of atom "f2" is "width=30%"
@@ -351,12 +391,12 @@ Feature: Live atoms
 
   Scenario: A new atom leaves the other atoms as they were
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title      | description                        | width | height | bytes  |
       | r42    | cover.png  | Three open intervals cover [0, 1]. | 800   | 400    | device |
@@ -367,9 +407,9 @@ Feature: Live atoms
       | b     | :: {{f2}}                           |
       | c     | :: {{f3}}                           |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
-      | f3   | image | r57    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+      | f3   | image  |       | src=r57 |
     Then the atoms are the same object
     And atom "f2" is the same object
     And the live atoms are the same object
@@ -382,12 +422,12 @@ Feature: Live atoms
 
   Scenario: An image draws at the width its param gives
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source | param     |
-      | f2   | image | r42    | width=50% |
+      | atom | format | value | uses    | param     |
+      | f2   | image  |       | src=r42 | width=50% |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
@@ -395,12 +435,12 @@ Feature: Live atoms
 
   Scenario: An image on its way draws a placeholder
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | on way |
@@ -414,39 +454,39 @@ Feature: Live atoms
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}║                          |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
     When the editor of atom "f2" changes its param to "width=50%"
     Then the typed text is
-      | atom | rule  | source | param     |
-      | f2   | image | r42    | width=50% |
+      | atom | format | value | uses    | param     |
+      | f2   | image  |       | src=r42 | width=50% |
     And the port receives nothing
 
-  Scenario: A text from the editor is typed text
+  Scenario: A use from the editor is typed text
     Given a section
       | block | text                                |
       | a     | An open cover of the unit interval: |
       | b     | :: {{f2}}║                          |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
-    When the editor of atom "f2" changes its text to "r57"
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the editor of atom "f2" writes its use "src" as "r57"
     Then the typed text is
-      | atom | rule  | source |
-      | f2   | image | r57    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r57 |
     And the port receives nothing
 
   Scenario: Closing the editor leaves the caret after the atom
     Given a section
-      | block | text                                |
+      | block | text                                 |
       | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                           |
+      | b     | :: {{f2}}                            |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     When the person clicks atom "f2"
     And the editor of atom "f2" closes
     Then no editor is open
@@ -460,8 +500,8 @@ Feature: Live atoms
       | a     | :: {{f2}}                                 |
       | b     | Three intervals cover the unit interval.║ |
     And its atoms
-      | atom | rule  | source |
-      | f2   | image | r42    |
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
     When the person presses "left" in the editor of atom "f2"
     Then the param of atom "f2" is "float=left"
 
@@ -471,8 +511,8 @@ Feature: Live atoms
       | a     | :: {{f2}}                                 |
       | b     | Three intervals cover the unit interval.║ |
     And its atoms
-      | atom | rule  | source | param                 |
-      | f2   | image | r42    | float=left, width=50% |
+      | atom | format | value | uses    | param                 |
+      | f2   | image  |       | src=r42 | float=left, width=50% |
     When the person presses "none" in the editor of atom "f2"
     Then the param of atom "f2" is "width=50%"
 
@@ -482,8 +522,8 @@ Feature: Live atoms
       | a     | :: {{f2}}                                 |
       | b     | Three intervals cover the unit interval.║ |
     And its atoms
-      | atom | rule  | source | param      |
-      | f2   | image | r42    | float=left |
+      | atom | format | value | uses    | param      |
+      | f2   | image  |       | src=r42 | float=left |
     When the person presses "25%" in the editor of atom "f2"
     Then the param of atom "f2" is "float=left, width=25%"
 
@@ -493,8 +533,8 @@ Feature: Live atoms
       | a     | :: {{f2}}                                 |
       | b     | Three intervals cover the unit interval.║ |
     And its atoms
-      | atom | rule  | source | param     |
-      | f2   | image | r42    | width=50% |
+      | atom | format | value | uses    | param     |
+      | f2   | image  |       | src=r42 | width=50% |
     When the person presses "auto" in the editor of atom "f2"
     Then the param of atom "f2" is ""
 
@@ -504,8 +544,8 @@ Feature: Live atoms
       | a     | :: {{f2}}                                 |
       | b     | Three intervals cover the unit interval.║ |
     And its atoms
-      | atom | rule  | source | param                  |
-      | f2   | image | r42    | float=right, width=75% |
+      | atom | format | value | uses    | param                  |
+      | f2   | image  |       | src=r42 | float=right, width=75% |
     When the person clicks atom "f2"
     Then the editor of atom "f2" presses "right, 75%"
 
@@ -515,25 +555,25 @@ Feature: Live atoms
       | a     | :: {{f2}}                                 |
       | b     | Three intervals cover the unit interval.║ |
     And its atoms
-      | atom | rule  | source | param       |
-      | f2   | image | r42    | float=right |
+      | atom | format | value | uses    | param       |
+      | f2   | image  |       | src=r42 | float=right |
     And the records
       | record | title     | description                        | width | height | bytes  |
       | r42    | cover.png | Three open intervals cover [0, 1]. | 800   | 400    | device |
     Then atom "f2" draws an image floated "right"
 
-  Scenario: Replacing the image keeps its placement
+  Scenario: Replacing the image writes its use and keeps its placement
     Given a section
       | block | text                                      |
       | a     | :: {{f2}}                                 |
       | b     | Three intervals cover the unit interval.║ |
     And its atoms
-      | atom | rule  | source | param                 |
-      | f2   | image | r42    | float=left, width=50% |
+      | atom | format | value | uses    | param                 |
+      | f2   | image  |       | src=r42 | float=left, width=50% |
     And the records
-      | record | title       | description                        | width | height | bytes  |
-      | r57    | cover-2.png | Two open intervals cover [0, 1].   | 800   | 400    | device |
+      | record | title       | description                      | width | height | bytes  |
+      | r57    | cover-2.png | Two open intervals cover [0, 1]. | 800   | 400    | device |
     When the person replaces the image of atom "f2" with the file "cover-2.png"
     Then the typed text is
-      | atom | rule  | source | param                 |
-      | f2   | image | r57    | float=left, width=50% |
+      | atom | format | value | uses    | param                 |
+      | f2   | image  |       | src=r57 | float=left, width=50% |

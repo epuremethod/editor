@@ -29,18 +29,18 @@ const keys = {
 }
 
 // The atoms of a scenario, with the box's caret: a pipe in an atom's
-// text is the caret, as the model's harness reads it. An atom without a
-// param has an empty one.
+// string value is the caret, as the model's harness reads it. An atom
+// without a param has an empty one.
 const atomsOf = given => {
   const atoms = {}
   let editing = null
   for (const [id, written] of Object.entries(given ?? {})) {
     const atom = {param: {}, ...written}
-    const at = atom.text.indexOf("|")
+    const at = typeof atom.value === "string" ? atom.value.indexOf("|") : -1
     if (at === -1) atoms[id] = atom
     else {
       editing = {atom: id, offset: at}
-      atoms[id] = {...atom, text: atom.text.replace("|", "")}
+      atoms[id] = {...atom, value: atom.value.replace("|", "")}
     }
   }
   return {atoms, editing}
@@ -158,7 +158,7 @@ async function editAtom(page, argument, open) {
   if (!open) await page.keyboard.press("Escape")
 }
 
-// `insert(math, text)` as Cmd+M, the source typed into the box, and Escape.
+// `insert(latex, text)` as Cmd+M, the source typed into the box, and Escape.
 async function insertAtom(page, argument) {
   const [, text] = twoParts(argument)
   await page.keyboard.press("ControlOrMeta+m")
@@ -174,7 +174,7 @@ const drivable = when =>
       act.name === "input" ||
       act.name === "click" ||
       act.name === "edit" ||
-      (act.name === "insert" && act.argument.startsWith("math, ")),
+      (act.name === "insert" && act.argument.startsWith("latex, ")),
   )
 
 for (const file of readdirSync(dir).filter(name => name.endsWith(".yaml"))) {

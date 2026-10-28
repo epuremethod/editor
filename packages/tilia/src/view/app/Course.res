@@ -53,30 +53,41 @@ let section: Section.t = {
     ("q", ":: {{f2}}"),
   ],
   atoms: [
-    {id: "f1", text: "math\nU \\in \\tau", param: Dict.make()},
+    {id: "f1", format: "latex", value: String("U \\in \\tau"), param: Dict.make()},
     {
       id: "f2",
-      text: "math\n\\bigcup_{i \\in I} U_i \\in \\tau \\quad\\text{for every family } (U_i)_{i \\in I} \\subseteq \\tau",
+      format: "latex",
+      value: String(
+        "\\bigcup_{i \\in I} U_i \\in \\tau \\quad\\text{for every family } (U_i)_{i \\in I} \\subseteq \\tau",
+      ),
       param: Dict.make(),
     },
   ],
+  uses: [],
 }
 
 // The rules the demo knows. A formula draws through KaTeX, inline or in
 // display mode by its place, and enters the editor's box. A video draws
-// its placement and opens an editor of its own on a click: here a plain
-// field over its JSON, since the demo has no player.
+// its value and opens an editor of its own on a click: here a plain field
+// over its value as text, since the demo has no player.
 type katexOptions = {displayMode: bool, throwOnError: bool}
 @module("katex") external renderToString: (string, katexOptions) => string = "renderToString"
 
-let math = Rule.make({
+// A value as text: a string as it is, any other value as JSON.
+let textOf = (value: JSON.t) =>
+  switch value {
+  | String(text) => text
+  | other => JSON.stringify(other)
+  }
+
+let latex = Rule.make({
   param: Rule.raw,
   first: atom => atom,
   render: (atom, ~param as _, ~display) =>
     <span
       className="math"
       dangerouslySetInnerHTML={{
-        "__html": renderToString(atom.text, {displayMode: display, throwOnError: false}),
+        "__html": renderToString(textOf(atom.value), {displayMode: display, throwOnError: false}),
       }}
     />,
 })
@@ -85,14 +96,14 @@ let video = Rule.make({
   param: Rule.raw,
   first: atom => atom,
   render: (atom: Rule.atom, ~param as _, ~display as _) =>
-    <span className="video"> {React.string("▶ " ++ atom.text)} </span>,
-  editor: (atom, ~param as _, ~readonly, ~onChange, ~onClose) =>
+    <span className="video"> {React.string("▶ " ++ textOf(atom.value))} </span>,
+  editor: (_, atom, ~param as _, ~readonly, ~onChange, ~onClose) =>
     <textarea
       className="widget__source"
-      defaultValue=atom.text
+      defaultValue={textOf(atom.value)}
       readOnly=readonly
       rows=2
-      onChange={event => onChange({text: ReactEvent.Form.target(event)["value"]})}
+      onChange={event => onChange({value: String(ReactEvent.Form.target(event)["value"])})}
       onKeyDown={event =>
         if ReactEvent.Keyboard.key(event) == "Escape" {
           onClose()
@@ -101,7 +112,7 @@ let video = Rule.make({
     />,
 })
 
-let rules = Dict.fromArray([("math", math), ("video", video)])
+let rules = Dict.fromArray([("latex", latex), ("video", video)])
 
 let shown = Tilia.tilia({last: ""})
 
@@ -145,12 +156,13 @@ let text = (~base: string, ~local: string, ~remote: string) =>
     }
   }
 
-// The host's merge: a block or atom both sides changed merges its text, a
-// block or atom the reader typed is kept, one the reader removed and the
-// remote left alone stays removed, the remote one is taken otherwise, and
-// the remote order stands. A typed block the remote dropped
-// keeps its place after the block it followed on screen. A param merges
-// whole: the reader's stands when the reader changed it.
+// The host's merge: a block both sides changed merges its text, and so does
+// an atom whose values are strings; a block, atom or use the reader typed
+// is kept, one the reader removed and the remote left alone stays removed,
+// the remote one is taken otherwise, and the remote order stands. A typed
+// block the remote dropped keeps its place after the block it followed on
+// screen. Any other value, a param and a use merge whole: the reader's
+// stands when the reader changed it.
 let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t => {
   let three = (base, local, remote, ~id, ~merged) => {
     let entry = (entries, key) => entries->Array.find(other => id(other) == key)
@@ -199,9 +211,20 @@ let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
       ~id=(atom: Section.atom) => atom.id,
       ~merged=(~was: Section.atom, ~mine: Section.atom, ~theirs: Section.atom) => {
         id: mine.id,
-        text: text(~base=was.text, ~local=mine.text, ~remote=theirs.text),
+        format: mine.format,
+        value: switch (was.value, mine.value, theirs.value) {
+        | (String(base), String(local), String(remote)) => String(text(~base, ~local, ~remote))
+        | (_, mine', theirs') => mine' != was.value ? mine' : theirs'
+        },
         param: mine.param != was.param ? mine.param : theirs.param,
       },
+    ),
+    uses: three(
+      base.uses,
+      local.uses,
+      remote.uses,
+      ~id=((key, _)) => key,
+      ~merged=(~was as _, ~mine, ~theirs as _) => mine,
     ),
   }
 }

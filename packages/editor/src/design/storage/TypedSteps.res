@@ -2,8 +2,9 @@ open EpureVitest
 
 // Steps for Typed.feature. A given table is read through the notation, so
 // its cells hold the caret as `║` and a selection in `{` `}`. Every other
-// table is the port's own text. The acts go through the Operations harness,
-// so one harness drives both fixtures.
+// table is the port's own text. An atom's `type` is its format, and its
+// `source` its value, a string. The acts go through the Operations
+// harness, so one harness drives both fixtures.
 
 type blockRow = {block: string, text: string}
 type atomRow = {atom: string, @as("type") type_: string, source: string, param?: string}
@@ -16,15 +17,16 @@ let blocksOf = (table): array<Section.block> =>
 let atomsOf = (table): array<Section.atom> =>
   toRecords(table)->Array.map((row: atomRow): Section.atom => {
     id: row.atom,
-    text: row.type_ ++ "\n" ++ row.source,
+    format: row.type_,
+    value: String(row.source),
     param: Steps.paramOf(row.param->Option.getOr("")),
   })
 
 let isAtoms = (table: array<array<string>>) =>
   table->Array.get(0)->Option.flatMap(header => header->Array.get(0)) == Some("atom")
 
-// The fixture's merge: a local block or atom where it differs from the
-// base, the remote one otherwise, and what only the remote holds after.
+// The fixture's merge: a local block, atom or use where it differs from
+// the base, the remote one otherwise, and what only the remote holds after.
 let plain = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t => {
   let merge = (base, local, remote, ~key) => {
     let find = (entries, id) => entries->Array.find(entry => key(entry) == id)
@@ -39,6 +41,7 @@ let plain = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
     id: remote.id,
     blocks: merge(base.blocks, local.blocks, remote.blocks, ~key=((id, _)) => id),
     atoms: merge(base.atoms, local.atoms, remote.atoms, ~key=(atom: Section.atom) => atom.id),
+    uses: merge(base.uses, local.uses, remote.uses, ~key=((key, _)) => key),
   }
 }
 
@@ -129,7 +132,12 @@ given1("a section", (on, table: array<array<string>>) => {
       Typed.land(
         state.contents,
         storage,
-        {id: "s", blocks: blocksOf(table), atoms: state.contents.row.atoms},
+        {
+          id: "s",
+          blocks: blocksOf(table),
+          atoms: state.contents.row.atoms,
+          uses: state.contents.row.uses,
+        },
       )
   )
 

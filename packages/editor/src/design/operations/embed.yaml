@@ -5,7 +5,7 @@ examples:
   - scenario: embed from inside a sentence leaves the sentence whole
     before: |
       Every open cover of the unit interval| has a finite subcover.
-    when: embed(image, r42)
+    when: embed(image, src=r42)
     after: |
       Every open cover of the unit interval has a finite subcover.
       :: {{e1}}|
@@ -14,20 +14,20 @@ examples:
     before: |
       @a The intervals (1/n, 1) cover (0, 1):|
       @b No finite subfamily covers it.
-    when: embed(image, r42)
+    when: embed(image, src=r42)
     after: |
       @a The intervals (1/n, 1) cover (0, 1):
       @c :: {{e1}}|
       @b No finite subfamily covers it.
     atomsAfter:
-      e1: {type: image, text: r42}
+      e1: {format: image, value: ''}
 
   - scenario: an empty paragraph becomes the display block and keeps its id
     before: |
       @a The intervals (1/n, 1) cover (0, 1):
       @b |
       @c No finite subfamily covers it.
-    when: embed(image, r42)
+    when: embed(image, src=r42)
     after: |
       @a The intervals (1/n, 1) cover (0, 1):
       @b :: {{e1}}|
@@ -36,20 +36,32 @@ examples:
   - scenario: embed over a selection keeps the selected text and places the atom under its block
     before: |
       A {compact} space is one where every open cover has a finite subcover.
-    when: embed(image, r42)
+    when: embed(image, src=r42)
     after: |
       A compact space is one where every open cover has a finite subcover.
       :: {{e1}}|
 
   - scenario: embed from an open box closes the box
     atoms:
-      a8f1: {type: math, text: 'U \in \tau|'}
+      a8f1: {format: latex, value: 'U \in \tau|'}
     before: |
       A set {{a8f1}}| is open by definition.
-    when: embed(image, r42)
+    when: embed(image, src=r42)
     after: |
       A set {{a8f1}} is open by definition.
       :: {{e1}}|
     atomsAfter:
-      a8f1: {type: math, text: 'U \in \tau'}
-      e1: {type: image, text: r42}
+      a8f1: {format: latex, value: 'U \in \tau'}
+      e1: {format: image, value: ''}
+
+  - scenario: embed writes the rows the atom shows under the atom's key
+    before: |
+      The intervals (1/n, 1) cover (0, 1):|
+    when: embed(image, src=r42)
+    after: |
+      The intervals (1/n, 1) cover (0, 1):
+      :: {{e1}}|
+    atomsAfter:
+      e1: {format: image, value: ''}
+    usesAfter:
+      e1.src: r42
