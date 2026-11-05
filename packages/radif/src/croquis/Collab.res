@@ -105,7 +105,7 @@ let standing = (binding: RadifTilia.t, ~account) => {
             Ok({
               domain: domain.entity.id,
               founder: edges->Array.some(edge =>
-                edge.to == domain.entity.id && edge.level == Radif.Access.admin
+                edge.to == domain.entity.id && edge.cap == Radif.Access.admin
               ),
               inbox: inbox.entity.id,
               personal,
@@ -121,26 +121,26 @@ let standing = (binding: RadifTilia.t, ~account) => {
   }
 }
 
-let opening: array<Radif.entry<string>> = [
-  {id: "a", value: "# Open sets"},
+let opening: array<RadifStore.Block.t> = [
+  {id: "a", text: "# Open sets"},
   {
     id: "b",
-    value: "A **topology** on a set X is a collection τ of subsets of X, called _open sets_, such that:",
+    text: "A **topology** on a set X is a collection τ of subsets of X, called _open sets_, such that:",
   },
-  {id: "c", value: "The empty set and X itself are open."},
+  {id: "c", text: "The empty set and X itself are open."},
   {
     id: "d",
-    value: "Any union of open sets is open, and any finite intersection of open sets is open.",
+    text: "Any union of open sets is open, and any finite intersection of open sets is open.",
   },
-  {id: "e", value: "The pair {{f1}} is the first axiom, and alone it is a display:"},
-  {id: "f", value: ":: {{f1}}"},
+  {id: "e", text: "The pair {{f1}} is the first axiom, and alone it is a display:"},
+  {id: "f", text: ":: {{f1}}"},
 ]
 
-let openingAtoms: array<Radif.placed<Radif.custom>> = [
+let openingAtoms: array<RadifStore.Atom.t> = [
   {
     id: "f1",
     value: ("latex", String("\\emptyset \\in \\tau \\quad\\text{and}\\quad X \\in \\tau")),
-    param: Dict.make(),
+    placement: ("placement", Object(Dict.make())),
   },
 ]
 
@@ -157,13 +157,10 @@ let opened = (client: Client.t, standing: standing) => {
     client.context,
     ~under=document.entity.id,
     ~section={blocks: opening, atoms: openingAtoms, uses: []},
-    ~attached={parents: [{id: document.entity.id, value: "a", param: Dict.make()}]},
+    ~attached={parents: [{parent: document.entity.id, position: "a"}]},
   )
   outcome(reply =>
-    client.upsert(
-      [RadifStore.Document.record(document), RadifStore.Section.record(section)],
-      reply,
-    )
+    client.upsert([RadifStore.Document.record(document), RadifStore.Section.record(section)], reply)
   )
 }
 
@@ -178,19 +175,14 @@ type katexOptions = {displayMode: bool, throwOnError: bool}
 @module("katex") external renderToString: (string, katexOptions) => string = "renderToString"
 
 let latex = TiliaEditor.Rule.make({
-  param: TiliaEditor.Rule.raw,
-  first: atom => atom,
-  render: (atom, ~param as _, ~display) =>
+  parse: TiliaEditor.Rule.string,
+  encode: text => String(text),
+  first: (_, text) => text,
+  render: (_, ~value, ~placement as _, ~display) =>
     <span
       className="math"
       dangerouslySetInnerHTML={{
-        "__html": renderToString(
-          switch atom.value {
-          | String(text) => text
-          | _ => ""
-          },
-          {displayMode: display, throwOnError: false},
-        ),
+        "__html": renderToString(value, {displayMode: display, throwOnError: false}),
       }}
     />,
 })
@@ -211,13 +203,10 @@ let rules = (images: Images.t) =>
     (
       "image",
       TiliaEditor.Rule.make(
-        TiliaEditor.Image.rule(
-          ~loader=images.loader,
-          ~leave=images.leave,
-          ~replace=file =>
-            images.paste(file)->Option.flatMap(pasted =>
-              pasted.uses->Array.find(((slot, _)) => slot == "src")->Option.map(((_, row)) => row)
-            ),
+        TiliaEditor.Image.rule(~loader=images.loader, ~leave=images.leave, ~replace=file =>
+          images.paste(file)->Option.flatMap(pasted =>
+            pasted.uses->Array.find(((slot, _)) => slot == "src")->Option.map(((_, row)) => row)
+          )
         ),
       ),
     ),
@@ -238,7 +227,6 @@ type opened = {
   client: Client.t,
   /** The session, which a Steward operation carries. */
   token: string,
-
   standing: standing,
   /** The document the section is attached to: what the founder shares. */
   document: RadifStore.Document.t,
@@ -302,12 +290,20 @@ let others = (
       | Some(inbox) if contact.contact.subject != author =>
         Some({
           inbox,
-          way: [actor, standing.personal, standing.domain, book.entity.id, contact.entity.id, inbox],
+          way: [
+            actor,
+            standing.personal,
+            standing.domain,
+            book.entity.id,
+            contact.entity.id,
+            inbox,
+          ],
           name: contact.contact.name,
           joining: memberships
-          ->Array.filter(row =>
-            row.membership.contact == Some(contact.entity.id) ||
-              row.joined->Option.mapOr(false, joined => joined.by == contact.contact.subject)
+          ->Array.filter(
+            row =>
+              row.membership.contact == Some(contact.entity.id) ||
+                row.joined->Option.mapOr(false, joined => joined.by == contact.contact.subject),
           )
           ->joining,
         })
@@ -325,7 +321,7 @@ type offer = {membership: Radif.id, from: string}
 let offers = (binding: RadifTilia.t, standing: standing) =>
   binding.edges(Some(Edge.From(standing.inbox)))
   ->listed
-  ->Array.filter(edge => edge.level == Radif.Access.read)
+  ->Array.filter(edge => edge.cap == Radif.Access.read)
   ->Array.filterMap(edge => binding.load(RadifStore.Membership.one->at(edge.to))->loaded)
   ->Array.filter(row => row.membership.state == "pending")
   ->Array.map(row => {
@@ -502,16 +498,16 @@ let open_ = async (token: string) => {
       | (None, _, _) if standing.founder =>
         if !making.contents {
           making := true
-          later(
-            () =>
-              opened(client, standing)
-              ->Promise.catch(error => {
+          later(() =>
+            opened(client, standing)
+            ->Promise.catch(
+              error => {
                 failed(error)
                 Promise.resolve()
-              })
-              ->Promise.ignore,
-            0,
-          )
+              },
+            )
+            ->Promise.ignore
+          , 0)
         }
       | (None, _, Waiting(_)) => ()
       | (None, _, _) =>
@@ -638,10 +634,13 @@ module Editor = {
         storage=opened.opened.storage
         paste=opened.images.paste
         merge=Sections.merging
-        onDone={() => Sections.done(opened.opened)->Promise.catch(error => {
-          failed(error)
-          Promise.resolve()
-        })->Promise.ignore}
+        onDone={() =>
+          Sections.done(opened.opened)
+          ->Promise.catch(error => {
+            failed(error)
+            Promise.resolve()
+          })
+          ->Promise.ignore}
       />
       <Status opened />
       {opened.standing.founder ? <Others opened /> : React.null}
@@ -663,9 +662,7 @@ module Wait = {
         ->Array.map(offer =>
           <li key=offer.membership>
             {React.string(offer.from)}
-            <button onClick={_ => accept(waiting, offer)}>
-              {React.string("accept")}
-            </button>
+            <button onClick={_ => accept(waiting, offer)}> {React.string("accept")} </button>
           </li>
         )
         ->React.array}
@@ -717,7 +714,9 @@ module Join = {
         </label>
         <label>
           {React.string("your email")}
-          <input id="email" type_="email" value=email disabled=sent onChange={typed(setEmail, ...)} />
+          <input
+            id="email" type_="email" value=email disabled=sent onChange={typed(setEmail, ...)}
+          />
         </label>
         {sent
           ? <label>

@@ -359,3 +359,124 @@ on, and writes over it, so radif merges what landed since.
 Costs a version panel above every entry that differs, and a merge the UI
 runs again for each entry. It also costs an edit typed before a row lands
 that radif must merge like any other local edit.
+## 2026-10-28 — An atom crosses the port as its format, value and param
+
+An atom crosses the port as its id, its format, a JSON value and its param.
+A rule is found by the atom's format. An editor accepts every format: a
+format with no rule draws as missing, and its value passes through a save
+unchanged. This supersedes the entry of 2026-09-26 on the type line.
+
+Refused: the format on the first line of a string. Radif stores the format
+and the value apart, as one custom value, so the line would be split and
+joined on every read and write.
+
+Costs a box that edits only a value that is a JSON string.
+
+## 2026-10-28 — An atom names its rows through uses, keyed by slot
+
+An atom holds no row id. A section's uses list each row an atom shows,
+under the key `<atom id>.<slot>`. A rule's widget knows its own slot names,
+and reads and writes its uses by key. The binding writes the uses from the
+atoms on each save, and drops every `p.*` use once the section no longer
+holds `p`. The core keeps a use whose atom is gone.
+
+Refused: the uses inside each atom on the port. The port carries an atom as
+its format, value and param, and radif keeps the uses as a field of the
+section.
+
+Refused: the core dropping a use with its atom. Undo will find the atom and
+its uses waiting, as an embed finds its row.
+
+Costs a use that stays in the core after its atom goes, until the next
+save. The same row may stand under two keys.
+
+## 2026-10-28 — A pasted image is a standing row
+
+A pasted image is a standing `Image` row under the document, described
+`paste01`, `paste02` and on. Its bytes are written once.
+
+Refused: a draft row per pasted image. A standing section would name a
+draft, and radif lets no standing row reference a draft.
+
+Costs an image row that stays when its atom is deleted, until a sweep
+clears it.
+
+## 2026-11-05 — The placement is a JSON object the view owns
+
+An atom's placement replaces its param. It is a JSON object, the same for
+every format: a float, a width and a rotation. `@tilia/editor` reads the
+keys it knows and keeps the others, and the core stores it unread. Radif
+stores it as a custom value in its own format `placement`. This
+supersedes the entry of 2026-09-30 on the param.
+
+Refused: a dictionary of texts. A rotation is a number, and a placement
+another app wrote with a number would be lost on the next save.
+
+Refused: a placement for each rule. A score floats as an image does.
+
+Refused: a namespaced name, such as `com.midasum.editor/placement`.
+Radif's own pages spell the placement as radif's format.
+
+Costs a change to `Placement` for any new way to place an atom.
+
+## 2026-11-05 — A rule parses its value with a function the app gives
+
+A rule is `parse` and `encode` beside `first`, `loader`, `render` and
+`editor`, and everything after the parse is typed. A value its rule
+refuses draws as invalid, opens nothing, and is saved as it came. unicum
+parses with its Sury schemas, in one line per kind.
+
+Refused: Sury schemas in the rule's type. Every app of the editor would
+take Sury, and Sury compiles with `new Function`, which a strict CSP
+forbids.
+
+Refused: a codec of the param on each rule. The placement is the view's,
+and a rule reads its value only.
+
+Costs a parse on every draw, so that tilia tracks the value read.
+
+## 2026-11-05 — A rule's types hide in closures
+
+`Rule.make` returns `{hold, parses, editable}`. `hold` gives each atom a
+`held`: its draw, its editor and its leave, closures over the typed live
+atom and its tilia source. `Live` keeps one `held` per atom id. No
+`Obj.magic` and no `unknown` remain in `Rule` or `Live`. Without a loader,
+the live atom is `first` of the current value. The atoms session of
+2026-10-28 left this cast-free rule for later.
+
+Refused: the live atom as `unknown`, cast back in each call. A wrong rule
+for a format would read a live atom of another type with no error.
+
+Costs a test world that records each live atom as it is given, since no
+step can read one out of a `held`.
+
+## 2026-11-05 — The reader follows CommonMark
+
+`Inline.read` pairs a run of `*` or `_` by the characters on each side,
+as CommonMark does, resolves a link only when its href follows, and opens
+a code span only when a run of the same length closes it. A marker that
+pairs with nothing is text, so the reader never fails on a line. In the
+notation, an empty pair around a marker, `**|**`, is a caret's pending
+mark, which CommonMark would leave as text.
+
+Refused: the one-pass reader, which panicked on `d_X`, `[x]` and an
+unclosed backtick, and read `*open*` as text. Refused: a CommonMark
+library in the core. The core depends on nothing, and the notation's
+markers carry the marks around them.
+
+Costs a hand-written `**Open ** sets` its bold: CommonMark reads it as
+text, and so does the editor now.
+
+## 2026-11-05 — The writer escapes by asking the reader
+
+`Inline.write` writes every literal delimiter bare, reads its output
+back, and gives a backslash to each one the reader took as markup, and so
+to both ends of a pair. It repeats until the reader takes none. An italic
+touched by a letter or a digit writes `*`, since CommonMark lets only `*`
+open and close inside a word.
+
+Refused: a backslash on every delimiter. maia's notes filled with
+`\[x\]` and `\*` after each save. Refused: a fixed list of characters with
+their neighbours. CommonMark's flanking depends on the whole line.
+
+Costs a write about two reads, and an italic two spellings by its place.

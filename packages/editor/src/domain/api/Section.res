@@ -1,13 +1,13 @@
 // What crosses the storage port. A section is the unit a host stores and
 // shares: one id, a keyed array of blocks, each block its id and its text
 // in canonical markdown, the atoms the blocks refer to, each its id, its
-// format, its value and its param, sorted by id, and the uses, the rows
+// format, its value and its placement, sorted by id, and the uses, the rows
 // the atoms show, each under its key `<atom id>.<slot>`. The host never
 // sees a mark and never reads a value.
 
 type block = (Doc.id, string)
 
-type atom = {id: Doc.id, format: string, value: JSON.t, param: dict<string>}
+type atom = {id: Doc.id, format: string, value: JSON.t, placement: dict<JSON.t>}
 
 type t = {id: Doc.id, blocks: array<block>, atoms: array<atom>, uses: array<Doc.use>}
 

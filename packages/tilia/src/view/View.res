@@ -53,7 +53,10 @@ let bump = (state: state, id: Doc.id) =>
 let load = (state: state, loaded: Doc.t) => {
   loaded.blocks->Array.forEach(block => bump(state, block.id))
   state.editor = None
-  state.live.typed = Typed.make(~row=Storage.write(loaded, ~id=state.live.typed.row.id), ~doc=loaded)
+  state.live.typed = Typed.make(
+    ~row=Storage.write(loaded, ~id=state.live.typed.row.id),
+    ~doc=loaded,
+  )
   Live.sync(state.live)
 }
 
@@ -106,11 +109,12 @@ let liveOf = (state: state, section: Section.t) =>
 
 // The conflicts of the section, oldest first, as the host keeps them.
 let conflicts = (state: state, list: array<Conflict.t>) => {
-  state.conflicts = list->Array.map(conflict => {
-    conflict,
-    original: liveOf(state, conflict.original),
-    local: liveOf(state, conflict.local),
-  })
+  state.conflicts =
+    list->Array.map(conflict => {
+      conflict,
+      original: liveOf(state, conflict.original),
+      local: liveOf(state, conflict.local),
+    })
   let count = list->Array.length
   if state.at >= count {
     state.at = Math.Int.max(count - 1, 0)
@@ -138,11 +142,11 @@ type pasted = {format: string, value: JSON.t, uses: array<Doc.use>}
 type paste = Browser.file => option<pasted>
 
 // An atom whose rule has no editor enters the box. An atom whose format
-// has no rule never does.
+// has no rule, or whose value its rule refuses, never does.
 let entersOf = (rules: dict<Rule.t>): Edit.enters =>
   atom =>
     switch rules->Dict.get(atom.format) {
-    | Some(rule) => rule.editor->Option.isNone
+    | Some(rule) => !rule.editable && rule.parses(atom.value)
     | None => false
     }
 
@@ -377,9 +381,10 @@ let wrap = (kind: Doc.kind, inner: React.element) =>
 // An atom: the atom a reference names, drawn by its rule, and never edited
 // by the browser. `data-atom` holds the reference's characters, so the atom
 // counts as them. An atom whose format has no rule shows as missing, with
-// the format's name, and a reference to no atom draws as missing too. A
-// mouse down opens it. The atom observes its own reads, so a new value, use
-// or param draws it again and leaves its block alone.
+// the format's name, and a reference to no atom draws as missing too. An
+// atom whose value its rule refuses shows as invalid. A mouse down opens
+// it. The atom observes its own reads, so a new value, use or placement
+// draws it again and leaves its block alone.
 module Atom = {
   @react.component
   let make = (
@@ -393,9 +398,9 @@ module Atom = {
     TiliaReact.useTilia()
     let drawn = switch live.atoms->Dict.get(id) {
     | Some(atom) =>
-      switch (live.rules->Dict.get(atom.format), live.live->Dict.get(id)) {
-      | (Some(rule), Some(value)) => rule.draw(atom, value, ~display)
-      | _ => <span className="atom__missing"> {React.string(atom.format)} </span>
+      switch live.live->Dict.get(id) {
+      | Some(held) => held.draw(~display)
+      | None => <span className="atom__missing"> {React.string(atom.format)} </span>
       }
     | None => <span className="atom__missing"> {React.string(text)} </span>
     }
@@ -465,8 +470,7 @@ module Block = {
               }
             )
             let core = switch reference {
-            | Some(ref) =>
-              <Atom id=ref text live display={block.form == Display} onOpen ?version />
+            | Some(ref) => <Atom id=ref text live display={block.form == Display} onOpen ?version />
             | None => React.string(text)
             }
             <React.Fragment key={Int.toString(index)}>
@@ -572,10 +576,16 @@ module Versions = {
       }
     }
     let side = (which: Conflict.which) =>
-      <div className="versions__version" key={Conflict.key(which)} ref={ReactDOM.Ref.callbackDomRef(node => {
-        node->Nullable.toOption->Option.forEach(node => node->Browser.setAttribute("data-which", Conflict.key(which)))
-        None
-      })}>
+      <div
+        className="versions__version"
+        key={Conflict.key(which)}
+        ref={ReactDOM.Ref.callbackDomRef(node => {
+          node
+          ->Nullable.toOption
+          ->Option.forEach(node => node->Browser.setAttribute("data-which", Conflict.key(which)))
+          None
+        })}
+      >
         <span className="versions__label"> {React.string(Conflict.label(which))} </span>
         {which == Local && Conflict.localEqualsOriginal(entry)
           ? <span className="versions__equals"> {React.string("equals Before")} </span>
@@ -587,7 +597,8 @@ module Versions = {
             type_="button"
             className="versions__merge"
             onMouseDown={ReactEvent.Mouse.preventDefault}
-            onClick={_ => onMerge(merged)}>
+            onClick={_ => onMerge(merged)}
+          >
             {React.string("merge")}
           </button>
         | _ => React.null
@@ -595,19 +606,22 @@ module Versions = {
       </div>
     let inner =
       <>
-        <div className="versions__pair"> {side(Original)} {side(Local)} </div>
+        <div className="versions__pair">
+          {side(Original)}
+          {side(Local)}
+        </div>
         {switch Conflict.currentEquals(entry) {
         | Some(which) =>
-          <p className="versions__current">
-            {React.string("equals " ++ Conflict.label(which))}
-          </p>
+          <p className="versions__current"> {React.string("equals " ++ Conflict.label(which))} </p>
         | None => React.null
         }}
       </>
     let tag = ReactDOM.Ref.callbackDomRef(node => {
       node
       ->Nullable.toOption
-      ->Option.forEach(node => node->Browser.setAttribute("data-entry", `${Conflict.kindOf(entry)}:${id}`))
+      ->Option.forEach(node =>
+        node->Browser.setAttribute("data-entry", `${Conflict.kindOf(entry)}:${id}`)
+      )
       None
     })
     list
@@ -650,7 +664,8 @@ let make = (
 
   // A click on an atom: the caret lands after the atom, and then the rule
   // decides. A rule with an editor opens it, a rule without one opens the
-  // box at the end of its text, and a format with no rule opens nothing.
+  // box at the end of its text, and a format with no rule, or a value its
+  // rule refuses, opens nothing.
   let open_ = (id: Doc.id) => {
     doc(state).blocks->Array.forEach(block =>
       block.content.marks->Array.forEach(mark =>
@@ -662,7 +677,10 @@ let make = (
     )
     switch doc(state).atoms->Dict.get(id) {
     | Some(atom) if enters(atom) => apply(doc => Edit.enter(doc, ~id))
-    | Some(atom) if state.live.rules->Dict.get(atom.format)->Option.isSome =>
+    | Some(atom)
+      if state.live.rules
+      ->Dict.get(atom.format)
+      ->Option.mapOr(false, rule => rule.editable && rule.parses(atom.value)) =>
       state.editor = Some(id)
     | _ => ()
     }
@@ -971,24 +989,16 @@ let make = (
 
   let editor = switch state.editor {
   | Some(id) =>
-    switch (
-      state.live.atoms->Dict.get(id),
-      state.live.atoms
-      ->Dict.get(id)
-      ->Option.flatMap(atom => state.live.rules->Dict.get(atom.format))
-      ->Option.flatMap(rule => rule.editor),
-      state.live.live->Dict.get(id),
-    ) {
-    | (Some(atom), Some(editor), Some(value)) =>
+    switch state.live.live->Dict.get(id)->Option.flatMap(held => held.editor) {
+    | Some(editor) =>
       <Floater key=id anchor={anchorOf(id)} className="widget">
         {editor(
-          atom,
-          value,
           ~readonly=false,
           ~onChange=change =>
             apply(doc => {
               let doc = change.value->Option.mapOr(doc, value => Edit.value(doc, ~id, ~value))
-              let doc = change.param->Option.mapOr(doc, param => Edit.place(doc, ~id, ~param))
+              let doc =
+                change.placement->Option.mapOr(doc, placement => Edit.place(doc, ~id, ~placement))
               change.uses
               ->Option.getOr(Dict.make())
               ->Dict.toArray
@@ -1021,23 +1031,28 @@ let make = (
           ->Nullable.toOption
         )
       switch (
-        live.atoms->Dict.get(id),
+        live.live->Dict.get(id)->Option.flatMap(held => held.editor),
         live.atoms->Dict.get(id)->Option.flatMap(atom => live.rules->Dict.get(atom.format)),
-        live.live->Dict.get(id),
         live.typed.doc.atoms->Dict.get(id)->Option.flatMap(Doc.textOf),
       ) {
-      | (Some(atom), Some({editor: Some(editor)}), Some(value), _) =>
+      | (Some(editor), _, _) =>
         <Floater key={"version-" ++ id} anchor className="widget">
-          {editor(atom, value, ~readonly=true, ~onChange=_ => (), ~onClose=closeVersion)}
+          {editor(~readonly=true, ~onChange=_ => (), ~onClose=closeVersion)}
         </Floater>
-      | (_, Some({editor: None}), _, Some(text)) =>
+      | (None, Some({editable: false}), Some(text)) =>
         <Floater key={"version-" ++ id} anchor className="box">
           <Box
             text
             offset=0
             readonly=true
             onChange={(_, _) => ()}
-            onKey={key => key == "Escape" ? {closeVersion(); true} : false}
+            onKey={key =>
+              key == "Escape"
+                ? {
+                    closeVersion()
+                    true
+                  }
+                : false}
             onBlur=closeVersion
           />
         </Floater>
@@ -1053,8 +1068,7 @@ let make = (
   let bar = switch (count, state.showing) {
   | (0, _) => React.null
   | (_, false) =>
-    <button
-      type_="button" className="conflict-pill" onClick={_ => state.showing = true}>
+    <button type_="button" className="conflict-pill" onClick={_ => state.showing = true}>
       {React.string("Conflict")}
     </button>
   | (_, true) =>
@@ -1066,7 +1080,8 @@ let make = (
         onClick={_ => {
           state.at = Math.Int.max(state.at - 1, 0)
           state.version = None
-        }}>
+        }}
+      >
         {React.string("prev")}
       </button>
       <span className="conflicts__at">
@@ -1079,7 +1094,8 @@ let make = (
         onClick={_ => {
           state.at = Math.Int.min(state.at + 1, count - 1)
           state.version = None
-        }}>
+        }}
+      >
         {React.string("next")}
       </button>
       <button
@@ -1089,7 +1105,8 @@ let make = (
           state.showing = false
           state.version = None
           onDone()
-        }}>
+        }}
+      >
         {React.string("Done")}
       </button>
     </div>

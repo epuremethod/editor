@@ -7,7 +7,7 @@ open EpureVitest
 // harness, so one harness drives both fixtures.
 
 type blockRow = {block: string, text: string}
-type atomRow = {atom: string, @as("type") type_: string, source: string, param?: string}
+type atomRow = {atom: string, @as("type") type_: string, source: string, placement?: string}
 
 let caret = "║"
 
@@ -19,7 +19,7 @@ let atomsOf = (table): array<Section.atom> =>
     id: row.atom,
     format: row.type_,
     value: String(row.source),
-    param: Steps.paramOf(row.param->Option.getOr("")),
+    placement: Steps.placementOf(row.placement->Option.getOr("")),
   })
 
 let isAtoms = (table: array<array<string>>) =>
@@ -123,8 +123,8 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person edits atom {string} to read {string}", (id: string, text: string) =>
     act(`edit(${id}, ${text})`)
   )
-  on.step("the person places atom {string} at {string}", (id: string, param: string) =>
-    act(`place(${id}, ${param})`)
+  on.step("the person places atom {string} at {string}", (id: string, placement: string) =>
+    act(`place(${id}, ${placement})`)
   )
   on.step("the host saves", () => state := Typed.save(state.contents, storage))
   on.step("a row lands", (table: array<array<string>>) =>

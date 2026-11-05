@@ -27,11 +27,13 @@ Hello world
   `### ` is a heading block, and one that starts with `- ` is an item of a
   list. The prefix is the block's form, not part of its text. A line that
   must begin with such a prefix as text takes a backslash.
-- Marks are inline markdown in one canonical form: `**bold**`, `_italic_`,
-  `` `code` `` and `[text](href)`. A set of marks nests in one order, link
-  outside, then bold, then italic, then code. Bold and italic never open or
-  close on a space, and two runs of one of them parted by spaces alone are
-  one run. A literal marker takes a backslash.
+- Marks are inline markdown, read as CommonMark reads them and written in
+  one canonical form: `**bold**`, `_italic_`, `` `code` `` and
+  `[text](href)`. An italic touched by a letter or a digit writes `*`. A set
+  of marks nests in one order, link outside, then bold, then italic, then
+  code. Bold and italic never open or close on a space, and two runs of one
+  of them parted by spaces alone are one run. A marker that pairs with
+  nothing is text, and only a marker that would pair takes a backslash.
 - The side of the caret at a marker says which marks are pending. `**open|**`
   types the next letter bold and `**open**|` does not. Empty markers around
   the caret, `**|**`, hold a pending mark in plain text.
@@ -40,7 +42,7 @@ Hello world
   `heading(2)`, `paragraph`, `item`, `display`, `moveUp`, `moveDown`,
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
-  `place(f2, width=50%, rotate=90)` and
+  `place(f2, {"width": "50%", "rotate": 90})` and
   `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
@@ -53,8 +55,8 @@ Hello world
   takes `e1`, then `e2`. A pipe in an atom's string value is the caret of
   the box under it, so the box is open on that atom at that offset. The
   course writes a literal bar as `\lvert` or `\mid`.
-- An atom may carry a `param`: a dictionary of texts, such as
-  `{width: 50%}`. An atom without one has an empty param.
+- An atom may carry a `placement`: a JSON object, such as
+  `{width: 50%, rotate: 90}`. An atom without one has an empty placement.
 - A scenario may carry `uses`, the rows the atoms show: each under its
   key, the atom's id and a slot, such as `f2.src: r42`. `usesAfter` says
   what they are after the act, and when absent the uses are not compared.
@@ -198,7 +200,7 @@ atom in the section. `edit` sets the value of an atom to a string and
 changes no block, and in an open box it leaves the caret after what was
 typed. `insert` mints an atom and places its reference at the caret; in the
 editor it is Cmd+M, and the box takes the source. A pasted reference copies
-its atom under a new id, with its param and its uses, so two references
+its atom under a new id, with its placement and its uses, so two references
 never share one atom by accident, and a reference to an atom the section
 does not hold stays as it is.
 
@@ -233,11 +235,11 @@ block.
 
 ## Place
 
-An atom has a param beside its value: a dictionary of texts that the app
-owns, such as the width of an image. `place` replaces the whole param of
-an atom. It changes no block and no value.
-The core never reads a key. It stores the param, compares it and hands it
-to the port, and a pasted reference copies it with its atom.
+An atom has a placement beside its value: a JSON object that the view
+owns, such as the float and the width of an image. `place` replaces the
+whole placement of an atom. It changes no block and no value. The core
+never reads a key. It stores the placement, compares it and hands it to
+the port, and a pasted reference copies it with its atom.
 
 An atom holds no row id. The rows it shows are its uses, each under the
 atom's key and a slot its rule names. `use` writes the row under one key

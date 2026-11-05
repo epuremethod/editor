@@ -65,6 +65,13 @@ examples:
     after: |
       A {**_compact_**} space has a finite subcover for every open cover.
 
+  - scenario: an empty pair around the caret in the notation is a pending mark
+    before: |
+      A **|**space is compact when every open cover has a finite subcover.
+    when: input(A c|space is compact when every open cover has a finite subcover.)
+    after: |
+      A **c|**space is compact when every open cover has a finite subcover.
+
   - scenario: bold on a caret holds until the next typed character
     before: |
       A |space is compact when every open cover has a finite subcover.

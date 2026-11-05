@@ -15,11 +15,9 @@ open! World
 // to markup and reads it.
 
 @new
-external file: (array<Uint8Array.t>, string, {"type": string}) => TiliaEditor.Browser.file =
-  "File"
+external file: (array<Uint8Array.t>, string, {"type": string}) => TiliaEditor.Browser.file = "File"
 @module("react-dom/server")
 external markup: React.element => string = "renderToStaticMarkup"
-
 
 // Ben's device as the course sees it now. Opening the course again
 // replaces each part.
@@ -30,8 +28,7 @@ type ben = {
   mutable network: network,
 }
 
-let image = (binding: RadifTilia.t, id) =>
-  binding.load(RadifStore.Image.one->withDrafts->at(id))
+let image = (binding: RadifTilia.t, id) => binding.load(RadifStore.Image.one->withDrafts->at(id))
 
 // The row an atom shows in the slot `src`, or the empty id.
 let src = (atom: TiliaEditor.Rule.atom) => TiliaEditor.Rule.use(atom, "src")->Option.getOr("")
@@ -71,8 +68,8 @@ given1("Ben's course {string}", async (on, title: string) => {
   let made = RadifStore.Section.make(
     client.context,
     ~under=document,
-    ~section={blocks: [{id: "a", value: line}], atoms: [], uses: []},
-    ~attached={parents: [{id: document, value: "a", param: Dict.make()}]},
+    ~section={blocks: [{id: "a", text: line}], atoms: [], uses: []},
+    ~attached={parents: [{parent: document, position: "a"}]},
   )
   await outcome(reply => client.upsert([RadifStore.Section.record(made)], reply))
   await until(() => synced(client))
@@ -113,13 +110,13 @@ given1("Ben's course {string}", async (on, title: string) => {
       TiliaEditor.Rule.id: "f2",
       format: "image",
       value: String(""),
-      param: Dict.make(),
+      placement: Dict.make(),
       uses: Dict.fromArray([(`f2.${slot}`, id)]),
     })
     let {loader} = ben.images
     let held = Tilia.tilia({
-      "value": Tilia.source(TiliaEditor.Image.rule(~loader).first(followed), (previous, set) =>
-        loader(followed, previous, set)
+      "value": Tilia.source(TiliaEditor.Image.rule(~loader).first(followed, ""), (previous, set) =>
+        loader(followed, "", previous, set)
       ),
     })
     let _ = Tilia.observe(() => ignore(held["value"]))
@@ -137,7 +134,14 @@ given1("Ben's course {string}", async (on, title: string) => {
     | None => raise("no atom names an image yet")
     }
   let drawn = () =>
-    markup(TiliaEditor.Image.render(value(), ~param={float: None, width: None, rotate: None}, ~display=false))
+    markup(
+      TiliaEditor.Image.render(
+        value(),
+        ~value="",
+        ~placement=TiliaEditor.Placement.none,
+        ~display=false,
+      ),
+    )
   let source = () =>
     switch drawn()->String.match(/<img[^>]* src="([^"]*)"/) {
     | Some([_, Some(src)]) => Some(src)
@@ -164,35 +168,42 @@ given1("Ben's course {string}", async (on, title: string) => {
 
   on.step("Ben is offline", () => ben.client.offline())
 
-  on.step(
-    "Ben pastes the image {string} of {number} × {number} pixels",
-    (name: string, width: int, height: int) => {
-      sizes->Dict.set(name, (width, height))
-      pushedBefore := ben.network.pushes
-      let answer = ben.images.paste(file([bytesOf(name)], name, {"type": "image/png"}))
-      answered := Some(answer)
-      answer->Option.forEach(({format, value, uses}) => {
+  on.step("Ben pastes the image {string} of {number} × {number} pixels", (
+    name: string,
+    width: int,
+    height: int,
+  ) => {
+    sizes->Dict.set(name, (width, height))
+    pushedBefore := ben.network.pushes
+    let answer = ben.images.paste(file([bytesOf(name)], name, {"type": "image/png"}))
+    answered := Some(answer)
+    answer->Option.forEach(
+      ({format, value, uses}) => {
         let caret: Editor.Doc.point = {block: "a", offset: line->String.length}
-        TiliaEditor.View.act(section.state, section.storage, doc =>
-          doc
-          ->Editor.Edit.select(~anchor=caret, ~focus=caret)
-          ->Editor.Edit.embed(~atom="f2", ~block="b", ~format, ~value, ~uses)
+        TiliaEditor.View.act(
+          section.state,
+          section.storage,
+          doc =>
+            doc
+            ->Editor.Edit.select(~anchor=caret, ~focus=caret)
+            ->Editor.Edit.embed(~atom="f2", ~block="b", ~format, ~value, ~uses),
         )
-      })
-      answer->Option.flatMap(usedBy(_, "src"))->Option.forEach(id => follow(id))
-    },
-  )
+      },
+    )
+    answer->Option.flatMap(usedBy(_, "src"))->Option.forEach(id => follow(id))
+  })
   on.step("Ben pastes the file {string}", (name: string) => {
     pushedBefore := ben.network.pushes
     answered := Some(ben.images.paste(file([bytesOf(name)], name, {"type": "text/plain"})))
   })
   on.step("the push lands", async () => {
     await until(() => ben.network.landed > pushedBefore.contents && pastedRow()->Option.isSome)
-    await until(() =>
-      switch value() {
-      | Ready(_) => true
-      | _ => false
-      }
+    await until(
+      () =>
+        switch value() {
+        | Ready(_) => true
+        | _ => false
+        },
     )
   })
   on.step("every read has answered", async () =>
@@ -232,9 +243,10 @@ given1("Ben's course {string}", async (on, title: string) => {
     follow(text)
   })
 
-  on.step(
-    "an atom's use {string} names the row {string} that no pull has brought",
-    async (slot: string, name: string) => {
+  on.step("an atom's use {string} names the row {string} that no pull has brought", async (
+    slot: string,
+    name: string,
+  ) => {
     let (device, _) = await otherDevice()
     rows->Dict.set(
       name,
@@ -270,11 +282,12 @@ given1("Ben's course {string}", async (on, title: string) => {
   })
   on.step("the pull answers that {string} does not exist", async (name: string) => {
     named(name)
-    await until(() =>
-      switch value() {
-      | Missing(_) => true
-      | _ => false
-      }
+    await until(
+      () =>
+        switch value() {
+        | Missing(_) => true
+        | _ => false
+        },
     )
   })
 
@@ -292,17 +305,18 @@ given1("Ben's course {string}", async (on, title: string) => {
     row.titled = {title: title}
     row.sized = {width: Int.toFloat(width), height: Int.toFloat(height)}
     if draft {
-      row.draft = Some({by: [{id: device.context.author, value: ""}], state: "draft"})
+      row.draft = Some({by: [device.context.author], state: "draft"})
     }
     await outcome(reply => device.upsert([RadifStore.Image.record(row)], reply))
     await until(() => synced(device))
     await until(() => drawn()->String.includes("aspect-ratio") || source()->Option.isSome)
   }
-  on.step(
-    "a pull brings the image {string} titled {string} of {number} × {number} pixels",
-    async (name: string, title: string, width: int, height: int) =>
-      await brings(~draft=false, name, title, width, height),
-  )
+  on.step("a pull brings the image {string} titled {string} of {number} × {number} pixels", async (
+    name: string,
+    title: string,
+    width: int,
+    height: int,
+  ) => await brings(~draft=false, name, title, width, height))
   on.step(
     "a pull brings the image draft {string} titled {string} of {number} × {number} pixels",
     async (name: string, title: string, width: int, height: int) =>
@@ -322,11 +336,12 @@ given1("Ben's course {string}", async (on, title: string) => {
     let held = ben.network.held
     ben.network.held = []
     held->Array.forEach(release => release())
-    await until(() =>
-      switch value() {
-      | Ready(_) => true
-      | _ => false
-      }
+    await until(
+      () =>
+        switch value() {
+        | Ready(_) => true
+        | _ => false
+        },
     )
   })
 
@@ -355,24 +370,32 @@ given1("Ben's course {string}", async (on, title: string) => {
     let bytes = await outcome(reply => ben.client.bytes(~row=row.entity.id, cover, reply))
     row.file = {bytes: bytes}
     await outcome(reply => ben.client.upsert([RadifStore.Image.record(row)], reply))
-    await until(() =>
-      imagesOfCourse()->Array.some(image => image.described.description == description)
+    await until(
+      () => imagesOfCourse()->Array.some(image => image.described.description == description),
     )
   })
   on.step("the course holds a standing image", async (table: array<array<string>>) => {
     await until(() => pastedRow()->Option.isSome)
     let shown =
-      pastedRow()->Option.map(row => (
-        row.draft->Option.isNone,
-        row.titled.title,
-        row.described.description,
-        Float.toString(row.sized.width),
-        Float.toString(row.sized.height),
-      ))
+      pastedRow()->Option.map(
+        row => (
+          row.draft->Option.isNone,
+          row.titled.title,
+          row.described.description,
+          Float.toString(row.sized.width),
+          Float.toString(row.sized.height),
+        ),
+      )
     let wanted =
-      toRecords(table)->Array.map((
-        row: {"title": string, "description": string, "width": string, "height": string},
-      ) => (true, row["title"], row["description"], row["width"], row["height"]))
+      toRecords(table)->Array.map(
+        (row: {"title": string, "description": string, "width": string, "height": string}) => (
+          true,
+          row["title"],
+          row["description"],
+          row["width"],
+          row["height"],
+        ),
+      )
     expect(shown).toEqual(wanted->Array.get(0))
   })
   on.step("one push carries the section and the pasted image", async () => {
@@ -404,9 +427,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     await settle(100)
     expect(ben.network.pushes).toBe(pushedBefore.contents)
   })
-  on.step("the paste answers nothing", () =>
-    expect(answered.contents).toEqual(Some(None))
-  )
+  on.step("the paste answers nothing", () => expect(answered.contents).toEqual(Some(None)))
   on.step("the course holds no image", async () => {
     await settle(100)
     expect(imagesOfCourse()).toEqual([])
@@ -440,17 +461,18 @@ given1("Ben's course {string}", async (on, title: string) => {
     named(name)
     expect(drawn()->String.includes("image__missing")).toBe(true)
   })
-  on.step(
-    "the image {string} draws a placeholder of {number} × {number}",
-    (name: string, width: int, height: int) => {
-      named(name)
-      expect(drawn()->String.includes("image__placeholder")).toBe(true)
-      expect(
-        drawn()->String.includes(`aspect-ratio:${Int.toString(width)} / ${Int.toString(height)}`),
-      ).toBe(true)
-      expect(source()).toEqual(None)
-    },
-  )
+  on.step("the image {string} draws a placeholder of {number} × {number}", (
+    name: string,
+    width: int,
+    height: int,
+  ) => {
+    named(name)
+    expect(drawn()->String.includes("image__placeholder")).toBe(true)
+    expect(
+      drawn()->String.includes(`aspect-ratio:${Int.toString(width)} / ${Int.toString(height)}`),
+    ).toBe(true)
+    expect(source()).toEqual(None)
+  })
   let shows = async (part, text) => {
     await until(() => drawn()->String.includes(part) && drawn()->String.includes(text))
     expect(drawn()->String.includes(part)).toBe(true)
@@ -473,7 +495,10 @@ given1("Ben's course {string}", async (on, title: string) => {
     named(name)
     expect(drawn()->String.includes("image__upload")).toBe(false)
   })
-  on.step("the image {string} shows its download at {number}%", async (name: string, share: int) => {
+  on.step("the image {string} shows its download at {number}%", async (
+    name: string,
+    share: int,
+  ) => {
     named(name)
     await shows("image__download", `${Int.toString(share)}%`)
   })

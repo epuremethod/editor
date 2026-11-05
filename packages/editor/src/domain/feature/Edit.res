@@ -792,7 +792,7 @@ let rec insert = (doc: Doc.t, ~id: Doc.id, ~format: string, ~value: JSON.t): Doc
     )
     let offset = offset + reference->String.length
     let atoms = doc.atoms->Dict.copy
-    atoms->Dict.set(id, {format, value, param: Dict.make()})
+    atoms->Dict.set(id, {format, value, placement: Dict.make()})
     {
       ...replace(doc, index, content),
       atoms,
@@ -824,12 +824,12 @@ let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
     {...doc, blocks}
   }
 
-// Replaces the param of an atom. No block and no text changes.
-let place = (doc: Doc.t, ~id: Doc.id, ~param: dict<string>): Doc.t =>
+// Replaces the placement of an atom. No block and no text changes.
+let place = (doc: Doc.t, ~id: Doc.id, ~placement: dict<JSON.t>): Doc.t =>
   switch doc.atoms->Dict.get(id) {
   | Some(atom) =>
     let atoms = doc.atoms->Dict.copy
-    atoms->Dict.set(id, {...atom, param})
+    atoms->Dict.set(id, {...atom, placement})
     {...doc, atoms}
   | None => doc
   }
@@ -869,7 +869,7 @@ let embed = (
         ->Array.concat([display])
         ->Array.concat(doc.blocks->Array.slice(~start=index + 1, ~end=doc.blocks->Array.length))
     let atoms = doc.atoms->Dict.copy
-    atoms->Dict.set(atom, {format, value, param: Dict.make()})
+    atoms->Dict.set(atom, {format, value, placement: Dict.make()})
     let offset = reference->String.length
     {
       blocks,

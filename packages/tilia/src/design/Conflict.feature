@@ -167,7 +167,7 @@ Feature: Conflicts
       | 1        | use   | f2.src | r42    | r57       |
     When the person clicks the conflict pill
     And the person presses "left" in the editor of the "Your edit" version of atom "f2"
-    Then the "Your edit" version of atom "f2" has no param
+    Then the "Your edit" version of atom "f2" has an empty placement
     And the port receives nothing
 
   # ── Removed entries ────────────────────────────────────────────────────

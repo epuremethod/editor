@@ -19,11 +19,9 @@ type imageRow = {
   height: string,
 }
 type blockRow = {block: string, text: string}
-type atomRow = {atom: string, format: string, value: string, uses?: string, param?: string}
+type atomRow = {atom: string, format: string, value: string, uses?: string, placement?: string}
 type useRow = {key: string, row: string}
-type recordRow = {atom: string, format: string, value: string, param: string}
-
-let paramOf = (written: string) => pairsOf(written)->Dict.fromArray
+type recordRow = {atom: string, format: string, value: string, placement: string}
 
 given1("Ben's course {string}", async (on, title: string) => {
   let (client, binding) = await opens()
@@ -59,21 +57,13 @@ given1("Ben's course {string}", async (on, title: string) => {
       let made = RadifStore.Section.make(
         client.context,
         ~under=course.entity.id,
-        ~section={
-          blocks: blocks.contents->Array.map(((id, value)): Radif.entry<string> => {id, value}),
-          atoms: atoms.contents->Array.map(({id, format, value, param}): Radif.placed<
-            Radif.custom,
-          > => {
-            id,
-            value: (format, value),
-            param,
-          }),
-          uses: uses.contents->Array.map(((id, name)): Radif.entry<Radif.id> => {
-            id,
-            value: idOf(name),
-          }),
-        },
-        ~attached={parents: [{id: course.entity.id, value: "a", param: Dict.make()}]},
+        ~section=Sections.stored({
+          id: "",
+          blocks: blocks.contents,
+          atoms: atoms.contents,
+          uses: uses.contents->Array.map(((key, name)) => (key, idOf(name))),
+        }),
+        ~attached={parents: [{parent: course.entity.id, position: "a"}]},
       )
       await outcome(reply => client.upsert([RadifStore.Section.record(made)], reply))
       await until(() => synced(client))
@@ -81,7 +71,12 @@ given1("Ben's course {string}", async (on, title: string) => {
       await until(() => read()->Option.isSome)
       switch read() {
       | Some(found) =>
-        let opened = Sections.make(~client, ~binding, ~rules=Dict.fromArray([("latex", latex)]), found)
+        let opened = Sections.make(
+          ~client,
+          ~binding,
+          ~rules=Dict.fromArray([("latex", latex)]),
+          found,
+        )
         section := Some(opened)
         opened
       | None => raise("Ben's client reads no section")
@@ -126,8 +121,13 @@ given1("Ben's course {string}", async (on, title: string) => {
         },
         ~titled={title: row.title},
       )
-      let bytes = await outcome(reply =>
-        client.bytes(~row=image.entity.id, blob([bytesOf(row.title)], {"type": "image/png"}), reply)
+      let bytes = await outcome(
+        reply =>
+          client.bytes(
+            ~row=image.entity.id,
+            blob([bytesOf(row.title)], {"type": "image/png"}),
+            reply,
+          ),
       )
       image.file = {bytes: bytes}
       await outcome(reply => client.upsert([RadifStore.Image.record(image)], reply))
@@ -137,25 +137,26 @@ given1("Ben's course {string}", async (on, title: string) => {
   let given = (table: array<array<string>>) =>
     blocks := toRecords(table)->Array.map((row: blockRow) => (row.block, row.text))
   on.step("its section {string}", (_: string, table: array<array<string>>) => given(table))
-  on.step("its section {string} stored with a use of no atom", (_: string, table: array<array<string>>) =>
-    given(table)
-  )
+  on.step("its section {string} stored with a use of no atom", (
+    _: string,
+    table: array<array<string>>,
+  ) => given(table))
   let atomsOf = (table: array<array<string>>) =>
     atoms :=
       toRecords(table)->Array.map((row: atomRow): Section.atom => {
         id: row.atom,
         format: row.format,
         value: valueOf(row.value),
-        param: paramOf(row.param->Option.getOr("")),
+        placement: placementOf(row.placement->Option.getOr("")),
       })
   on.step("its atoms", (table: array<array<string>>) => {
     atomsOf(table)
     uses :=
-      toRecords(table)->Array.flatMap((row: atomRow) =>
-        pairsOf(row.uses->Option.getOr(""))->Array.map(((slot, name)) => (
-          row.atom ++ "." ++ slot,
-          name,
-        ))
+      toRecords(table)->Array.flatMap(
+        (row: atomRow) =>
+          pairsOf(row.uses->Option.getOr(""))->Array.map(
+            ((slot, name)) => (row.atom ++ "." ++ slot, name),
+          ),
       )
   })
   on.step("its stored atoms", (table: array<array<string>>) => atomsOf(table))
@@ -166,9 +167,10 @@ given1("Ben's course {string}", async (on, title: string) => {
   on.step("Ben types {string} in block {string}", async (text: string, block: string) =>
     await act(doc => lined(doc, [(block, text)]))
   )
-  on.step("Ben replaces the image of atom {string} with {string}", async (atom: string, name: string) =>
-    await act(doc => Edit.use(doc, ~key=atom ++ ".src", ~row=idOf(name)))
-  )
+  on.step("Ben replaces the image of atom {string} with {string}", async (
+    atom: string,
+    name: string,
+  ) => await act(doc => Edit.use(doc, ~key=atom ++ ".src", ~row=idOf(name))))
   on.step("the save goes out", async () => {
     let opened = await opened()
     await until(() => opened.saved > savedAtAct.contents)
@@ -178,24 +180,32 @@ given1("Ben's course {string}", async (on, title: string) => {
 
   on.step("the record's atoms are", async (table: array<array<string>>) => {
     let expected =
-      toRecords(table)->Array.map((row: recordRow) => (
-        row.atom,
-        row.format,
-        valueOf(row.value),
-        paramOf(row.param),
-      ))
+      toRecords(table)->Array.map(
+        (row: recordRow) => (
+          row.atom,
+          row.format,
+          valueOf(row.value),
+          ("placement", sorted(placementOf(row.placement))),
+        ),
+      )
     let shown = (found: RadifStore.Section.t) =>
-      found.section.atoms->Array.map(entry => {
-        let (format, value) = entry.value
-        (entry.id, format, value, entry.param)
-      })
+      found.section.atoms->Array.map(
+        atom => {
+          let (format, value) = atom.value
+          let placement = switch atom.placement {
+          | (format, Object(placement)) => (format, sorted(placement))
+          | (format, _) => (format, [])
+          }
+          (atom.id, format, value, placement)
+        },
+      )
     let found = await record(found => shown(found) == expected)
     expect(shown(found)).toEqual(expected)
   })
   on.step("the record's uses are", async (table: array<array<string>>) => {
     let expected = toRecords(table)->Array.map((row: useRow) => (row.key, idOf(row.row)))
     let shown = (found: RadifStore.Section.t) =>
-      found.section.uses->Array.map(entry => (entry.id, entry.value))
+      found.section.uses->Array.map(use => (use.slot, use.row))
     let found = await record(found => shown(found) == expected)
     expect(shown(found)).toEqual(expected)
   })

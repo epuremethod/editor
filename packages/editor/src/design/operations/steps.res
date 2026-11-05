@@ -7,7 +7,7 @@ open EpureVitest
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
 // `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
-// `place(f2, width=50%)`, `input(For every ε| there is a δ.)`. The two
+// `place(f2, {"width": "50%"})`, `input(For every ε| there is a δ.)`. The two
 // arrows, `->` and `<-`, are acts too. Several acts make a list. The
 // argument of `paste` is a document in the notation, one line per pasted
 // block. The argument of `input` is one block as the browser left it:
@@ -15,8 +15,9 @@ open EpureVitest
 // none. `embed` takes the format and the atom's uses by slot; the atom's
 // value is the empty string.
 
-// An atom as a fixture writes it. An atom without a param has an empty one.
-type given = {format: string, value: JSON.t, param?: dict<string>}
+// An atom as a fixture writes it. An atom without a placement has an empty
+// one.
+type given = {format: string, value: JSON.t, placement?: dict<JSON.t>}
 
 // `atoms` is the dictionary the document starts with, and `atomsAfter`
 // what it holds after the acts; when absent, atoms are not compared.
@@ -65,7 +66,7 @@ let atomsOf = (given: option<dict<given>>): (dict<Doc.atom>, option<Doc.editing>
     let atom: Doc.atom = {
       format: given.format,
       value: given.value,
-      param: given.param->Option.getOr(Dict.make()),
+      placement: given.placement->Option.getOr(Dict.make()),
     }
     switch atom.value {
     | String(text) if text->String.includes("|") =>
@@ -118,8 +119,27 @@ let pairsOf = (written: string): array<(string, string)> =>
     }
   )
 
-// A param as an act writes it: `width=50%, rotate=90`.
-let paramOf = (written: string): dict<string> => pairsOf(written)->Dict.fromArray
+// A placement as an act or a step writes it: a JSON object,
+// `{"width": "50%"}`, or pairs, `width=50%, rotate=90`, where a whole number
+// is a number.
+let placementOf = (written: string): dict<JSON.t> =>
+  switch written->String.trim->String.startsWith("{") {
+  | true =>
+    switch JSON.parseOrThrow(written) {
+    | Object(placement) => placement
+    | _ => panic(`A placement is a JSON object, not ${written}`)
+    }
+  | false =>
+    pairsOf(written)
+    ->Array.map(((key, value)) => (
+      key,
+      switch Int.fromString(value) {
+      | Some(number) if Int.toString(number) == value => JSON.Number(Int.toFloat(number))
+      | _ => JSON.String(value)
+      },
+    ))
+    ->Dict.fromArray
+  }
 
 let act = (doc: Doc.t, said: string) => {
   let (name, argument) = switch actLine->RegExp.exec(said->String.trim) {
@@ -159,8 +179,8 @@ let act = (doc: Doc.t, said: string) => {
     let (key, row) = twoParts(argument, ~act="use")
     Edit.use(doc, ~key, ~row)
   | ("place", Some(argument)) =>
-    let (id, param) = twoParts(argument, ~act="place")
-    Edit.place(doc, ~id, ~param=paramOf(param))
+    let (id, placement) = twoParts(argument, ~act="place")
+    Edit.place(doc, ~id, ~placement=placementOf(placement))
   | ("click", Some(block)) =>
     let {doc: placed} = Notation.read(block, ~plain=true)
     switch (doc.selection, placed.selection) {

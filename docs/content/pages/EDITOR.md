@@ -45,23 +45,37 @@ mark is a kind, such as bold, italic, code or link, over a span of the plain
 text, counted in characters. The **caret** and the **selection** are offsets
 in the same plain text, so they map onto the rendered text one to one.
 
-An **atom** is one element of the second field: a type and a text, and the
-one piece drawn from them that the browser may not edit. A formula is an atom
-of type math, and its text is the LaTeX source. A video is an atom of type
-video, and its text names the row and its placement. The **atoms** of a
-section are a dictionary keyed by id, and the editor mints those ids as it
-mints a block's. A **type** is what the host knows about an atom: how to draw
-it, and how to merge two copies of it. The core knows no type.
+An **atom** is one element of the second field: an id, a format, a value
+and a placement. It is the one piece the browser may not edit. A formula is
+an atom of format `latex`, and its value is the LaTeX source. An image is
+an atom of format `image`. The value is JSON of the format's shape: a muse
+score holds its options beside its text. The **atoms** of a section are a
+list keyed by id, and the editor mints those ids as it mints a block's.
+
+A **placement** is how an atom sits in its block, the same for every
+format: a float, a width and a rotation. It is a JSON object. The view
+reads the keys it knows, and keeps the others. The core never reads it.
+
+A **use** is a row an atom shows, under the key `<atom id>.<slot>`, such as
+`p.src`. An atom holds no row id. The uses of a section sit beside its
+atoms, and the same row may stand under two keys.
+
+A **rule** is what the host knows about a format: how to parse and encode
+its value, how to draw an atom, how to edit it, and which slots it uses.
+The app chooses its parser, such as a Sury schema. The core knows no rule.
+An atom whose format has no rule draws as missing, an atom whose value its
+rule refuses draws as invalid, and either passes through a save
+unchanged.
 
 A **reference** is how a block holds an atom: `{{`a8f1`}}`, the id between
 double braces, as characters of the plain text under a mark of its own. A
 reference inside a sentence is inline. A reference alone in a display block
-is a block. The atom is the same in both, drawn by its type for its place,
-and its text never sits in the block. The caret sits before or after an atom,
-never inside. The text of an atom is edited in a box the editor opens under
-it.
+is a block. The atom is the same in both, drawn by its rule for its place,
+and its value never sits in the block. The caret sits before or after an
+atom, never inside. A value that is a string is edited in a box the editor
+opens under the atom.
 
-**Expansion** is for later. A type may answer a reference with more text to
+**Expansion** is for later. A rule may answer a reference with more text to
 read, so that a template names other atoms, and a letter or a résumé is
 written from one. The word is settled here, and nothing on this page uses it
 yet.
@@ -122,11 +136,12 @@ Document Chapter 5, separation axioms
 ## Inside a section
 
 The keyed array is the section's whole content. A text block holds runs. An
-embed holds a small dictionary: the id of the row it draws, the row's class,
-and the parameters of its placement, such as a width or a caption. The row
-holds the content, the video's file or the quiz's questions, in fields of its
-own class with their own validation. Nothing is stored twice. The dictionary
-says where and how the row appears. The row says what it is.
+embed is a display block whose reference names an atom. The atom's
+placement says where and how it appears, such as a width or a float. The row it shows
+is a use, and the row holds the content, the video's file or the quiz's
+questions, in fields of its own class with their own validation. Nothing is
+stored twice. The atom says where and how the row appears. The row says
+what it is.
 
 Ids are minted by the editor and never change. Enter splits a block, and the
 first half keeps the id while the second half takes a new one. Backspace at
@@ -255,10 +270,12 @@ neither the base nor the remote holds. A paste into an empty paragraph
 keeps the block list, so its atom stays unsaved until the host saves, and
 a row that lands in that time would otherwise drop it.
 
-Embeds are opaque to the editor. An embed block is a fenced dictionary with
-a type and parameters, rendered through a component the host injects for
-that type. The editor never asks what the id means. The radif binding
-supplies the components that resolve it to a row.
+Atoms are opaque to the editor. An atom crosses the port as its id, its
+format, a JSON value and its placement, and the section's uses cross
+beside the atoms. The editor draws an atom through the rule the host gives for its
+format, and never asks what a use's row id means. The radif binding writes
+the uses from the atoms on each save, and drops every `p.*` use once the
+section no longer holds `p`.
 
 ## Files
 
@@ -273,7 +290,10 @@ the fence's class and parameters and writes the id back on the next pack.
 
 Pack is canonical. The serializer has one form for each set of marks and one
 order for the keys of a fence, so a hand-edited file that used another style
-produces no merge noise once it has been through unpack and pack once.
+produces no merge noise once it has been through unpack and pack once. The
+reader follows CommonMark, so a file written elsewhere reads as another
+tool shows it. A marker that pairs with nothing is text, and the writer
+escapes only a marker the reader would take as markup.
 
 ## The input layer
 
@@ -402,8 +422,9 @@ The model is pure and is tested with no browser. Seventy cards on the
 Operations page are the edits, and ten more scenarios in the Storage group
 are the port: a corpus of markdown that round trips to runs and back without
 change, with escapes, code spans, delimiters inside them, links with brackets
-in their text, nested marks, empty lines and the two canonicalizations, and
-two acts whose `update` is checked whole. Property tests, which would apply
+in their text, nested marks, empty lines, the markers CommonMark keeps as
+text and the escapes it needs, and the canonicalizations, and two acts
+whose `update` is checked whole. Property tests, which would apply
 random sequences of edits and check that every mark stays inside its text,
 that offsets stay ordered, and that a split followed by a join gives back the
 original, are still to write. Cross-block operations run against a plain list
@@ -459,27 +480,32 @@ own block. The previous answer was to split into blocks past ten items.
 ## Where it stands
 
 `@epure/editor` exists and is the model described here: the types, runs,
-the inline markdown reader and writer, the notation, every edit on the
+the inline markdown reader, which follows CommonMark and never fails on a
+line, and the writer, which escapes only what would pair, the notation,
+every edit on the
 Operations page, and the port with its two crossings. Blocks have four
 forms, prose, heading, item and display, and a section holds its atoms
-beside its blocks, each named by a reference. An atom carries a param that
-the app owns and the core never reads; `embed` adds an atom in a display
-block, and `place` replaces its param. The core holds the current
+beside its blocks, each named by a reference. An atom carries a placement,
+a JSON object the view owns and the core never reads; `embed` adds an atom
+in a display block, and `place` replaces its placement. The core holds the current
 row and the displayed document, and reads the typed text as what the
 document holds that the row does not. An act that keeps the block list
 leaves the save to the host; any other act saves at once. A row that lands
 goes through the port's `merge` with the row and the displayed section, and
-the answer is displayed. A hundred and eighty-six scenarios pass with no
+the answer is displayed. Two hundred and four scenarios pass with no
 browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
 included, splits input by type between the browser and the model, rebuilds
 the block the browser touched, keeps the model's selection level with the
-DOM's, draws each atom through the rule the host gives for it, and hands
-a pasted file to the host and embeds the atom it returns. It holds each
-atom as one tilia object, written in place, and a live atom that the
-rule's loader sets through a tilia source. The image rule's editor is a
+DOM's, draws each atom through the rule the host gives for its format, and
+hands a pasted file to the host and embeds the atom it returns. A rule
+parses its value with a function the app gives, and an atom whose value
+it refuses draws as invalid. `Placement` reads the float, the width and
+the rotation, and keeps the keys it does not know. It holds each atom as
+one tilia object, written in place, held by its rule, which keeps the live
+atom in a tilia source with no cast. The image rule's editor is a
 placement widget: it floats the image left or right, sets its width from
 four sizes or its own, and replaces it with a file through the host. It
 acts through the core's typed text: an act that keeps the block list waits
@@ -489,16 +515,20 @@ above each entry that differs, read-only and drawn as the editor draws
 the entry, with "removed" where a version lacks it, markers where two
 versions are equal, a merge button where the host's merge offers a value,
 and prev, next and Done for several conflicts. A rule's editor takes a
-read-only flag for a version's atom. Fifty-five scenarios of its own pass
+read-only flag for a version's atom. Sixty-three scenarios of its own pass
 in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. A hundred and eighteen of
-the cards run in Chrome through the same fixtures; seventeen are skipped
+collaborator whose rows land through the core. A hundred and nineteen of
+the cards run in Chrome through the same fixtures; twenty-one are skipped
 because no key drives them. Composition is wired
 and untested, and Safari and Firefox are untouched.
 
-`@radif/editor` binds images to radif, and holds a croquis. A pasted
-image is a draft row of `Image` under the document, and its loader follows
+`@radif/editor` binds images to radif, and holds a croquis. It stores a
+section as radif's compounds: blocks, atoms whose placement is in radif's
+own format `placement`, and uses. A pasted image is a standing `Image` row
+under the document, described `paste01`,
+`paste02` and on. It goes out in one push with its section, and its loader
+reads the atom's `src` use and follows
 radif's transfers: an upload draws over the file, a download draws a ring
 in a placeholder of the image's size. A file pasted before a reload
 uploads after it, and a stored or read image comes from radif's cache.
@@ -506,7 +536,7 @@ uploads after it, and a stored or read image comes from radif's cache.
 pause, the landed rows and the conflicts radif keeps. A save writes over
 the record the text was typed on, so radif merges what landed since. A
 block's merge button runs radif's `Merge.prose`, and Done resolves the
-conflicts. Thirty-one scenarios pass against a real `radif dev`. In the croquis, the
+conflicts. Thirty-nine scenarios pass against a real `radif dev`. In the croquis, the
 founder makes a Document with one Section attached to it, and offers the
 Document at `edit`. A member joins through the Domain's link with a
 sign-in code, accepts the offer, and reads the Section back along
@@ -526,7 +556,7 @@ merge is still to write there.
 | Copy and paste | paste from plain text; copy and HTML to come |
 | Undo | not started |
 | Block forms: headings and items | done |
-| Formulas and embeds | formulas done; the param, `embed` and `place` done; rules and live atoms done; images bound to radif, with upload and download progress, and placed by a widget |
+| Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules and live atoms done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
 | Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |
 | Radif: text diff3, the sequence merge, rows through the port | prose diff3 and rows through the port done; the sequence merge not started |

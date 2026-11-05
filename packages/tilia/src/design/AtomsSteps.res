@@ -15,9 +15,7 @@ let typedAtoms = (typed: Section.t, ~shown: Section.t) => {
     ->Array.reduce([], (ids, id) => ids->Array.includes(id) ? ids : ids->Array.concat([id]))
   let atoms = shown.atoms->Array.filter(atom => ids->Array.includes(atom.id))
   let uses =
-    shown.uses->Array.filter(((key, _)) =>
-      ids->Array.some(id => key->String.startsWith(id ++ "."))
-    )
+    shown.uses->Array.filter(((key, _)) => ids->Array.some(id => key->String.startsWith(id ++ ".")))
   (atoms, uses)
 }
 
@@ -28,8 +26,9 @@ given1("a section", (on, table: array<array<string>>) => {
   let records: dict<record> = Tilia.tilia(Dict.make())
   let runs: array<run> = []
 
-  let opened: ref<option<(Rule.change => unit, unit => unit)>> = ref(None)
-  let rules = rules(~records, ~runs, ~opened)
+  let opened: ref<option<(Rule.change<string> => unit, unit => unit)>> = ref(None)
+  let lives: dict<string> = Dict.make()
+  let rules = rules(~records, ~runs, ~opened, ~lives)
 
   let received: ref<array<Section.t>> = ref([])
   let storage: Section.storage = {
@@ -56,7 +55,7 @@ given1("a section", (on, table: array<array<string>>) => {
       ->Dict.toArray
       ->Array.forEach(((id, atom)) => {
         before->Dict.set("atom " ++ id, Obj.magic(atom))
-        before->Dict.set("param " ++ id, Obj.magic(atom.param))
+        before->Dict.set("placement " ++ id, Obj.magic(atom.placement))
         before->Dict.set("live " ++ id, Obj.magic(live.live->Dict.get(id)))
       })
       built := Some((state, container))
@@ -151,8 +150,8 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person edits atom {string} to read {string}", (id: string, text: string) =>
     apply(doc => Edit.edit(doc, ~id, ~text))
   )
-  on.step("the person places atom {string} at {string}", (id: string, param: string) =>
-    apply(doc => Edit.place(doc, ~id, ~param=paramOf(param)))
+  on.step("the person places atom {string} at {string}", (id: string, placement: string) =>
+    apply(doc => Edit.place(doc, ~id, ~placement=placementOf(placement)))
   )
   on.step("a row lands", (table: array<array<string>>) => {
     ignore(ensure())
@@ -165,22 +164,29 @@ given1("a section", (on, table: array<array<string>>) => {
     | None => panic(`No record ${id}`)
     }
   })
-  on.step("the editor of atom {string} changes its param to {string}", (id: string, param: string) => {
+  on.step("the editor of atom {string} changes its placement to {string}", (
+    id: string,
+    placement: string,
+  ) => {
     let (onChange, _) = editorOf(id)
-    act(() => onChange({param: paramOf(param)}))
+    act(() => onChange({placement: Placement.read(placementOf(placement))}))
   })
-  on.step(
-    "the editor of atom {string} writes its use {string} as {string}",
-    (id: string, slot: string, row: string) => {
-      let (onChange, _) = editorOf(id)
-      act(() => onChange({uses: Dict.fromArray([(`${id}.${slot}`, row)])}))
-    },
-  )
+  on.step("the editor of atom {string} writes its use {string} as {string}", (
+    id: string,
+    slot: string,
+    row: string,
+  ) => {
+    let (onChange, _) = editorOf(id)
+    act(() => onChange({uses: Dict.fromArray([(`${id}.${slot}`, row)])}))
+  })
   on.step("the section is saved", () => {
     let (state, _) = settled()
     act(() => View.save(state, storage))
   })
-  on.step("the person presses {string} in the editor of atom {string}", (label: string, id: string) =>
+  on.step("the person presses {string} in the editor of atom {string}", (
+    label: string,
+    id: string,
+  ) =>
     switch widgetOf(id)
     ->querySelectorAll("button")
     ->elements
@@ -189,15 +195,16 @@ given1("a section", (on, table: array<array<string>>) => {
     | None => panic(`The editor of atom ${id} has no button ${label}`)
     }
   )
-  on.step(
-    "the person replaces the image of atom {string} with the file {string}",
-    (id: string, title: string) =>
-      switch widgetOf(id)->querySelector(`input[type="file"]`)->Nullable.toOption {
-      | Some(input) =>
-        input->defineFiles({"value": [file([], title)]})
-        act(() => input->dispatchEvent(event("change", {"bubbles": true})))
-      | None => panic(`The editor of atom ${id} cannot replace its image`)
-      },
+  on.step("the person replaces the image of atom {string} with the file {string}", (
+    id: string,
+    title: string,
+  ) =>
+    switch widgetOf(id)->querySelector(`input[type="file"]`)->Nullable.toOption {
+    | Some(input) =>
+      input->defineFiles({"value": [file([], title)]})
+      act(() => input->dispatchEvent(event("change", {"bubbles": true})))
+    | None => panic(`The editor of atom ${id} cannot replace its image`)
+    }
   )
   on.step("the editor of atom {string} closes", (id: string) => {
     let (_, onClose) = editorOf(id)
@@ -207,9 +214,8 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the live atoms are", (table: array<array<string>>) => {
     let (state, _) = settled()
     let shownOf = (id: string) =>
-      switch (state.live.atoms->Dict.get(id), state.live.live->Dict.get(id)) {
-      | (Some({format: "image"}), Some(value)) => shown(Obj.magic(value))
-      | (Some(_), Some(value)) => shownValue((Obj.magic(value): Rule.atom).value)
+      switch (state.live.live->Dict.get(id), lives->Dict.get(id)) {
+      | (Some(_), Some(text)) => text
       | _ => "nothing"
       }
     let expected = toRecords(table)->Array.map((row: liveRow) => (row.atom, row.live))
@@ -225,11 +231,13 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the loader has run", (table: array<array<string>>) => {
     ignore(settled())
     expect(runs).toEqual(
-      toRecords(table)->Array.map((row: runRow): run => {
-        atom: row.atom,
-        use: row.use,
-        previous: row.previous,
-      }),
+      toRecords(table)->Array.map(
+        (row: runRow): run => {
+          atom: row.atom,
+          use: row.use,
+          previous: row.previous,
+        },
+      ),
     )
   })
   on.step("the loader was called once for each atom", (table: array<array<string>>) => {
@@ -262,10 +270,11 @@ given1("a section", (on, table: array<array<string>>) => {
   )
   on.step("the caret is after atom {string}", (id: string) => {
     let doc = doc()
-    let after = doc.blocks->Array.findMap(block =>
-      block.content.marks
-      ->Array.find(mark => mark.kind == Ref(id))
-      ->Option.map(mark => {Doc.block: block.id, offset: mark.stop})
+    let after = doc.blocks->Array.findMap(
+      block =>
+        block.content.marks
+        ->Array.find(mark => mark.kind == Ref(id))
+        ->Option.map(mark => {Doc.block: block.id, offset: mark.stop}),
     )
     expect(doc.selection->Option.map(selection => (selection.anchor, selection.focus))).toEqual(
       after->Option.map(point => (point, point)),
@@ -275,6 +284,11 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("atom {string} draws missing {string}", (id: string, format: string) =>
     expect(
       drawn(id)->querySelector(".atom__missing")->Nullable.toOption->Option.map(textContent),
+    ).toEqual(Some(format))
+  )
+  on.step("atom {string} draws invalid {string}", (id: string, format: string) =>
+    expect(
+      drawn(id)->querySelector(".atom__invalid")->Nullable.toOption->Option.map(textContent),
     ).toEqual(Some(format))
   )
   on.step("atom {string} draws a placeholder", (id: string) => {
@@ -290,13 +304,15 @@ given1("a section", (on, table: array<array<string>>) => {
     | None => panic(`Atom ${id} draws no image`)
     }
   )
-  on.step(
-    "atom {string} draws an image {string} wide, described as {string}",
-    (id: string, width: string, description: string) =>
-      switch drawn(id)->querySelector("img")->Nullable.toOption {
-      | Some(img) => expect((img->styleWidth, img->alt)).toEqual((width, description))
-      | None => panic(`Atom ${id} draws no image`)
-      },
+  on.step("atom {string} draws an image {string} wide, described as {string}", (
+    id: string,
+    width: string,
+    description: string,
+  ) =>
+    switch drawn(id)->querySelector("img")->Nullable.toOption {
+    | Some(img) => expect((img->styleWidth, img->alt)).toEqual((width, description))
+    | None => panic(`Atom ${id} draws no image`)
+    }
   )
 
   on.step("atom {string} draws an image floated {string}", (id: string, side: string) =>
@@ -310,11 +326,11 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("atom {string} is the same object", (id: string) =>
     same("atom " ++ id, Obj.magic(atomOf(id)))
   )
-  on.step("the param of atom {string} is the same object", (id: string) =>
-    same("param " ++ id, Obj.magic(atomOf(id).param))
+  on.step("the placement of atom {string} is the same object", (id: string) =>
+    same("placement " ++ id, Obj.magic(atomOf(id).placement))
   )
-  on.step("the param of atom {string} is {string}", (id: string, param: string) =>
-    expect(sorted(atomOf(id).param)).toEqual(sorted(paramOf(param)))
+  on.step("the placement of atom {string} is {string}", (id: string, placement: string) =>
+    expect(sorted(atomOf(id).placement)).toEqual(sorted(placementOf(placement)))
   )
   on.step("the live atoms are the same object", () => {
     let (state, _) = settled()
@@ -341,7 +357,12 @@ given1("a section", (on, table: array<array<string>>) => {
       section.atoms->Array.find(atom => atom.id == id),
       section.uses->Array.filter(((key, _)) => key->String.startsWith(id ++ ".")),
     )
-    let came: Section.t = {id: "s", blocks: [], atoms: givenAtoms.contents, uses: givenUses.contents}
+    let came: Section.t = {
+      id: "s",
+      blocks: [],
+      atoms: givenAtoms.contents,
+      uses: givenUses.contents,
+    }
     switch received.contents->Array.last {
     | Some(section) => expect(ofAtom(section)).toEqual(ofAtom(came))
     | None => panic("The port received nothing")

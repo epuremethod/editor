@@ -259,9 +259,9 @@ examples:
     atomsAfter:
       a8f1: {format: latex, value: 'U \in \tau'}
 
-  - scenario: a pasted reference copies its atom's param and uses
+  - scenario: a pasted reference copies its atom's placement and uses
     atoms:
-      f2: {format: image, value: '', param: {width: 50%}}
+      f2: {format: image, value: '', placement: {width: 50%}}
     uses:
       f2.src: r42
     before: |
@@ -270,8 +270,8 @@ examples:
     after: |
       The same cover, drawn again: {{e1}}|
     atomsAfter:
-      f2: {format: image, value: '', param: {width: 50%}}
-      e1: {format: image, value: '', param: {width: 50%}}
+      f2: {format: image, value: '', placement: {width: 50%}}
+      e1: {format: image, value: '', placement: {width: 50%}}
     usesAfter:
       f2.src: r42
       e1.src: r42

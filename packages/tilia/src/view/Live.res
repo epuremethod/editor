@@ -1,40 +1,34 @@
 // The section as the view holds it: the core's typed state, and one tilia
 // object for each atom, written in place so that a change reaches only what
-// reads the part that changed. Each atom has a live atom, which its rule
-// loads through a tilia source.
+// reads the part that changed. Each atom whose format has a rule is held
+// by it, and the rule keeps the live atom, loaded through a tilia source.
 
 open Editor
 
 type t = {
   mutable typed: Typed.t,
   atoms: dict<Rule.atom>,
-  live: dict<unknown>,
+  live: dict<Rule.held>,
   rules: dict<Rule.t>,
 }
 
-let liveOf = (rule: Rule.t, atom: Rule.atom): unknown =>
-  switch rule.loader {
-  | Some(loader) => Tilia.source(rule.first(atom), (previous, set) => loader(atom, previous, set))
-  | None => rule.first(atom)
-  }
-
 let hold = (live: t, id: string, atom: Rule.atom) =>
   switch live.rules->Dict.get(atom.format) {
-  | Some(rule) => live.live->Dict.set(id, liveOf(rule, atom))
+  | Some(rule) => live.live->Dict.set(id, rule.hold(atom))
   | None => live.live->Dict.delete(id)
   }
 
 // A key whose value did not change is not written: tilia would notify its
-// readers for nothing. A param and the uses of an atom merge this way.
-let merge = (held: dict<string>, param: dict<string>) => {
+// readers for nothing. The placement and the uses of an atom merge this way.
+let merge = (held: dict<'a>, next: dict<'a>) => {
   held
   ->Dict.keysToArray
   ->Array.forEach(key =>
-    if !(param->Dict.has(key)) {
+    if !(next->Dict.has(key)) {
       held->Dict.delete(key)
     }
   )
-  param->Dict.forEachWithKey((value, key) =>
+  next->Dict.forEachWithKey((value, key) =>
     if held->Dict.get(key) != Some(value) {
       held->Dict.set(key, value)
     }
@@ -55,14 +49,7 @@ let sync = (live: t) =>
     ->Dict.keysToArray
     ->Array.forEach(id =>
       if !(atoms->Dict.has(id)) {
-        live.atoms
-        ->Dict.get(id)
-        ->Option.forEach(held =>
-          live.rules
-          ->Dict.get(held.format)
-          ->Option.flatMap(rule => rule.leave)
-          ->Option.forEach(leave => leave(held))
-        )
+        live.live->Dict.get(id)->Option.forEach(held => held.leave())
         live.atoms->Dict.delete(id)
         live.live->Dict.delete(id)
       }
@@ -73,7 +60,7 @@ let sync = (live: t) =>
         if held.value != atom.value {
           held.value = atom.value
         }
-        merge(held.param, atom.param)
+        merge(held.placement, atom.placement)
         merge(held.uses, usesOf(uses, id))
         if held.format != atom.format {
           held.format = atom.format
@@ -86,7 +73,7 @@ let sync = (live: t) =>
             id,
             format: atom.format,
             value: atom.value,
-            param: Dict.copy(atom.param),
+            placement: Dict.copy(atom.placement),
             uses: usesOf(uses, id),
           },
         )

@@ -31,10 +31,11 @@ type point = {block: id, offset: int}
 type selection = {anchor: point, focus: point, pending: array<kind>}
 
 // An atom: the name of a format the host knows, a value of the format's
-// shape, and a param the app owns. A formula is an atom of format latex
-// whose value is its LaTeX source as a string. The core knows no format,
-// reads no value but a string, and reads no key of a param.
-type atom = {format: string, value: JSON.t, param: dict<string>}
+// shape, and a placement, a JSON object the view owns. A formula is an atom
+// of format latex whose value is its LaTeX source as a string. The core
+// knows no format, reads no value but a string, and reads no key of a
+// placement.
+type atom = {format: string, value: JSON.t, placement: dict<JSON.t>}
 
 // The text the box edits: the atom's value when it is a string.
 let textOf = (atom: atom) =>

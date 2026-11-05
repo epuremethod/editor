@@ -36,7 +36,7 @@ let whichOf = (label: string) =>
 // One version: the section with each row's value over its entry, an
 // absent value removing it. A block's value is its line, an atom's its
 // value as a string, and a use's its row. An atom keeps the section's
-// format and param, and is a formula when the section lacks it.
+// format and placement, and is a formula when the section lacks it.
 let versionOf = (section: Section.t, rows: array<conflictRow>, ~pick): Section.t =>
   rows->Array.reduce(section, (section, row) => {
     let text = pick(row)
@@ -62,7 +62,7 @@ let versionOf = (section: Section.t, rows: array<conflictRow>, ~pick): Section.t
           id: row.id,
           format: held->Option.mapOr("latex", atom => atom.format),
           value: String(text),
-          param: held->Option.mapOr(Dict.make(), atom => atom.param),
+          placement: held->Option.mapOr(Dict.make(), atom => atom.placement),
         }
         switch section.atoms->Array.findIndex(atom => atom.id == row.id) {
         | -1 => atoms->Array.concat([atom])
@@ -88,8 +88,8 @@ let versionOf = (section: Section.t, rows: array<conflictRow>, ~pick): Section.t
 given1("a section", (on, table: array<array<string>>) => {
   let given = ref(sectionOf(table))
   let records: dict<record> = Tilia.tilia(Dict.make())
-  let opened: ref<option<(Rule.change => unit, unit => unit)>> = ref(None)
-  let rules = rules(~records, ~runs=[], ~opened)
+  let opened: ref<option<(Rule.change<string> => unit, unit => unit)>> = ref(None)
+  let rules = rules(~records, ~runs=[], ~opened, ~lives=Dict.make())
   let rows: ref<array<conflictRow>> = ref([])
   let merges: ref<array<mergeRow>> = ref([])
   let done = ref(0)
@@ -198,16 +198,17 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person clicks the {string} version of atom {string}", (label: string, id: string) =>
     down(versionAtom(label, id))
   )
-  on.step(
-    "the person presses {string} in the editor of the {string} version of atom {string}",
-    (button: string, label: string, id: string) => {
-      down(versionAtom(label, id))
-      switch all(".placement button")->Array.find(element => element->textContent == button) {
-      | Some(element) => press(element)
-      | None => panic(`The editor of the ${label} version of atom ${id} has no button ${button}`)
-      }
-    },
-  )
+  on.step("the person presses {string} in the editor of the {string} version of atom {string}", (
+    button: string,
+    label: string,
+    id: string,
+  ) => {
+    down(versionAtom(label, id))
+    switch all(".placement button")->Array.find(element => element->textContent == button) {
+    | Some(element) => press(element)
+    | None => panic(`The editor of the ${label} version of atom ${id} has no button ${button}`)
+    }
+  })
   on.step("the person presses merge on block {string}", (id: string) =>
     switch side("block", id, "Your edit")->querySelector(".versions__merge")->Nullable.toOption {
     | Some(button) => press(button)
@@ -236,29 +237,44 @@ given1("a section", (on, table: array<array<string>>) => {
     )
   )
   on.step("block {string} shows above it", (id: string, table: array<array<string>>) =>
-    toRecords(table)->Array.forEach((row: versionRow) =>
-      expect(
-        (row.version, side("block", id, row.version)->querySelector(".versions__content")->Nullable.toOption->Option.map(textContent)),
-      ).toEqual((row.version, Some(row.text)))
+    toRecords(table)->Array.forEach(
+      (row: versionRow) =>
+        expect((
+          row.version,
+          side("block", id, row.version)
+          ->querySelector(".versions__content")
+          ->Nullable.toOption
+          ->Option.map(textContent),
+        )).toEqual((row.version, Some(row.text))),
     )
   )
   on.step("atom {string} shows above it", (id: string, table: array<array<string>>) =>
-    toRecords(table)->Array.forEach((row: drawnRow) =>
-      expect(
-        (row.version, side("atom", id, row.version)->querySelector("img")->Nullable.toOption->Option.map(alt)),
-      ).toEqual((row.version, Some(row.description)))
+    toRecords(table)->Array.forEach(
+      (row: drawnRow) =>
+        expect((
+          row.version,
+          side("atom", id, row.version)->querySelector("img")->Nullable.toOption->Option.map(alt),
+        )).toEqual((row.version, Some(row.description))),
     )
   )
   on.step("the versions above block {string} are not editable", (id: string) => {
     let element = panel("block", id)
     expect(element->attribute("contenteditable")).toEqual(Some("false"))
-    expect(element->querySelectorAll(`[contenteditable="true"], textarea, input`)->elements->Array.length).toBe(0)
+    expect(
+      element
+      ->querySelectorAll(`[contenteditable="true"], textarea, input`)
+      ->elements
+      ->Array.length,
+    ).toBe(0)
   })
   on.step("the box holds {string}", (text: string) =>
     expect(found(".box textarea")->value).toBe(text)
   )
   on.step("the box is read-only", () => expect(found(".box textarea")->readOnly).toBe(true))
-  on.step("the {string} version of atom {string} has no param", (label: string, id: string) => {
+  on.step("the {string} version of atom {string} has an empty placement", (
+    label: string,
+    id: string,
+  ) => {
     let (state, _) = ensure()
     let live = switch (state.conflicts->Array.get(state.at), whichOf(label)) {
     | (Some(shown), "original") => shown.original
@@ -266,27 +282,38 @@ given1("a section", (on, table: array<array<string>>) => {
     | (None, _) => panic("No conflict shows")
     }
     switch live.atoms->Dict.get(id) {
-    | Some(atom) => expect(atom.param->Dict.keysToArray).toEqual([])
+    | Some(atom) => expect(atom.placement->Dict.keysToArray).toEqual([])
     | None => panic(`The ${label} version holds no atom ${id}`)
     }
   })
   on.step("the entries in order are", (table: array<array<string>>) =>
     expect(
-      all(`.editor [id^="block-"], .editor [data-removed]`)->Array.map(element =>
-        switch element->attribute("data-removed") {
-        | Some(id) => ("block", id, "removed")
-        | None =>
-          let id = element->attribute("id")->Option.getOr("")->String.slice(~start=6)
-          ("block", id, id)
-        }
+      all(`.editor [id^="block-"], .editor [data-removed]`)->Array.map(
+        element =>
+          switch element->attribute("data-removed") {
+          | Some(id) => ("block", id, "removed")
+          | None =>
+            let id = element->attribute("id")->Option.getOr("")->String.slice(~start=6)
+            ("block", id, id)
+          },
       ),
     ).toEqual(toRecords(table)->Array.map((row: orderRow) => (row.entry, row.id, row.section)))
   )
-  on.step("the {string} version of block {string} shows a merge button", (label: string, id: string) =>
-    expect(side("block", id, label)->querySelector(".versions__merge")->Nullable.toOption->Option.isSome).toBe(true)
+  on.step("the {string} version of block {string} shows a merge button", (
+    label: string,
+    id: string,
+  ) =>
+    expect(
+      side("block", id, label)->querySelector(".versions__merge")->Nullable.toOption->Option.isSome,
+    ).toBe(true)
   )
-  on.step("the {string} version of block {string} shows no merge button", (label: string, id: string) =>
-    expect(side("block", id, label)->querySelector(".versions__merge")->Nullable.toOption->Option.isSome).toBe(false)
+  on.step("the {string} version of block {string} shows no merge button", (
+    label: string,
+    id: string,
+  ) =>
+    expect(
+      side("block", id, label)->querySelector(".versions__merge")->Nullable.toOption->Option.isSome,
+    ).toBe(false)
   )
   on.step("the typed text is", (table: array<array<string>>) =>
     expect(typed().blocks).toEqual(blocks(table))
@@ -304,16 +331,24 @@ given1("a section", (on, table: array<array<string>>) => {
     expect(Storage.write(View.doc(state), ~id="s").blocks).toEqual(blocks(table))
   })
   on.step("block {string} says it equals {string}", (id: string, label: string) =>
-    expect(panel("block", id)->querySelector(".versions__current")->Nullable.toOption->Option.map(textContent)).toEqual(
-      Some("equals " ++ label),
-    )
+    expect(
+      panel("block", id)
+      ->querySelector(".versions__current")
+      ->Nullable.toOption
+      ->Option.map(textContent),
+    ).toEqual(Some("equals " ++ label))
   )
-  on.step(
-    "the version {string} above block {string} says it equals {string}",
-    (version: string, id: string, label: string) =>
-      expect(side("block", id, version)->querySelector(".versions__equals")->Nullable.toOption->Option.map(textContent)).toEqual(
-        Some("equals " ++ label),
-      ),
+  on.step("the version {string} above block {string} says it equals {string}", (
+    version: string,
+    id: string,
+    label: string,
+  ) =>
+    expect(
+      side("block", id, version)
+      ->querySelector(".versions__equals")
+      ->Nullable.toOption
+      ->Option.map(textContent),
+    ).toEqual(Some("equals " ++ label))
   )
   on.step("the navigation reads {string}", (text: string) =>
     expect(found(".conflicts__at")->textContent).toBe(text)

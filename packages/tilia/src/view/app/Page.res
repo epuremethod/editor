@@ -9,8 +9,9 @@ let mint = mint(state)
 let mintAtom = mintAtom(state)
 let collaborator = Collaborator.make(section)
 
-// An atom as a fixture writes it. An atom without a param has an empty one.
-type given = {format: string, value: JSON.t, param?: dict<string>}
+// An atom as a fixture writes it. An atom without a placement has an empty
+// one.
+type given = {format: string, value: JSON.t, placement?: dict<JSON.t>}
 
 // The hook a browser test drives: load a document in the notation with its
 // atoms, read it back in the notation, and read its atoms.
@@ -35,7 +36,7 @@ window->expose({
         ->Dict.mapValues((atom): Doc.atom => {
           format: atom.format,
           value: atom.value,
-          param: atom.param->Option.getOr(Dict.make()),
+          placement: atom.placement->Option.getOr(Dict.make()),
         }),
         editing: editing->Nullable.toOption,
       },
@@ -73,7 +74,7 @@ let style = `
   .atom:hover { background: var(--faint); }
   .atom:empty, .atom .math:empty { min-width: 1em; min-height: 1em; }
   .atom--display { display: block; text-align: center; padding: 0.5rem 0; }
-  .atom__missing { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--red); }
+  .atom__missing, .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--red); }
   .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
   .box { z-index: 10; background: #fff; border: 2px solid var(--black); box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 0.4rem; }
   .box__source { display: block; width: 24rem; min-height: 1.6em; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }

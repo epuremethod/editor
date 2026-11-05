@@ -31,7 +31,7 @@ external defineFiles: (Dom.element, @as("files") _, {"value": array<Browser.file
   "defineProperty"
 
 type blockRow = {block: string, text: string}
-type atomRow = {atom: string, format: string, value: string, uses?: string, param?: string}
+type atomRow = {atom: string, format: string, value: string, uses?: string, placement?: string}
 type recordRow = {
   record: string,
   title: string,
@@ -67,10 +67,30 @@ let pairsOf = (written: string): array<(string, string)> =>
     }
   )
 
-let paramOf = (written: string): dict<string> => pairsOf(written)->Dict.fromArray
+// A placement as a table or a step writes it: a JSON object,
+// `{"width": "50%"}`, or pairs, `width=50%, rotate=90`, where a whole number
+// is a number.
+let placementOf = (written: string): dict<JSON.t> =>
+  switch written->String.startsWith("{") {
+  | true =>
+    switch JSON.parseOrThrow(written) {
+    | Object(placement) => placement
+    | _ => panic(`A placement is a JSON object, not ${written}`)
+    }
+  | false =>
+    pairsOf(written)
+    ->Array.map(((key, value)) => (
+      key,
+      switch Int.fromString(value) {
+      | Some(number) if Int.toString(number) == value => JSON.Number(Int.toFloat(number))
+      | _ => JSON.String(value)
+      },
+    ))
+    ->Dict.fromArray
+  }
 
-let sorted = (param: dict<string>) =>
-  param->Dict.toArray->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
+let sorted = (entries: dict<'a>) =>
+  entries->Dict.toArray->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
 
 // A value as a table writes it: JSON when it starts with `{` or `[`, a
 // string otherwise.
@@ -91,20 +111,20 @@ let atomsOf = (table): array<Section.atom> =>
     id: row.atom,
     format: row.format,
     value: valueOf(row.value),
-    param: paramOf(row.param->Option.getOr("")),
+    placement: placementOf(row.placement->Option.getOr("")),
   })
 
 // The uses a table gives each atom by slot, under the atom's key.
 let usesOf = (table): array<Doc.use> =>
   toRecords(table)->Array.flatMap((row: atomRow) =>
-    pairsOf(row.uses->Option.getOr(""))->Array.map(((slot, used)) => (row.atom ++ "." ++ slot, used))
+    pairsOf(row.uses->Option.getOr(""))->Array.map(((slot, used)) => (
+      row.atom ++ "." ++ slot,
+      used,
+    ))
   )
 
 let blocksOf = (table): array<Section.block> =>
-  toRecords(table)->Array.map((row: blockRow) => (
-    row.block,
-    row.text->String.replace(caret, ""),
-  ))
+  toRecords(table)->Array.map((row: blockRow) => (row.block, row.text->String.replace(caret, "")))
 
 let int = text =>
   switch Int.fromString(text) {
@@ -125,21 +145,27 @@ let shown = (image: Image.t) =>
   | Ready({meta}) => `Ready(${sized(meta)})`
   }
 
-let latex: Rule.t = Rule.make({
-  param: Rule.raw,
-  first: atom => atom,
-  render: (atom, ~param as _, ~display as _) =>
-    <span className="math"> {React.string(shownValue(atom.value))} </span>,
-})
-
 // The rules a scenario's host gives, over its records. The test editor
-// holds the callbacks of the editor last opened.
+// holds the callbacks of the editor last opened. `lives` holds each live
+// atom as a cell shows it, by atom id, as the rules give it.
 let rules = (
   ~records: dict<record>,
   ~runs: array<run>,
-  ~opened: ref<option<(Rule.change => unit, unit => unit)>>,
+  ~opened: ref<option<(Rule.change<string> => unit, unit => unit)>>,
+  ~lives: dict<string>,
 ) => {
-  let loader = (atom: Rule.atom, previous: Image.t, set: Image.t => unit) => {
+  let latex = Rule.make({
+    parse: Rule.string,
+    encode: text => String(text),
+    first: (atom, text) => {
+      lives->Dict.set(atom.id, text)
+      text
+    },
+    render: (_, ~value, ~placement as _, ~display as _) =>
+      <span className="math"> {React.string(value)} </span>,
+  })
+
+  let loader = (atom: Rule.atom, _, previous: Image.t, set: Image.t => unit) => {
     let text = Rule.use(atom, "src")->Option.getOr("")
     runs->Array.push({atom: atom.id, use: text, previous: shown(previous)})
     switch records->Dict.get(text) {
@@ -167,13 +193,23 @@ let rules = (
     ->Array.find(((_, record)) => record.title == chosen->name)
     ->Option.map(((id, _)) => id)
 
-  let base = Image.rule(~loader, ~replace)
+  let shownLoader = (atom: Rule.atom, value, previous, set: Image.t => unit) =>
+    loader(atom, value, previous, image => {
+      lives->Dict.set(atom.id, shown(image))
+      set(image)
+    })
+  let base = Image.rule(~loader=shownLoader, ~replace)
   let image = Rule.make({
     ...base,
-    editor: (atom, live, ~param, ~readonly, ~onChange, ~onClose) => {
+    first: (atom, value) => {
+      let image = base.first(atom, value)
+      lives->Dict.set(atom.id, shown(image))
+      image
+    },
+    editor: (atom, live, ~value, ~placement, ~readonly, ~onChange, ~onClose) => {
       opened := Some((onChange, onClose))
       switch base.editor {
-      | Some(editor) => editor(atom, live, ~param, ~readonly, ~onChange, ~onClose)
+      | Some(editor) => editor(atom, live, ~value, ~placement, ~readonly, ~onChange, ~onClose)
       | None => React.null
       }
     },

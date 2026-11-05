@@ -1,6 +1,6 @@
 {
   "name": "@radif/editor",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "The radif binding of @epure/editor: the port filled with rows, a section as one record whose blocks and atoms are two lists.",
   "files": [
     "src",

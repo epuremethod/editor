@@ -29,6 +29,63 @@ examples:
     blocks:
       - "A pipe | and braces {x} are text here."
 
+  - scenario: stars around a word read as italic and write as underscores
+    blocks:
+      - "Every *open* ball is open."
+    canonical:
+      - "Every _open_ ball is open."
+
+  - scenario: two underscores around a word read as bold and write as stars
+    blocks:
+      - "__Compact__ subsets of a Hausdorff space are closed."
+    canonical:
+      - "**Compact** subsets of a Hausdorff space are closed."
+
+  - scenario: an underscore inside a word is text
+    blocks:
+      - "The metric d_X is bounded on X."
+
+  - scenario: a bracket with no link after it is text
+    blocks:
+      - "- [x] Every open ball is open."
+      - "The closed interval [0, 1] is compact."
+
+  - scenario: a bracket that closes no link is text
+    blocks:
+      - "The open interval ]0, 1[ is open."
+
+  - scenario: a star with a space on each side is text
+    blocks:
+      - "The product X * Y of two compact spaces is compact."
+
+  - scenario: a star that closes nothing is text
+    blocks:
+      - "The *interior of A is open."
+
+  - scenario: an unclosed backtick is text
+    blocks:
+      - "The set `U is open in X."
+
+  - scenario: a link with no closing parenthesis is text
+    blocks:
+      - "See [compactness](/compactness for the proof."
+
+  - scenario: a backslash at the end of a line is text
+    blocks:
+      - "The set difference is written X \\"
+
+  - scenario: an escape the reader does not need is dropped
+    blocks:
+      - "The closed interval \\[0, 1\\] is compact."
+      - "The metric d\\_X is bounded on X."
+    canonical:
+      - "The closed interval [0, 1] is compact."
+      - "The metric d_X is bounded on X."
+
+  - scenario: a literal pair of stars keeps the backslash of each
+    blocks:
+      - "Write \\*\\*open\\*\\* for a bold word."
+
   - scenario: an empty block is an empty line
     blocks:
       - "Every metric space is Hausdorff."
@@ -41,11 +98,9 @@ examples:
     canonical:
       - "**Open sets** are closed under unions."
 
-  - scenario: a space inside the edge of a bold run steps out of it
+  - scenario: a bold that would close on a space is text
     blocks:
       - "**Open ** sets are closed under unions."
-    canonical:
-      - "**Open**  sets are closed under unions."
 
   - scenario: a heading and an item keep their prefixes
     blocks:
@@ -119,7 +174,7 @@ examples:
   - scenario: an atom the host holds is on the port and never in a block
     atoms:
       a8f1: {format: latex, value: 'U \in \tau'}
-      b2c3: {format: video, value: '', param: {width: wide}}
+      b2c3: {format: video, value: '', placement: {width: wide}}
     blocks:
       - "A set {{a8f1}} is open by definition."
       - ":: {{b2c3}}"
@@ -133,9 +188,9 @@ examples:
       - "Read the cover's melody at sight:"
       - ":: {{s1}}"
 
-  - scenario: an atom's param crosses the port beside its value
+  - scenario: an atom's placement crosses the port beside its value
     atoms:
-      f2: {format: image, value: '', param: {width: 50%, rotate: '90'}}
+      f2: {format: image, value: '', placement: {width: 50%, rotate: 90}}
     blocks:
       - "An open cover of the unit interval:"
       - ":: {{f2}}"

@@ -30,12 +30,12 @@ const keys = {
 
 // The atoms of a scenario, with the box's caret: a pipe in an atom's
 // string value is the caret, as the model's harness reads it. An atom
-// without a param has an empty one.
+// without a placement has an empty one.
 const atomsOf = given => {
   const atoms = {}
   let editing = null
   for (const [id, written] of Object.entries(given ?? {})) {
-    const atom = {param: {}, ...written}
+    const atom = {placement: {}, ...written}
     const at = typeof atom.value === "string" ? atom.value.indexOf("|") : -1
     if (at === -1) atoms[id] = atom
     else {

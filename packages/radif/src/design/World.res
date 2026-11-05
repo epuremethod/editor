@@ -245,12 +245,27 @@ let shownValue = (value: JSON.t) =>
   | other => JSON.stringify(other)
   }
 
-// The formula's rule: its live atom is the atom, drawn as its value.
+// A placement as a table writes it: a JSON object, `{"width": "50%"}`.
+let placementOf = (written: string): dict<JSON.t> =>
+  switch written {
+  | "" => Dict.make()
+  | written =>
+    switch JSON.parseOrThrow(written) {
+    | Object(placement) => placement
+    | _ => raise(`A placement is a JSON object, not ${written}`)
+    }
+  }
+
+let sorted = (entries: dict<'a>) =>
+  entries->Dict.toArray->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
+
+// The formula's rule: its live atom is its text, drawn as it is.
 let latex = TiliaEditor.Rule.make({
-  param: TiliaEditor.Rule.raw,
-  first: atom => atom,
-  render: (atom, ~param as _, ~display as _) =>
-    <span className="math"> {React.string(shownValue(atom.value))} </span>,
+  parse: TiliaEditor.Rule.string,
+  encode: text => String(text),
+  first: (_, text) => text,
+  render: (_, ~value, ~placement as _, ~display as _) =>
+    <span className="math"> {React.string(value)} </span>,
 })
 
 @new external encoder: unit => {"encode": string => Uint8Array.t} = "TextEncoder"

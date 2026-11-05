@@ -16,6 +16,13 @@ examples:
     after: |
       The preimage of an open set under a **continuous** |map is open.
 
+  - scenario: a pasted marker that pairs with nothing comes as text
+    before: |
+      The metric |is bounded on X.
+    when: paste(d_X )
+    after: |
+      The metric d_X |is bounded on X.
+
   - scenario: pasting over a selection replaces it
     before: |
       A space is compact when every open cover has a {countable} subcover.

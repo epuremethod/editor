@@ -38,13 +38,8 @@ let titleOf = entity =>
 
 let iconOf = entity =>
   switch field(entity, ~facet=Radif.Root.iconed, ~field=Radif.Root.Iconed.icon) {
-  | Some(json) =>
-    Radif.Entry.list(json)
-    ->Option.getOr([])
-    ->Array.filterMap(({id, value}) =>
-      value->JSON.Decode.string->Option.map((value): Radif.entry<string> => {id, value})
-    )
-    ->Radif.Icon.layers
+  | Some(Array(texts)) => texts->Array.filterMap(JSON.Decode.string)->Radif.Icon.layers
+  | Some(_)
   | None => []
   }
 
@@ -87,7 +82,11 @@ let drawings =
     ),
     (
       Radif.Root.inbox,
-      [stroke("M12 59h22l6 13h20l6 -13h22"), stroke("M12 59v25h76V59"), stroke("M22 59 31 28h38l9 31")],
+      [
+        stroke("M12 59h22l6 13h20l6 -13h22"),
+        stroke("M12 59v25h76V59"),
+        stroke("M22 59 31 28h38l9 31"),
+      ],
     ),
     (
       Radif.Root.domain,
@@ -106,7 +105,8 @@ let drawings =
   ->Array.map(((klass, layers)) => (klass, layers->Array.filterMap(Radif.Icon.parse)))
   ->Dict.fromArray
 
-let dot = ["primary fill M34 50a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"]->Array.filterMap(Radif.Icon.parse)
+let dot =
+  ["primary fill M34 50a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"]->Array.filterMap(Radif.Icon.parse)
 
 // A row by its id, a draft's too, as the store holds it. `None` while it
 // loads, and where the client does not hold it.
@@ -195,10 +195,12 @@ let make = (~actor, ~binding) => {
       walk([node(binding, actor)], self.ids)
     }),
     rows: derived(self =>
-      edges(binding, last(self.path).id)->Array.map(edge => {
-        node: node(binding, edge.to),
-        level: edge.level,
-      })
+      edges(binding, last(self.path).id)->Array.map(
+        edge => {
+          node: node(binding, edge.to),
+          level: edge.cap,
+        },
+      )
     ),
   })
 }
@@ -212,9 +214,7 @@ let make = (~actor, ~binding) => {
 let tag = (self: t, id: Radif.id) => {
   let text = btoa(id)->String.replaceAll("+", "-")->String.replaceAll("/", "_")
   let tenant =
-    Radif.tenant(id) == Radif.tenant(self.actor)
-      ? ""
-      : text->String.slice(~start=0, ~end=6) ++ "·"
+    Radif.tenant(id) == Radif.tenant(self.actor) ? "" : text->String.slice(~start=0, ~end=6) ++ "·"
   tenant ++ text->String.slice(~start=8, ~end=10) ++ "·" ++ text->String.slice(~start=12, ~end=16)
 }
 
@@ -235,7 +235,8 @@ module Drawn = {
       width={size->Int.toString}
       height={size->Int.toString}
       viewBox="-10 -10 120 120"
-      ariaHidden=true>
+      ariaHidden=true
+    >
       {layers
       ->Array.mapWithIndex((layer, index) =>
         switch layer {

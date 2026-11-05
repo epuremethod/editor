@@ -17,7 +17,7 @@ open Radif.Query
 
 type t = {
   paste: TiliaEditor.View.paste,
-  loader: (TiliaEditor.Rule.atom, TiliaEditor.Image.t, TiliaEditor.Image.t => unit) => unit,
+  loader: (TiliaEditor.Rule.atom, string, TiliaEditor.Image.t, TiliaEditor.Image.t => unit) => unit,
   leave: TiliaEditor.Rule.atom => unit,
   /** An object URL of each blob this device pasted, by row id. */
   pasted: dict<string>,
@@ -159,7 +159,7 @@ let make = (
       Some({TiliaEditor.View.format: "image", value: String(""), uses: [("src", id)]})
     }
 
-  let loader = (atom: TiliaEditor.Rule.atom, previous: TiliaEditor.Image.t, set) => {
+  let loader = (atom: TiliaEditor.Rule.atom, _, previous: TiliaEditor.Image.t, set) => {
     let id = TiliaEditor.Rule.use(atom, "src")->Option.getOr("")
     let blob = pasted->Dict.get(id)
     let run = runs->Dict.get(atom.id)->Option.getOr(0) + 1

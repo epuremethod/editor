@@ -20,12 +20,28 @@ let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
 
 let port = (section: RadifStore.Section.t): Section.t => {
   id: section.entity.id,
-  blocks: section.section.blocks->Array.map(entry => (entry.id, entry.value)),
-  atoms: section.section.atoms->Array.map((entry): Section.atom => {
-    let (format, value) = entry.value
-    {id: entry.id, format, value, param: entry.param}
+  blocks: section.section.blocks->Array.map(block => (block.id, block.text)),
+  atoms: section.section.atoms->Array.map((atom): Section.atom => {
+    let (format, value) = atom.value
+    let placement = switch atom.placement {
+    | (_, Object(placement)) => placement
+    | _ => Dict.make()
+    }
+    {id: atom.id, format, value, placement}
   }),
-  uses: section.section.uses->Array.map(entry => (entry.id, entry.value)),
+  uses: section.section.uses->Array.map(use => (use.slot, use.row)),
+}
+
+// The record's part of a section, as the port gives it. The placement is
+// a JSON object in radif's own format `placement`.
+let stored = (port: Section.t): RadifStore.Section.part => {
+  blocks: port.blocks->Array.map(((id, text)): RadifStore.Block.t => {id, text}),
+  atoms: port.atoms->Array.map(({id, format, value, placement}): RadifStore.Atom.t => {
+    id,
+    value: (format, value),
+    placement: ("placement", Object(placement)),
+  }),
+  uses: port.uses->Array.map(((slot, row)): RadifStore.Use.t => {slot, row}),
 }
 
 // The uses written are those whose atom the section still holds: the core
@@ -33,20 +49,7 @@ let port = (section: RadifStore.Section.t): Section.t => {
 // drops it. A key is the atom's id, a dot, and the slot.
 let written = (section: RadifStore.Section.t, port: Section.t): RadifStore.Section.t => {
   let holds = ((key, _)) => port.atoms->Array.some(atom => key->String.startsWith(atom.id ++ "."))
-  {
-    ...section,
-    section: {
-      blocks: port.blocks->Array.map(((id, value)): Radif.entry<string> => {id, value}),
-      atoms: port.atoms->Array.map(({id, format, value, param}): Radif.placed<Radif.custom> => {
-        id,
-        value: (format, value),
-        param,
-      }),
-      uses: port.uses
-      ->Array.filter(holds)
-      ->Array.map(((id, value)): Radif.entry<Radif.id> => {id, value}),
-    },
-  }
+  {...section, section: stored({...port, uses: port.uses->Array.filter(holds)})}
 }
 
 // A block, an atom or a use changed here since the last write keeps the
@@ -65,9 +68,10 @@ let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
     )
     local->Array.forEachWithIndex((entry, index) =>
       if find(base, key(entry)) == None && find(remote, key(entry)) == None {
-        let before = local->Array.slice(~start=0, ~end=index)->Array.findLast(previous =>
-          find(merged, key(previous)) != None
-        )
+        let before =
+          local
+          ->Array.slice(~start=0, ~end=index)
+          ->Array.findLast(previous => find(merged, key(previous)) != None)
         let at = switch before {
         | Some(previous) => merged->Array.findIndex(other => key(other) == key(previous)) + 1
         | None => 0
@@ -214,23 +218,11 @@ let make = (
     stops: [],
   })
   // A save whose uses name the row of a paste writes the row with the
-  // section: radif refuses a section whose uses name a row it does not
-  // hold. The save waits for the row's size and bytes, and each save after
-  // it waits its turn. While the section stands at the revision the edit
-  // was made over, `client.edit` is a plain upsert. Then one upsert writes
-  // the rows and the section, and one push carries them. Otherwise the
-  // rows are written first, and the edit merges over what landed.
+  // section, in the same push: radif refuses a section whose uses name a
+  // row it does not hold. The save waits for the row's size and bytes, and
+  // each save after it waits its turn.
   let waiting = ref(0)
   let writing = ref(Promise.resolve())
-  let withRows = async (~over, record, rows) => {
-    let at = RadifStore.Section.from(over)->Option.flatMap(over => over.entity.revision)
-    if at == self.section.entity.revision {
-      await outcome(reply => client.upsert(rows->Array.concat([record]), reply))
-    } else {
-      await outcome(reply => client.upsert(rows, reply))
-      await outcome(reply => client.edit(~over, record, reply))
-    }
-  }
   let storage: Section.storage = {
     sections: [port(first)],
     update: sections =>
@@ -241,7 +233,7 @@ let make = (
           let section = written(self.section, changed)
           let rows =
             images->Option.flatMap(images =>
-              images.take(section.section.uses->Array.map(use => use.value))
+              images.take(section.section.uses->Array.map(use => use.row))
             )
           switch (rows, waiting.contents) {
           | (None, 0) =>
@@ -255,10 +247,8 @@ let make = (
             writing :=
               writing.contents
               ->Promise.then(async () => {
-                switch await rows->Option.getOr(Promise.resolve([])) {
-                | [] => await outcome(reply => client.edit(~over, record, reply))
-                | rows => await withRows(~over, record, rows)
-                }
+                let rows = await rows->Option.getOr(Promise.resolve([]))
+                await outcome(reply => client.edit(~over, ~with=rows, record, reply))
                 self.saved = self.saved + 1
               })
               ->Promise.catch(error => {

@@ -53,14 +53,14 @@ let section: Section.t = {
     ("q", ":: {{f2}}"),
   ],
   atoms: [
-    {id: "f1", format: "latex", value: String("U \\in \\tau"), param: Dict.make()},
+    {id: "f1", format: "latex", value: String("U \\in \\tau"), placement: Dict.make()},
     {
       id: "f2",
       format: "latex",
       value: String(
         "\\bigcup_{i \\in I} U_i \\in \\tau \\quad\\text{for every family } (U_i)_{i \\in I} \\subseteq \\tau",
       ),
-      param: Dict.make(),
+      placement: Dict.make(),
     },
   ],
   uses: [],
@@ -81,26 +81,28 @@ let textOf = (value: JSON.t) =>
   }
 
 let latex = Rule.make({
-  param: Rule.raw,
-  first: atom => atom,
-  render: (atom, ~param as _, ~display) =>
+  parse: Rule.string,
+  encode: text => String(text),
+  first: (_, text) => text,
+  render: (_, ~value, ~placement as _, ~display) =>
     <span
       className="math"
       dangerouslySetInnerHTML={{
-        "__html": renderToString(textOf(atom.value), {displayMode: display, throwOnError: false}),
+        "__html": renderToString(value, {displayMode: display, throwOnError: false}),
       }}
     />,
 })
 
 let video = Rule.make({
-  param: Rule.raw,
-  first: atom => atom,
-  render: (atom: Rule.atom, ~param as _, ~display as _) =>
-    <span className="video"> {React.string("▶ " ++ textOf(atom.value))} </span>,
-  editor: (_, atom, ~param as _, ~readonly, ~onChange, ~onClose) =>
+  parse: value => Ok(value),
+  encode: value => value,
+  first: (_, value) => value,
+  render: (_, ~value, ~placement as _, ~display as _) =>
+    <span className="video"> {React.string("▶ " ++ textOf(value))} </span>,
+  editor: (_, _, ~value, ~placement as _, ~readonly, ~onChange, ~onClose) =>
     <textarea
       className="widget__source"
-      defaultValue={textOf(atom.value)}
+      defaultValue={textOf(value)}
       readOnly=readonly
       rows=2
       onChange={event => onChange({value: String(ReactEvent.Form.target(event)["value"])})}
@@ -161,7 +163,7 @@ let text = (~base: string, ~local: string, ~remote: string) =>
 // is kept, one the reader removed and the remote left alone stays removed,
 // the remote one is taken otherwise, and the remote order stands. A typed
 // block the remote dropped keeps its place after the block it followed on
-// screen. Any other value, a param and a use merge whole: the reader's
+// screen. Any other value, a placement and a use merge whole: the reader's
 // stands when the reader changed it.
 let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t => {
   let three = (base, local, remote, ~id, ~merged) => {
@@ -216,7 +218,7 @@ let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
         | (String(base), String(local), String(remote)) => String(text(~base, ~local, ~remote))
         | (_, mine', theirs') => mine' != was.value ? mine' : theirs'
         },
-        param: mine.param != was.param ? mine.param : theirs.param,
+        placement: mine.placement != was.placement ? mine.placement : theirs.placement,
       },
     ),
     uses: three(

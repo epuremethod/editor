@@ -50,42 +50,28 @@ let said = (progress: option<progress<upload>>) =>
   | Some({state: Waiting}) | None => "Waiting"
   }
 
-type placement = {float: option<string>, width: option<string>, rotate: option<string>}
-
-let placement: Rule.codec<placement> = {
-  decode: param => {
-    float: param->Dict.get("float"),
-    width: param->Dict.get("width"),
-    rotate: param->Dict.get("rotate"),
-  },
-  encode: ({float, width, rotate}) =>
-    [("float", float), ("width", width), ("rotate", rotate)]
-    ->Array.filterMap(((key, value)) => value->Option.map(value => (key, value)))
-    ->Dict.fromArray,
-}
-
 let ratio = (meta: meta) => `${Int.toString(meta.width)} / ${Int.toString(meta.height)}`
 
 // An atom shrinks to its content, so a placeholder takes the image's own
 // width, and the placement's when it has one.
-let widthOf = (meta: meta, param: placement) =>
-  switch param.width {
+let widthOf = (meta: meta, placement: Placement.t) =>
+  switch placement.width {
   | Some(width) => width
   | None if meta.width > 0 => `${Int.toString(meta.width)}px`
   | None => "100%"
   }
 
-let floated = (param: placement, className: string) =>
-  switch param.float {
-  | Some(("left" | "right") as side) => `${className} image--${side}`
-  | _ => className
+let floated = (placement: Placement.t, className: string) =>
+  switch placement.float {
+  | Some(side) => `${className} image--${Placement.sideName(side)}`
+  | None => className
   }
 
-let render = (image: t, ~param: placement, ~display as _) =>
+let render = (image: t, ~value as _: string, ~placement: Placement.t, ~display as _) =>
   switch image {
-  | Loading(_) => <span className={floated(param, "image__placeholder")} />
+  | Loading(_) => <span className={floated(placement, "image__placeholder")} />
   | Uploading({meta, src, progress}) =>
-    <span className={floated(param, "image__frame")} style={{width: ?param.width}}>
+    <span className={floated(placement, "image__frame")} style={{width: ?placement.width}}>
       <img className="image" src alt={meta->Option.mapOr("", meta => meta.description)} />
       <span className="image__upload">
         <span className="image__state"> {React.string(said(progress))} </span>
@@ -100,8 +86,9 @@ let render = (image: t, ~param: placement, ~display as _) =>
     </span>
   | Downloading({meta, progress}) =>
     <span
-      className={floated(param, "image__placeholder")}
-      style={{aspectRatio: ratio(meta), width: widthOf(meta, param), maxWidth: "100%"}}>
+      className={floated(placement, "image__placeholder")}
+      style={{aspectRatio: ratio(meta), width: widthOf(meta, placement), maxWidth: "100%"}}
+    >
       {switch progress {
       | Some({state: Receiving | Checking} as progress) =>
         let shared = share(progress)
@@ -123,11 +110,13 @@ let render = (image: t, ~param: placement, ~display as _) =>
       }}
     </span>
   | Missing(_) =>
-    <span className={floated(param, "image__missing")}>
+    <span className={floated(placement, "image__missing")}>
       {React.string("This image is not available.")}
     </span>
   | Ready({meta: {description}, src}) =>
-    <img className={floated(param, "image")} src alt=description style={{width: ?param.width}} />
+    <img
+      className={floated(placement, "image")} src alt=description style={{width: ?placement.width}}
+    />
   }
 
 @val @scope("document") external hasFocus: unit => bool = "hasFocus"
@@ -135,8 +124,14 @@ let render = (image: t, ~param: placement, ~display as _) =>
 @get external chosen: {..} => Browser.fileList = "files"
 @get external relatedTarget: ReactEvent.Focus.t => Nullable.t<Dom.element> = "relatedTarget"
 
-let floats = [("left", Some("left")), ("none", None), ("right", Some("right"))]
-let sizes = [("25%", Some("25%")), ("50%", Some("50%")), ("75%", Some("75%")), ("100%", Some("100%")), ("auto", None)]
+let floats = [("left", Some(Placement.Left)), ("none", None), ("right", Some(Placement.Right))]
+let sizes = [
+  ("25%", Some("25%")),
+  ("50%", Some("50%")),
+  ("75%", Some("75%")),
+  ("100%", Some("100%")),
+  ("auto", None),
+]
 
 // The placement widget. It takes the focus when it opens and closes when
 // the focus leaves it. A file picker takes the window's focus, not the
@@ -146,9 +141,9 @@ module Widget = {
   @react.component
   let make = (
     ~src: string,
-    ~param: placement,
+    ~placement: Placement.t,
     ~readonly: bool,
-    ~onChange: Rule.change => unit,
+    ~onChange: Rule.change<string> => unit,
     ~onClose: unit => unit,
     ~replace: option<Browser.file => option<string>>,
   ) => {
@@ -158,9 +153,9 @@ module Widget = {
       root.current->Nullable.toOption->Option.forEach(Browser.focus)
       None
     })
-    let set = (next: placement) =>
+    let set = (next: Placement.t) =>
       if !readonly {
-        onChange({param: placement.encode(next)})
+        onChange({placement: next})
       }
     let button = (label, ~pressed, ~onPress) =>
       <button
@@ -168,7 +163,8 @@ module Widget = {
         type_="button"
         ariaPressed={pressed ? #"true" : #"false"}
         onMouseDown={ReactEvent.Mouse.preventDefault}
-        onClick={_ => onPress()}>
+        onClick={_ => onPress()}
+      >
         {React.string(label)}
       </button>
     <div
@@ -180,25 +176,33 @@ module Widget = {
           onClose()
         }}
       onBlur={event => {
-        let inside = switch (root.current->Nullable.toOption, relatedTarget(event)->Nullable.toOption) {
+        let inside = switch (
+          root.current->Nullable.toOption,
+          relatedTarget(event)->Nullable.toOption,
+        ) {
         | (Some(root), Some(target)) => root->Browser.contains(target)
         | _ => false
         }
         if !inside && hasFocus() {
           onClose()
         }
-      }}>
+      }}
+    >
       <span className="placement__group">
         {floats
         ->Array.map(((label, float)) =>
-          button(label, ~pressed=param.float == float, ~onPress=() => set({...param, float}))
+          button(label, ~pressed=placement.float == float, ~onPress=() =>
+            set({...placement, ?float})
+          )
         )
         ->React.array}
       </span>
       <span className="placement__group">
         {sizes
         ->Array.map(((label, width)) =>
-          button(label, ~pressed=param.width == width, ~onPress=() => set({...param, width}))
+          button(label, ~pressed=placement.width == width, ~onPress=() =>
+            set({...placement, ?width})
+          )
         )
         ->React.array}
       </span>
@@ -232,15 +236,16 @@ module Widget = {
 // `replace` keeps a file from the computer as a new image and answers the
 // id of its row, or nothing when it does not take the file.
 let rule = (
-  ~loader: (Rule.atom, t, t => unit) => unit,
+  ~loader: (Rule.atom, string, t, t => unit) => unit,
   ~leave: option<Rule.atom => unit>=?,
   ~replace: option<Browser.file => option<string>>=?,
-): Rule.rule<t, placement> => {
-  param: placement,
-  first: atom => Loading(Rule.use(atom, "src")->Option.getOr("")),
+): Rule.rule<string, t> => {
+  parse: Rule.string,
+  encode: text => String(text),
+  first: (atom, _) => Loading(Rule.use(atom, "src")->Option.getOr("")),
   loader,
   render,
-  editor: (atom, _, ~param, ~readonly, ~onChange, ~onClose) =>
-    <Widget src={Rule.key(atom, "src")} param readonly onChange onClose replace />,
+  editor: (atom, _, ~value as _, ~placement, ~readonly, ~onChange, ~onClose) =>
+    <Widget src={Rule.key(atom, "src")} placement readonly onChange onClose replace />,
   ?leave,
 }

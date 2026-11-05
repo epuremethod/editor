@@ -2,7 +2,7 @@ open EpureVitest
 
 // A stored section: its blocks, one markdown string each, its atoms and
 // its uses, read into the model and written back. An atom is its format,
-// its value of any shape, and its param. Without `canonical` the round
+// its value of any shape, and its placement, a JSON object. Without `canonical` the round
 // trip is the identity; with it, the blocks come back in the canonical
 // form.
 type roundTrip = {
@@ -12,17 +12,11 @@ type roundTrip = {
   uses?: dict<string>,
 }
 
-let paramOf = (json: option<JSON.t>): dict<string> =>
+let placementOf = (json: option<JSON.t>): dict<JSON.t> =>
   switch json {
-  | Some(Object(param)) =>
-    param->Dict.mapValues(value =>
-      switch value {
-      | String(text) => text
-      | _ => panic("A value of a param is a text")
-      }
-    )
+  | Some(Object(placement)) => placement
   | None => Dict.make()
-  | Some(_) => panic("A param is a dictionary of texts")
+  | Some(_) => panic("A placement is a JSON object")
   }
 
 let atomOf = (id, json: JSON.t): Section.atom =>
@@ -33,11 +27,11 @@ let atomOf = (id, json: JSON.t): Section.atom =>
         id,
         format,
         value,
-        param: paramOf(fields->Dict.get("param")),
+        placement: placementOf(fields->Dict.get("placement")),
       }
     | _ => panic(`The atom ${id} has no format or no value`)
     }
-  | _ => panic(`The atom ${id} is a format, a value and a param`)
+  | _ => panic(`The atom ${id} is a format, a value and a placement`)
   }
 
 // The port's atoms, sorted by id as the port writes them.

@@ -30,7 +30,7 @@ let differs = (held, entry, ~key) =>
   held->Array.find(other => key(other) == key(entry)) != Some(entry)
 
 // The blocks, atoms and uses that differ from the row, in the document's
-// order. An atom differs by its format, its value or its param, and a use
+// order. An atom differs by its format, its value or its placement, and a use
 // by its row.
 let typed = (state: t): Section.t => {
   let section = shown(state)

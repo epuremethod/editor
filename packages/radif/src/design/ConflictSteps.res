@@ -33,13 +33,16 @@ let atomsOf = (table): array<Section.atom> =>
     id: row.atom,
     format: row.format,
     value: valueOf(row.value),
-    param: Dict.make(),
+    placement: Dict.make(),
   })
 
 // The uses a table gives each atom by slot, under the atom's key.
 let usesOf = (table): array<Doc.use> =>
   toRecords(table)->Array.flatMap((row: atomRow) =>
-    pairsOf(row.uses->Option.getOr(""))->Array.map(((slot, used)) => (row.atom ++ "." ++ slot, used))
+    pairsOf(row.uses->Option.getOr(""))->Array.map(((slot, used)) => (
+      row.atom ++ "." ++ slot,
+      used,
+    ))
   )
 
 let sourceOf = (atom: Section.atom) => shownValue(atom.value)
@@ -75,13 +78,13 @@ given1("Ben's course {string}", async (on, title: string) => {
     | Some(opened) => opened
     | None => raise("the course holds no section yet")
     }
-  let record = () =>
-    binding.contents.load(RadifStore.Section.one->at(idOf()))->loaded
+  let record = () => binding.contents.load(RadifStore.Section.one->at(idOf()))->loaded
   let opensSection = async () => {
     await until(() => record()->Option.isSome)
     switch record() {
     | Some(found) =>
-      section := Some(Sections.make(~client=client.contents, ~binding=binding.contents, ~rules, found))
+      section :=
+        Some(Sections.make(~client=client.contents, ~binding=binding.contents, ~rules, found))
     | None => raise("Ben's client reads no section")
     }
   }
@@ -114,7 +117,10 @@ given1("Ben's course {string}", async (on, title: string) => {
       | None => raise("Aisha's device reads no section")
       }
       let current = Sections.port(row)
-      let written = Sections.written(row, {...current, blocks, atoms: atoms->Option.getOr(current.atoms)})
+      let written = Sections.written(
+        row,
+        {...current, blocks, atoms: atoms->Option.getOr(current.atoms)},
+      )
       await outcome(reply => device.upsert([RadifStore.Section.record(written)], reply))
       await until(() => synced(device))
       let before = Sections.port(ben().section)
@@ -170,18 +176,13 @@ given1("Ben's course {string}", async (on, title: string) => {
       let made = RadifStore.Section.make(
         first.context,
         ~under=course.entity.id,
-        ~section={
-          blocks: blocks.contents->Array.map(((id, value)): Radif.entry<string> => {id, value}),
-          atoms: atomsOf(table)->Array.map(({id, format, value, param}): Radif.placed<
-            Radif.custom,
-          > => {
-            id,
-            value: (format, value),
-            param,
-          }),
-          uses: usesOf(table)->Array.map(((id, value)): Radif.entry<Radif.id> => {id, value}),
-        },
-        ~attached={parents: [{id: course.entity.id, value: "a", param: Dict.make()}]},
+        ~section=Sections.stored({
+          id: "",
+          blocks: blocks.contents,
+          atoms: atomsOf(table),
+          uses: usesOf(table),
+        }),
+        ~attached={parents: [{parent: course.entity.id, position: "a"}]},
       )
       await outcome(reply => first.upsert([RadifStore.Section.record(made)], reply))
       await until(() => synced(first))
@@ -234,8 +235,10 @@ given1("Ben's course {string}", async (on, title: string) => {
       let offered =
         TiliaEditor.Conflict.layout(shown.conflict, ~current)
         ->Array.flatMap(place => place.entries)
-        ->Array.find(entry =>
-          TiliaEditor.Conflict.kindOf(entry) == "block" && TiliaEditor.Conflict.idOf(entry) == block
+        ->Array.find(
+          entry =>
+            TiliaEditor.Conflict.kindOf(entry) == "block" &&
+              TiliaEditor.Conflict.idOf(entry) == block,
         )
         ->Option.flatMap(entry => TiliaEditor.Conflict.offered(Sections.merging, entry))
       switch offered {
@@ -272,11 +275,12 @@ given1("Ben's course {string}", async (on, title: string) => {
   })
   on.step("the section is not conflicted", async () => {
     await settled()
-    await until(() =>
-      switch binding.contents.conflicts(RadifStore.Section.klass, Some(idOf())) {
-      | Radif.Loaded(_) | Radif.NoData(_) => true
-      | _ => false
-      }
+    await until(
+      () =>
+        switch binding.contents.conflicts(RadifStore.Section.klass, Some(idOf())) {
+        | Radif.Loaded(_) | Radif.NoData(_) => true
+        | _ => false
+        },
     )
     expect(conflicts()->Array.length).toBe(0)
   })
@@ -289,13 +293,9 @@ given1("Ben's course {string}", async (on, title: string) => {
   on.step("the editor's conflicts are", async (table: array<array<string>>) => {
     await settled()
     let expected =
-      toRecords(table)->Array.map((row: conflictRow) => (
-        row.conflict,
-        row.entry,
-        row.id,
-        row.before,
-        row.yours,
-      ))
+      toRecords(table)->Array.map(
+        (row: conflictRow) => (row.conflict, row.entry, row.id, row.before, row.yours),
+      )
     await until(() => numbered() == expected)
     expect(numbered()).toEqual(expected)
   })
@@ -308,13 +308,19 @@ given1("Ben's course {string}", async (on, title: string) => {
       ->Array.map(((number, _, _, before, yours)) => (number, before, yours))
     (expected, actual)
   }
-  on.step("the editor's conflicts on block {string} are", async (block: string, table: array<array<string>>) => {
+  on.step("the editor's conflicts on block {string} are", async (
+    block: string,
+    table: array<array<string>>,
+  ) => {
     await settled()
     let (expected, actual) = on_("block", block, table)
     await until(() => actual() == expected)
     expect(actual()).toEqual(expected)
   })
-  on.step("the editor's conflicts on atom {string} are", async (atom: string, table: array<array<string>>) => {
+  on.step("the editor's conflicts on atom {string} are", async (
+    atom: string,
+    table: array<array<string>>,
+  ) => {
     await settled()
     let (expected, actual) = on_("atom", atom, table)
     await until(() => actual() == expected)
