@@ -53,13 +53,17 @@ type editing = {atom: id, offset: int}
 // there. An atom holds no row id, and one row may stand under two keys.
 type use = (string, string)
 
-type t = {
+// The document a shortcut made, and the one typed before it: a backspace
+// gives back `typed` while the blocks, atoms and selection are `made`'s.
+type rec t = {
   blocks: array<block>,
   selection: option<selection>,
   atoms: dict<atom>,
   uses: array<use>,
   editing: option<editing>,
+  shortcut?: shortcut,
 }
+and shortcut = {typed: t, made: t}
 
 let find = (doc: t, id: id) => doc.blocks->Array.findIndexOpt(block => block.id == id)
 

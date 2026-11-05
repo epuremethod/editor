@@ -240,7 +240,15 @@ function acts(when) {
     .join("")
 }
 
-function arguments_(when, atoms, uses) {
+// The shortcuts a scenario names, in the order the editor tries them,
+// drawn as a row of their own before the acts.
+function shortcuts(names) {
+  if (!names) return ""
+  const shown = `<span class="op__argument-text">${names.map(escape).join(", ")}</span>`
+  return `<div class="op__argument"><kbd class="op__act-name">shortcuts</kbd>${shown}</div>`
+}
+
+function arguments_(when, atoms, uses, names) {
   const rows = parsed(when).map(({name, argument}) => {
     const shown =
       argument === undefined
@@ -248,7 +256,7 @@ function arguments_(when, atoms, uses) {
         : `<span class="op__argument-text">${name === "input" ? line(argument) : name === "paste" ? lines(argument, atoms, uses) : escape(argument)}</span>`
     return `<div class="op__argument"><kbd class="op__act-name">${escape(name)}</kbd>${shown}</div>`
   })
-  return `<div class="op__arguments">${rows.join("")}</div>`
+  return `<div class="op__arguments">${shortcuts(names)}${rows.join("")}</div>`
 }
 
 // `embed(format, slot=row)` makes an atom whose id the fixture names only
@@ -297,7 +305,7 @@ function card(example, feature) {
     `<div class="op__act">${acts(example.when)}</div>`,
     `<section class="op__side op__side--after"><p class="op__label">After</p>${tree(after, made.atoms, made.uses)}</section>`,
     "</div>",
-    arguments_(example.when, atoms, uses),
+    arguments_(example.when, atoms, uses, example.shortcuts),
     "</figure>",
   ].join("")
 }

@@ -181,7 +181,9 @@ for (const file of readdirSync(dir).filter(name => name.endsWith(".yaml"))) {
   const fixture = parse(readFileSync(new URL(file, dir), "utf8"))
   test.describe(fixture.feature, () => {
     for (const example of fixture.examples) {
-      const run = drivable(example.when) ? test : test.skip
+      // The dev page holds the markdown shortcuts only, so a scenario that
+      // names its own list runs in the model alone.
+      const run = drivable(example.when) && !example.shortcuts ? test : test.skip
       run(example.scenario, async ({page}) => {
         await page.goto("/", {waitUntil: "domcontentloaded"})
         await page.waitForSelector("#block-a")

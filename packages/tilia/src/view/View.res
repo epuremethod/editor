@@ -27,10 +27,17 @@ type state = {
   mutable showing: bool,
   mutable at: int,
   mutable version: option<opened>,
+  // What typed markdown, or a host's own markers, turn into: tried in
+  // order after an input, the first that answers wins.
+  shortcuts: array<Shortcut.t>,
 }
 
 // The state of an editor over a section, a tilia tree the view observes.
-let prepare = (section: Section.t, ~rules: dict<Rule.t>=Dict.make()): state =>
+let prepare = (
+  section: Section.t,
+  ~rules: dict<Rule.t>=Dict.make(),
+  ~shortcuts: array<Shortcut.t>=Shortcut.markdown,
+): state =>
   Tilia.tilia({
     live: Live.make(~row=section, ~doc=Storage.read(section), ~rules),
     revisions: Dict.make(),
@@ -40,6 +47,7 @@ let prepare = (section: Section.t, ~rules: dict<Rule.t>=Dict.make()): state =>
     showing: false,
     at: 0,
     version: None,
+    shortcuts,
   })
 
 let doc = (state: state) => state.live.typed.doc
@@ -724,7 +732,17 @@ let make = (
         // The model keeps the caret from before the edit: it bounds the
         // diff, and the marks a typed letter takes hang on it. The DOM's
         // caret is where the edit leaves it.
-        apply(doc => Edit.input(doc, ~text, ~anchor=anchor.offset, ~focus=focus.offset))
+        apply(doc =>
+          Shortcut.input(
+            doc,
+            ~text,
+            ~anchor=anchor.offset,
+            ~focus=focus.offset,
+            ~shortcuts=state.shortcuts,
+            ~mint,
+            ~mintAtom,
+          )
+        )
       }
     )
 
@@ -768,7 +786,8 @@ let make = (
       apply(doc => Edit.split(doc, ~id=mint()))
     | "insertLineBreak" | "historyUndo" | "historyRedo" | "insertFromDrop" => prevent()
     | "deleteContentBackward"
-      if across(doc) ||
+      if Edit.undoes(doc) ||
+      across(doc) ||
       caretAt(doc, ~atStart=true) ||
       besideAtom(doc, ~after=true) ||
       overAtom(doc) =>

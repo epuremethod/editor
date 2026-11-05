@@ -480,3 +480,38 @@ Refused: a backslash on every delimiter. maia's notes filled with
 their neighbours. CommonMark's flanking depends on the whole line.
 
 Costs a write about two reads, and an italic two spellings by its place.
+
+## 2026-11-05 — Markdown typed in a block applies itself, through shortcuts
+
+A shortcut is a pure function in the core: it takes the document before an
+input and after it, the block, what was inserted and the caret, and
+answers a new document or nothing. After an input that inserted text at a
+caret, the core tries the host's shortcuts in order, and the first that
+answers wins. Without a list, the list is `Shortcut.markdown`: headings,
+items, bold, italic and code. A host adds its own, such as a formula or a
+score. This reverses the line in the design that said the editor has no
+markdown input rules: they run on the text after composition, never on a
+key, so a dead key and a typed marker arrive the same.
+
+Refused: rules on keys, in `beforeinput`. A dead key, an IME and an
+autocorrect would each need their own case. Refused: a table of
+patterns. CommonMark's flanking needs the line around the marker, and a
+host's shortcut may embed an atom, which only a function can do.
+Refused: several shortcuts on one input, which would make the backspace
+more than one step.
+
+Costs a shortcut on every typed character, and markers that a host must
+undo with a backspace when it meant them as text.
+
+## 2026-11-05 — The document keeps the text typed before its last shortcut
+
+`Doc.t` holds an optional `shortcut`: the document typed and the one the
+shortcut made. A backspace gives back the typed one while the blocks,
+atoms and selection are still those the shortcut made. Any other act
+changes one of them, so no act has to forget the shortcut.
+
+Refused: the memory in the view. The core's cards could not check it, and
+every host would keep it again.
+
+Costs a document that carries the one before its last shortcut until the
+next input.

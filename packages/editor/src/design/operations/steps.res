@@ -30,6 +30,7 @@ type example = {
   atomsAfter?: dict<given>,
   uses?: dict<string>,
   usesAfter?: dict<string>,
+  shortcuts?: array<string>,
 }
 
 let actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
@@ -141,7 +142,42 @@ let placementOf = (written: string): dict<JSON.t> =>
     ->Dict.fromArray
   }
 
-let act = (doc: Doc.t, said: string) => {
+// Two shortcuts a client of the course would add. Its chapters own the
+// level-one heading, so `# ` opens a section at level two. `$$ ` at the
+// start of a paragraph makes it a display formula with an empty source.
+let section = Shortcut.prefix(~marker="# ", ~form=Heading(2))
+
+let displayMath: Shortcut.t = typed =>
+  Shortcut.marker(typed, "$$ ")->Option.map(doc =>
+    Edit.embed(
+      doc,
+      ~atom=typed.mintAtom(),
+      ~block=typed.mint(),
+      ~format="latex",
+      ~value=String(""),
+      ~uses=[],
+    )
+  )
+
+// The shortcuts a scenario names, in order. `markdown` is the core's list.
+let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
+  names
+  ->Option.getOr(["markdown"])
+  ->Array.flatMap(name =>
+    switch name {
+    | "markdown" => Shortcut.markdown
+    | "heading" => [Shortcut.heading]
+    | "item" => [Shortcut.item]
+    | "bold" => [Shortcut.bold]
+    | "italic" => [Shortcut.italic]
+    | "code" => [Shortcut.code]
+    | "section" => [section]
+    | "displayMath" => [displayMath]
+    | other => panic(`The shortcut ${other} is not known`)
+    }
+  )
+
+let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown) => {
   let (name, argument) = switch actLine->RegExp.exec(said->String.trim) {
   | Some(found) =>
     let matches = found->RegExp.Result.matches
@@ -210,7 +246,15 @@ let act = (doc: Doc.t, said: string) => {
     let {doc: changed} = Notation.read(block, ~plain=true)
     switch (changed.blocks, changed.selection) {
     | ([{content: {text}}], Some({anchor, focus})) =>
-      Edit.input(doc, ~text, ~anchor=anchor.offset, ~focus=focus.offset)
+      Shortcut.input(
+        doc,
+        ~text,
+        ~anchor=anchor.offset,
+        ~focus=focus.offset,
+        ~shortcuts,
+        ~mint=() => mint(doc),
+        ~mintAtom=() => mintAtoms(doc, 1)->Array.getUnsafe(0),
+      )
     | ([_], None) => panic("The argument of input holds a caret or a selection")
     | _ => panic("The argument of input is one block")
     }
@@ -239,7 +283,8 @@ given1("an editor", (_on, example: example) => {
   let labels = after.labeled
   let (atoms, editing) = atomsOf(example.atoms)
   let start = {...before.doc, atoms, uses: usesOf(example.uses), editing}
-  let result = acts(example.when_)->Array.reduce(start, act)
+  let shortcuts = shortcutsOf(example.shortcuts)
+  let result = acts(example.when_)->Array.reduce(start, (doc, said) => act(doc, said, ~shortcuts))
   expect(Notation.write(result, ~labels)).toBe(Notation.write(after.doc, ~labels))
   switch example.atomsAfter {
   | Some(given) =>

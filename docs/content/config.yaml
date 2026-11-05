@@ -96,6 +96,7 @@ build:
       displayOps: { value: display, transform: operations }
       embedOps: { value: embed, transform: operations }
       placeOps: { value: place, transform: operations }
+      markdownOps: { value: markdown, transform: operations }
       pageBody: { file: pages/OPERATIONS.md, transform: docsMd }
       operationsToc: { file: pages/OPERATIONS.md, transform: docsToc }
       operationsCurrent: ' aria-current="page"'

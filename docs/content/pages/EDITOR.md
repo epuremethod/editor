@@ -67,6 +67,12 @@ An atom whose format has no rule draws as missing, an atom whose value its
 rule refuses draws as invalid, and either passes through a save
 unchanged.
 
+A **shortcut** turns what a person typed into the edit it stands for: `## `
+at the start of a paragraph into a heading, `**open**` into bold, or a
+host's own marker into a formula or a score. It is a pure function of the
+input in the core. The host starts the editor with an ordered list, and
+the markdown shortcuts are the list when it gives none.
+
 A **reference** is how a block holds an atom: `{{`a8f1`}}`, the id between
 double braces, as characters of the plain text under a mark of its own. A
 reference inside a sentence is inline. A reference alone in a display block
@@ -355,9 +361,8 @@ character before the caret.
 
 The keys are Cmd+B, Cmd+I and Cmd+E. On a selection they toggle the mark
 over it, skipping code spans; on a caret they change the pending marks, and
-so take the other side wherever the caret sits. There are no markdown input
-rules, since a typed marker is a character on some keyboards and a dead key
-on others. An empty run never exists in the model, which is why the DOM
+so take the other side wherever the caret sits. An empty run never exists in
+the model, which is why the DOM
 never needs a zero-width space to hold one.
 
 Marks do not apply inside a code span. Toggling a mark over a range that
@@ -407,6 +412,28 @@ another document must clone the rows its embeds name under the new section,
 because a reference alone may point at a row the reader of the new document
 cannot reach. Pasting a book is thousands of blocks, hundreds of sections and
 a few rows for its videos in one batch, and the batch must be comfortable.
+
+## Shortcuts
+
+Markdown typed in a block applies itself. The shortcuts run in the model
+after the `input` act, on the text before the caret, and never look at a
+key: a dead key or an IME composes first, so a marker that is a dead key
+on one keyboard and a character on another arrives the same. Only an input
+that inserted text at a caret tries them. A deletion, a replacement over a
+selection and a paste try none. The first shortcut that answers wins, and
+one fires per input.
+
+`# `, `## ` and `### ` at the start of a paragraph make a heading, and `- `
+or `* ` an item. A closing `**` or `__` makes bold, `*` or `_` italic, and
+a backtick code, when the two runs flank as the reader's do: the shortcut
+and the reader share one test, so what typing makes, reading keeps. A host
+adds its own shortcuts before or after these, built from `Shortcut.marker`,
+`Shortcut.prefix` and the core's edits.
+
+A backspace right after a shortcut gives back the text as typed, markers
+included. The document keeps the one typed before the shortcut, and the
+backspace takes it while nothing has changed since, so any shortcut, a
+host's too, can be undone this way.
 
 ## Undo
 
@@ -492,8 +519,9 @@ row and the displayed document, and reads the typed text as what the
 document holds that the row does not. An act that keeps the block list
 leaves the save to the host; any other act saves at once. A row that lands
 goes through the port's `merge` with the row and the displayed section, and
-the answer is displayed. Two hundred and four scenarios pass with no
-browser.
+the answer is displayed. Shortcuts turn typed markdown, or a host's own
+markers, into the edit they stand for. Two hundred and thirty-three
+scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -518,9 +546,10 @@ and prev, next and Done for several conflicts. A rule's editor takes a
 read-only flag for a version's atom. Sixty-three scenarios of its own pass
 in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. A hundred and nineteen of
-the cards run in Chrome through the same fixtures; twenty-one are skipped
-because no key drives them. Composition is wired
+collaborator whose rows land through the core. A hundred and forty-three of
+the cards run in Chrome through the same fixtures; twenty-six are skipped
+because no key drives them, or because they name shortcuts the dev page
+does not hold. Composition is wired
 and untested, and Safari and Firefox are untouched.
 
 `@radif/editor` binds images to radif, and holds a croquis. It stores a
@@ -556,6 +585,7 @@ merge is still to write there.
 | Copy and paste | paste from plain text; copy and HTML to come |
 | Undo | not started |
 | Block forms: headings and items | done |
+| Shortcuts: typed markdown and a host's own | done; links and math to come |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules and live atoms done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
 | Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |

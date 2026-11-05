@@ -54,6 +54,17 @@ let space = (c: string) => c == "" || c->String.trim == ""
 let punct = (c: string) => punctuation->RegExp.test(c)
 let alnum = (c: string) => c != "" && !space(c) && !punct(c)
 
+// Whether a run of `char` between `previous` and `following` can open and
+// can close, as CommonMark's flanking says. An empty character is the edge
+// of the line. A `_` inside a word does neither.
+let flanks = (~char, ~previous, ~following) => {
+  let left = !space(following) && (!punct(following) || space(previous) || punct(previous))
+  let right = !space(previous) && (!punct(previous) || space(following) || punct(following))
+  char == "*"
+    ? (left, right)
+    : (left && (!right || punct(previous)), right && (!left || punct(following)))
+}
+
 let remaining = (run: run) => run.size - run.front - run.back
 
 let range = (start, count) => Array.fromInitializer(~length=count, i => start + i)
@@ -257,12 +268,7 @@ let parse = (source: string, ~notation: bool): (read, array<int>) => {
       let end = stop(at)
       let previous = before(pieces->Array.length - 1)
       let following = after(end)
-      let left = !space(following) && (!punct(following) || space(previous) || punct(previous))
-      let right = !space(previous) && (!punct(previous) || space(following) || punct(following))
-      let (canOpen, canClose) =
-        c == "*"
-          ? (left, right)
-          : (left && (!right || punct(previous)), right && (!left || punct(following)))
+      let (canOpen, canClose) = flanks(~char=c, ~previous, ~following)
       let run = {
         char: c,
         at,

@@ -87,7 +87,7 @@ given1("an editor over a section", (_on, example: edit) => {
     update: sections => received := sections,
     merge: (~base as _, ~local as _, ~remote) => remote,
   }
-  let result = Steps.acts(example.when_)->Array.reduce(doc, Steps.act)
+  let result = Steps.acts(example.when_)->Array.reduce(doc, (doc, said) => Steps.act(doc, said))
   Storage.commit(storage, ~id="s", result)
   let update = example.update->String.trimEnd
   expect(received.contents->Array.map(lines)->Array.join("\n")).toBe(update)

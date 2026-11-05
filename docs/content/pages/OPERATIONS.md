@@ -247,3 +247,32 @@ and leaves the other keys. It changes no block. Removing a reference keeps
 its atom and the atom's uses.
 
 {{placeOps}}
+
+## Markdown
+
+A person who writes markdown types its markers, and the editor applies
+them. Each rule is a shortcut: a pure function that takes the document
+before an input and after it, and answers a new document or nothing. After
+an input that inserted text, the editor tries its shortcuts in order, and
+the first that answers wins. A deletion, a replacement over a selection
+and a paste fire none. A client starts the editor with its own list, its
+shortcuts before or after the markdown ones; without one, the list is the
+markdown shortcuts. A scenario names its list in `shortcuts`.
+
+At the start of a paragraph, a marker and a space change the form: `# `,
+`## ` and `### ` make a heading of that level, and `- ` or `* ` makes an
+item. The marker goes, and the text after the caret stays. In a heading or
+an item, the same characters stay text.
+
+A closing marker turns the span before it into a mark: `**` or `__` bold,
+`*` or `_` italic, and a backtick code. The span pairs as the reader pairs
+it: it is not empty and neither starts nor ends with a space, an `_` after
+a letter opens nothing, and nothing fires inside a code span. Marks inside
+the span stay. The caret then sits after the mark with no marks pending,
+so the next letter is plain.
+
+A backspace right after a shortcut gives back the text as typed, markers
+included, whichever shortcut fired. Any other act forgets it, and a
+backspace then deletes as always.
+
+{{markdownOps}}

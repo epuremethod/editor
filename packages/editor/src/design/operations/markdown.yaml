@@ -1,0 +1,214 @@
+feature: Markdown
+background:
+  given: an editor
+examples:
+  - scenario: a hash and a space at the start of a paragraph make a heading
+    before: |
+      #|
+    when: input(# |)
+    after: |
+      # |
+
+  - scenario: two hashes and a space make a heading of level two
+    before: |
+      ##|
+    when: input(## |)
+    after: |
+      ## |
+
+  - scenario: three hashes and a space make a heading of level three
+    before: |
+      ###|
+    when: input(### |)
+    after: |
+      ### |
+
+  - scenario: four hashes and a space stay text
+    before: |
+      ####|
+    when: input(#### |)
+    after: |
+      \#### |
+
+  - scenario: a dash and a space at the start of a paragraph make an item
+    before: |
+      -|
+    when: input(- |)
+    after: |
+      - |
+
+  - scenario: a star and a space at the start of a paragraph make an item
+    before: |
+      *|
+    when: input(* |)
+    after: |
+      - |
+
+  - scenario: the text after the caret stays in the new heading
+    before: |
+      #|Open sets
+    when: input(# |Open sets)
+    after: |
+      # |Open sets
+
+  - scenario: a hash typed in an item stays text
+    before: |
+      - |
+    when: input(# |)
+    after: |
+      - # |
+
+  - scenario: a hash typed after other text stays text
+    before: |
+      Open sets #|
+    when: 'input(Open sets # |)'
+    after: |
+      Open sets # |
+
+  - scenario: text typed over a selection makes no heading
+    before: |
+      #{?}Open sets
+    when: input(# |Open sets)
+    after: |
+      \# |Open sets
+
+  - scenario: two closing stars make the span bold
+    before: |
+      A set is \*\*closed\*|
+    when: input(A set is **closed**|)
+    after: |
+      A set is **closed**|
+
+  - scenario: two closing underscores make the span bold
+    before: |
+      A set is \_\_closed\_|
+    when: input(A set is __closed__|)
+    after: |
+      A set is **closed**|
+
+  - scenario: a closing star makes the span italic
+    before: |
+      An \*open|
+    when: input(An *open*|)
+    after: |
+      An _open_|
+
+  - scenario: a closing underscore makes the span italic
+    before: |
+      An \_open|
+    when: input(An _open_|)
+    after: |
+      An _open_|
+
+  - scenario: a closing backtick makes the span code
+    before: |
+      The set \`U|
+    when: input(The set `U`|)
+    after: |
+      The set `U`|
+
+  - scenario: a letter typed after a rule is plain
+    before: |
+      A set is \*\*closed\*|
+    when: [input(A set is **closed**|), input(A set is closed i|)]
+    after: |
+      A set is **closed** i|
+
+  - scenario: the marks inside the span stay
+    before: |
+      \*\*An _open_ set\*|
+    when: input(**An open set**|)
+    after: |
+      **An _open_ set**|
+
+  - scenario: a span that starts with a space stays text
+    before: |
+      The product X \* Y |
+    when: input(The product X * Y *|)
+    after: |
+      The product X * Y *|
+
+  - scenario: an underscore after a letter opens nothing
+    before: |
+      The metric d_X|
+    when: input(The metric d_X_|)
+    after: |
+      The metric d_X_|
+
+  - scenario: two stars with nothing between them stay text
+    before: |
+      *|
+    when: input(**|)
+    after: |
+      **|
+
+  - scenario: a closing star inside a code span stays text
+    before: |
+      The code `a *b| c`
+    when: input(The code a *b*| c)
+    after: |
+      The code `a *b*| c`
+
+  - scenario: backspace right after a heading rule gives back the hash
+    before: |
+      #|Open sets
+    when: [input(# |Open sets), backspace]
+    after: |
+      \# |Open sets
+
+  - scenario: backspace right after a bold rule gives back the stars
+    before: |
+      A set is \*\*closed\*|
+    when: [input(A set is **closed**|), backspace]
+    after: |
+      A set is \*\*closed\*\*|
+
+  - scenario: backspace after another act deletes as always
+    before: |
+      #|
+    when: [input(# |), input(X|), backspace]
+    after: |
+      # |
+
+  - scenario: a client's shortcut before markdown's wins
+    shortcuts: [section, markdown]
+    before: |
+      #|
+    when: input(# |)
+    after: |
+      ## |
+
+  - scenario: a client's shortcut that answers nothing leaves the next one to fire
+    shortcuts: [displayMath, markdown]
+    before: |
+      #|
+    when: input(# |)
+    after: |
+      # |
+
+  - scenario: a client's shortcut makes a display formula
+    shortcuts: [displayMath, markdown]
+    before: |
+      $$|
+    when: input($$ |)
+    after: |
+      :: {{e1}}|
+    atomsAfter:
+      e1: {format: latex, value: ''}
+
+  - scenario: a shortcut the client leaves out does not fire
+    shortcuts: [heading]
+    before: |
+      -|
+    when: input(- |)
+    after: |
+      \- |
+
+  - scenario: backspace right after a client's shortcut gives back what was typed
+    shortcuts: [displayMath, markdown]
+    before: |
+      $$|
+    when: [input($$ |), backspace]
+    after: |
+      $$ |
+    atomsAfter: {}

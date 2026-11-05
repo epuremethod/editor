@@ -146,8 +146,22 @@ let join = (doc: Doc.t, index, ~side): Doc.t => {
 // joins the block with the previous one. After an atom it selects the atom,
 // so nothing invisible is ever removed. Elsewhere it removes the character
 // before the caret.
+// Whether a backspace gives back the text typed before a shortcut: nothing
+// has changed since the shortcut made the document.
+let undoes = (doc: Doc.t) =>
+  switch doc.shortcut {
+  | Some({made}) =>
+    made.blocks == doc.blocks && made.atoms == doc.atoms && made.selection == doc.selection
+  | None => false
+  }
+
 let deleteBackward = (doc: Doc.t): Doc.t =>
   switch doc.selection {
+  | _ if undoes(doc) =>
+    switch doc.shortcut {
+    | Some({typed}) => typed
+    | None => doc
+    }
   | None => doc
   | Some(selection) if !collapsed(selection) => deleteRange(doc, selection)
   | Some({focus: {block, offset}}) =>

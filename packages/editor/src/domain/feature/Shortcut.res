@@ -1,0 +1,142 @@
+// A shortcut turns what a person typed into the edit it stands for: `## `
+// at the start of a paragraph into a heading, `**open**` into bold. It is a
+// pure function of the input: the document before it and after it, the
+// block it typed in, what it inserted and where the caret is. It answers a
+// new document, or nothing. The host gives the editor its shortcuts in
+// order, and after an input that inserted text the first that answers
+// wins. A backspace right after gives back the text as typed.
+
+type typed = {
+  before: Doc.t,
+  doc: Doc.t,
+  block: Doc.id,
+  inserted: string,
+  caret: int,
+  mint: unit => Doc.id,
+  mintAtom: unit => Doc.id,
+}
+
+type t = typed => option<Doc.t>
+
+let none: Doc.text = {text: "", marks: []}
+
+// The block typed in, with its new content in place and the caret at
+// `caret`, taking `pending`.
+let placed = (typed: typed, content: Doc.text, ~caret, ~pending): Doc.t => {
+  let doc = Edit.replace(typed.doc, Edit.indexOf(typed.doc, typed.block), content)
+  let point: Doc.point = {block: typed.block, offset: caret}
+  {...doc, selection: Some({anchor: point, focus: point, pending})}
+}
+
+// The document with `marker` removed, when it is the whole text before the
+// caret in a paragraph. A shortcut for a form or an embed starts here.
+let marker = (typed: typed, marker: string): option<Doc.t> =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({form: Paragraph, content})
+    if content.text->String.slice(~start=0, ~end=typed.caret) == marker =>
+    let content = Runs.splice(content, ~from=0, ~to=typed.caret, ~inserted=none)
+    Some(placed(typed, content, ~caret=0, ~pending=[]))
+  | _ => None
+  }
+
+// The shortcut that turns a paragraph whose text starts with `marker` into
+// a block of `form`.
+let prefix = (~marker as written, ~form: Doc.form): t =>
+  typed => marker(typed, written)->Option.map(doc => Edit.form(doc, ~form))
+
+let first = (shortcuts: array<t>): t =>
+  typed => shortcuts->Array.findMap(shortcut => shortcut(typed))
+
+let heading = first(
+  [1, 2, 3]->Array.map(level =>
+    prefix(~marker="#"->String.repeat(level) ++ " ", ~form=Heading(level))
+  ),
+)
+
+let item = first([prefix(~marker="- ", ~form=Item), prefix(~marker="* ", ~form=Item)])
+
+// A closing run of `char` that ends at the caret and an opening run before
+// it, both of `size` and both flanking as the reader's runs do, turn the
+// span between into `kind`. The nearest run that can open decides: of
+// another size, nothing fires, so `**open*` waits for its second star.
+let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({content}) if typed.inserted->String.endsWith(char) =>
+    let text = content.text
+    let at = offset => text->String.charAt(offset)
+    let code = offset => Runs.has(Runs.at(content, offset), Code)
+    let caret = typed.caret
+    let rec back = index =>
+      index > 0 && at(index - 1) == char && !code(index - 1) ? back(index - 1) : index
+    let close = back(caret)
+    let opens = (start, stop) =>
+      char == "`" || Pair.first(Inline.flanks(~char, ~previous=at(start - 1), ~following=at(stop)))
+    let closes =
+      char == "`" ||
+        Pair.second(Inline.flanks(~char, ~previous=at(close - 1), ~following=at(caret)))
+    // The nearest run of `char` before `stop`, as its start and its end.
+    let rec opener = stop =>
+      if stop <= 0 {
+        None
+      } else if at(stop - 1) == char && !code(stop - 1) {
+        let start = back(stop)
+        opens(start, stop) ? Some((start, stop)) : opener(start)
+      } else {
+        opener(stop - 1)
+      }
+    switch caret - close == size && !code(caret - 1) && closes ? opener(close - 1) : None {
+    | Some((start, stop)) if stop - start == size && stop < close =>
+      let content = Runs.splice(content, ~from=close, ~to=caret, ~inserted=none)
+      let content = Runs.splice(content, ~from=start, ~to=stop, ~inserted=none)
+      let end = close - size
+      let content = Runs.add(content, ~from=start, ~to=end, kind)
+      let pending =
+        typed.doc.blocks
+        ->Array.find(block => block.id == typed.block)
+        ->Option.mapOr([], block => Runs.at(block.content, start))
+        ->Array.filter(other => other != kind)
+      Some(placed(typed, content, ~caret=end, ~pending))
+    | _ => None
+    }
+  | _ => None
+  }
+
+let bold = first([
+  typed => span(typed, ~char="*", ~size=2, ~kind=Bold),
+  typed => span(typed, ~char="_", ~size=2, ~kind=Bold),
+])
+
+let italic = first([
+  typed => span(typed, ~char="*", ~size=1, ~kind=Italic),
+  typed => span(typed, ~char="_", ~size=1, ~kind=Italic),
+])
+
+let code: t = typed => span(typed, ~char="`", ~size=1, ~kind=Code)
+
+let markdown = [heading, item, bold, italic, code]
+
+// The browser's input, as `Edit.input` takes it, then the shortcuts in
+// order, when the input inserted text at a caret: a deletion, a
+// replacement over a selection and a paste fire none.
+let input = (doc: Doc.t, ~text, ~anchor, ~focus, ~shortcuts: array<t>, ~mint, ~mintAtom): Doc.t => {
+  let typed = {...Edit.input(doc, ~text, ~anchor, ~focus), shortcut: ?None}
+  switch (doc.selection, typed.selection) {
+  | (Some(was), Some(now))
+    if Edit.collapsed(was) && Edit.collapsed(now) && was.focus.block == now.focus.block =>
+    let block = was.focus.block
+    let from = was.focus.offset
+    let caret = now.focus.offset
+    let old = Doc.block(doc, block)->Option.mapOr("", block => block.content.text)
+    let inserted = text->String.slice(~start=from, ~end=caret)
+    let insertion =
+      caret > from &&
+        old->String.slice(~start=0, ~end=from) ++ inserted ++ old->String.slice(~start=from) == text
+    switch insertion
+      ? first(shortcuts)({before: doc, doc: typed, block, inserted, caret, mint, mintAtom})
+      : None {
+    | Some(made) => {...made, shortcut: {typed, made}}
+    | None => typed
+    }
+  | _ => typed
+  }
+}
