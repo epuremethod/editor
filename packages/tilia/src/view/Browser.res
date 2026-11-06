@@ -29,6 +29,8 @@ let textContent = (node: node) => node->rawText->String.replaceAll("\u00a0", " "
 @val @scope("Array") external listed: 'list => array<node> = "from"
 @send external closest: (node, string) => Nullable.t<node> = "closest"
 @send external query: (node, string) => Nullable.t<node> = "querySelector"
+@send external queryAll: (node, string) => 'list = "querySelectorAll"
+@send external matches: (node, string) => bool = "matches"
 @send external attribute: (node, string) => Nullable.t<string> = "getAttribute"
 @send external setAttribute: (node, string, string) => unit = "setAttribute"
 @send external contains: (node, node) => bool = "contains"
@@ -72,9 +74,19 @@ let atomAround = (node: node) =>
     element->closest("[data-atom]")->Nullable.toOption
   )
 
-// The id of the atom a node sits inside, if any.
-let refAround = (node: node) =>
-  atomAround(node)->Option.flatMap(atom => atom->attribute("data-ref")->Nullable.toOption)
+// The editor a node sits in: the nearest root marked `data-editor`. An
+// editor drawn inside an atom is its own.
+let editorAround = (node: node) =>
+  (isText(node) ? node->parent->Nullable.toOption : Some(node))->Option.flatMap(element =>
+    element->closest("[data-editor]")->Nullable.toOption
+  )
+
+// The id of the atom a node sits inside, if any, among the atoms of the
+// editor at `root`. An atom around that root belongs to an outer editor.
+let refAround = (node: node, ~root: node) =>
+  atomAround(node)
+  ->Option.filter(atom => root->contains(atom))
+  ->Option.flatMap(atom => atom->attribute("data-ref")->Nullable.toOption)
 
 @get external target: event => Nullable.t<node> = "target"
 @get external keyTarget: ReactEvent.Keyboard.t => Nullable.t<node> = "target"

@@ -226,3 +226,27 @@ examples:
     after: |
       $$ |
     atomsAfter: {}
+
+  - scenario: a hash and a space typed at the start of a line stay text
+    line: true
+    before: |
+      #|
+    when: input(# |)
+    after: |
+      # |
+
+  - scenario: a dash and a space typed at the start of a line stay text
+    line: true
+    before: |
+      -|
+    when: input(- |)
+    after: |
+      - |
+
+  - scenario: two closing stars make the span bold in a line
+    line: true
+    before: |
+      Prove that \*\*every closed subset\*|
+    when: input(Prove that **every closed subset**|)
+    after: |
+      Prove that **every closed subset**|

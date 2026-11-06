@@ -41,6 +41,28 @@ let write = (doc: Doc.t, ~id: Doc.id): Section.t => {
   uses: doc.uses,
 }
 
+// A line crosses as its markdown alone: one paragraph, with no form and no
+// reference.
+let readLine = (markdown: string, ~id: Doc.id): Doc.t => {
+  blocks: [
+    {
+      Doc.id,
+      form: Paragraph,
+      content: Inline.read(markdown, ~notation=false, ~references=false).text,
+    },
+  ],
+  selection: None,
+  atoms: Dict.make(),
+  uses: [],
+  editing: None,
+  line: true,
+}
+
+let writeLine = (doc: Doc.t): string =>
+  doc.blocks
+  ->Array.map(block => Inline.write(block.content, ~notation=false, ~references=false))
+  ->Array.join(" ")
+
 // Hands the host the section an edit changed.
 let commit = (storage: Section.storage, ~id: Doc.id, doc: Doc.t) =>
   storage.update([write(doc, ~id)])

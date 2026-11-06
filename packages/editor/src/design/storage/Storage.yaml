@@ -231,3 +231,31 @@ examples:
       f2: {format: image, value: ''}
     usesAfter:
       f2.src: r42
+
+  - scenario: a line that starts with a dash and a space holds them as text
+    line: true
+    blocks:
+      - "- [ ] Prove that [0, 1] is compact."
+    text:
+      - "- [ ] Prove that [0, 1] is compact."
+
+  - scenario: a line that starts with a hash and a space holds them as text
+    line: true
+    blocks:
+      - "# Compactness"
+    text:
+      - "# Compactness"
+
+  - scenario: a line that starts with two colons and a space holds them as text
+    line: true
+    blocks:
+      - ":: A closed subset of a compact space"
+    text:
+      - ":: A closed subset of a compact space"
+
+  - scenario: double braces in a line are text
+    line: true
+    blocks:
+      - "Write {{U}} for an open set of X."
+    text:
+      - "Write {{U}} for an open set of X."

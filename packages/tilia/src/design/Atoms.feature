@@ -60,6 +60,11 @@ Feature: Atoms
   `- [ ] Prove that [0, 1] is compact.` It draws the box and the text. Its
   editor is a checkbox and a field for the text.
 
+  The `theorem` rule's value is the statement of a theorem, a line of
+  inline markdown. It draws the statement after "Theorem.", and its editor
+  is a line. A line inside an atom is the atom's: the section neither reads
+  its input nor takes its caret.
+
   # ── Rules ──────────────────────────────────────────────────────────────
 
   Scenario: An atom whose rule has no pane enters the box on a click
@@ -618,6 +623,43 @@ Feature: Atoms
       | atom | format   | value                               | uses |
       | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
     Then the field of atom "e1" has the focus
+
+  # ── A line inside an atom ──────────────────────────────────────────────
+
+  Scenario: Typing in the line of a theorem changes its value
+    Given a section
+      | block | text                   |
+      | a     | Theorems of the week:║ |
+      | b     | :: {{t1}}              |
+    And its atoms
+      | atom | format  | value                                              | uses |
+      | t1   | theorem | Every closed subset of a compact space is compact. |      |
+    When the person types "Every closed subset of a compact Hausdorff space is compact." in the line of atom "t1"
+    Then the typed text is
+      | atom | format  | value                                                        | uses |
+      | t1   | theorem | Every closed subset of a compact Hausdorff space is compact. |      |
+
+  Scenario: Typing in the line of a theorem leaves the section's caret where it was
+    Given a section
+      | block | text                   |
+      | a     | Theorems of the week:║ |
+      | b     | :: {{t1}}              |
+    And its atoms
+      | atom | format  | value                                              | uses |
+      | t1   | theorem | Every closed subset of a compact space is compact. |      |
+    When the person types "Every closed subset of a compact Hausdorff space is compact." in the line of atom "t1"
+    Then the section's caret reads "Theorems of the week:║"
+
+  Scenario: Escape in the line of a theorem leaves the caret after the atom
+    Given a section
+      | block | text                   |
+      | a     | Theorems of the week:║ |
+      | b     | :: {{t1}}              |
+    And its atoms
+      | atom | format  | value                                              | uses |
+      | t1   | theorem | Every closed subset of a compact space is compact. |      |
+    When the person presses "Escape" in the line of atom "t1"
+    Then the caret is after atom "t1"
 
   # ── The pane ───────────────────────────────────────────────────────────
 

@@ -275,3 +275,11 @@ examples:
     usesAfter:
       f2.src: r42
       e1.src: r42
+
+  - scenario: insert in a line changes nothing
+    line: true
+    before: |
+      Every open ball | is open.
+    when: "insert(latex, B(x, r))"
+    after: |
+      Every open ball | is open.

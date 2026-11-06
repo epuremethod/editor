@@ -1,5 +1,6 @@
 // The dev page: one section of the course in the editor, and under it what
-// the port receives, so an act can be watched landing on the host.
+// the port receives, so an act can be watched landing on the host. At
+// `/?line` it holds one line instead, for the operations a line runs.
 
 open Editor
 open Course
@@ -60,6 +61,83 @@ module App = {
     </main>
 }
 
+// One line of the course, with the same hook. The line keeps its document
+// to itself, so the hook reads its markdown as last written and its caret
+// from the DOM.
+module LinePage = {
+  @react.component
+  let make = () => {
+    let (markdown, setMarkdown) = React.useState(() => "")
+    let latest = React.useRef(markdown)
+    let caret = React.useRef(None)
+    let handle: React.ref<Nullable.t<Line.handle>> = React.useRef(Nullable.null)
+
+    React.useEffect1(() => {
+      switch (caret.current, handle.current->Nullable.toOption) {
+      | (Some(offset), Some({focus})) =>
+        caret.current = None
+        focus(At(offset))
+      | _ => ()
+      }
+      None
+    }, [markdown])
+
+    React.useEffect0(() => {
+      let point = (root, node, offset) =>
+        node
+        ->Nullable.toOption
+        ->Option.filter(node => root->Browser.contains(node))
+        ->Option.map((node): Doc.point => {
+          block: Line.id,
+          offset: Browser.offsetOf(root, node, offset),
+        })
+      window->expose({
+        load: (source, _, _) => {
+          let {doc} = Notation.read(source, ~line=true)
+          let written = Storage.writeLine(doc)
+          latest.current = written
+          caret.current = doc.selection->Option.map(({focus}) => focus.offset)
+          setMarkdown(_ => written)
+        },
+        notation: labels => {
+          let doc = Storage.readLine(latest.current, ~id=Line.id)
+          let selection = ReactDOM.querySelector("[data-editor]")->Option.flatMap(root =>
+            Browser.selected()
+            ->Nullable.toOption
+            ->Option.flatMap(
+              chosen =>
+                switch (
+                  point(root, chosen->Browser.anchorNode, chosen->Browser.anchorOffset),
+                  point(root, chosen->Browser.focusNode, chosen->Browser.focusOffset),
+                ) {
+                | (Some(anchor), Some(focus)) => Some({Doc.anchor, focus, pending: []})
+                | _ => None
+                },
+            )
+          )
+          Notation.write({...doc, selection}, ~labels)
+        },
+        atoms: () => Dict.make(),
+        editing: () => Nullable.null,
+      })
+      None
+    })
+
+    <main>
+      <Line
+        markdown
+        onChange={written => {
+          latest.current = written
+          setMarkdown(_ => written)
+        }}
+        ref={Some(handle)}
+      />
+    </main>
+  }
+}
+
+@val @scope(("window", "location")) external search: string = "search"
+
 let style = `
   :root { color-scheme: light; --black: #000; --grey: #6b6b6b; --faint: #f1f1f1; --red: #e2231a; }
   body { margin: 0; font-family: Jost, Helvetica, Arial, sans-serif; font-size: 1.15rem; line-height: 1.5; color: var(--black); background: #fff; }
@@ -113,5 +191,7 @@ sheet->textContent(style)
 head->append(sheet)
 
 ReactDOM.querySelector("#root")->Option.forEach(root =>
-  ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<App />)
+  ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(
+    search == "?line" ? <LinePage /> : <App />,
+  )
 )

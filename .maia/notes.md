@@ -1,23 +1,24 @@
-::: plan A rule's data merges its value
+::: plan Plan block
 1. [x] **Intention**
-   - [x] SESSION.md intention
-   - [x] Agreed
+   - [x] Enter: callback only, or split with both halves
+   - [x] Outside change while editing
 2. [x] **Fixture**
-   - [x] tilia Merge.feature
-   - [x] radif Conflict.feature
-   - [x] Agreed
+   - [x] Line examples in Storage.yaml and the operation fixtures
+   - [x] Line.feature in tilia: what the line tells its host
+   - [x] Atoms.feature: a line inside an atom
 3. [x] **Technical**
-   - [x] SESSION.md technical
-   - [x] Agreed
 4. [x] **Steps**
-   - [x] tilia MergeSteps, World latex merge
-   - [x] radif ConflictSteps, World merges and latex
-   - [x] Agreed
-5. [x] **Build** green
-   - [x] Merge, Rule.merger, Conflict.atom
-   - [x] Sections.prose, merges, merging(~rules), croquis
-   - [x] 250 + 92 + 44 pass, browser 145 pass, 26 skipped
-   - [x] DECISIONS, EDITOR.md, SESSION.md cleared
+   - [x] Core steps: line examples, and no reference left in a line
+   - [x] LineSteps.res, through the DOM
+   - [x] AtomsSteps: a line inside a theorem
+   - [x] Browser suite: line examples at /?line
+5. [/] **Build** waiting
+   - [x] Core: line mode in Inline, Notation, Storage, Edit
+   - [x] View: line mode, editors inside atoms, prefixed block ids
+   - [x] TiliaEditor.Line and the /?line page
+   - [x] Every suite green; docs and decision written
+   - [ ] Commit
+6. [ ] **Tell minidoc** commit hash
 :::
 
 \# Todo

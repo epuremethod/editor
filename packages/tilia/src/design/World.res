@@ -1,8 +1,8 @@
-// What the steps of Atoms.feature and Conflict.feature share: the DOM and
+// What the steps of Atoms.feature, Conflict.feature and Line.feature share: the DOM and
 // React bindings, the notation of their tables, and the host's rules. The
 // image rule draws the image of a row from a tilia table of records, and a
 // fake host keeps a file as the record with the file's title. The exercise
-// rule has an editor.
+// rule has an editor, and the theorem rule's editor is a line.
 
 open EpureVitest
 open Editor
@@ -60,6 +60,11 @@ external defineClipboard: (Dom.event, @as("clipboardData") _, {"value": transfer
 type selection
 @val @scope("document") external selection: unit => selection = "getSelection"
 @send external selectAllChildren: (selection, Dom.element) => unit = "selectAllChildren"
+@set external setNodeValue: (Dom.element, string) => unit = "nodeValue"
+@send external blur: Dom.element => unit = "blur"
+@send external cloneNode: (Dom.element, @as(json`true`) _) => Dom.element = "cloneNode"
+@send external removeAttribute: (Dom.element, string) => unit = "removeAttribute"
+@get external outerHTML: Dom.element => string = "outerHTML"
 
 // A field's value written as the browser writes it, past React's own
 // setter, so that React sees the input that follows as a change.
@@ -266,8 +271,86 @@ let rules = (~records: dict<record>, ~paned: ref<option<paned>>) => {
         </span>,
     },
   })
-  Dict.fromArray([("latex", latex), ("image", image), ("exercise", exercise)])
+  let theorem = Rule.make({
+    data: {parse: Rule.string, encode: text => String(text)},
+    view: {
+      render: ({value}: Rule.shown<string>) =>
+        <span className="theorem"> {React.string("Theorem. " ++ value)} </span>,
+      editor: ({value, onChange, onLeave}: Rule.edited<string>) =>
+        <span className="theorem theorem--editing">
+          {React.string("Theorem. ")}
+          <Line markdown=value onChange={markdown => onChange({value: markdown})} onLeave />
+        </span>,
+    },
+  })
+  Dict.fromArray([("latex", latex), ("image", image), ("exercise", exercise), ("theorem", theorem)])
 }
+
+// Types into an editor as the browser does. `beforeinput` comes with the
+// caret where the change starts, then the text node there takes the
+// change, the caret lands after it, and `input` follows. A written text
+// without a caret leaves it after what was inserted.
+let typeInto = (root: Dom.element, written: string) => {
+  let next = written->String.replace(caret, "")
+  let old = Browser.plainText(root)
+  let size = Math.Int.min(old->String.length, next->String.length)
+  let prefix = Edit.commonPrefix(old, next, ~max=size)
+  let prefix = switch written->String.indexOf(caret) {
+  | -1 => prefix
+  | at => Math.Int.min(prefix, at)
+  }
+  let suffix = Edit.commonSuffix(old, next, ~max=size - prefix)
+  let inserted = next->String.slice(~start=prefix, ~end=next->String.length - suffix)
+  let removed = old->String.length - suffix - prefix
+  let (node, offset) = Browser.pointAt(root, prefix)
+  let place = at => {
+    let chosen = Browser.selected()->Nullable.getUnsafe
+    chosen->Browser.place(node, at, node, at)
+    dispatchOnDocument(event("selectionchange", {"bubbles": false}))
+  }
+  act(() => {
+    root->Browser.focus
+    place(offset)
+  })
+  act(() =>
+    root->dispatchEvent(
+      inputEvent(
+        "beforeinput",
+        {
+          "inputType": "insertText",
+          "data": Nullable.make(inserted),
+          "bubbles": true,
+          "cancelable": true,
+        },
+      ),
+    )
+  )
+  act(() => {
+    let data = Browser.raw(node)
+    node->setNodeValue(
+      data->String.slice(~start=0, ~end=offset) ++
+      inserted ++
+      data->String.slice(~start=offset + removed),
+    )
+    place(offset + inserted->String.length)
+    root->dispatchEvent(event("input", {"bubbles": true}))
+  })
+}
+
+// The text of an editor's root with the DOM caret in it, when the caret
+// sits there.
+let caretIn = (root: Dom.element) =>
+  Browser.selected()
+  ->Nullable.toOption
+  ->Option.flatMap(chosen =>
+    chosen->Browser.focusNode->Nullable.toOption->Option.map(node => (chosen, node))
+  )
+  ->Option.filter(((_, node)) => root->Browser.contains(node))
+  ->Option.map(((chosen, node)) => {
+    let text = Browser.plainText(root)
+    let at = Browser.offsetOf(root, node, chosen->Browser.focusOffset)
+    text->String.slice(~start=0, ~end=at) ++ caret ++ text->String.slice(~start=at)
+  })
 
 // The section a scenario gives, in the notation, with its caret.
 let sectionOf = (table: array<array<string>>) =>

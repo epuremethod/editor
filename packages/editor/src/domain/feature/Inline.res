@@ -7,7 +7,8 @@
 // italic, then code. In the notation the line may carry markers, `|` for
 // the caret and `{` `}` for a selection, at any place; where a marker sits
 // among the delimiters says which marks it holds. On the port there are no
-// markers: those characters are text.
+// markers: those characters are text. Without references, as in a line,
+// `{{id}}` is text too.
 
 type marker = Caret | Open | Close
 
@@ -126,7 +127,7 @@ let emphasis = (runs: array<run>, ~mint: unit => int) => {
 // Reads a line, and says which characters of it were taken as markup:
 // the delimiters a pair used, the backslash of an escape, a code span's
 // backticks and a link's brackets and parentheses.
-let parse = (source: string, ~notation: bool): (read, array<int>) => {
+let parse = (source: string, ~notation: bool, ~references=true): (read, array<int>) => {
   let length = source->String.length
   let pieces: array<piece> = []
   let brackets: array<int> = []
@@ -213,7 +214,7 @@ let parse = (source: string, ~notation: bool): (read, array<int>) => {
       let found = reference->RegExp.exec(source->String.slice(~start=at))->Option.getUnsafe
       let id = found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr("")
       let whole = found->RegExp.Result.fullMatch
-      push(Ref(id, whole))
+      push(references ? Ref(id, whole) : Text(whole))
       index := at + whole->String.length
     | "|" | "{" | "}" if notation =>
       push(
@@ -397,8 +398,8 @@ let parse = (source: string, ~notation: bool): (read, array<int>) => {
   ({text: Runs.normalize({text: text.contents, marks}), markers}, taken)
 }
 
-let read = (source: string, ~notation=true): read => {
-  let (read, _) = parse(source, ~notation)
+let read = (source: string, ~notation=true, ~references=true): read => {
+  let (read, _) = parse(source, ~notation, ~references)
   read
 }
 
@@ -446,7 +447,7 @@ let delimiters = ["*", "_", "`", "[", "]", "\\"]
 // Writes the runs, with a backslash before every character of the text
 // that `escaped` names, and says where each other delimiter of the text
 // landed in the output, so that the reader can be asked about it.
-let render = (content: Doc.text, ~points, ~notation, ~escaped: array<bool>) => {
+let render = (content: Doc.text, ~points, ~notation, ~references, ~escaped: array<bool>) => {
   let text = content.text
   let length = text->String.length
   let boundaries = [0, length]
@@ -494,7 +495,7 @@ let render = (content: Doc.text, ~points, ~notation, ~escaped: array<bool>) => {
         emit(notation && ["|", "{", "}"]->Array.includes(c) ? "\\" ++ c : c)
       } else if notation && ["|", "{", "}"]->Array.includes(c) {
         emit("\\" ++ c)
-      } else if !notation && c == "{" && text->String.charAt(at + 1) == "{" {
+      } else if !notation && references && c == "{" && text->String.charAt(at + 1) == "{" {
         emit("\\{")
       } else if link && (c == "[" || c == "]") {
         emit("\\" ++ c)
@@ -561,11 +562,16 @@ let render = (content: Doc.text, ~points, ~notation, ~escaped: array<bool>) => {
 // Writes a delimiter of the text bare, unless the reader would take it as
 // markup. Then it takes a backslash, and so does its partner, since the
 // reader took both. An escape only removes markup, so this ends.
-let write = (content: Doc.text, ~points: array<point>=[], ~notation=true): string => {
+let write = (
+  content: Doc.text,
+  ~points: array<point>=[],
+  ~notation=true,
+  ~references=true,
+): string => {
   let escaped = Array.make(~length=content.text->String.length, false)
   let rec settle = () => {
-    let (out, bare) = render(content, ~points, ~notation, ~escaped)
-    let (_, taken) = parse(out, ~notation)
+    let (out, bare) = render(content, ~points, ~notation, ~references, ~escaped)
+    let (_, taken) = parse(out, ~notation, ~references)
     let more = bare->Array.filter(((at, _)) => taken->Array.includes(at))
     if more->Array.length == 0 {
       out

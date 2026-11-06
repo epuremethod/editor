@@ -621,3 +621,30 @@ before any view, so the merge comes from data alone.
 Costs a conflict when one person fixes a formula and another moves it,
 though the two do not depend on each other. Only the app knows that, and
 it has no way yet to say so to radif.
+
+## 2026-11-06 — A line is a mode of the document and of the view
+
+A host that edits short texts in place, such as maia's plan through
+@minidoc/live, gets `TiliaEditor.Line`: one paragraph of inline markdown,
+edited as the notes edit theirs. `Doc.t` holds `line?: bool`, and in a line
+`Edit.form`, `insert` and `embed` change nothing and `paste` joins its
+blocks with a space. `Inline` reads and writes with `~references=false`,
+so `{{id}}` is text. `View` takes `~line` with the host's callbacks and
+draws a bare `<span>`. Enter gives the host the two halves the split
+makes, and the line stays as it was: the host decides.
+
+Refused: a separate component with its own input layer. It would hold a
+second copy of `beforeinput`, composition, selection sync and shortcuts,
+and the two copies would drift. Refused too: a separate fixture for a
+line's markdown. The line runs on the same reader and writer as every
+block, so its examples join `Storage.yaml` and the operation fixtures with
+`line: true`, and the browser suite runs them.
+
+An editor inside an atom owns its own input and selection. An atom counts
+for an editor only inside its root, and an editor reads the selection only
+where the nearest `data-editor` is its own. Block ids in the DOM take a
+prefix per editor.
+
+Costs a `line` branch in `View` and in four `Edit` functions. A line's
+operation example checks also that no reference and no form is left,
+since a line writes neither and the notation alone would not show them.

@@ -57,3 +57,11 @@ examples:
     when: backspace
     after: |
       - Every open ball is open. |The whole space is open.
+
+  - scenario: item in a line changes nothing
+    line: true
+    before: |
+      Every open ball is open.|
+    when: item
+    after: |
+      Every open ball is open.|

@@ -27,6 +27,9 @@ type state = {
   mutable showing: bool,
   mutable at: int,
   mutable version: option<opened>,
+  // A focus asked for: the root takes it once the DOM shows the document,
+  // so the caret lands on the text the model holds.
+  mutable focusing: bool,
   // What typed markdown, or a host's own markers, turn into: tried in
   // order after an input, the first that answers wins.
   shortcuts: array<Shortcut.t>,
@@ -37,9 +40,10 @@ let prepare = (
   section: Section.t,
   ~rules: dict<Rule.t>=Dict.make(),
   ~shortcuts: array<Shortcut.t>=Shortcut.markdown,
+  ~doc: option<Doc.t>=?,
 ): state =>
   Tilia.tilia({
-    live: Live.make(~row=section, ~doc=Storage.read(section), ~rules),
+    live: Live.make(~row=section, ~doc=doc->Option.getOr(Storage.read(section)), ~rules),
     revisions: Dict.make(),
     composing: false,
     selected: None,
@@ -47,6 +51,7 @@ let prepare = (
     showing: false,
     at: 0,
     version: None,
+    focusing: false,
     shortcuts,
   })
 
@@ -303,29 +308,35 @@ let fresh = (taken: string => bool) => {
 }
 
 // The block element holding a node and its id. A text node has no
-// `closest`, so the climb starts at its parent.
-let blockId = (node: Browser.node) =>
+// `closest`, so the climb starts at its parent. An editor keys its blocks'
+// DOM ids with its prefix, so two editors on a page never share one.
+let blockId = (node: Browser.node, ~prefix) => {
+  let lead = "block-" ++ prefix
   (Browser.isText(node) ? node->Browser.parent->Nullable.toOption : Some(node))
-  ->Option.flatMap(element => element->Browser.closest("[id^='block-']")->Nullable.toOption)
-  ->Nullable.fromOption
-  ->Nullable.toOption
+  ->Option.flatMap(element => element->Browser.closest(`[id^='${lead}']`)->Nullable.toOption)
   ->Option.flatMap(block =>
     block
     ->Browser.attribute("id")
     ->Nullable.toOption
-    ->Option.map(id => (block, id->String.slice(~start=6)))
+    ->Option.map(id => (block, id->String.slice(~start=lead->String.length)))
   )
+}
+
+// Whether a node is this editor's own, and not an editor's inside one of
+// its atoms.
+let owns = (root: Browser.node, node: Browser.node) =>
+  root->Browser.contains(node) && Browser.editorAround(node) === Some(root)
 
 // The DOM selection as two model points, when it sits inside the editor.
-let selected = (root: Browser.node): option<(Doc.point, Doc.point)> =>
+let selected = (root: Browser.node, ~prefix): option<(Doc.point, Doc.point)> =>
   switch Browser.selected()->Nullable.toOption {
   | None => None
   | Some(selection) =>
     let point = (node, offset) =>
       node
       ->Nullable.toOption
-      ->Option.filter(node => root->Browser.contains(node))
-      ->Option.flatMap(blockId)
+      ->Option.filter(node => owns(root, node))
+      ->Option.flatMap(node => blockId(node, ~prefix))
       ->Option.map(((block, id)) => {
         Doc.block: id,
         offset: Browser.offsetOf(block, node->Nullable.getUnsafe, offset),
@@ -346,14 +357,24 @@ let same = (a: option<(Doc.point, Doc.point)>, selection: option<Doc.selection>)
   | _ => false
   }
 
-// Puts the DOM selection on the model's. The block's element is found
-// wherever it sits under the root: an item is inside its list.
-let place = (root: Browser.node, {anchor, focus}: Doc.selection, selection) => {
+// The element of a block, wherever it sits under the root: an item is
+// inside its list, and a line's root is its block.
+let blockElement = (root: Browser.node, id: Doc.id, ~prefix) => {
+  let dom = "block-" ++ prefix ++ id
+  root->Browser.attribute("id")->Nullable.toOption == Some(dom)
+    ? Some(root)
+    : root
+      ->Browser.queryAll(`[id="${dom}"]`)
+      ->Browser.listed
+      ->Array.find(block => owns(root, block))
+}
+
+// Puts the DOM selection on the model's.
+let place = (root: Browser.node, {anchor, focus}: Doc.selection, selection, ~prefix) => {
   let at = (point: Doc.point) =>
-    root
-    ->Browser.query("#block-" ++ point.block)
-    ->Nullable.toOption
-    ->Option.map(block => Browser.pointAt(block, point.offset))
+    blockElement(root, point.block, ~prefix)->Option.map(block =>
+      Browser.pointAt(block, point.offset)
+    )
   switch (at(anchor), at(focus)) {
   | (Some((a, ao)), Some((f, fo))) => selection->Browser.place(a, ao, f, fo)
   | _ => ()
@@ -470,11 +491,13 @@ module Block = {
     ~onOpen: Doc.id => unit,
     ~editorOf: option<(Rule.atom, ~display: bool) => option<React.element>>=?,
     ~version: option<Conflict.which>=?,
+    ~prefix="",
+    ~bare=false,
   ) => {
     let pieces = Runs.segments(block.content)
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
-    | None => "block-" ++ block.id
+    | None => "block-" ++ prefix ++ block.id
     }
     let inner =
       pieces->Array.length == 0
@@ -498,6 +521,7 @@ module Block = {
           })
           ->React.array
     switch block.form {
+    | _ if bare => inner
     | Paragraph => <p id> {inner} </p>
     | Heading(1) => <h1 id> {inner} </h1>
     | Heading(2) => <h2 id> {inner} </h2>
@@ -661,6 +685,30 @@ let removedAt = (id: Doc.id, ~list) => {
     : <div key={"removed-" ++ id} className="removed" contentEditable=false ref=tag> {text} </div>
 }
 
+// The two halves Enter cuts in a line, each written back as markdown.
+type halves = {before: string, after: string}
+
+// What a line tells its host. `onEdit` hears the document after each act.
+type line = {
+  onEnter: halves => unit,
+  onBackspaceAtStart: unit => unit,
+  onLeave: unit => unit,
+  onEdit: Doc.t => unit,
+}
+
+// The markdown of one block of a line.
+let lineOf = (doc: Doc.t, block: Doc.block) => Storage.writeLine({...doc, blocks: [block]})
+
+// The DOM caret goes on the model's before the focus: a root focused with
+// no caret in it takes one at its start and scrolls there.
+let focusOn = (root: Browser.node, doc: Doc.t, ~prefix) => {
+  switch (doc.selection, Browser.selected()->Nullable.toOption) {
+  | (Some(model), Some(selection)) => place(root, model, selection, ~prefix)
+  | _ => ()
+  }
+  root->Browser.focusStill
+}
+
 @react.component
 let make = (
   ~state: state,
@@ -672,6 +720,8 @@ let make = (
   ~onDone: unit => unit=() => (),
   ~editable: bool=true,
   ~paneAt: option<Dom.element>=?,
+  ~line: option<line>=?,
+  ~prefix="",
 ) => {
   TiliaReact.useTilia()
   let own = React.useMemo0(() =>
@@ -681,7 +731,13 @@ let make = (
   let mintAtom = mintAtom->Option.getOr(own)
   let root = React.useRef(Nullable.null)
   let enters = entersOf(state.live.rules)
-  let apply = edit => act(state, storage, edit)
+  let apply = edit => {
+    act(state, storage, edit)
+    line->Option.forEach(line => line.onEdit(doc(state)))
+  }
+  let selected = root => selected(root, ~prefix)
+  let place = (root, model, selection) => place(root, model, selection, ~prefix)
+  let blockId = node => blockId(node, ~prefix)
 
   // Puts the model's caret right after the atom.
   let after = (id: Doc.id) =>
@@ -715,18 +771,8 @@ let make = (
     }
   }
 
-  // The DOM caret goes on the model's before the focus: a root focused with
-  // no caret in it takes one at its start and scrolls there.
   let focusRoot = () =>
-    root.current
-    ->Nullable.toOption
-    ->Option.forEach(root => {
-      switch (doc(state).selection, Browser.selected()->Nullable.toOption) {
-      | (Some(model), Some(selection)) => place(root, model, selection)
-      | _ => ()
-      }
-      root->Browser.focusStill
-    })
+    root.current->Nullable.toOption->Option.forEach(root => focusOn(root, doc(state), ~prefix))
 
   // Hides the pane and gives the text back its caret, after the atom.
   let leave = (id: Doc.id) => {
@@ -825,11 +871,31 @@ let make = (
     | _ => ()
     }
 
-  let onBeforeInput = (event: Browser.event) => {
+  let rec onBeforeInput = (event: Browser.event) => {
     sync()
     let doc = doc(state)
     let prevent = () => event->Browser.prevent
-    switch event->Browser.inputType {
+    switch (event->Browser.inputType, line) {
+    | ("insertParagraph", Some(line)) =>
+      prevent()
+      switch Edit.split(doc, ~id=own()).blocks {
+      | [first, second] => line.onEnter({before: lineOf(doc, first), after: lineOf(doc, second)})
+      | _ => ()
+      }
+    | ("deleteContentBackward", Some(line))
+      if switch doc.selection {
+      | Some({anchor, focus}) => anchor == focus && focus.offset == 0
+      | None => false
+      } =>
+      prevent()
+      line.onBackspaceAtStart()
+    | (inputType, _) => inputOf(event, ~inputType, ~doc)
+    }
+  }
+
+  and inputOf = (event: Browser.event, ~inputType, ~doc) => {
+    let prevent = () => event->Browser.prevent
+    switch inputType {
     | "insertParagraph" =>
       prevent()
       apply(doc => Edit.split(doc, ~id=mint()))
@@ -864,7 +930,11 @@ let make = (
         ->Option.map(t => t->Browser.getData("text/plain"))
         ->Option.getOr("")
       let blocks =
-        text->String.split("\n")->Array.map(line => Inline.read(line, ~notation=false).text)
+        text
+        ->String.split("\n")
+        ->Array.map(pasted =>
+          Inline.read(pasted, ~notation=false, ~references=!Doc.isLine(doc)).text
+        )
       let ids = blocks->Array.slice(~start=1, ~end=blocks->Array.length)->Array.map(_ => mint())
       apply(doc => {
         let atomIds = Edit.adopted(doc, ~blocks)->Array.map(_ => mintAtom())
@@ -911,6 +981,9 @@ let make = (
       !(event->ReactEvent.Keyboard.ctrlKey)
     let command = event->ReactEvent.Keyboard.metaKey || event->ReactEvent.Keyboard.ctrlKey
     switch event->ReactEvent.Keyboard.key {
+    | "Escape" if line->Option.isSome =>
+      event->ReactEvent.Keyboard.preventDefault
+      line->Option.forEach(line => line.onLeave())
     | "ArrowRight" if plain && !across(doc(state)) =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.right(doc, ~enters))
@@ -963,9 +1036,14 @@ let make = (
     }
   }
 
+  // The atom of this editor a node sits in. An editor inside an atom has
+  // no atom around it of its own.
+  let atomAt = (node: Browser.node) =>
+    root.current->Nullable.toOption->Option.flatMap(root => Browser.refAround(node, ~root))
+
   // A key inside an atom is its rule's.
   let onKeyDown = (event: ReactEvent.Keyboard.t) =>
-    switch event->Browser.keyTarget->Nullable.toOption->Option.flatMap(Browser.refAround) {
+    switch event->Browser.keyTarget->Nullable.toOption->Option.flatMap(atomAt) {
     | Some(_) => ()
     | None => onTextKeyDown(event)
     }
@@ -974,7 +1052,7 @@ let make = (
   // caret. A mouse down in an atom drawn as its editor selects it, and an
   // atom drawn otherwise selects itself.
   let onMouseDown = (event: ReactEvent.Mouse.t) =>
-    switch event->Browser.mouseTarget->Nullable.toOption->Option.flatMap(Browser.refAround) {
+    switch event->Browser.mouseTarget->Nullable.toOption->Option.flatMap(atomAt) {
     | None => state.selected = None
     | Some(id) =>
       switch doc(state).atoms->Dict.get(id) {
@@ -990,7 +1068,7 @@ let make = (
 
   // An event inside an atom is its rule's.
   let outsideAtoms = (handler, event) =>
-    switch event->Browser.target->Nullable.toOption->Option.flatMap(Browser.refAround) {
+    switch event->Browser.target->Nullable.toOption->Option.flatMap(atomAt) {
     | Some(_) => ()
     | None => handler(event)
     }
@@ -1031,7 +1109,12 @@ let make = (
 
   // After every render the DOM selection follows the model, while the
   // editor holds the focus.
+  let focusing = state.focusing
   React.useLayoutEffectOnEveryRender(() => {
+    if focusing {
+      state.focusing = false
+      focusRoot()
+    }
     switch (
       root.current->Nullable.toOption,
       doc(state).selection,
@@ -1265,57 +1348,94 @@ let make = (
     )
     ->React.array
 
+  // The root says which editor a node belongs to.
+  React.useLayoutEffect0(() => {
+    root.current
+    ->Nullable.toOption
+    ->Option.forEach(root => root->Browser.setAttribute("data-editor", ""))
+    None
+  })
+
   // `pre-wrap` keeps every space as typed: without it Chrome drops a space it
   // deems collapsed while editing, and the model's diff sees a replacement
   // where a letter was inserted.
+  // A line draws no look of its own: its root is its one block.
   // The box comes after the editor: React attaches refs in tree order, and
   // the box finds its atom by one.
-  <>
-    {bar}
-    <div
-      className="editor"
+  switch (line, doc(state).blocks) {
+  | (Some(line), [block]) =>
+    <span
+      id={"block-" ++ prefix ++ block.id}
       style={{whiteSpace: "pre-wrap"}}
       ref={ReactDOM.Ref.domRef(root)}
       contentEditable=editable
       suppressContentEditableWarning=true
       onKeyDown
       onMouseDown
+      onBlur={_ => line.onLeave()}
       onCompositionStart={_ => state.composing = true}
       onCompositionEnd={_ => {
         state.composing = false
         readBack()
       }}
     >
-      {lacking(None, ~list=false)}
-      {grouped(doc(state).blocks)
-      ->Array.map(group => {
-        let list = (group->Array.getUnsafe(0)).form == Item
-        let drawn =
-          group
-          ->Array.map(block =>
-            <React.Fragment key={block.id}>
-              {placeOf(block.id)->Option.mapOr(React.null, place => panels(place, ~list))}
-              <Block
-                key={block.id ++
-                ":" ++
-                Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
-                block
-                live=state.live
-                onOpen=open_
-                editorOf=?{editable ? Some(editorOf) : None}
-              />
-              {lacking(Some(block.id), ~list)}
-            </React.Fragment>
-          )
-          ->React.array
-        (group->Array.getUnsafe(0)).form == Item
-          ? <ul key={"list-" ++ (group->Array.getUnsafe(0)).id}> {drawn} </ul>
-          : drawn
-      })
-      ->React.array}
-    </div>
-    {box}
-    {pane}
-    {version}
-  </>
+      <Block
+        key={block.id ++ ":" ++ Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+        block
+        live=state.live
+        onOpen=open_
+        prefix
+        bare=true
+      />
+    </span>
+  | _ =>
+    <>
+      {bar}
+      <div
+        className="editor"
+        style={{whiteSpace: "pre-wrap"}}
+        ref={ReactDOM.Ref.domRef(root)}
+        contentEditable=editable
+        suppressContentEditableWarning=true
+        onKeyDown
+        onMouseDown
+        onCompositionStart={_ => state.composing = true}
+        onCompositionEnd={_ => {
+          state.composing = false
+          readBack()
+        }}
+      >
+        {lacking(None, ~list=false)}
+        {grouped(doc(state).blocks)
+        ->Array.map(group => {
+          let list = (group->Array.getUnsafe(0)).form == Item
+          let drawn =
+            group
+            ->Array.map(block =>
+              <React.Fragment key={block.id}>
+                {placeOf(block.id)->Option.mapOr(React.null, place => panels(place, ~list))}
+                <Block
+                  key={block.id ++
+                  ":" ++
+                  Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+                  block
+                  live=state.live
+                  onOpen=open_
+                  editorOf=?{editable ? Some(editorOf) : None}
+                />
+                {lacking(Some(block.id), ~list)}
+              </React.Fragment>
+            )
+            ->React.array
+          (group->Array.getUnsafe(0)).form == Item
+            ? <ul key={"list-" ++ (group->Array.getUnsafe(0)).id}> {drawn} </ul>
+            : drawn
+        })
+        ->React.array}
+      </div>
+      {box}
+      {pane}
+      {version}
+    </>
+  }
 }

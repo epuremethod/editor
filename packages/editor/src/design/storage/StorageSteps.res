@@ -4,10 +4,13 @@ open EpureVitest
 // its uses, read into the model and written back. An atom is its format,
 // its value of any shape, and its placement, a JSON object. Without `canonical` the round
 // trip is the identity; with it, the blocks come back in the canonical
-// form.
+// form. A line is one block read and written as a line, and `text` is the
+// plain text it holds once read, with no mark.
 type roundTrip = {
   blocks: array<string>,
   canonical?: array<string>,
+  line?: bool,
+  text?: array<string>,
   atoms?: dict<JSON.t>,
   uses?: dict<string>,
 }
@@ -51,12 +54,23 @@ let section = (blocks: array<string>, ~atoms, ~uses): Section.t => {
 
 given1("a stored section", (_on, example: roundTrip) => {
   let expected = example.canonical->Option.getOr(example.blocks)
-  let atoms = pairs(example.atoms)
-  let uses = Steps.usesOf(example.uses)
-  let written = Storage.write(Storage.read(section(example.blocks, ~atoms, ~uses)), ~id="s")
-  expect(written.blocks->Array.map(((_, text)) => text)).toEqual(expected)
-  expect(written.atoms).toEqual(atoms)
-  expect(written.uses).toEqual(uses)
+  switch example.line {
+  | Some(true) =>
+    let read = example.blocks->Array.map(markdown => Storage.readLine(markdown, ~id="l"))
+    expect(read->Array.map(Storage.writeLine)).toEqual(expected)
+    example.text->Option.forEach(text =>
+      expect(read->Array.flatMap(doc => doc.blocks->Array.map(block => block.content))).toEqual(
+        text->Array.map((text): Doc.text => {text, marks: []}),
+      )
+    )
+  | _ =>
+    let atoms = pairs(example.atoms)
+    let uses = Steps.usesOf(example.uses)
+    let written = Storage.write(Storage.read(section(example.blocks, ~atoms, ~uses)), ~id="s")
+    expect(written.blocks->Array.map(((_, text)) => text)).toEqual(expected)
+    expect(written.atoms).toEqual(atoms)
+    expect(written.uses).toEqual(uses)
+  }
 })
 
 // An editor over a section: the document before, in the notation, the act,

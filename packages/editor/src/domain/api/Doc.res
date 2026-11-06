@@ -62,8 +62,13 @@ type rec t = {
   uses: array<use>,
   editing: option<editing>,
   shortcut?: shortcut,
+  // A line holds one paragraph: it takes no form, no reference and no
+  // second block.
+  line?: bool,
 }
 and shortcut = {typed: t, made: t}
+
+let isLine = (doc: t) => doc.line == Some(true)
 
 let find = (doc: t, id: id) => doc.blocks->Array.findIndexOpt(block => block.id == id)
 

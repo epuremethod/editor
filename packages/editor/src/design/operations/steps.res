@@ -31,6 +31,7 @@ type example = {
   uses?: dict<string>,
   usesAfter?: dict<string>,
   shortcuts?: array<string>,
+  line?: bool,
 }
 
 let actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
@@ -177,7 +178,7 @@ let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
     }
   )
 
-let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown) => {
+let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~line=false) => {
   let (name, argument) = switch actLine->RegExp.exec(said->String.trim) {
   | Some(found) =>
     let matches = found->RegExp.Result.matches
@@ -231,7 +232,7 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown) => {
   | ("moveUp", None) => Edit.moveUp(doc)
   | ("moveDown", None) => Edit.moveDown(doc)
   | ("paste", Some(source)) =>
-    let {doc: pasted} = Notation.read(source)
+    let {doc: pasted} = Notation.read(source, ~line)
     let blocks = pasted.blocks->Array.map(block => block.content)
     let atomIds = mintAtoms(doc, Edit.adopted(doc, ~blocks)->Array.length)
     Edit.paste(doc, ~blocks, ~ids=mintMany(doc, blocks->Array.length - 1), ~atomIds)
@@ -278,14 +279,38 @@ let acts = (when_: JSON.t) =>
   }
 
 given1("an editor", (_on, example: example) => {
-  let before = Notation.read(example.before)
-  let after = Notation.read(example.after)
+  let line = example.line->Option.getOr(false)
+  let before = Notation.read(example.before, ~line)
+  let after = Notation.read(example.after, ~line)
   let labels = after.labeled
   let (atoms, editing) = atomsOf(example.atoms)
   let start = {...before.doc, atoms, uses: usesOf(example.uses), editing}
-  let shortcuts = shortcutsOf(example.shortcuts)
-  let result = acts(example.when_)->Array.reduce(start, (doc, said) => act(doc, said, ~shortcuts))
+  let shortcuts = switch (example.shortcuts, line) {
+  | (None, true) => Shortcut.line
+  | (names, _) => shortcutsOf(names)
+  }
+  let result =
+    acts(example.when_)->Array.reduce(start, (doc, said) => act(doc, said, ~shortcuts, ~line))
   expect(Notation.write(result, ~labels)).toBe(Notation.write(after.doc, ~labels))
+
+  // A reference writes back as its characters, and a line writes no form,
+  // so the notation alone cannot tell a line's text from a reference, nor
+  // its paragraph from a heading.
+  if line {
+    expect(result.blocks->Array.map(block => block.form)).toEqual(
+      result.blocks->Array.map(_ => Doc.Paragraph),
+    )
+    let references = result.blocks->Array.flatMap(block =>
+      block.content.marks->Array.filter(
+        mark =>
+          switch mark.kind {
+          | Ref(_) => true
+          | _ => false
+          },
+      )
+    )
+    expect(references).toEqual([])
+  }
   switch example.atomsAfter {
   | Some(given) =>
     let (atoms, editing) = atomsOf(Some(given))

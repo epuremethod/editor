@@ -86,3 +86,11 @@ examples:
     when: input(The open sets of a space |X)
     after: |
       # The _open_ sets of a space |X
+
+  - scenario: heading in a line changes nothing
+    line: true
+    before: |
+      Compactness|
+    when: heading(1)
+    after: |
+      Compactness|

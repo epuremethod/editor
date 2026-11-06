@@ -331,6 +331,39 @@ given1("a section", (on, table: array<array<string>>) => {
     act(() => field->dispatchEvent(paste))
     act(() => field->dispatchEvent(before))
   })
+  // The line an atom's editor holds, where the person types.
+  let lineOf = (id: string) =>
+    switch drawn(id)->querySelector("[data-editor]")->Nullable.toOption {
+    | Some(line) => line
+    | None => panic(`Atom ${id} draws no line`)
+    }
+  on.step("the person types {string} in the line of atom {string}", (text: string, id: string) =>
+    typeInto(lineOf(id), text)
+  )
+  on.step("the person presses {string} in the line of atom {string}", (key: string, id: string) => {
+    let line = lineOf(id)
+    act(
+      () =>
+        line->dispatchEvent(
+          keyboardEvent("keydown", {"key": key, "bubbles": true, "cancelable": true}),
+        ),
+    )
+  })
+  on.step("the section's caret reads {string}", (text: string) => {
+    let shown = doc()
+    let read = shown.selection->Option.flatMap(
+      ({focus}) =>
+        Doc.block(shown, focus.block)->Option.map(
+          block => {
+            let plain = block.content.text
+            plain->String.slice(~start=0, ~end=focus.offset) ++
+            caret ++
+            plain->String.slice(~start=focus.offset)
+          },
+        ),
+    )
+    expect(read).toEqual(Some(text))
+  })
   on.step("the person selects the text in the field of atom {string}", (id: string) => {
     let field = fieldOf(id)
     act(

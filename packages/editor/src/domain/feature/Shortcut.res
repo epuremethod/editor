@@ -121,6 +121,9 @@ let code: t = typed => span(typed, ~char="`", ~size=1, ~kind=Code)
 
 let markdown = [heading, item, bold, italic, code]
 
+// A line's own: a line takes no form.
+let line = [bold, italic, code]
+
 // The browser's input, as `Edit.input` takes it, then the shortcuts in
 // order, when the input inserted text at a caret: a deletion, a
 // replacement over a selection and a paste fire none.

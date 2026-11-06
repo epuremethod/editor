@@ -25,7 +25,7 @@ let quote = (text: string) =>
   ->String.replaceRegExp(/\{\{/g, "\\{\\{")
   ->String.replaceRegExp(/\}\}/g, "\\}\\}")
 
-let readLine = (raw, ~plain) => {
+let readLine = (raw, ~plain, ~line) => {
   let (label, rest) = switch labelLine->RegExp.exec(raw) {
   | Some(found) =>
     let name = found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr("")
@@ -33,14 +33,15 @@ let readLine = (raw, ~plain) => {
     (Some(name), raw->String.slice(~start=whole->String.length))
   | None => (None, raw)
   }
-  let (form, line) = plain ? (Doc.Paragraph, rest) : Form.read(rest)
-  let {text, markers} = Inline.read(plain ? quote(line) : line)
+  let (form, text) = plain || line ? (Doc.Paragraph, rest) : Form.read(rest)
+  let {text, markers} = Inline.read(plain ? quote(text) : text, ~references=!line)
   (label, form, text, markers)
 }
 
 // Reads a document. A plain source holds no marks: its delimiters are text,
-// the way the browser hands a block back.
-let read = (source: string, ~plain=false): read => {
+// the way the browser hands a block back. A line reads no form and no
+// reference.
+let read = (source: string, ~plain=false, ~line as oneLine=false): read => {
   let lines = source->String.endsWith("\n") ? source->String.slice(~start=0, ~end=-1) : source
   let anchor = ref(None)
   let focus = ref(None)
@@ -51,7 +52,7 @@ let read = (source: string, ~plain=false): read => {
     ->String.split("\n")
     ->Array.mapWithIndex((raw, index) => {
       let line = index + 1
-      let (label, form, content, markers) = readLine(raw, ~plain)
+      let (label, form, content, markers) = readLine(raw, ~plain, ~line=oneLine)
       let id = switch label {
       | Some(name) =>
         labeled := true
@@ -96,7 +97,17 @@ let read = (source: string, ~plain=false): read => {
     }
     seen->Set.add(block.id)
   })
-  {doc: {blocks, selection, atoms: Dict.make(), uses: [], editing: None}, labeled: labeled.contents}
+  {
+    doc: {
+      blocks,
+      selection,
+      atoms: Dict.make(),
+      uses: [],
+      editing: None,
+      line: ?(oneLine ? Some(true) : None),
+    },
+    labeled: labeled.contents,
+  }
 }
 
 // The markers a block writes: its caret, or the end of the selection it
@@ -126,7 +137,9 @@ let points = (doc: Doc.t, block: Doc.block): array<Inline.point> =>
 let write = (doc: Doc.t, ~labels=false): string =>
   doc.blocks
   ->Array.map(block => {
-    let text = Form.write(block.form, Inline.write(block.content, ~points=points(doc, block)))
+    let line = doc.line->Option.getOr(false)
+    let inline = Inline.write(block.content, ~points=points(doc, block), ~references=!line)
+    let text = line ? inline : Form.write(block.form, inline)
     let text = text->String.startsWith("@") ? "\\" ++ text : text
     labels ? `@${block.id} ${text}` : text
   })

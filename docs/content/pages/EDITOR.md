@@ -455,6 +455,40 @@ included. The document keeps the one typed before the shortcut, and the
 backspace takes it while nothing has changed since, so any shortcut, a
 host's too, can be undone this way.
 
+## A line
+
+A line is the editor over one paragraph, for a host that edits short texts
+in place, such as the todos of a plan. It is a mode of the document and of
+the view, not a second editor: the same model, the same input layer, the
+same composition and selection. A line takes no form and no atom, so the
+form keys and the formula key change nothing, `# `, `- ` and `:: ` at its
+start are text, and so is a reference, `{{`id`}}`. A paste joins its blocks with a space.
+Its shortcuts are bold, italic and code. `Storage.readLine` and
+`Storage.writeLine` carry it as its markdown alone.
+
+`TiliaEditor.Line` takes `markdown` and gives each edit back through
+`onChange` as the whole line, in the canonical form; a line the person
+leaves alone is never written. A new `markdown` from the host shows, and
+the caret keeps its offset where the text allows, once no composition is
+under way. Enter cuts the line where a split would, and gives the host both
+halves through `onEnter({before, after})`; the line stays as it was, and
+the host decides. Backspace at the start calls `onBackspaceAtStart`, and
+Escape or a blur `onLeave`. Its `ref` focuses it: `focus("start")`,
+`focus("end")` or `focus(n)`, where `n` counts the text as it shows,
+without its markup.
+
+A line has no look of its own: its root is a bare `<span>`, which is also
+its block, its marks are bare `<strong>`, `<em>`, `<code>` and `<a>`, and
+its one style, `white-space: pre-wrap`, keeps typed spaces. An empty line
+draws a `<br>` so the caret has a line to sit on.
+
+A line may sit inside an atom's editor. Each editor's root carries
+`data-editor`, and an editor reads and places the selection only where the
+nearest root is its own. An atom counts for an editor only when it sits
+inside that editor's root, so the inner editor handles its own input and
+the outer one leaves it alone. Block ids in the DOM take a prefix per
+editor: none for a section, one from `React.useId` for a line.
+
 ## Undo
 
 Undo is not built yet. It will be an editor stack of model edits, one per
@@ -542,7 +576,8 @@ goes through the port's `merge` with the row and the displayed section, and
 the answer is displayed. Shortcuts turn typed markdown, or a host's own
 markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
-were. Two hundred and fifty scenarios pass with no browser.
+were. A line is a document of one paragraph, with no form and no
+reference. Two hundred and sixty-two scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -574,10 +609,13 @@ and prev, next and Done for several conflicts. A version's atom draws
 with `render`, and a click on it shows its pane with no change. A rule's
 data may merge its value. `Conflict.atom` merges an atom as radif merges
 its compound, over the rules, and `Merge` holds the placement merge and a
-span merge for a text. Ninety-two scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
+span merge for a text. `Line` edits one paragraph for a host's short
+texts, with no look of its own, and may sit inside an atom's editor. A
+hundred and ten scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. A hundred and forty-five of
-the cards run in Chrome through the same fixtures; twenty-six are skipped
+collaborator whose rows land through the core. A hundred and fifty-one of
+the cards run in Chrome through the same fixtures, a line's in a line the
+dev page mounts at `/?line`; twenty-eight are skipped
 because no key drives them, or because they name shortcuts the dev page
 does not hold. Composition is wired
 and untested, and Safari and Firefox are untouched.
@@ -619,6 +657,7 @@ format, and keeps a conflict as three rows on the device.
 | Undo | not started |
 | Block forms: headings and items | done |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
+| A line: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
 | Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |
