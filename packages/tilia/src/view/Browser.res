@@ -5,8 +5,23 @@ type node = Dom.element
 type selection
 type event
 
-@val @scope("document") external selected: unit => Nullable.t<selection> = "getSelection"
-@val @scope("document") external active: Nullable.t<node> = "activeElement"
+@val external document: node = "document"
+@send external rootOf: node => node = "getRootNode"
+@get external ownSelection: node => Nullable.t<unknown> = "getSelection"
+@send external selectionOf: node => Nullable.t<selection> = "getSelection"
+@get external activeOf: node => Nullable.t<node> = "activeElement"
+
+// The selection of the tree a root sits in. Inside a shadow root the
+// document's selection and focus point at the shadow host, so an editor
+// reads its own tree's: Chrome gives a shadow root its own selection, and
+// where a tree has none, the document's serves.
+let selectionIn = (root: node) => {
+  let tree = root->rootOf
+  tree->ownSelection->Nullable.isNullable ? document->selectionOf : tree->selectionOf
+}
+
+// The focused element of the tree a root sits in.
+let activeIn = (root: node) => root->rootOf->activeOf
 @val @scope("document") external listen: (string, event => unit) => unit = "addEventListener"
 @val @scope("document") external unlisten: (string, event => unit) => unit = "removeEventListener"
 

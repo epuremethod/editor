@@ -56,9 +56,14 @@ const acts = when => (Array.isArray(when) ? when : [when]).map(said => {
 
 // Sets the DOM selection inside one block from plain-text offsets. An atom
 // counts as its reference, an offset at its edge is the position beside
-// it, and a zero-width space counts as nothing. A line is its own block.
-const select = ({id, from, to, line}) => {
-  const block = document.querySelector(line ? "[data-editor]" : `#block-${id}`)
+// it, and a zero-width space counts as nothing. On the page of lines, a
+// line is its own block, and block `a` is the first line, `b` the second.
+// Inside a shadow root, the lines and their selection are the root's.
+const select = ({id, from, to, line, shadow}) => {
+  const scope = shadow ? document.querySelector("#line-host").shadowRoot : document
+  const block = line
+    ? [...scope.querySelectorAll("[data-editor]")][id.charCodeAt(0) - 97]
+    : scope.querySelector(`#block-${id}`)
   const zwsp = "\u200b"
   const units = []
   const walk = node => {
@@ -96,13 +101,13 @@ const select = ({id, from, to, line}) => {
   }
   const [a, ao] = at(from)
   const [f, fo] = at(to)
-  document.getSelection().setBaseAndExtent(a, ao, f, fo)
+  scope.getSelection().setBaseAndExtent(a, ao, f, fo)
 }
 
 const settle = page => page.evaluate(() => new Promise(done => setTimeout(done, 25)))
 
 // The document the page holds now, read through the hook.
-const current = async (page, line) =>
+const current = async (page, {line}) =>
   read(await page.evaluate(() => window.editor.notation(true)), false, line).doc
 
 const focused = doc => {
@@ -114,8 +119,8 @@ const focused = doc => {
 
 // `input(...)` as keys: the span that changed, bounded by the old
 // selection the way the model bounds it, selected and typed over.
-async function typeInput(page, argument, line) {
-  const doc = await current(page, line)
+async function typeInput(page, argument, where) {
+  const doc = await current(page, where)
   const {id, lo, hi} = focused(doc)
   const old = doc.blocks.find(block => block.id === id).content.text
   const next = read(argument, true).doc.blocks[0].content.text
@@ -128,17 +133,17 @@ async function typeInput(page, argument, line) {
   const from = prefix
   const to = old.length - suffix
   const inserted = next.slice(prefix, next.length - suffix)
-  await page.evaluate(select, {id, from, to, line})
+  await page.evaluate(select, {id, from, to, ...where})
   await settle(page)
   if (inserted === "") await page.keyboard.press("Backspace")
   else await page.keyboard.type(inserted)
 }
 
-async function click(page, argument, line) {
-  const doc = await current(page, line)
+async function click(page, argument, where) {
+  const doc = await current(page, where)
   const id = doc.selection ? doc.selection.focus.block : doc.blocks[0].id
   const offset = read(argument, true).doc.selection.focus.offset
-  await page.evaluate(select, {id, from: offset, to: offset, line})
+  await page.evaluate(select, {id, from: offset, to: offset, ...where})
 }
 
 // The two parts of an argument, parted by the first comma and space.
@@ -185,38 +190,43 @@ for (const file of readdirSync(dir).filter(name => name.endsWith(".yaml"))) {
       // The dev page holds the markdown shortcuts only, so a scenario that
       // names its own list runs in the model alone.
       const run = drivable(example.when) && !example.shortcuts ? test : test.skip
-      // A line runs in the line the dev page mounts at `/?line`.
-      run(example.scenario, async ({page}) => {
-        await page.goto(example.line ? "/?line" : "/", {waitUntil: "domcontentloaded"})
-        // An empty line draws nothing wide, so it is attached, not visible.
-        await page.waitForSelector(example.line ? "[data-editor]" : "#block-a", {state: "attached"})
-        await page.locator(example.line ? "[data-editor]" : ".editor").focus()
-        const {atoms, editing} = atomsOf(example.atoms)
-        await page.evaluate(
-          ([source, atoms, editing]) => window.editor.load(source, atoms, editing),
-          [example.before, atoms, editing],
-        )
-        await settle(page)
-        for (const act of acts(example.when)) {
-          const {name, argument} = act
-          if (name === "input") await typeInput(page, argument, example.line)
-          else if (name === "click") await click(page, argument, example.line)
-          else if (name === "edit") await editAtom(page, argument, editing !== null)
-          else if (name === "insert" && example.line) await page.keyboard.press("ControlOrMeta+m")
-          else if (name === "insert") await insertAtom(page, argument)
-          else await page.keyboard.press(keyFor(act))
+      // A line runs on the page of lines at `/?line`, and again in the same
+      // page inside a shadow root, as a host such as maia draws it.
+      const places = example.line ? [{line: true, shadow: false}, {line: true, shadow: true}] : [{line: false, shadow: false}]
+      for (const where of places) {
+        run(example.scenario + (where.shadow ? " inside a shadow root" : ""), async ({page}) => {
+          const url = where.shadow ? "/?line&shadow" : where.line ? "/?line" : "/"
+          await page.goto(url, {waitUntil: "domcontentloaded"})
+          // An empty line draws nothing wide, so it is attached, not visible.
+          await page.waitForSelector(example.line ? "[data-editor]" : "#block-a", {state: "attached"})
+          await page.locator(example.line ? "[data-editor]" : ".editor").focus()
+          const {atoms, editing} = atomsOf(example.atoms)
+          await page.evaluate(
+            ([source, atoms, editing]) => window.editor.load(source, atoms, editing),
+            [example.before, atoms, editing],
+          )
           await settle(page)
-        }
-        const after = read(example.after, false, example.line ?? false)
-        const expected = write(after.doc, after.labeled)
-        const got = await page.evaluate(labels => window.editor.notation(labels), after.labeled)
-        expect(got).toBe(expected)
-        if (example.atomsAfter) {
-          const wanted = atomsOf(example.atomsAfter)
-          expect(await page.evaluate(() => window.editor.atoms())).toEqual(wanted.atoms)
-          expect((await page.evaluate(() => window.editor.editing())) ?? null).toEqual(wanted.editing)
-        }
-      })
+          for (const act of acts(example.when)) {
+            const {name, argument} = act
+            if (name === "input") await typeInput(page, argument, where)
+            else if (name === "click") await click(page, argument, where)
+            else if (name === "edit") await editAtom(page, argument, editing !== null)
+            else if (name === "insert" && example.line) await page.keyboard.press("ControlOrMeta+m")
+            else if (name === "insert") await insertAtom(page, argument)
+            else await page.keyboard.press(keyFor(act))
+            await settle(page)
+          }
+          const after = read(example.after, false, example.line ?? false)
+          const expected = write(after.doc, after.labeled)
+          const got = await page.evaluate(labels => window.editor.notation(labels), after.labeled)
+          expect(got).toBe(expected)
+          if (example.atomsAfter) {
+            const wanted = atomsOf(example.atomsAfter)
+            expect(await page.evaluate(() => window.editor.atoms())).toEqual(wanted.atoms)
+            expect((await page.evaluate(() => window.editor.editing())) ?? null).toEqual(wanted.editing)
+          }
+        })
+      }
     }
   })
 }

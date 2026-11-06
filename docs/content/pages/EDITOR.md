@@ -489,6 +489,13 @@ inside that editor's root, so the inner editor handles its own input and
 the outer one leaves it alone. Block ids in the DOM take a prefix per
 editor: none for a section, one from `React.useId` for a line.
 
+An editor reads the focus and the selection from the tree its root sits
+in, so it works inside a shadow root, as maia draws minidoc's blocks.
+There the document's selection and focus point at the shadow host. Chrome
+gives a shadow root its own `getSelection()`, and where a tree has none,
+the document's serves. Safari gives a shadow root no selection of its
+own, and is untested there.
+
 ## Undo
 
 Undo is not built yet. It will be an editor stack of model edits, one per
@@ -577,7 +584,7 @@ the answer is displayed. Shortcuts turn typed markdown, or a host's own
 markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
 were. A line is a document of one paragraph, with no form and no
-reference. Two hundred and sixty-two scenarios pass with no browser.
+reference. Two hundred and sixty-three scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -613,9 +620,10 @@ span merge for a text. `Line` edits one paragraph for a host's short
 texts, with no look of its own, and may sit inside an atom's editor. A
 hundred and ten scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. A hundred and fifty-one of
-the cards run in Chrome through the same fixtures, a line's in a line the
-dev page mounts at `/?line`; twenty-eight are skipped
+collaborator whose rows land through the core. A hundred and fifty-nine
+runs of the cards pass in Chrome through the same fixtures. A line's run
+twice, on a plan of lines the dev page mounts at `/?line`, and again inside
+a shadow root at `/?line&shadow`. Thirty are skipped
 because no key drives them, or because they name shortcuts the dev page
 does not hold. Composition is wired
 and untested, and Safari and Firefox are untouched.

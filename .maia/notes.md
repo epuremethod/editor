@@ -1,21 +1,15 @@
 ::: plan Plan block
 1. [x] **Intention**
-   - [x] Enter: callback only, or split with both halves
-   - [x] Outside change while editing
 2. [x] **Fixture**
-   - [x] Line examples in Storage.yaml and the operation fixtures
-   - [x] Line.feature in tilia: what the line tells its host
-   - [x] Atoms.feature: a line inside an atom
+   - [x] split.yaml: enter in a line, as the host receives it
+   - [x] Every line example runs again inside a shadow root
 3. [x] **Technical**
 4. [x] **Steps**
-   - [x] Core steps: line examples, and no reference left in a line
-   - [x] LineSteps.res, through the DOM
-   - [x] AtomsSteps: a line inside a theorem
-   - [x] Browser suite: line examples at /?line
+   - [x] operations.spec.mjs: each line example at /?line and at /?line&shadow
 5. [/] **Build** waiting
-   - [x] Core: line mode in Inline, Notation, Storage, Edit
-   - [x] View: line mode, editors inside atoms, prefixed block ids
-   - [x] TiliaEditor.Line and the /?line page
+   - [x] Browser: selectionIn and activeIn read the root's own tree
+   - [x] View, World: every read of the caret and the focus goes through them
+   - [x] Page: a plan of lines, and the same page in a shadow root
    - [x] Every suite green; docs and decision written
    - [ ] Commit
 6. [ ] **Tell minidoc** commit hash

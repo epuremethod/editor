@@ -329,7 +329,7 @@ let owns = (root: Browser.node, node: Browser.node) =>
 
 // The DOM selection as two model points, when it sits inside the editor.
 let selected = (root: Browser.node, ~prefix): option<(Doc.point, Doc.point)> =>
-  switch Browser.selected()->Nullable.toOption {
+  switch Browser.selectionIn(root)->Nullable.toOption {
   | None => None
   | Some(selection) =>
     let point = (node, offset) =>
@@ -702,7 +702,7 @@ let lineOf = (doc: Doc.t, block: Doc.block) => Storage.writeLine({...doc, blocks
 // The DOM caret goes on the model's before the focus: a root focused with
 // no caret in it takes one at its start and scrolls there.
 let focusOn = (root: Browser.node, doc: Doc.t, ~prefix) => {
-  switch (doc.selection, Browser.selected()->Nullable.toOption) {
+  switch (doc.selection, Browser.selectionIn(root)->Nullable.toOption) {
   | (Some(model), Some(selection)) => place(root, model, selection, ~prefix)
   | _ => ()
   }
@@ -814,31 +814,33 @@ let make = (
   let readBack = () =>
     root.current
     ->Nullable.toOption
-    ->Option.flatMap(selected)
-    ->Option.forEach(((anchor, focus)) =>
-      if anchor.block == focus.block {
-        let text =
-          Browser.selected()
-          ->Nullable.toOption
-          ->Option.flatMap(s => s->Browser.focusNode->Nullable.toOption)
-          ->Option.flatMap(blockId)
-          ->Option.map(((block, _)) => Browser.plainText(block))
-          ->Option.getOr("")
-        // The model keeps the caret from before the edit: it bounds the
-        // diff, and the marks a typed letter takes hang on it. The DOM's
-        // caret is where the edit leaves it.
-        apply(doc =>
-          Shortcut.input(
-            doc,
-            ~text,
-            ~anchor=anchor.offset,
-            ~focus=focus.offset,
-            ~shortcuts=state.shortcuts,
-            ~mint,
-            ~mintAtom,
+    ->Option.forEach(root =>
+      selected(root)->Option.forEach(((anchor, focus)) =>
+        if anchor.block == focus.block {
+          let text =
+            Browser.selectionIn(root)
+            ->Nullable.toOption
+            ->Option.flatMap(s => s->Browser.focusNode->Nullable.toOption)
+            ->Option.flatMap(blockId)
+            ->Option.map(((block, _)) => Browser.plainText(block))
+            ->Option.getOr("")
+          // The model keeps the caret from before the edit: it bounds the
+          // diff, and the marks a typed letter takes hang on it. The DOM's
+          // caret is where the edit leaves it.
+          apply(
+            doc =>
+              Shortcut.input(
+                doc,
+                ~text,
+                ~anchor=anchor.offset,
+                ~focus=focus.offset,
+                ~shortcuts=state.shortcuts,
+                ~mint,
+                ~mintAtom,
+              ),
           )
-        )
-      }
+        }
+      )
     )
 
   // The model's selection, brought level with the DOM's. A key can arrive
@@ -1115,13 +1117,14 @@ let make = (
       state.focusing = false
       focusRoot()
     }
+    let current = root.current->Nullable.toOption
     switch (
-      root.current->Nullable.toOption,
+      current,
       doc(state).selection,
-      Browser.selected()->Nullable.toOption,
+      current->Option.flatMap(root => Browser.selectionIn(root)->Nullable.toOption),
     ) {
     | (Some(root), Some(model), Some(selection))
-      if Browser.active
+      if Browser.activeIn(root)
       ->Nullable.toOption
       ->Option.map(active => active === root)
       ->Option.getOr(false) =>

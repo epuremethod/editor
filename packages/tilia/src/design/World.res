@@ -304,7 +304,7 @@ let typeInto = (root: Dom.element, written: string) => {
   let removed = old->String.length - suffix - prefix
   let (node, offset) = Browser.pointAt(root, prefix)
   let place = at => {
-    let chosen = Browser.selected()->Nullable.getUnsafe
+    let chosen = Browser.selectionIn(root)->Nullable.getUnsafe
     chosen->Browser.place(node, at, node, at)
     dispatchOnDocument(event("selectionchange", {"bubbles": false}))
   }
@@ -340,7 +340,7 @@ let typeInto = (root: Dom.element, written: string) => {
 // The text of an editor's root with the DOM caret in it, when the caret
 // sits there.
 let caretIn = (root: Dom.element) =>
-  Browser.selected()
+  Browser.selectionIn(root)
   ->Nullable.toOption
   ->Option.flatMap(chosen =>
     chosen->Browser.focusNode->Nullable.toOption->Option.map(node => (chosen, node))

@@ -648,3 +648,23 @@ prefix per editor.
 Costs a `line` branch in `View` and in four `Edit` functions. A line's
 operation example checks also that no reference and no form is left,
 since a line writes neither and the notation alone would not show them.
+
+## 2026-11-06 — An editor reads the focus and the selection from its own tree
+
+maia draws minidoc's blocks inside a shadow root, and there a line took no
+input: Chrome points the document's selection and focus at the shadow
+host, so the view never saw its own caret. `Browser.selectionIn(root)` and
+`Browser.activeIn(root)` read from `root.getRootNode()`: a shadow root's
+own `getSelection()` where Chrome and Electron give one, and its
+`activeElement`. Where a tree has no selection of its own, the document's
+serves. `selectionchange` stays on the document, where Chrome fires it.
+
+Refused: `getComposedRanges`. It reads a selection, but the view also
+places one, and a shadow root's `getSelection()` does both. Refused too:
+a jsdom scenario. jsdom holds no selection inside a shadow root, so it
+could never pass. Chrome proves it instead: every line example runs again
+inside a shadow root, and the Enter example starts with a click, since a
+person's click is what the view must read.
+
+Costs Safari, which gives a shadow root no selection of its own; an
+editor inside one there is untested.

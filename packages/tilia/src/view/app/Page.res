@@ -61,61 +61,103 @@ module App = {
     </main>
 }
 
-// One line of the course, with the same hook. The line keeps its document
-// to itself, so the hook reads its markdown as last written and its caret
-// from the DOM.
+// A plan of lines, as maia's is: each text is a line, and Enter leaves the
+// first half in its line and puts the second in a new line under it,
+// focused at its start. It holds the same hook. A line keeps its document
+// to itself, so the hook reads the markdown each line last wrote, and the
+// caret from the DOM of the tree the lines sit in.
 module LinePage = {
+  type entry = {key: int, markdown: string}
+
   @react.component
-  let make = () => {
-    let (markdown, setMarkdown) = React.useState(() => "")
-    let latest = React.useRef(markdown)
-    let caret = React.useRef(None)
-    let handle: React.ref<Nullable.t<Line.handle>> = React.useRef(Nullable.null)
+  let make = (~scope: Browser.node) => {
+    let (lines, setLines) = React.useState(() => [{key: 0, markdown: ""}])
+    let latest = React.useRef(lines)
+    let next = React.useRef(1)
+    let focusing = React.useRef(None)
+    let handles: React.ref<dict<React.ref<Nullable.t<Line.handle>>>> = React.useRef(Dict.make())
+    let handleOf = (key: int) => {
+      let name = Int.toString(key)
+      switch handles.current->Dict.get(name) {
+      | Some(handle) => handle
+      | None =>
+        let handle = React.createRef()
+        handles.current->Dict.set(name, handle)
+        handle
+      }
+    }
+    let change = (update: array<entry> => array<entry>) => {
+      latest.current = update(latest.current)
+      setLines(_ => latest.current)
+    }
+    let mint = () => {
+      next.current = next.current + 1
+      next.current
+    }
 
     React.useEffect1(() => {
-      switch (caret.current, handle.current->Nullable.toOption) {
-      | (Some(offset), Some({focus})) =>
-        caret.current = None
-        focus(At(offset))
-      | _ => ()
+      switch focusing.current {
+      | Some((key, offset)) =>
+        focusing.current = None
+        handleOf(key).current->Nullable.toOption->Option.forEach(({focus}) => focus(At(offset)))
+      | None => ()
       }
       None
-    }, [markdown])
+    }, [lines])
 
     React.useEffect0(() => {
-      let point = (root, node, offset) =>
-        node
-        ->Nullable.toOption
-        ->Option.filter(node => root->Browser.contains(node))
-        ->Option.map((node): Doc.point => {
-          block: Line.id,
-          offset: Browser.offsetOf(root, node, offset),
-        })
       window->expose({
         load: (source, _, _) => {
           let {doc} = Notation.read(source, ~line=true)
-          let written = Storage.writeLine(doc)
-          latest.current = written
-          caret.current = doc.selection->Option.map(({focus}) => focus.offset)
-          setMarkdown(_ => written)
+          let entries =
+            doc.blocks->Array.map(block => {key: mint(), markdown: View.lineOf(doc, block)})
+          focusing.current =
+            doc.selection->Option.flatMap(({focus}) =>
+              entries
+              ->Array.get(Doc.find(doc, focus.block)->Option.getOr(0))
+              ->Option.map(entry => (entry.key, focus.offset))
+            )
+          change(_ => entries)
         },
         notation: labels => {
-          let doc = Storage.readLine(latest.current, ~id=Line.id)
-          let selection = ReactDOM.querySelector("[data-editor]")->Option.flatMap(root =>
-            Browser.selected()
-            ->Nullable.toOption
-            ->Option.flatMap(
-              chosen =>
-                switch (
-                  point(root, chosen->Browser.anchorNode, chosen->Browser.anchorOffset),
-                  point(root, chosen->Browser.focusNode, chosen->Browser.focusOffset),
-                ) {
-                | (Some(anchor), Some(focus)) => Some({Doc.anchor, focus, pending: []})
-                | _ => None
-                },
+          let roots: array<Browser.node> = scope->Browser.queryAll("[data-editor]")->Browser.listed
+          let blocks =
+            latest.current->Array.mapWithIndex((entry, index) =>
+              Storage.readLine(entry.markdown, ~id=Notation.letter(index)).blocks->Array.getUnsafe(
+                0,
+              )
             )
+          let selection =
+            roots
+            ->Array.mapWithIndex((root, index) => {
+              let point = (node, offset) =>
+                node
+                ->Nullable.toOption
+                ->Option.filter(node => root->Browser.contains(node))
+                ->Option.map(
+                  (node): Doc.point => {
+                    block: Notation.letter(index),
+                    offset: Browser.offsetOf(root, node, offset),
+                  },
+                )
+              Browser.selectionIn(root)
+              ->Nullable.toOption
+              ->Option.flatMap(
+                chosen =>
+                  switch (
+                    point(chosen->Browser.anchorNode, chosen->Browser.anchorOffset),
+                    point(chosen->Browser.focusNode, chosen->Browser.focusOffset),
+                  ) {
+                  | (Some(anchor), Some(focus)) => Some({Doc.anchor, focus, pending: []})
+                  | _ => None
+                  },
+              )
+            })
+            ->Array.findMap(found => found)
+          Notation.write(
+            {blocks, selection, atoms: Dict.make(), uses: [], editing: None, line: true},
+            ~labels,
           )
-          Notation.write({...doc, selection}, ~labels)
         },
         atoms: () => Dict.make(),
         editing: () => Nullable.null,
@@ -124,14 +166,34 @@ module LinePage = {
     })
 
     <main>
-      <Line
-        markdown
-        onChange={written => {
-          latest.current = written
-          setMarkdown(_ => written)
-        }}
-        ref={Some(handle)}
-      />
+      {lines
+      ->Array.map(({key, markdown}) =>
+        <div key={Int.toString(key)}>
+          <Line
+            markdown
+            onChange={written =>
+              change(entries =>
+                entries->Array.map(
+                  entry => entry.key == key ? {...entry, markdown: written} : entry,
+                )
+              )}
+            onEnter={({before, after}) => {
+              let added = mint()
+              focusing.current = Some((added, 0))
+              change(entries =>
+                entries->Array.flatMap(
+                  entry =>
+                    entry.key == key
+                      ? [{...entry, markdown: before}, {key: added, markdown: after}]
+                      : [entry],
+                )
+              )
+            }}
+            ref={Some(handleOf(key))}
+          />
+        </div>
+      )
+      ->React.array}
     </main>
   }
 }
@@ -190,8 +252,26 @@ let sheet = createElement("style")
 sheet->textContent(style)
 head->append(sheet)
 
+@send external attachShadow: (Dom.element, {"mode": string}) => Dom.element = "attachShadow"
+@send external appendChild: (Dom.element, Dom.element) => unit = "appendChild"
+@set external id: (Dom.element, string) => unit = "id"
+
+// At `/?line&shadow` the plan of lines renders inside a shadow root, as a
+// host that keeps its styles apart draws it.
 ReactDOM.querySelector("#root")->Option.forEach(root =>
-  ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(
-    search == "?line" ? <LinePage /> : <App />,
-  )
+  switch search {
+  | "?line" =>
+    ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(
+      <LinePage scope=Browser.document />,
+    )
+  | "?line&shadow" =>
+    let host = createElement("div")
+    host->id("line-host")
+    root->appendChild(host)
+    let shadow = host->attachShadow({"mode": "open"})
+    let container = createElement("div")
+    shadow->appendChild(container)
+    ReactDOM.Client.createRoot(container)->ReactDOM.Client.Root.render(<LinePage scope=shadow />)
+  | _ => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<App />)
+  }
 )

@@ -50,3 +50,14 @@ examples:
     after: |
       The circle
       |are homeomorphic.
+
+  - scenario: a click and enter in a line cut it into the two halves the host receives
+    line: true
+    before: |
+      Prove that **[0, 1]** is compact. Deduce that it is closed.
+    when:
+      - click(Prove that [0, 1] is compact. |Deduce that it is closed.)
+      - enter
+    after: |
+      Prove that **[0, 1]** is compact.
+      |Deduce that it is closed.
