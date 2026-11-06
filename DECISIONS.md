@@ -515,3 +515,39 @@ every host would keep it again.
 
 Costs a document that carries the one before its last shortcut until the
 next input.
+
+## 2026-11-06 — A text with no ids reads back against a base
+
+`Identity.read` takes the section the host last wrote or read, and the
+lines of a text a person or an agent edited. Each line is one block. A
+diff of whole lines matches equal blocks first, anchored on lines found
+once on each side. Within each gap, base blocks and new blocks pair in
+order by likeness. What is left pairs across gaps as moves. Likeness is
+the words two blocks share in order, over the words of the longer block,
+and a pair needs one half. A tie goes to the earlier block. Every other
+block takes a minted id. The host then merges three sections with ids.
+
+Refused: an id in each line of the file. The file is what a person and an
+agent read, and an agent can copy, drop or invent an id, so the read would
+still be needed. Refused: an id by position. A line inserted above shifts
+every id below it, and the merge then doubles words and removes the wrong
+block. Refused: likeness by characters. Prose merges by words. Refused:
+one best matching over all blocks with no order. Most edits keep the
+order, and the order breaks ties.
+
+Costs a block that loses its id when an edit keeps less than half of its
+words, and a block split in three parts with no part holding half of it.
+The merge then sees one block removed and new ones added.
+
+## 2026-11-06 — A closing marker may come with one key after it
+
+A dead key, such as the backtick on US International, arrives with the
+key that ended it, in one input. A closing run may end before the last
+character of the insertion. That character stays after the span.
+
+Refused: a case for composition in the view. The shortcuts see every
+input alike, as the decision of 2026-11-05 says.
+
+Costs nothing on a plain keyboard: a marker typed alone ends the
+insertion.
+

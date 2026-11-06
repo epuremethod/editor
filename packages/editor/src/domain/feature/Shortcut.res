@@ -55,17 +55,22 @@ let heading = first(
 
 let item = first([prefix(~marker="- ", ~form=Item), prefix(~marker="* ", ~form=Item)])
 
-// A closing run of `char` that ends at the caret and an opening run before
-// it, both of `size` and both flanking as the reader's runs do, turn the
-// span between into `kind`. The nearest run that can open decides: of
-// another size, nothing fires, so `**open*` waits for its second star.
-let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> =>
+// A closing run of `char` that ends the insertion and an opening run
+// before it, both of `size` and both flanking as the reader's runs do, turn
+// the span between into `kind`. The nearest run that can open decides: of
+// another size, nothing fires, so `**open*` waits for its second star. A
+// dead key, such as the backtick on US International, arrives with the key
+// that ended it, so one character may follow the closing run and stays
+// after the span.
+let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> => {
+  let last = typed.inserted->String.lastIndexOf(char)
+  let after = typed.inserted->String.length - 1 - last
   switch Doc.block(typed.doc, typed.block) {
-  | Some({content}) if typed.inserted->String.endsWith(char) =>
+  | Some({content}) if last >= 0 && after <= 1 =>
     let text = content.text
     let at = offset => text->String.charAt(offset)
     let code = offset => Runs.has(Runs.at(content, offset), Code)
-    let caret = typed.caret
+    let caret = typed.caret - after
     let rec back = index =>
       index > 0 && at(index - 1) == char && !code(index - 1) ? back(index - 1) : index
     let close = back(caret)
@@ -95,11 +100,12 @@ let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> =>
         ->Array.find(block => block.id == typed.block)
         ->Option.mapOr([], block => Runs.at(block.content, start))
         ->Array.filter(other => other != kind)
-      Some(placed(typed, content, ~caret=end, ~pending))
+      Some(placed(typed, content, ~caret=end + after, ~pending))
     | _ => None
     }
   | _ => None
   }
+}
 
 let bold = first([
   typed => span(typed, ~char="*", ~size=2, ~kind=Bold),

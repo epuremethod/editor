@@ -107,6 +107,20 @@ examples:
     after: |
       The set `U`|
 
+  - scenario: a dead backtick and the space after it make the span code
+    before: |
+      The set \`U|
+    when: input(The set `U` |)
+    after: |
+      The set `U` |
+
+  - scenario: a dead backtick and the letter after it make the span code
+    before: |
+      The sets \`U|
+    when: input(The sets `U`s|)
+    after: |
+      The sets `U`s|
+
   - scenario: a letter typed after a rule is plain
     before: |
       A set is \*\*closed\*|

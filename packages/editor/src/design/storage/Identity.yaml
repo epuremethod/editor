@@ -1,0 +1,194 @@
+feature: Identity
+background:
+  given: a text read against a base
+examples:
+  - scenario: an unchanged text keeps every id
+    base: |
+      @a A topology on a set X is a collection of subsets called open sets.
+      @b The empty set and X itself are open.
+    text: |
+      A topology on a set X is a collection of subsets called open sets.
+      The empty set and X itself are open.
+    read: |
+      @a A topology on a set X is a collection of subsets called open sets.
+      @b The empty set and X itself are open.
+
+  - scenario: a block inserted at the top leaves every id alone
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    text: |
+      A topology on a set X is a collection of subsets called open sets.
+      The empty set and X itself are open.
+      Any union of open sets is open.
+    read: |
+      @c A topology on a set X is a collection of subsets called open sets.
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+
+  - scenario: a block inserted between two others leaves their ids alone
+    base: |
+      @a The empty set and X itself are open.
+      @b Any finite intersection of open sets is open.
+    text: |
+      The empty set and X itself are open.
+      Any union of open sets is open.
+      Any finite intersection of open sets is open.
+    read: |
+      @a The empty set and X itself are open.
+      @c Any union of open sets is open.
+      @b Any finite intersection of open sets is open.
+
+  - scenario: a deleted block takes its id with it
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    text: |
+      The empty set and X itself are open.
+      Any finite intersection of open sets is open.
+    read: |
+      @a The empty set and X itself are open.
+      @c Any finite intersection of open sets is open.
+
+  - scenario: a block with a few words changed keeps its id
+    base: |
+      @a A set is closed when its complement is open.
+      @b Both the empty set and X are closed.
+    text: |
+      A subset of X is closed when its complement in X is open.
+      Both the empty set and X are closed.
+    read: |
+      @a A subset of X is closed when its complement in X is open.
+      @b Both the empty set and X are closed.
+
+  - scenario: a block that changes its form keeps its id
+    base: |
+      @a Compact spaces
+      @b Every closed subset of a compact space is compact.
+    text: |
+      ## Compact spaces
+      Every closed subset of a compact space is compact.
+    read: |
+      @a ## Compact spaces
+      @b Every closed subset of a compact space is compact.
+
+  - scenario: a moved block keeps its id
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    text: |
+      Any finite intersection of open sets is open.
+      The empty set and X itself are open.
+      Any union of open sets is open.
+    read: |
+      @c Any finite intersection of open sets is open.
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+
+  - scenario: a moved block with a word changed keeps its id
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    text: |
+      Any finite intersection of open sets is again open.
+      The empty set and X itself are open.
+      Any union of open sets is open.
+    read: |
+      @c Any finite intersection of open sets is again open.
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+
+  - scenario: a split block keeps its id on the part that holds most of its words
+    base: |
+      @a Proof. Let V be open in Y, so its preimage under f is open in X by continuity.
+    text: |
+      Proof.
+      Let V be open in Y, so its preimage under f is open in X by continuity.
+    read: |
+      @b Proof.
+      @a Let V be open in Y, so its preimage under f is open in X by continuity.
+
+  - scenario: a block split in two equal halves keeps its id on the first
+    base: |
+      @a A set is open. Its complement is closed.
+    text: |
+      A set is open.
+      Its complement is closed.
+    read: |
+      @a A set is open.
+      @b Its complement is closed.
+
+  - scenario: two joined blocks keep the id of the one that gave most of the words
+    base: |
+      @a Theorem.
+      @b A closed subset of a compact space is compact.
+    text: |
+      Theorem. A closed subset of a compact space is compact.
+    read: |
+      @b Theorem. A closed subset of a compact space is compact.
+
+  - scenario: a copied block keeps its id on the first copy
+    base: |
+      @a Every metric space is Hausdorff.
+      @b The converse fails.
+    text: |
+      Every metric space is Hausdorff.
+      The converse fails.
+      Every metric space is Hausdorff.
+    read: |
+      @a Every metric space is Hausdorff.
+      @b The converse fails.
+      @c Every metric space is Hausdorff.
+
+  - scenario: a block rewritten whole takes a new id
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    text: |
+      The empty set and X itself are open.
+      Compactness is a property of the space, not of its embedding.
+    read: |
+      @a The empty set and X itself are open.
+      @c Compactness is a property of the space, not of its embedding.
+
+  - scenario: a paragraph inserted with its empty line leaves the other empty lines their ids
+    base: |
+      @a ## Open sets
+      @b
+      @c A set is open when it is a neighbourhood of each of its points.
+      @d
+      @e ## Closed sets
+    text: |
+      ## Open sets
+
+      A set is open when it is a neighbourhood of each of its points.
+
+      Any union of open sets is open.
+
+      ## Closed sets
+    read: |
+      @a ## Open sets
+      @b
+      @c A set is open when it is a neighbourhood of each of its points.
+      @d
+      @f Any union of open sets is open.
+      @g
+      @e ## Closed sets
+
+  - scenario: the atoms and uses of the base stay on the section read
+    atoms:
+      f2: {format: image, value: ''}
+    uses:
+      f2.src: r42
+    base: |
+      @a An open cover of the unit interval:
+      @b :: {{f2}}
+    text: |
+      A finite open cover of the unit interval:
+      :: {{f2}}
+    read: |
+      @a A finite open cover of the unit interval:
+      @b :: {{f2}}

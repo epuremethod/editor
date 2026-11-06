@@ -290,7 +290,11 @@ writes a section as plain markdown: a paragraph per block, a heading with its
 hashes, a formula between double dollars, and an embed as a fenced block named
 `radif` that carries the row's id, its class and its placement. Block ids stay
 out of the file, so the file a human or an AI edits stays clean. Unpack
-matches the edited text back to ids by diff against the previous pack. A fence
+matches the edited text back to ids by diff against the previous pack:
+`Identity.read` takes the base section and the edited lines, and gives
+each line the id of the base block it was. A block keeps its id through an
+edit that leaves at least half of its words, a move, a split and a join.
+A fence
 with no id names a row that does not exist yet, so unpack mints the row from
 the fence's class and parameters and writes the id back on the next pack.
 
@@ -426,7 +430,9 @@ one fires per input.
 `# `, `## ` and `### ` at the start of a paragraph make a heading, and `- `
 or `* ` an item. A closing `**` or `__` makes bold, `*` or `_` italic, and
 a backtick code, when the two runs flank as the reader's do: the shortcut
-and the reader share one test, so what typing makes, reading keeps. A host
+and the reader share one test, so what typing makes, reading keeps. A dead
+key arrives with the key that ended it, so one character may follow the
+closing run, and it stays after the span. A host
 adds its own shortcuts before or after these, built from `Shortcut.marker`,
 `Shortcut.prefix` and the core's edits.
 
@@ -520,8 +526,9 @@ document holds that the row does not. An act that keeps the block list
 leaves the save to the host; any other act saves at once. A row that lands
 goes through the port's `merge` with the row and the displayed section, and
 the answer is displayed. Shortcuts turn typed markdown, or a host's own
-markers, into the edit they stand for. Two hundred and thirty-three
-scenarios pass with no browser.
+markers, into the edit they stand for. `Identity.read` reads lines that
+hold no ids back into a section, with the ids of the base blocks they
+were. Two hundred and fifty scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -546,7 +553,7 @@ and prev, next and Done for several conflicts. A rule's editor takes a
 read-only flag for a version's atom. Sixty-three scenarios of its own pass
 in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. A hundred and forty-three of
+collaborator whose rows land through the core. A hundred and forty-five of
 the cards run in Chrome through the same fixtures; twenty-six are skipped
 because no key drives them, or because they name shortcuts the dev page
 does not hold. Composition is wired
