@@ -45,6 +45,11 @@ Feature: Live atoms
   file as a new record, and the atom's use `src` becomes that record. The host
   in these scenarios keeps a file as the record with the file's title.
 
+  The `exercise` rule edits its atom in place. Its value is an exercise
+  with a box, such as `- [ ] Prove that [0, 1] is compact.` It draws the box
+  and the text. Opened, the drawing turns into its editor: a checkbox and a
+  field for the text. What happens inside an atom belongs to its rule.
+
   # ── Rules ──────────────────────────────────────────────────────────────
 
   Scenario: A formula's live atom is its value
@@ -640,3 +645,138 @@ Feature: Live atoms
     Then the typed text is
       | atom | format | value | uses    | placement                         |
       | f2   | image  |       | src=r57 | {"float": "left", "width": "50%"} |
+
+  # ── In place ───────────────────────────────────────────────────────────
+
+  Scenario: An atom whose rule edits in place draws its editor where it draws
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    Then atom "e1" draws its editor in place
+
+  Scenario: An atom open in place draws no floater
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    Then no floater is drawn
+
+  Scenario: An atom open in place draws again when its editor closes
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the editor of atom "e1" closes
+    Then atom "e1" draws the exercise "Prove that [0, 1] is compact."
+
+  Scenario: Escape inside an atom open in place closes it
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the person presses "Escape" in the field of atom "e1"
+    Then no editor is open
+
+  Scenario: A mouse down in the text closes an atom open in place
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the person presses the mouse in block "a"
+    Then no editor is open
+
+  Scenario: A mouse down inside an atom open in place is not prevented
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the person presses the mouse in the field of atom "e1"
+    Then the mouse down was not prevented
+
+  Scenario: Typing in an atom open in place changes its value
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the person types "Prove that [0, 1] is closed." in the field of atom "e1"
+    Then the typed text is
+      | atom | format   | value                            | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is closed. |      |
+
+  Scenario: Backspace at the start of a field in an atom open in place leaves the caret in the text
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the person presses "Backspace" at the start of the field of atom "e1"
+    Then the caret is after atom "e1"
+
+  Scenario: A paste inside an atom open in place leaves the blocks alone
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the person pastes "Every closed subset of a compact space is compact." in the field of atom "e1"
+    Then the blocks are
+      | block | text                    |
+      | a     | Exercises for the week: |
+      | b     | :: {{e1}}               |
+
+  Scenario: An arrow key in an atom open in place leaves the caret in the text
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                             | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    When the person clicks atom "e1"
+    And the person presses "ArrowLeft" in the field of atom "e1"
+    Then the caret is after atom "e1"
+
+  Scenario: An atom whose rule edits in a floater still opens it under the atom
+    Given a section
+      | block | text       |
+      | a     | :: {{f2}}║ |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    Then the floater holds the editor of atom "f2"

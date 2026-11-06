@@ -54,6 +54,9 @@ type rule<'v, 'live> = {
   // Called when the atom's id leaves the section, to release what the
   // rule holds for it.
   leave?: atom => unit,
+  // The editor draws where the atom draws, in the text, instead of under
+  // it. What happens inside the atom is then the editor's.
+  inPlace?: bool,
 }
 
 // A change as the section takes it: the value encoded, and the placement
@@ -71,12 +74,14 @@ type held = {
 }
 
 // A rule with its types hidden, so that one dict holds the rules of every
-// format. `parses` says whether a value is one the rule draws, and
-// `editable` whether the rule has its own editor.
+// format. `parses` says whether a value is one the rule draws, `editable`
+// whether the rule has its own editor, and `inPlace` whether that editor
+// draws in the text.
 type t = {
   hold: atom => held,
   parses: JSON.t => bool,
   editable: bool,
+  inPlace: bool,
 }
 
 type box<'live> = {live: option<'live>}
@@ -145,5 +150,6 @@ let make = (rule: rule<'v, 'live>): t => {
     hold,
     parses: value => rule.parse(value)->Result.isOk,
     editable: rule.editor->Option.isSome,
+    inPlace: rule.editor->Option.isSome && rule.inPlace->Option.getOr(false),
   }
 }

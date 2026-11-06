@@ -211,6 +211,158 @@ given1("a section", (on, table: array<array<string>>) => {
     act(onClose)
   })
 
+  // The field of an atom open in place, where the person types.
+  let fieldOf = (id: string) =>
+    switch drawn(id)->querySelector(".exercise__field")->Nullable.toOption {
+    | Some(field) => field
+    | None => panic(`Atom ${id} draws no field in place`)
+    }
+  let pressed = ref(None)
+  on.step("the person presses {string} in the field of atom {string}", (
+    key: string,
+    id: string,
+  ) => {
+    let field = fieldOf(id)
+    act(
+      () =>
+        field->dispatchEvent(
+          keyboardEvent("keydown", {"key": key, "bubbles": true, "cancelable": true}),
+        ),
+    )
+  })
+  on.step("the person presses {string} at the start of the field of atom {string}", (
+    key: string,
+    id: string,
+  ) => {
+    let field = fieldOf(id)
+    field->setSelectionRange(0)
+    act(
+      () =>
+        field->dispatchEvent(
+          keyboardEvent("keydown", {"key": key, "bubbles": true, "cancelable": true}),
+        ),
+    )
+    act(
+      () =>
+        field->dispatchEvent(
+          inputEvent(
+            "beforeinput",
+            {
+              "inputType": "deleteContentBackward",
+              "data": Nullable.null,
+              "bubbles": true,
+              "cancelable": true,
+            },
+          ),
+        ),
+    )
+  })
+  on.step("the person presses the mouse in block {string}", (block: string) => {
+    let (_, container) = settled()
+    switch container->querySelector(`#block-${block}`)->Nullable.toOption {
+    | Some(element) =>
+      act(
+        () =>
+          element->dispatchEvent(
+            cancelableMouseEvent("mousedown", {"bubbles": true, "cancelable": true}),
+          ),
+      )
+    | None => panic(`No block ${block} is drawn`)
+    }
+  })
+  on.step("the person presses the mouse in the field of atom {string}", (id: string) => {
+    let down = cancelableMouseEvent("mousedown", {"bubbles": true, "cancelable": true})
+    let field = fieldOf(id)
+    act(() => field->dispatchEvent(down))
+    pressed := Some(down)
+  })
+  on.step("the mouse down was not prevented", () =>
+    expect(pressed.contents->Option.map(defaultPrevented)).toEqual(Some(false))
+  )
+  on.step("the person types {string} in the field of atom {string}", (text: string, id: string) => {
+    let field = fieldOf(id)
+    act(
+      () =>
+        field->dispatchEvent(
+          inputEvent(
+            "beforeinput",
+            {
+              "inputType": "insertText",
+              "data": Nullable.make(text),
+              "bubbles": true,
+              "cancelable": true,
+            },
+          ),
+        ),
+    )
+    act(
+      () => {
+        field->writeValue(text)
+        field->dispatchEvent(event("input", {"bubbles": true}))
+      },
+    )
+  })
+  on.step("the person pastes {string} in the field of atom {string}", (
+    text: string,
+    id: string,
+  ) => {
+    let field = fieldOf(id)
+    let transfer = {getData: _ => text}
+    let paste = event("paste", {"bubbles": true})
+    paste->defineClipboard({"value": transfer})
+    let before = inputEvent(
+      "beforeinput",
+      {
+        "inputType": "insertFromPaste",
+        "data": Nullable.null,
+        "bubbles": true,
+        "cancelable": true,
+      },
+    )
+    before->defineTransfer({"value": transfer})
+    act(() => field->dispatchEvent(paste))
+    act(() => field->dispatchEvent(before))
+  })
+  on.step("the person selects the text in the field of atom {string}", (id: string) => {
+    let field = fieldOf(id)
+    act(
+      () => {
+        selection()->selectAllChildren(field)
+        dispatchOnDocument(event("selectionchange", {"bubbles": false}))
+      },
+    )
+  })
+  on.step("atom {string} draws its editor in place", (id: string) =>
+    expect(drawn(id)->querySelector(".exercise--editing")->Nullable.toOption->Option.isSome).toBe(
+      true,
+    )
+  )
+  on.step("atom {string} draws the exercise {string}", (id: string, text: string) =>
+    expect(
+      drawn(id)
+      ->querySelector(".exercise:not(.exercise--editing) .exercise__text")
+      ->Nullable.toOption
+      ->Option.map(textContent),
+    ).toEqual(Some(text))
+  )
+  on.step("no floater is drawn", () => {
+    let (_, container) = settled()
+    expect(container->querySelector(".widget")->Nullable.toOption->Option.isSome).toBe(false)
+  })
+  on.step("the floater holds the editor of atom {string}", (id: string) => {
+    let (state, container) = settled()
+    if state.editor != Some(id) {
+      panic(`The editor of atom ${id} is not open`)
+    }
+    expect(container->querySelector(".widget .placement")->Nullable.toOption->Option.isSome).toBe(
+      true,
+    )
+  })
+  on.step("the blocks are", (table: array<array<string>>) => {
+    let (state, _) = settled()
+    expect(Typed.shown(state.live.typed).blocks).toEqual(blocksOf(table))
+  })
+
   on.step("the live atoms are", (table: array<array<string>>) => {
     let (state, _) = settled()
     let shownOf = (id: string) =>

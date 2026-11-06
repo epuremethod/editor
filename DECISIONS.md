@@ -551,3 +551,22 @@ input alike, as the decision of 2026-11-05 says.
 Costs nothing on a plain keyboard: a marker typed alone ends the
 insertion.
 
+## 2026-11-06 — A rule may edit its atom in place
+
+A rule sets `inPlace` to draw its editor where its atom draws, in the
+text, instead of in a floater under it. The atom's element keeps its
+`data-ref`, and an event whose target lies inside an atom is the rule's:
+the root reads nothing back, deletes nothing and moves no caret for it. A
+mouse down inside an atom open in place is not prevented. Escape inside
+it, the rule's close, or a mouse down in the text outside it closes it.
+
+Refused: an `onChange` on `render`. Every rule would carry editing in its
+drawing. Refused: stopping propagation inside the rule's editor. React
+handles events at its root, so the editor's own handlers would stop too.
+Refused: a guard on `selectionchange`. A DOM position inside an atom maps
+to the atom's end, where opening it put the model's caret, so a selection
+in the atom moves nothing.
+
+Costs a rule whose editor takes a first click to draw and a second to
+focus a field, unless the editor focuses itself.
+

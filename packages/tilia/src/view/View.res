@@ -401,16 +401,18 @@ module Atom = {
     ~live: Live.t,
     ~display: bool,
     ~onOpen: Doc.id => unit,
+    ~opened: option<React.element>=?,
     ~version: option<Conflict.which>=?,
   ) => {
     TiliaReact.useTilia()
-    let drawn = switch live.atoms->Dict.get(id) {
-    | Some(atom) =>
+    let drawn = switch (opened, live.atoms->Dict.get(id)) {
+    | (Some(editor), _) => editor
+    | (None, Some(atom)) =>
       switch live.live->Dict.get(id) {
       | Some(held) => held.draw(~display)
       | None => <span className="atom__missing"> {React.string(atom.format)} </span>
       }
-    | None => <span className="atom__missing"> {React.string(text)} </span>
+    | (None, None) => <span className="atom__missing"> {React.string(text)} </span>
     }
     // The data attributes are set on the node: JSX types no `data-` prop.
     // A version's atom takes other names, so that nothing looking for the
@@ -438,10 +440,12 @@ module Atom = {
         className={display ? "atom atom--display" : "atom"}
         contentEditable=false
         ref=tagged
-        onMouseDown={event => {
-          ReactEvent.Mouse.preventDefault(event)
-          onOpen(id)
-        }}
+        onMouseDown={event =>
+          // An atom open in place leaves its mouse down to its editor.
+          if opened == None {
+            ReactEvent.Mouse.preventDefault(event)
+            onOpen(id)
+          }}
       >
         {drawn}
       </span>
@@ -459,6 +463,7 @@ module Block = {
     ~block: Doc.block,
     ~live: Live.t,
     ~onOpen: Doc.id => unit,
+    ~opened: Doc.id => option<React.element>=_ => None,
     ~version: option<Conflict.which>=?,
   ) => {
     let pieces = Runs.segments(block.content)
@@ -478,7 +483,16 @@ module Block = {
               }
             )
             let core = switch reference {
-            | Some(ref) => <Atom id=ref text live display={block.form == Display} onOpen ?version />
+            | Some(ref) =>
+              <Atom
+                id=ref
+                text
+                live
+                display={block.form == Display}
+                onOpen
+                opened=?{opened(ref)}
+                ?version
+              />
             | None => React.string(text)
             }
             <React.Fragment key={Int.toString(index)}>
@@ -707,6 +721,46 @@ let make = (
       root->Browser.focusStill
     })
 
+  // Whether an atom's rule edits it in place.
+  let inPlace = (id: Doc.id) =>
+    doc(state).atoms
+    ->Dict.get(id)
+    ->Option.flatMap(atom => state.live.rules->Dict.get(atom.format))
+    ->Option.mapOr(false, rule => rule.inPlace)
+
+  // The atom open in place, if one is.
+  let openInPlace = () => state.editor->Option.filter(inPlace)
+
+  // Closes the atom's editor and gives the text back its caret, after the
+  // atom, where opening it put the model's.
+  let closeEditor = () => {
+    state.editor = None
+    focusRoot()
+  }
+
+  // What a rule's editor changes, applied to the atom.
+  let changes = (id: Doc.id) =>
+    (change: Rule.edit) =>
+      apply(doc => {
+        let doc = change.value->Option.mapOr(doc, value => Edit.value(doc, ~id, ~value))
+        let doc = change.placement->Option.mapOr(doc, placement => Edit.place(doc, ~id, ~placement))
+        change.uses
+        ->Option.getOr(Dict.make())
+        ->Dict.toArray
+        ->Array.reduce(doc, (doc, (key, row)) => Edit.use(doc, ~key, ~row))
+      })
+
+  // The editor of the atom open in place, which draws where the atom draws.
+  let opened = (id: Doc.id) =>
+    switch openInPlace() {
+    | Some(current) if current == id =>
+      state.live.live
+      ->Dict.get(id)
+      ->Option.flatMap(held => held.editor)
+      ->Option.map(editor => editor(~readonly=false, ~onChange=changes(id), ~onClose=closeEditor))
+    | _ => None
+    }
+
   // Leaves the box by an act and gives the editor back its caret.
   let leaveBy = (act: Doc.t => Doc.t) => {
     apply(act)
@@ -853,7 +907,7 @@ let make = (
       readBack()
     }
 
-  let onKeyDown = (event: ReactEvent.Keyboard.t) => {
+  let onTextKeyDown = (event: ReactEvent.Keyboard.t) => {
     sync()
     let plain =
       !(event->ReactEvent.Keyboard.shiftKey) &&
@@ -914,14 +968,47 @@ let make = (
     }
   }
 
+  // A key inside an atom is its rule's, but Escape closes an atom open in
+  // place.
+  let onKeyDown = (event: ReactEvent.Keyboard.t) =>
+    switch event->Browser.keyTarget->Nullable.toOption->Option.flatMap(Browser.refAround) {
+    | Some(id) =>
+      if event->ReactEvent.Keyboard.key == "Escape" && openInPlace() == Some(id) {
+        event->ReactEvent.Keyboard.preventDefault
+        closeEditor()
+      }
+    | None => onTextKeyDown(event)
+    }
+
+  // A mouse down in the text closes the atom open in place, and the
+  // browser places the caret.
+  let onMouseDown = (event: ReactEvent.Mouse.t) =>
+    switch openInPlace() {
+    | Some(id)
+      if event->Browser.mouseTarget->Nullable.toOption->Option.flatMap(Browser.refAround) !=
+        Some(id) =>
+      state.editor = None
+    | _ => ()
+    }
+
+  // An event inside an atom is its rule's.
+  let outsideAtoms = (handler, event) =>
+    switch event->Browser.target->Nullable.toOption->Option.flatMap(Browser.refAround) {
+    | Some(_) => ()
+    | None => handler(event)
+    }
+
   // The native listeners: `beforeinput` has no faithful React event.
   React.useEffect0(() => {
     switch root.current->Nullable.toOption {
     | None => None
     | Some(node) =>
-      node->Browser.on("beforeinput", onBeforeInput)
-      node->Browser.on("input", onInput)
-      node->Browser.on("paste", onPaste)
+      let beforeInput = event => outsideAtoms(onBeforeInput, event)
+      let input = event => outsideAtoms(onInput, event)
+      let paste = event => outsideAtoms(onPaste, event)
+      node->Browser.on("beforeinput", beforeInput)
+      node->Browser.on("input", input)
+      node->Browser.on("paste", paste)
       let onSelection = _ =>
         switch root.current->Nullable.toOption {
         | Some(root) if !state.composing =>
@@ -936,9 +1023,9 @@ let make = (
       Browser.listen("selectionchange", onSelection)
       Some(
         () => {
-          node->Browser.off("beforeinput", onBeforeInput)
-          node->Browser.off("input", onInput)
-          node->Browser.off("paste", onPaste)
+          node->Browser.off("beforeinput", beforeInput)
+          node->Browser.off("input", input)
+          node->Browser.off("paste", paste)
           Browser.unlisten("selectionchange", onSelection)
         },
       )
@@ -1007,31 +1094,15 @@ let make = (
   }
 
   let editor = switch state.editor {
-  | Some(id) =>
+  | Some(id) if !inPlace(id) =>
     switch state.live.live->Dict.get(id)->Option.flatMap(held => held.editor) {
     | Some(editor) =>
       <Floater key=id anchor={anchorOf(id)} className="widget">
-        {editor(
-          ~readonly=false,
-          ~onChange=change =>
-            apply(doc => {
-              let doc = change.value->Option.mapOr(doc, value => Edit.value(doc, ~id, ~value))
-              let doc =
-                change.placement->Option.mapOr(doc, placement => Edit.place(doc, ~id, ~placement))
-              change.uses
-              ->Option.getOr(Dict.make())
-              ->Dict.toArray
-              ->Array.reduce(doc, (doc, (key, row)) => Edit.use(doc, ~key, ~row))
-            }),
-          ~onClose=() => {
-            state.editor = None
-            focusRoot()
-          },
-        )}
+        {editor(~readonly=false, ~onChange=changes(id), ~onClose=closeEditor)}
       </Floater>
     | _ => React.null
     }
-  | None => React.null
+  | _ => React.null
   }
 
   // An atom of a version, opened from its versions: its rule's editor
@@ -1196,6 +1267,7 @@ let make = (
       contentEditable=true
       suppressContentEditableWarning=true
       onKeyDown
+      onMouseDown
       onCompositionStart={_ => state.composing = true}
       onCompositionEnd={_ => {
         state.composing = false
@@ -1218,6 +1290,7 @@ let make = (
                 block
                 live=state.live
                 onOpen=open_
+                opened
               />
               {lacking(Some(block.id), ~list)}
             </React.Fragment>

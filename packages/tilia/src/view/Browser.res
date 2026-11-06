@@ -72,6 +72,14 @@ let atomAround = (node: node) =>
     element->closest("[data-atom]")->Nullable.toOption
   )
 
+// The id of the atom a node sits inside, if any.
+let refAround = (node: node) =>
+  atomAround(node)->Option.flatMap(atom => atom->attribute("data-ref")->Nullable.toOption)
+
+@get external target: event => Nullable.t<node> = "target"
+@get external keyTarget: ReactEvent.Keyboard.t => Nullable.t<node> = "target"
+@get external mouseTarget: ReactEvent.Mouse.t => Nullable.t<node> = "target"
+
 // Every unit of text under a node, in document order: a text node or an
 // atom, never the nodes an atom draws.
 let rec units = (node: node): array<node> =>

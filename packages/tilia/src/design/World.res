@@ -2,7 +2,7 @@
 // React bindings, the notation of their tables, and the host's rules. The
 // image rule runs over a fake loader that reads a tilia table of records
 // and remembers each run, and a fake host that keeps a file as the record
-// with the file's title.
+// with the file's title. The exercise rule edits its atom in place.
 
 open EpureVitest
 open Editor
@@ -29,6 +29,43 @@ open Editor
 @val @scope("Object")
 external defineFiles: (Dom.element, @as("files") _, {"value": array<Browser.file>}) => unit =
   "defineProperty"
+@new
+external cancelableMouseEvent: (string, {"bubbles": bool, "cancelable": bool}) => Dom.event =
+  "MouseEvent"
+@new
+external keyboardEvent: (
+  string,
+  {"key": string, "bubbles": bool, "cancelable": bool},
+) => Dom.event = "KeyboardEvent"
+@new
+external inputEvent: (
+  string,
+  {"inputType": string, "data": Nullable.t<string>, "bubbles": bool, "cancelable": bool},
+) => Dom.event = "InputEvent"
+type transfer = {getData: string => string}
+@val @scope("Object")
+external defineTransfer: (Dom.event, @as("dataTransfer") _, {"value": transfer}) => unit =
+  "defineProperty"
+@val @scope("Object")
+external defineClipboard: (Dom.event, @as("clipboardData") _, {"value": transfer}) => unit =
+  "defineProperty"
+@get external defaultPrevented: Dom.event => bool = "defaultPrevented"
+@set external setSelectionRange: (Dom.element, int) => unit = "selectionStart"
+@val @scope("document") external dispatchOnDocument: Dom.event => unit = "dispatchEvent"
+type selection
+@val @scope("document") external selection: unit => selection = "getSelection"
+@send external selectAllChildren: (selection, Dom.element) => unit = "selectAllChildren"
+
+// A field's value written as the browser writes it, past React's own
+// setter, so that React sees the input that follows as a change.
+type setter
+type descriptor = {set: setter}
+@val @scope("Object") external prototypeOf: Dom.element => {..} = "getPrototypeOf"
+@val @scope("Object")
+external descriptorOf: ({..}, @as("value") _) => descriptor = "getOwnPropertyDescriptor"
+@send external callSetter: (setter, Dom.element, string) => unit = "call"
+let writeValue = (field: Dom.element, value: string) =>
+  descriptorOf(prototypeOf(field)).set->callSetter(field, value)
 
 type blockRow = {block: string, text: string}
 type atomRow = {atom: string, format: string, value: string, uses?: string, placement?: string}
@@ -214,7 +251,49 @@ let rules = (
       }
     },
   })
-  Dict.fromArray([("latex", latex), ("image", image)])
+  // An exercise with its box, `- [ ] text` or `- [x] text`, edited in place:
+  // opened, the drawing turns into a checkbox and a field for its text.
+  let exercise = Rule.make({
+    parse: value =>
+      switch value {
+      | String(text) if text->String.startsWith("- [ ] ") =>
+        Ok((false, text->String.slice(~start=6)))
+      | String(text) if text->String.startsWith("- [x] ") =>
+        Ok((true, text->String.slice(~start=6)))
+      | _ => Error("An exercise starts with - [ ] or - [x]")
+      },
+    encode: ((done, text)) => String((done ? "- [x] " : "- [ ] ") ++ text),
+    first: (_, value) => value,
+    inPlace: true,
+    render: (_, ~value as (done, text), ~placement as _, ~display as _) =>
+      <span className="exercise">
+        <span className="exercise__box"> {React.string(done ? "☑ " : "☐ ")} </span>
+        <span className="exercise__text"> {React.string(text)} </span>
+      </span>,
+    editor: (_, _, ~value as (done, text), ~placement as _, ~readonly, ~onChange, ~onClose) => {
+      opened :=
+        Some((
+          change => change.value->Option.forEach(text => onChange({value: (done, text)})),
+          onClose,
+        ))
+      <span className="exercise exercise--editing">
+        <input
+          type_="checkbox"
+          className="exercise__check"
+          checked=done
+          readOnly=readonly
+          onChange={_ => onChange({value: (!done, text)})}
+        />
+        <input
+          className="exercise__field"
+          value=text
+          readOnly=readonly
+          onChange={event => onChange({value: (done, ReactEvent.Form.target(event)["value"])})}
+        />
+      </span>
+    },
+  })
+  Dict.fromArray([("latex", latex), ("image", image), ("exercise", exercise)])
 }
 
 // The section a scenario gives, in the notation, with its caret.

@@ -550,8 +550,11 @@ above each entry that differs, read-only and drawn as the editor draws
 the entry, with "removed" where a version lacks it, markers where two
 versions are equal, a merge button where the host's merge offers a value,
 and prev, next and Done for several conflicts. A rule's editor takes a
-read-only flag for a version's atom. Sixty-three scenarios of its own pass
-in jsdom. The Demo page of this site is that editor over the
+read-only flag for a version's atom. A rule may edit its atom in place:
+opened, its editor draws where the atom draws, with no floater, and an
+input, a paste, a key or a mouse down inside an atom is the rule's. Escape
+inside it, the rule's close, or a mouse down in the text closes it.
+Seventy-four scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. A hundred and forty-five of
 the cards run in Chrome through the same fixtures; twenty-six are skipped
