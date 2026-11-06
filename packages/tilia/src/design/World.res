@@ -199,7 +199,7 @@ type paned = (option<Rule.change<string> => unit>, unit => unit)
 // holds the callbacks of the pane last drawn.
 let rules = (~records: dict<record>, ~paned: ref<option<paned>>) => {
   let latex = Rule.make({
-    data: {parse: Rule.string, encode: text => String(text)},
+    data: {parse: Rule.string, encode: text => String(text), merge: Merge.text},
     view: {
       render: ({value}: Rule.shown<string>) =>
         <span className="math"> {React.string(value)} </span>,

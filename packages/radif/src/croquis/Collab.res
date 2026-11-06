@@ -175,7 +175,7 @@ type katexOptions = {displayMode: bool, throwOnError: bool}
 @module("katex") external renderToString: (string, katexOptions) => string = "renderToString"
 
 let latex = TiliaEditor.Rule.make({
-  data: {parse: TiliaEditor.Rule.string, encode: text => String(text)},
+  data: {parse: TiliaEditor.Rule.string, encode: text => String(text), merge: Sections.prose},
   view: {
     render: ({value, display}: TiliaEditor.Rule.shown<string>) =>
       <span
@@ -447,6 +447,7 @@ let open_ = async (token: string) => {
     kv: indexed.kv,
     blobs: indexed.blobs,
     cache: indexed.cache,
+    merges: Sections.merges(~rules=Dict.fromArray([("latex", latex)])),
   })
   let binding = RadifTilia.make(~client, ~clock=SystemClock.make())
   page.browse = Some(Browse.make(~actor=client.actor, ~binding))
@@ -633,7 +634,7 @@ module Editor = {
         state=opened.opened.state
         storage=opened.opened.storage
         paste=opened.images.paste
-        merge=Sections.merging
+        merge={Sections.merging(~rules=opened.opened.state.live.rules)}
         onDone={() =>
           Sections.done(opened.opened)
           ->Promise.catch(error => {

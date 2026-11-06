@@ -32,11 +32,30 @@ let string = (value: JSON.t): result<string, string> =>
 // uses by key, or any of them.
 type change<'v> = {value?: 'v, placement?: Placement.t, uses?: dict<string>}
 
-// What a rule knows of its value, with no drawing in it.
+// What a rule knows of its value, with no drawing in it. `merge` takes a
+// value both sides changed differently; without it, such a value
+// conflicts.
 type data<'v> = {
   parse: JSON.t => result<'v, string>,
   encode: 'v => JSON.t,
+  merge?: (~original: 'v, ~local: 'v, ~remote: 'v) => Merge.merged<'v>,
 }
+
+// A rule's merge on stored values. A value the rule refuses conflicts.
+type merger = (~original: JSON.t, ~local: JSON.t, ~remote: JSON.t) => Merge.merged<JSON.t>
+
+let merger = (data: data<'v>): option<merger> =>
+  data.merge->Option.map(merge =>
+    (~original, ~local, ~remote) =>
+      switch (data.parse(original), data.parse(local), data.parse(remote)) {
+      | (Ok(original), Ok(local), Ok(remote)) =>
+        switch merge(~original, ~local, ~remote) {
+        | Merged(value) => Merge.Merged(data.encode(value))
+        | Conflict => Conflict
+        }
+      | _ => Conflict
+      }
+  )
 
 // The props of a rule's drawing.
 type shown<'v> = {atom: atom, value: 'v, placement: Placement.t, display: bool}
@@ -77,10 +96,11 @@ type rule<'v> = {data: data<'v>, view: view<'v>}
 type edit = {value?: JSON.t, placement?: dict<JSON.t>, uses?: dict<string>}
 
 // A rule with its type hidden, so that one dict holds the rules of every
-// format. `editor` and `pane` answer nothing when the rule has none, or
-// refuses the atom's value.
+// format. `merge` is missing when the rule has none. `editor` and `pane`
+// answer nothing when the rule has none, or refuses the atom's value.
 type t = {
   parses: JSON.t => bool,
+  merge: option<merger>,
   editable: bool,
   paned: bool,
   render: (atom, ~display: bool) => React.element,
@@ -106,6 +126,7 @@ let make = (rule: rule<'v>): t => {
   let parsed = (atom: atom) => rule.data.parse(atom.value)->Result.mapOr(None, value => Some(value))
   {
     parses: value => rule.data.parse(value)->Result.isOk,
+    merge: merger(rule.data),
     editable: rule.view.editor->Option.isSome,
     paned: rule.view.pane->Option.isSome,
     render: (atom, ~display) =>

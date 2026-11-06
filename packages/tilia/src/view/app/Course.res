@@ -81,7 +81,7 @@ let textOf = (value: JSON.t) =>
   }
 
 let latex = Rule.make({
-  data: {parse: Rule.string, encode: text => String(text)},
+  data: {parse: Rule.string, encode: text => String(text), merge: Merge.text},
   view: {
     render: ({value, display}: Rule.shown<string>) =>
       <span
@@ -121,44 +121,13 @@ let rules = Dict.fromArray([("latex", latex), ("video", video)])
 
 let shown = Tilia.tilia({last: ""})
 
-// One side's change to a text: the span of the base it replaces, and what
-// it puts there.
-type change = {start: int, stop: int, text: string}
-
-let change = (base: string, side: string) => {
-  let size = Math.Int.min(base->String.length, side->String.length)
-  let prefix = Edit.commonPrefix(base, side, ~max=size)
-  let suffix = Edit.commonSuffix(base, side, ~max=size - prefix)
-  {
-    start: prefix,
-    stop: base->String.length - suffix,
-    text: side->String.slice(~start=prefix, ~end=side->String.length - suffix),
-  }
-}
-
-// A text both sides changed: two changes that do not overlap both land, and
-// the reader's text stands otherwise. Two insertions at one place land the
-// reader's first. A stand-in for radif's merge, word by word, until the demo
-// can take it.
-let text = (~base: string, ~local: string, ~remote: string) =>
-  if local == base {
-    remote
-  } else if remote == base || remote == local {
-    local
-  } else {
-    let mine = change(base, local)
-    let theirs = change(base, remote)
-    if mine.start < theirs.stop && theirs.start < mine.stop {
-      local
-    } else {
-      let (first, second) =
-        (theirs.start, theirs.stop) < (mine.start, mine.stop) ? (theirs, mine) : (mine, theirs)
-      base->String.slice(~start=0, ~end=first.start) ++
-      first.text ++
-      base->String.slice(~start=first.stop, ~end=second.start) ++
-      second.text ++
-      base->String.slice(~start=second.stop)
-    }
+// A text both sides changed: two changes that do not overlap both land,
+// and the reader's text stands otherwise. A stand-in for radif's merge
+// until the demo can take it.
+let text = (~base, ~local, ~remote) =>
+  switch Merge.text(~original=base, ~local, ~remote) {
+  | Merged(text) => text
+  | Conflict => local
   }
 
 // The host's merge: a block both sides changed merges its text, and so does

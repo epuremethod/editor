@@ -91,20 +91,45 @@ let merge = (~base: Section.t, ~local: Section.t, ~remote: Section.t): Section.t
 
 // ── the conflicts ───────────────────────────────────────────────────────
 
-// One value whole: a side that changed alone wins, and two different
-// changes conflict.
-let whole = (~original, ~local, ~current): TiliaEditor.Conflict.merged<'v> =>
-  if local == original || local == current {
-    Merged(current)
-  } else if current == original {
-    Merged(local)
-  } else {
-    Conflict
+// Radif's word merge, as the merge of a rule's data.
+let prose = (~original, ~local, ~remote): TiliaEditor.Merge.merged<string> =>
+  switch Merge.prose(~original, ~local, ~remote) {
+  | Merged(text) => Merged(text)
+  | Clash => Conflict
   }
 
-// A block that all three hold merges its words through radif. Any other
-// block, and every atom, merges whole.
-let merging: TiliaEditor.Conflict.merge = {
+let custom = (merge: TiliaEditor.Rule.merger): Merge.custom =>
+  (~original, ~local, ~remote) =>
+    switch merge(~original, ~local, ~remote) {
+    | Merged(value) => Merged(value)
+    | Conflict => Clash
+    }
+
+// The placement as radif stores it: a JSON object in the format
+// `placement`.
+let placement: TiliaEditor.Rule.merger = (~original, ~local, ~remote) =>
+  switch (original, local, remote) {
+  | (Object(original), Object(local), Object(remote)) =>
+    switch TiliaEditor.Merge.placement(~original, ~local, ~remote) {
+    | Merged(placement) => Merged(Object(placement))
+    | Conflict => Conflict
+    }
+  | _ => Conflict
+  }
+
+// The merges radif runs on a row that lands: one for each format whose
+// rule has one, and the placement's.
+let merges = (~rules: dict<TiliaEditor.Rule.t>): dict<Merge.custom> =>
+  rules
+  ->Dict.toArray
+  ->Array.filterMap(((format, rule)) => rule.merge->Option.map(merge => (format, custom(merge))))
+  ->Array.concat([("placement", custom(placement))])
+  ->Dict.fromArray
+
+// The merge a merge button writes: a block that all three hold merges its
+// words through radif, any other block merges whole, and an atom merges as
+// radif merges it, through the same rules.
+let merging = (~rules): TiliaEditor.Conflict.merge => {
   block: (~original, ~local, ~current) =>
     switch (original, local, current) {
     | (Some(original), Some(mine), Some(remote)) =>
@@ -112,9 +137,9 @@ let merging: TiliaEditor.Conflict.merge = {
       | Merged(text) => Merged(Some(text))
       | Clash => Conflict
       }
-    | _ => whole(~original, ~local, ~current)
+    | _ => TiliaEditor.Merge.whole(~original, ~local, ~remote=current)
     },
-  atom: (~original, ~local, ~current) => whole(~original, ~local, ~current),
+  atom: TiliaEditor.Conflict.atom(~rules),
 }
 
 let conflictsOf = (binding: RadifTilia.t, id) =>

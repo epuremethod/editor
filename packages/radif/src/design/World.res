@@ -187,6 +187,15 @@ let remembered = () => {
   cache: MemoryBlobs.make().blobs,
 }
 
+// The formula's rule: its text, drawn as it is, merged word by word.
+let latex = TiliaEditor.Rule.make({
+  data: {parse: TiliaEditor.Rule.string, encode: text => String(text), merge: Sections.prose},
+  view: {
+    render: ({value}: TiliaEditor.Rule.shown<string>) =>
+      <span className="math"> {React.string(value)} </span>,
+  },
+})
+
 let opens = async (~network=?, ~memory=remembered()) => {
   let {base, session} = inject("radif")
   let client = await Client.make({
@@ -195,6 +204,7 @@ let opens = async (~network=?, ~memory=remembered()) => {
     kv: memory.kv,
     blobs: memory.blobs,
     cache: memory.cache,
+    merges: Sections.merges(~rules=Dict.fromArray([("latex", latex)])),
     ?network,
   })
   let binding = RadifTilia.make(~client, ~clock=SystemClock.make())
@@ -245,28 +255,30 @@ let shownValue = (value: JSON.t) =>
   | other => JSON.stringify(other)
   }
 
-// A placement as a table writes it: a JSON object, `{"width": "50%"}`.
+// A placement as a table or a step writes it: a JSON object,
+// `{"width": "50%"}`, or pairs, `float=right, width=50%`, where a whole
+// number is a number.
 let placementOf = (written: string): dict<JSON.t> =>
-  switch written {
-  | "" => Dict.make()
-  | written =>
+  switch written->String.startsWith("{") {
+  | true =>
     switch JSON.parseOrThrow(written) {
     | Object(placement) => placement
     | _ => raise(`A placement is a JSON object, not ${written}`)
     }
+  | false =>
+    pairsOf(written)
+    ->Array.map(((key, value)) => (
+      key,
+      switch Int.fromString(value) {
+      | Some(number) if Int.toString(number) == value => JSON.Number(Int.toFloat(number))
+      | _ => JSON.String(value)
+      },
+    ))
+    ->Dict.fromArray
   }
 
 let sorted = (entries: dict<'a>) =>
   entries->Dict.toArray->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
-
-// The formula's rule: its text, drawn as it is.
-let latex = TiliaEditor.Rule.make({
-  data: {parse: TiliaEditor.Rule.string, encode: text => String(text)},
-  view: {
-    render: ({value}: TiliaEditor.Rule.shown<string>) =>
-      <span className="math"> {React.string(value)} </span>,
-  },
-})
 
 @new external encoder: unit => {"encode": string => Uint8Array.t} = "TextEncoder"
 @new external blob: (array<Uint8Array.t>, {"type": string}) => Blobs.blob = "Blob"

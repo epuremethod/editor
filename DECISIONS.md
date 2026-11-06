@@ -595,3 +595,29 @@ editor. An editor may need Escape for itself.
 
 Costs a binding that counts holders and waits one tick before it lets a
 row go, so that an atom drawn again does not load its image again.
+
+
+## 2026-11-06 — A rule's data merges its value, and an atom merges as radif's compound
+
+A rule's `data` may give `merge`, over the rule's own type, answering a
+merged value or a conflict. A value the rule refuses conflicts. Tilia
+merges a placement field by field. `Conflict.atom` merges an atom over
+the rules exactly as radif merges its compound: a part both sides changed
+goes to its merge, a part one side changed is taken only when it is the
+one part that differs, and the uses merge by key. The binding gives radif
+the same merges by format, only for rules that have one, and the
+placement's. The merge button applies what radif would have merged for
+one entry, never more.
+
+Refused: radif merging a compound part by part. A compound's parts belong
+together, as a price and its currency do. Refused: a button that merges
+an atom part by part. A merge that could be made should be made by radif
+as the row lands, and one radif refuses should not come back as a click.
+Refused: registering every format with a merge that always conflicts.
+Radif would then take a one-sided change to a part that tilia calls not
+mergeable. Refused: a merge that needs the view. Radif's client is made
+before any view, so the merge comes from data alone.
+
+Costs a conflict when one person fixes a formula and another moves it,
+though the two do not depend on each other. Only the app knows that, and
+it has no way yet to say so to radif.

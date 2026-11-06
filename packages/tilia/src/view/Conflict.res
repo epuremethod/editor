@@ -8,7 +8,7 @@ open Editor
 
 type t = {original: Section.t, local: Section.t}
 
-type merged<'v> = Merged('v) | Conflict
+type merged<'v> = Merge.merged<'v> = Merged('v) | Conflict
 
 // An atom as a version holds it: the atom, and its uses by key. A use
 // belongs to its atom, so a use that differs is a difference of the atom.
@@ -33,6 +33,108 @@ let none: merge = {
   block: (~original as _, ~local as _, ~current as _) => Conflict,
   atom: (~original as _, ~local as _, ~current as _) => Conflict,
 }
+
+// One part of an atom changed on both sides, as radif merges a part of a
+// compound: equal sides agree; a part with no merge conflicts; a part one
+// side changed is taken only when it is the one part that differs; and a
+// part both sides changed goes to its merge.
+let part = (~was, ~mine, ~theirs, ~differ, ~merge) =>
+  if mine == theirs {
+    Merged(mine)
+  } else {
+    switch merge {
+    | None => Conflict
+    | Some(_) if mine == was || theirs == was =>
+      differ == 1 ? Merged(mine == was ? theirs : mine) : Conflict
+    | Some(merge) => merge(~original=was, ~local=mine, ~remote=theirs)
+    }
+  }
+
+// The merge of an atom over the host's rules, as radif merges it. The
+// atom's value and placement are one compound, merged whole but for its
+// parts: the value by its rule's merge when the three hold one format, and
+// the placement field by field. The uses are entries of their own, each
+// merged whole by its key.
+let atom = (~rules: dict<Rule.t>) =>
+  (~original: option<held>, ~local: option<held>, ~current: option<held>): merged<option<held>> => {
+    let bare = (held: option<held>) => held->Option.map(held => held.atom)
+    let compound = switch Merge.whole(
+      ~original=bare(original),
+      ~local=bare(local),
+      ~remote=bare(current),
+    ) {
+    | Merged(atom) => Merged(atom)
+    | Conflict =>
+      switch (bare(original), bare(local), bare(current)) {
+      | (Some(was), Some(mine), Some(theirs)) =>
+        let value = (atom: Section.atom) => (atom.format, atom.value)
+        let differ =
+          (value(mine) != value(theirs) ? 1 : 0) + (mine.placement != theirs.placement ? 1 : 0)
+        let merge =
+          was.format == mine.format && mine.format == theirs.format
+            ? rules
+              ->Dict.get(was.format)
+              ->Option.flatMap(rule => rule.merge)
+              ->Option.map(merge =>
+                (~original as (_, original), ~local as (_, local), ~remote as (_, remote)) =>
+                  switch merge(~original, ~local, ~remote) {
+                  | Merged(merged) => Merged((was.format, merged))
+                  | Conflict => Conflict
+                  }
+              )
+            : None
+        let values = part(
+          ~was=value(was),
+          ~mine=value(mine),
+          ~theirs=value(theirs),
+          ~differ,
+          ~merge,
+        )
+        let placements = part(
+          ~was=was.placement,
+          ~mine=mine.placement,
+          ~theirs=theirs.placement,
+          ~differ,
+          ~merge=Some(Merge.placement),
+        )
+        switch (values, placements) {
+        | (Merged((format, value)), Merged(placement)) =>
+          Merged(Some({...theirs, format, value, placement}))
+        | _ => Conflict
+        }
+      | _ => Conflict
+      }
+    }
+    let usesOf = (held: option<held>) => held->Option.mapOr([], held => held.uses)
+    let rowOf = (held, key) =>
+      usesOf(held)->Array.find(((other, _)) => other == key)->Option.map(((_, row)) => row)
+    let keys =
+      [current, local, original]
+      ->Array.flatMap(usesOf)
+      ->Array.map(((key, _)) => key)
+      ->Array.reduce([], (keys, key) =>
+        keys->Array.includes(key) ? keys : keys->Array.concat([key])
+      )
+    let uses = keys->Array.reduce(Merged([]), (merged, key) =>
+      switch (
+        merged,
+        Merge.whole(
+          ~original=rowOf(original, key),
+          ~local=rowOf(local, key),
+          ~remote=rowOf(current, key),
+        ),
+      ) {
+      | (Merged(uses), Merged(Some(row))) => Merged(uses->Array.concat([(key, row)]))
+      | (Merged(uses), Merged(None)) => Merged(uses)
+      | _ => Conflict
+      }
+    )
+    switch (compound, uses) {
+    | (Merged(Some(atom)), Merged(uses)) => Merged(Some({atom, uses}))
+    | (Merged(None), Merged(_)) => Merged(None)
+    | _ => Conflict
+    }
+  }
 
 type which = Original | Local
 
@@ -113,7 +215,9 @@ let atomOf = (section: Section.t, id): option<held> =>
   ->Array.find(atom => atom.id == id)
   ->Option.map(atom => {atom, uses: usesOf(section, id)})
 
-let named: string => array<string> = %raw(`line => [...line.matchAll(/\{\{([^}]+)\}\}/g)].map(m => m[1])`)
+let named: string => array<
+  string,
+> = %raw(`line => [...line.matchAll(/\{\{([^}]+)\}\}/g)].map(m => m[1])`)
 
 // Every block any of the three holds, in the current order. A block only a
 // version holds comes after the nearest block before it there that is
@@ -125,7 +229,9 @@ let order = (~current: Section.t, ~versions: array<Section.t>): array<Doc.id> =>
     theirs->Array.forEachWithIndex((id, index) =>
       if !(ids->Array.includes(id)) {
         let before =
-          theirs->Array.slice(~start=0, ~end=index)->Array.findLast(other => ids->Array.includes(other))
+          theirs
+          ->Array.slice(~start=0, ~end=index)
+          ->Array.findLast(other => ids->Array.includes(other))
         let at = switch before {
         | Some(other) => ids->Array.indexOf(other) + 1
         | None => 0
@@ -176,12 +282,14 @@ let offered = (merge: merge, entry): option<entry> =>
   switch entry {
   | Block({id, values}) =>
     switch merge.block(~original=values.original, ~local=values.local, ~current=values.current) {
-    | Merged(value) if value != values.current => Some(Block({id, values: {...values, current: value}}))
+    | Merged(value) if value != values.current =>
+      Some(Block({id, values: {...values, current: value}}))
     | _ => None
     }
   | Atom({id, values}) =>
     switch merge.atom(~original=values.original, ~local=values.local, ~current=values.current) {
-    | Merged(value) if value != values.current => Some(Atom({id, values: {...values, current: value}}))
+    | Merged(value) if value != values.current =>
+      Some(Atom({id, values: {...values, current: value}}))
     | _ => None
     }
   }
@@ -199,13 +307,12 @@ let write = (section: Section.t, conflict: t, entry): Section.t =>
       blocks: section.blocks->without(id, ~key=((id, _)) => id),
     }
   | Block({id, values: {current: Some(line)}}) =>
-    let adopted =
-      named(line)->Array.filterMap(atom =>
-        switch (section.atoms->Array.find(held => held.id == atom), atomOf(conflict.local, atom)) {
-        | (None, Some(found)) => Some(found)
-        | _ => None
-        }
-      )
+    let adopted = named(line)->Array.filterMap(atom =>
+      switch (section.atoms->Array.find(held => held.id == atom), atomOf(conflict.local, atom)) {
+      | (None, Some(found)) => Some(found)
+      | _ => None
+      }
+    )
     let atoms = section.atoms->Array.concat(adopted->Array.map(found => found.atom))
     let uses = section.uses->Array.concat(adopted->Array.flatMap(found => found.uses))
     let blocks = switch section.blocks->Array.findIndex(((other, _)) => other == id) {

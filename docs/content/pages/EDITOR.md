@@ -198,9 +198,18 @@ the person's whole edit waits on the device until the app resolves or
 discards it (radif's rule D19). No push carries it, and it survives a
 reload. A later write to the record pushes as any edit does. Radif keeps
 three rows: the original the edit was made over, the person's edit, and
-the remote row as it landed. The only merge it exports is a prose's, word
-by word, which answers a merged text or a clash. The UI compares every
-other value itself.
+the remote row as it landed. It exports a prose's merge, word by word,
+which answers a merged text or a clash. An app registers a merge for a
+custom value by its format.
+
+An atom is a compound of its value and its placement, which belong
+together as a price and its currency do. When both sides change an atom,
+a part that both sides changed goes to its own merge: the value to its
+rule's `data.merge`, the placement field by field. A part that one side
+changed is taken only when it is the one part that differs. So a formula
+fixed on one side and floated on the other conflicts. A rule with no
+merge conflicts whenever both sides change its value. The uses are
+entries of their own, merged by key.
 
 The editor shows a conflicted section as it stands, with a conflict pill.
 Only the person changes it, and it saves as always. Clicking the pill
@@ -208,16 +217,19 @@ shows the conflict. Every entry that any of the three versions holds takes
 its place. Above each entry whose versions are not all the same, two
 smaller versions sit side by side: Before, from the base, and Your edit.
 A version that does not hold the entry says "removed". The versions can be
-read and copied, not edited: an atom's version opens its rule's editor
+read and copied, not edited: an atom's version shows its rule's pane
 read-only. A version that equals another says so. Where radif's merge of
 Your edit over the entry answers a value, Your edit shows a merge button,
-and only a click writes it into the section. With several conflicts, prev
+and only a click writes it into the section. The button never merges
+more than radif does: it applies the merge of one entry that a clash
+elsewhere in the row held back. With several conflicts, prev
 and next step through them. No git markers enter the text. Only Done ends
 the conflicts. Saving does not.
 
 The radif binding reads the rows radif keeps and hands the view each
 conflict as two sections, the original and the edit, with a merge built on
-radif's prose merge. The view shows the record as it stands as the third. The view draws
+radif's prose merge for blocks and on the rules for atoms. It gives radif
+the same rule merges and the placement merge. The view shows the record as it stands as the third. The view draws
 the rest from that, for any host: a proposed draft is the same three
 versions. The core knows nothing of conflicts.
 
@@ -559,8 +571,10 @@ above each entry that differs, read-only and drawn as the editor draws
 the entry, with "removed" where a version lacks it, markers where two
 versions are equal, a merge button where the host's merge offers a value,
 and prev, next and Done for several conflicts. A version's atom draws
-with `render`, and a click on it shows its pane with no change.
-Seventy-eight scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
+with `render`, and a click on it shows its pane with no change. A rule's
+data may merge its value. `Conflict.atom` merges an atom as radif merges
+its compound, over the rules, and `Merge` holds the placement merge and a
+span merge for a text. Ninety-two scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. A hundred and forty-five of
 the cards run in Chrome through the same fixtures; twenty-six are skipped
@@ -580,8 +594,11 @@ uploads after it, and a stored or read image comes from radif's cache.
 `Sections` opens a section over a client: the port, the save after a
 pause, the landed rows and the conflicts radif keeps. A save writes over
 the record the text was typed on, so radif merges what landed since. A
-block's merge button runs radif's `Merge.prose`, and Done resolves the
-conflicts. Thirty-nine scenarios pass against a real `radif dev`. In the croquis, the
+block's merge button runs radif's `Merge.prose`, an atom's runs the
+rules, and Done resolves the conflicts. The client gets a merge for each
+format whose rule has one, and the placement's, so a formula changed on
+different words, or a placement changed in different fields, merges as it
+lands. Forty-four scenarios pass against a real `radif dev`. In the croquis, the
 founder makes a Document with one Section attached to it, and offers the
 Document at `edit`. A member joins through the Domain's link with a
 sign-in code, accepts the offer, and reads the Section back along
@@ -589,9 +606,8 @@ sign-in code, accepts the offer, and reads the Section back along
 pastes reaches the other in Chrome. Nothing on the rows
 and reach pages is built.
 `@radif/db` merges a record field by field, a prose word by word, a list
-entry by entry with its moves, and keeps a conflict as three rows on the
-device. An atom changed on both sides still clashes whole: a merge for a
-custom value, by its format, is next.
+entry by entry with its moves, a custom value by the app's merge for its
+format, and keeps a conflict as three rows on the device.
 
 | Stage | State |
 | --- | --- |
@@ -606,7 +622,7 @@ custom value, by its format, is next.
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
 | Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |
-| Radif: text diff3, the sequence merge, rows through the port | prose diff3, the sequence merge and rows through the port done; a merge by atom format next |
+| Radif: text diff3, the sequence merge, rows through the port | prose diff3, the sequence merge, rows through the port, and atoms merged by their rule's data done |
 
 ## Order of work
 

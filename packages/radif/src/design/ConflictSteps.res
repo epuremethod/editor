@@ -9,11 +9,11 @@ open Editor
 // client: the merge reads no author, so it is one of Ben's, and what it
 // writes reaches Ben through a real pull. Ben's acts go through the view's
 // state; nothing is rendered. A merge button runs what the view's button
-// runs: the layout of the conflict, the merge offered for the entry, and
-// the merge act.
+// runs: the layout of the conflict, the merge the binding offers for the
+// entry over the rules, and the merge act.
 
 type blockRow = {block: string, text: string}
-type atomRow = {atom: string, format: string, value: string, uses?: string}
+type atomRow = {atom: string, format: string, value: string, uses?: string, placement?: string}
 type conflictRow = {
   conflict: string,
   entry: string,
@@ -33,7 +33,7 @@ let atomsOf = (table): array<Section.atom> =>
     id: row.atom,
     format: row.format,
     value: valueOf(row.value),
-    placement: Dict.make(),
+    placement: placementOf(row.placement->Option.getOr("")),
   })
 
 // The uses a table gives each atom by slot, under the atom's key.
@@ -205,6 +205,11 @@ given1("Ben's course {string}", async (on, title: string) => {
     act(doc => Edit.edit(doc, ~id=atom, ~text))
     await saves()
   })
+  on.step("Ben places atom {string} at {string}", async (atom: string, placement: string) => {
+    await settled()
+    act(doc => Edit.place(doc, ~id=atom, ~placement=placementOf(placement)))
+    await saves()
+  })
   on.step("Ben types in block {string} {string}", async (block: string, text: string) => {
     await settled()
     act(doc => lined(doc, [(block, text)]))
@@ -225,7 +230,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     opened.cap = None
     landing := Some(blocksOf(table))
   })
-  on.step("Ben presses merge on block {string}", async (block: string) => {
+  let presses = async (kind, id) => {
     await settled()
     await until(() => conflicts()->Array.length > 0)
     let opened = ben()
@@ -235,19 +240,21 @@ given1("Ben's course {string}", async (on, title: string) => {
       let offered =
         TiliaEditor.Conflict.layout(shown.conflict, ~current)
         ->Array.flatMap(place => place.entries)
-        ->Array.find(
-          entry =>
-            TiliaEditor.Conflict.kindOf(entry) == "block" &&
-              TiliaEditor.Conflict.idOf(entry) == block,
+        ->Array.find(entry =>
+          TiliaEditor.Conflict.kindOf(entry) == kind && TiliaEditor.Conflict.idOf(entry) == id
         )
-        ->Option.flatMap(entry => TiliaEditor.Conflict.offered(Sections.merging, entry))
+        ->Option.flatMap(entry => TiliaEditor.Conflict.offered(Sections.merging(~rules), entry))
       switch offered {
       | Some(entry) => act(doc => TiliaEditor.Conflict.merged(doc, shown.conflict, entry))
-      | None => raise(`radif's merge offers nothing for block ${block}`)
+      | None => raise(`the merge offers nothing for ${kind} ${id}`)
       }
     | None => raise("no conflict shows")
     }
-  })
+  }
+  on.step("Ben presses merge on block {string}", async (block: string) =>
+    await presses("block", block)
+  )
+  on.step("Ben presses merge on atom {string}", async (atom: string) => await presses("atom", atom))
   on.step("Ben closes the section", async () => {
     await settled()
     Sections.close(ben())
@@ -289,6 +296,26 @@ given1("Ben's course {string}", async (on, title: string) => {
     let shown = () => Storage.write(TiliaEditor.View.doc(ben().state), ~id="").blocks
     await until(() => shown() == blocksOf(table))
     expect(shown()).toEqual(blocksOf(table))
+  })
+  let atomOf = id =>
+    Storage.write(TiliaEditor.View.doc(ben().state), ~id="").atoms->Array.find(atom =>
+      atom.id == id
+    )
+  on.step("the editor's atom {string} reads {string}", async (id: string, text: string) => {
+    await settled()
+    let read = () => atomOf(id)->Option.map(sourceOf)
+    await until(() => read() == Some(text))
+    expect(read()).toEqual(Some(text))
+  })
+  on.step("the editor's atom {string} is placed at {string}", async (
+    id: string,
+    placement: string,
+  ) => {
+    await settled()
+    let read = () => atomOf(id)->Option.map(atom => sorted(atom.placement))
+    let expected = Some(sorted(placementOf(placement)))
+    await until(() => read() == expected)
+    expect(read()).toEqual(expected)
   })
   on.step("the editor's conflicts are", async (table: array<array<string>>) => {
     await settled()
