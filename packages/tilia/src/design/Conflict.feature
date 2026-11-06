@@ -19,9 +19,10 @@ Feature: Conflicts
   another says so, and the entry below says so too.
 
   A block's version draws as a block. An atom's version draws through the
-  rule of its format, with the uses of that version. A use belongs to its
-  atom: when the use `f2.src` differs, atom `f2` shows its versions. A
-  click on a version opens its rule's editor, or the box, read-only.
+  rule of its format, with the uses of that version, and never as its
+  editor. A use belongs to its atom: when the use `f2.src` differs, atom
+  `f2` shows its versions. A click on a version shows its rule's pane, or
+  the box, read-only.
 
   For each entry, the view asks the host's merge for Your edit over the
   section as it stands. Where the merge answers a value, Your edit shows a
@@ -154,7 +155,21 @@ Feature: Conflicts
     Then the box holds "\varnothing \in \tau"
     And the box is read-only
 
-  Scenario: Pressing in a version's editor changes nothing
+  Scenario: An exercise's version draws the exercise
+    Given a section
+      | block | text                     |
+      | a     | Exercises for the week:║ |
+      | b     | :: {{e1}}                |
+    And its atoms
+      | atom | format   | value                               | uses |
+      | e1   | exercise | - [ ] Prove that [0, 1] is compact. |      |
+    And its conflicts
+      | conflict | entry | id | before                              | your edit                          |
+      | 1        | atom  | e1 | - [ ] Prove that [0, 1] is bounded. | - [ ] Prove that [0, 1] is closed. |
+    When the person clicks the conflict pill
+    Then the "Your edit" version of atom "e1" draws the exercise "Prove that [0, 1] is closed."
+
+  Scenario: Pressing in a version's pane changes nothing
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
@@ -166,7 +181,8 @@ Feature: Conflicts
       | conflict | entry | id     | before | your edit |
       | 1        | use   | f2.src | r42    | r57       |
     When the person clicks the conflict pill
-    And the person presses "left" in the editor of the "Your edit" version of atom "f2"
+    And the person clicks the "Your edit" version of atom "f2"
+    And the person presses "left" in the pane of the "Your edit" version of atom "f2"
     Then the "Your edit" version of atom "f2" has an empty placement
     And the port receives nothing
 

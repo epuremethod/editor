@@ -24,11 +24,9 @@ given1("a section", (on, table: array<array<string>>) => {
   let givenAtoms: ref<array<Section.atom>> = ref([])
   let givenUses: ref<array<Doc.use>> = ref([])
   let records: dict<record> = Tilia.tilia(Dict.make())
-  let runs: array<run> = []
-
-  let opened: ref<option<(Rule.change<string> => unit, unit => unit)>> = ref(None)
-  let lives: dict<string> = Dict.make()
-  let rules = rules(~records, ~runs, ~opened, ~lives)
+  let paned: ref<option<paned>> = ref(None)
+  let rules = rules(~records, ~paned)
+  let editable = ref(true)
 
   let received: ref<array<Section.t>> = ref([])
   let storage: Section.storage = {
@@ -47,16 +45,14 @@ given1("a section", (on, table: array<array<string>>) => {
       let row = Storage.write(given.contents, ~id="s")
       let state = View.prepare(row, ~rules)
       View.load(state, given.contents)
-      let container = render(on, <View state storage />)
+      let container = render(on, <View state storage editable=editable.contents />)
       let live = state.live
       before->Dict.set("atoms", Obj.magic(live.atoms))
-      before->Dict.set("live", Obj.magic(live.live))
       live.atoms
       ->Dict.toArray
       ->Array.forEach(((id, atom)) => {
         before->Dict.set("atom " ++ id, Obj.magic(atom))
         before->Dict.set("placement " ++ id, Obj.magic(atom.placement))
-        before->Dict.set("live " ++ id, Obj.magic(live.live->Dict.get(id)))
       })
       built := Some((state, container))
       (state, container)
@@ -95,22 +91,29 @@ given1("a section", (on, table: array<array<string>>) => {
     let atom = drawn(id)
     act(() => atom->dispatchEvent(mouseEvent("mousedown", {"bubbles": true})))
   }
-  let editorOf = (id: string) => {
+  // The callbacks of the atom's pane, selecting the atom first when it is
+  // not.
+  let paneOf = (id: string) => {
     let (state, _) = settled()
-    if state.editor != Some(id) {
+    if state.selected != Some(id) {
       click(id)
     }
-    switch opened.contents {
+    switch paned.contents {
     | Some(callbacks) => callbacks
-    | None => panic(`The editor of atom ${id} did not open`)
+    | None => panic(`The pane of atom ${id} is not shown`)
     }
   }
+  let changeOf = (id: string) =>
+    switch paneOf(id) {
+    | (Some(onChange), _) => onChange
+    | (None, _) => panic(`The pane of atom ${id} is read-only`)
+    }
   let widgetOf = (id: string) => {
-    ignore(editorOf(id))
+    ignore(paneOf(id))
     let (_, container) = settled()
-    switch container->querySelector(".placement")->Nullable.toOption {
+    switch container->querySelector(".pane .placement")->Nullable.toOption {
     | Some(widget) => widget
-    | None => panic(`The editor of atom ${id} draws no widget`)
+    | None => panic(`The pane of atom ${id} draws no widget`)
     }
   }
   let atomOf = (id: string) => {
@@ -140,6 +143,7 @@ given1("a section", (on, table: array<array<string>>) => {
     }
   )
   on.step("the records", (table: array<array<string>>) => recordsOf(records, table))
+  on.step("the person may only read the section", () => editable := false)
 
   on.step("the person clicks atom {string}", (id: string) => click(id))
   on.step("the person types {string}", (text: string) => {
@@ -164,35 +168,36 @@ given1("a section", (on, table: array<array<string>>) => {
     | None => panic(`No record ${id}`)
     }
   })
-  on.step("the editor of atom {string} changes its placement to {string}", (
+  on.step("the pane of atom {string} changes its placement to {string}", (
     id: string,
     placement: string,
   ) => {
-    let (onChange, _) = editorOf(id)
+    let onChange = changeOf(id)
     act(() => onChange({placement: Placement.read(placementOf(placement))}))
   })
-  on.step("the editor of atom {string} writes its use {string} as {string}", (
+  on.step("the pane of atom {string} writes its use {string} as {string}", (
     id: string,
     slot: string,
     row: string,
   ) => {
-    let (onChange, _) = editorOf(id)
+    let onChange = changeOf(id)
     act(() => onChange({uses: Dict.fromArray([(`${id}.${slot}`, row)])}))
+  })
+  on.step("the pane of atom {string} leaves", (id: string) => {
+    let (_, onLeave) = paneOf(id)
+    act(onLeave)
   })
   on.step("the section is saved", () => {
     let (state, _) = settled()
     act(() => View.save(state, storage))
   })
-  on.step("the person presses {string} in the editor of atom {string}", (
-    label: string,
-    id: string,
-  ) =>
+  on.step("the person presses {string} in the pane of atom {string}", (label: string, id: string) =>
     switch widgetOf(id)
     ->querySelectorAll("button")
     ->elements
     ->Array.find(button => button->textContent == label) {
     | Some(button) => act(() => button->dispatchEvent(mouseEvent("click", {"bubbles": true})))
-    | None => panic(`The editor of atom ${id} has no button ${label}`)
+    | None => panic(`The pane of atom ${id} has no button ${label}`)
     }
   )
   on.step("the person replaces the image of atom {string} with the file {string}", (
@@ -203,19 +208,15 @@ given1("a section", (on, table: array<array<string>>) => {
     | Some(input) =>
       input->defineFiles({"value": [file([], title)]})
       act(() => input->dispatchEvent(event("change", {"bubbles": true})))
-    | None => panic(`The editor of atom ${id} cannot replace its image`)
+    | None => panic(`The pane of atom ${id} cannot replace its image`)
     }
   )
-  on.step("the editor of atom {string} closes", (id: string) => {
-    let (_, onClose) = editorOf(id)
-    act(onClose)
-  })
 
-  // The field of an atom open in place, where the person types.
+  // The field of an atom's editor, where the person types.
   let fieldOf = (id: string) =>
     switch drawn(id)->querySelector(".exercise__field")->Nullable.toOption {
     | Some(field) => field
-    | None => panic(`Atom ${id} draws no field in place`)
+    | None => panic(`Atom ${id} draws no field`)
     }
   let pressed = ref(None)
   on.step("the person presses {string} in the field of atom {string}", (
@@ -273,7 +274,14 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person presses the mouse in the field of atom {string}", (id: string) => {
     let down = cancelableMouseEvent("mousedown", {"bubbles": true, "cancelable": true})
     let field = fieldOf(id)
-    act(() => field->dispatchEvent(down))
+    act(
+      () => {
+        field->dispatchEvent(down)
+        if !defaultPrevented(down) {
+          field->Browser.focus
+        }
+      },
+    )
     pressed := Some(down)
   })
   on.step("the mouse down was not prevented", () =>
@@ -345,16 +353,25 @@ given1("a section", (on, table: array<array<string>>) => {
       ->Option.map(textContent),
     ).toEqual(Some(text))
   )
-  on.step("no floater is drawn", () => {
+  on.step("the field of atom {string} holds {string}", (id: string, text: string) =>
+    expect(fieldOf(id)->value).toBe(text)
+  )
+  on.step("the field of atom {string} has the focus", (id: string) =>
+    expect(activeElement->Nullable.toOption === Some(fieldOf(id))).toBe(true)
+  )
+  on.step("the section is not editable", () => {
     let (_, container) = settled()
-    expect(container->querySelector(".widget")->Nullable.toOption->Option.isSome).toBe(false)
+    expect(
+      container
+      ->querySelector(".editor")
+      ->Nullable.toOption
+      ->Option.flatMap(editor => editor->getAttribute("contenteditable")->Nullable.toOption),
+    ).toEqual(Some("false"))
   })
-  on.step("the floater holds the editor of atom {string}", (id: string) => {
+  on.step("the floater holds the pane of atom {string}", (id: string) => {
     let (state, container) = settled()
-    if state.editor != Some(id) {
-      panic(`The editor of atom ${id} is not open`)
-    }
-    expect(container->querySelector(".widget .placement")->Nullable.toOption->Option.isSome).toBe(
+    expect(state.selected).toEqual(Some(id))
+    expect(container->querySelector(".pane .placement")->Nullable.toOption->Option.isSome).toBe(
       true,
     )
   })
@@ -363,55 +380,42 @@ given1("a section", (on, table: array<array<string>>) => {
     expect(Typed.shown(state.live.typed).blocks).toEqual(blocksOf(table))
   })
 
-  on.step("the live atoms are", (table: array<array<string>>) => {
-    let (state, _) = settled()
-    let shownOf = (id: string) =>
-      switch (state.live.live->Dict.get(id), lives->Dict.get(id)) {
-      | (Some(_), Some(text)) => text
-      | _ => "nothing"
-      }
-    let expected = toRecords(table)->Array.map((row: liveRow) => (row.atom, row.live))
-    let ids = state.live.live->Dict.keysToArray->Array.toSorted(String.compare)
-    expect(ids->Array.map(id => (id, shownOf(id)))).toEqual(
-      expected->Array.toSorted(((a, _), (b, _)) => String.compare(a, b)),
-    )
-  })
-  on.step("the live atoms are empty", () => {
-    let (state, _) = settled()
-    expect(state.live.live->Dict.keysToArray).toEqual([])
-  })
-  on.step("the loader has run", (table: array<array<string>>) => {
-    ignore(settled())
-    expect(runs).toEqual(
-      toRecords(table)->Array.map(
-        (row: runRow): run => {
-          atom: row.atom,
-          use: row.use,
-          previous: row.previous,
-        },
-      ),
-    )
-  })
-  on.step("the loader was called once for each atom", (table: array<array<string>>) => {
-    ignore(settled())
-    expect(runs->Array.map(run => run.atom)->Array.toSorted(String.compare)).toEqual(
-      toRecords(table)->Array.map((row: idRow) => row.atom)->Array.toSorted(String.compare),
-    )
-  })
-
   on.step("the box holds atom {string}", (id: string) =>
     expect(doc().editing->Option.map(editing => editing.atom)).toEqual(Some(id))
   )
   on.step("the box is closed", () => expect(doc().editing).toEqual(None))
-  on.step("no editor is open", () => {
-    let (state, _) = settled()
-    expect(state.editor).toEqual(None)
+  on.step("the box holds {string}", (text: string) => {
+    let (_, container) = settled()
+    switch container->querySelector(".box textarea")->Nullable.toOption {
+    | Some(box) => expect(box->value).toBe(text)
+    | None => panic("No box is drawn")
+    }
   })
-  on.step("the editor of atom {string} is open", (id: string) => {
-    let (state, _) = settled()
-    expect(state.editor).toEqual(Some(id))
+  on.step("the box is read-only", () => {
+    let (_, container) = settled()
+    switch container->querySelector(".box textarea")->Nullable.toOption {
+    | Some(box) => expect(box->readOnly).toBe(true)
+    | None => panic("No box is drawn")
+    }
   })
-  on.step("the editor of atom {string} presses {string}", (id: string, labels: string) =>
+  on.step("no pane is shown", () => {
+    let (state, container) = settled()
+    expect((state.selected, container->querySelector(".pane")->Nullable.toOption)).toEqual((
+      None,
+      None,
+    ))
+  })
+  on.step("the pane of atom {string} is shown", (id: string) => {
+    let (state, container) = settled()
+    expect(state.selected).toEqual(Some(id))
+    expect(container->querySelector(".pane")->Nullable.toOption->Option.isSome).toBe(true)
+  })
+  on.step("the pane of atom {string} is read-only", (id: string) =>
+    switch paneOf(id) {
+    | (onChange, _) => expect(onChange->Option.isNone).toBe(true)
+    }
+  )
+  on.step("the pane of atom {string} presses {string}", (id: string, labels: string) =>
     expect(
       widgetOf(id)
       ->querySelectorAll(`button[aria-pressed="true"]`)
@@ -442,6 +446,15 @@ given1("a section", (on, table: array<array<string>>) => {
     expect(
       drawn(id)->querySelector(".atom__invalid")->Nullable.toOption->Option.map(textContent),
     ).toEqual(Some(format))
+  )
+  on.step("atom {string} draws {string}", (id: string, text: string) =>
+    expect(drawn(id)->textContent).toBe(text)
+  )
+  on.step("atom {string} draws a placeholder of {string}", (id: string, ratio: string) =>
+    switch drawn(id)->querySelector(".image__placeholder")->Nullable.toOption {
+    | Some(placeholder) => expect(placeholder->aspectRatio).toBe(ratio)
+    | None => panic(`Atom ${id} draws no placeholder`)
+    }
   )
   on.step("atom {string} draws a placeholder", (id: string) => {
     let element = drawn(id)
@@ -484,14 +497,6 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the placement of atom {string} is {string}", (id: string, placement: string) =>
     expect(sorted(atomOf(id).placement)).toEqual(sorted(placementOf(placement)))
   )
-  on.step("the live atoms are the same object", () => {
-    let (state, _) = settled()
-    same("live", Obj.magic(state.live.live))
-  })
-  on.step("the live atom of {string} is the same object", (id: string) => {
-    let (state, _) = settled()
-    same("live " ++ id, Obj.magic(state.live.live->Dict.get(id)))
-  })
 
   on.step("the typed text is", (table: array<array<string>>) => {
     let (state, _) = settled()

@@ -1,10 +1,9 @@
-// The image rule: the live atom is the image as far as the storage has
-// brought it, and a binding gives the loader that moves it. The row it
-// shows is the atom's use `src`. An image this
-// device uploads draws its file, with the upload over it. An image on its
-// way down draws a placeholder of its size, with the download in its
-// center. Once stored and on the device, it draws the image alone. Its
-// editor is the placement widget: the float, the width, and a new file.
+// The image rule. The row it shows is the atom's use `src`, and the host
+// gives the image of that row as far as the storage has brought it. An
+// image this device uploads draws its file, with the upload over it. An
+// image on its way down draws a placeholder of its size, with the download
+// in its center. Once stored and on the device, it draws the image alone.
+// Its pane is the placement widget: the float, the width, and a new file.
 
 type meta = {
   record: string,
@@ -67,7 +66,7 @@ let floated = (placement: Placement.t, className: string) =>
   | None => className
   }
 
-let render = (image: t, ~value as _: string, ~placement: Placement.t, ~display as _) =>
+let draw = (image: t, ~placement: Placement.t) =>
   switch image {
   | Loading(_) => <span className={floated(placement, "image__placeholder")} />
   | Uploading({meta, src, progress}) =>
@@ -233,19 +232,46 @@ module Widget = {
   }
 }
 
-// `replace` keeps a file from the computer as a new image and answers the
-// id of its row, or nothing when it does not take the file.
+// The drawing holds its row while it is mounted. While a new row loads, it
+// keeps the image it drew last on screen.
+let render = (~image: string => t, ~hold: string => unit => unit) =>
+  (props: Rule.shown<string>) => {
+    TiliaReact.useTilia()
+    let row = Rule.use(props.atom, "src")
+    React.useEffect1(() => row->Option.map(hold), [row])
+    let current = row->Option.mapOr(Missing(""), image)
+    let last = React.useRef(None)
+    switch current {
+    | Ready(_) => last.current = Some(current)
+    | _ => ()
+    }
+    let shown = switch (current, last.current) {
+    | (Loading(_), Some(ready)) => ready
+    | _ => current
+    }
+    draw(shown, ~placement=props.placement)
+  }
+
+let pane = (~replace) =>
+  (props: Rule.paned<string>) =>
+    <Widget
+      src={Rule.key(props.atom, "src")}
+      placement=props.placement
+      readonly={props.onChange->Option.isNone}
+      onChange={change => props.onChange->Option.forEach(onChange => onChange(change))}
+      onClose=props.onLeave
+      replace
+    />
+
+// `image` gives the image of a row, read from tilia so that the drawing
+// follows it, and `hold` keeps a row's image until the release it answers
+// runs. `replace` keeps a file from the computer as a new image and
+// answers the id of its row, or nothing when it does not take the file.
 let rule = (
-  ~loader: (Rule.atom, string, t, t => unit) => unit,
-  ~leave: option<Rule.atom => unit>=?,
+  ~image: string => t,
+  ~hold: string => unit => unit,
   ~replace: option<Browser.file => option<string>>=?,
-): Rule.rule<string, t> => {
-  parse: Rule.string,
-  encode: text => String(text),
-  first: (atom, _) => Loading(Rule.use(atom, "src")->Option.getOr("")),
-  loader,
-  render,
-  editor: (atom, _, ~value as _, ~placement, ~readonly, ~onChange, ~onClose) =>
-    <Widget src={Rule.key(atom, "src")} placement readonly onChange onClose replace />,
-  ?leave,
+): Rule.rule<string> => {
+  data: {parse: Rule.string, encode: text => String(text)},
+  view: {render: render(~image, ~hold), pane: pane(~replace)},
 }

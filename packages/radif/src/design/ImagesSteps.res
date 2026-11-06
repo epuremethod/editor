@@ -81,9 +81,10 @@ given1("Ben's course {string}", async (on, title: string) => {
   }
   on.test.onTestFinished(_ => Sections.close(section))
 
-  // The atom a scenario follows, its live atom, and what the paste answered.
+  // The atom a scenario follows, the release of the row it holds, and what
+  // the paste answered.
   let atom: ref<option<TiliaEditor.Rule.atom>> = ref(None)
-  let live: ref<option<{"value": TiliaEditor.Image.t}>> = ref(None)
+  let release: ref<option<unit => unit>> = ref(None)
   let answered: ref<option<option<TiliaEditor.View.pasted>>> = ref(None)
   let pushedBefore = ref(0)
 
@@ -113,35 +114,17 @@ given1("Ben's course {string}", async (on, title: string) => {
       placement: Dict.make(),
       uses: Dict.fromArray([(`f2.${slot}`, id)]),
     })
-    let {loader} = ben.images
-    let held = Tilia.tilia({
-      "value": Tilia.source(TiliaEditor.Image.rule(~loader).first(followed, ""), (previous, set) =>
-        loader(followed, "", previous, set)
-      ),
-    })
-    let _ = Tilia.observe(() => ignore(held["value"]))
+    release := Some(ben.images.hold(id))
+    let _ = Tilia.observe(() => ignore(ben.images.image(id)))
     atom := Some(followed)
-    live := Some(held)
   }
   let followed = () =>
     switch atom.contents {
     | Some(atom) => atom
     | None => raise("no atom names an image yet")
     }
-  let value = () =>
-    switch live.contents {
-    | Some(held) => held["value"]
-    | None => raise("no atom names an image yet")
-    }
-  let drawn = () =>
-    markup(
-      TiliaEditor.Image.render(
-        value(),
-        ~value="",
-        ~placement=TiliaEditor.Placement.none,
-        ~display=false,
-      ),
-    )
+  let value = () => ben.images.image(src(followed()))
+  let drawn = () => markup(TiliaEditor.Image.draw(value(), ~placement=TiliaEditor.Placement.none))
   let source = () =>
     switch drawn()->String.match(/<img[^>]* src="([^"]*)"/) {
     | Some([_, Some(src)]) => Some(src)
@@ -209,7 +192,10 @@ given1("Ben's course {string}", async (on, title: string) => {
   on.step("every read has answered", async () =>
     await until(() => pastedId()->Option.isNone || pastedRow()->Option.isSome)
   )
-  on.step("the image leaves the section", () => ben.images.leave(followed()))
+  on.step("the image leaves the section", async () => {
+    release.contents->Option.forEach(release => release())
+    await until(() => ben.images.pasted->Dict.get(src(followed()))->Option.isNone)
+  })
 
   on.step("half of its bytes are sent", async () => {
     ben.network.sendingHalf = true

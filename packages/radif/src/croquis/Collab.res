@@ -175,16 +175,16 @@ type katexOptions = {displayMode: bool, throwOnError: bool}
 @module("katex") external renderToString: (string, katexOptions) => string = "renderToString"
 
 let latex = TiliaEditor.Rule.make({
-  parse: TiliaEditor.Rule.string,
-  encode: text => String(text),
-  first: (_, text) => text,
-  render: (_, ~value, ~placement as _, ~display) =>
-    <span
-      className="math"
-      dangerouslySetInnerHTML={{
-        "__html": renderToString(value, {displayMode: display, throwOnError: false}),
-      }}
-    />,
+  data: {parse: TiliaEditor.Rule.string, encode: text => String(text)},
+  view: {
+    render: ({value, display}: TiliaEditor.Rule.shown<string>) =>
+      <span
+        className="math"
+        dangerouslySetInnerHTML={{
+          "__html": renderToString(value, {displayMode: display, throwOnError: false}),
+        }}
+      />,
+  },
 })
 
 // The size a pasted file decodes to.
@@ -203,7 +203,7 @@ let rules = (images: Images.t) =>
     (
       "image",
       TiliaEditor.Rule.make(
-        TiliaEditor.Image.rule(~loader=images.loader, ~leave=images.leave, ~replace=file =>
+        TiliaEditor.Image.rule(~image=images.image, ~hold=images.hold, ~replace=file =>
           images.paste(file)->Option.flatMap(pasted =>
             pasted.uses->Array.find(((slot, _)) => slot == "src")->Option.map(((_, row)) => row)
           )
@@ -230,7 +230,7 @@ type opened = {
   standing: standing,
   /** The document the section is attached to: what the founder shares. */
   document: RadifStore.Document.t,
-  /** Images pasted into the document, and the loader of every image. */
+  /** Images pasted into the document, and the image of every row. */
   images: Images.t,
   /** The section open in the editor. */
   opened: Sections.t,

@@ -259,13 +259,13 @@ let placementOf = (written: string): dict<JSON.t> =>
 let sorted = (entries: dict<'a>) =>
   entries->Dict.toArray->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
 
-// The formula's rule: its live atom is its text, drawn as it is.
+// The formula's rule: its text, drawn as it is.
 let latex = TiliaEditor.Rule.make({
-  parse: TiliaEditor.Rule.string,
-  encode: text => String(text),
-  first: (_, text) => text,
-  render: (_, ~value, ~placement as _, ~display as _) =>
-    <span className="math"> {React.string(value)} </span>,
+  data: {parse: TiliaEditor.Rule.string, encode: text => String(text)},
+  view: {
+    render: ({value}: TiliaEditor.Rule.shown<string>) =>
+      <span className="math"> {React.string(value)} </span>,
+  },
 })
 
 @new external encoder: unit => {"encode": string => Uint8Array.t} = "TextEncoder"

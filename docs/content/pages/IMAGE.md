@@ -90,9 +90,9 @@ Four parts share the work:
 
 - **`@epure/editor`** knows no image. It holds the atom like any other.
 - **`@tilia/editor`** knows no image either. It follows the rule each type
-  declares, and it knows nothing of what that rule loads.
+  declares, and it knows nothing of what that rule draws.
 - **`storage/binding`** is the code that fills the editor's storage port.
-  It loads an image record, and it turns a pasted file into an atom.
+  It gives the image of each row, and it turns a pasted file into an atom.
 - **`app`** is the top layer: the demo, or a course over radif. It declares
   the `image` rule, keeps the loading states and draws them.
 
@@ -104,83 +104,89 @@ does not have yet.
 
 | Layer | What it holds | Who writes it | Who reads it |
 | --- | --- | --- | --- |
-| view | the rule's renderer and editor, over the live atom | `app` declares them | the reader |
+| view | the rule's drawing and pane, over the image of a row | `app` declares them | the reader |
 | blob | the pasted file, typed over the bytes until they are stored | `storage/binding`, from `paste` | the renderer, before the bytes |
 | bytes | the stored file, and how far its download is | the storage, after the upload | `storage/binding`, which fetches them for the renderer |
 | image row | the record: title, description, size, and the name of the bytes | `storage/binding`; the rule's editor through it | the renderer, which draws a placeholder of that size |
-| typed | the atom's value, placement and uses on screen, typed over the section row until it is saved | `@epure/editor` | `@tilia/editor`, which gives them to the loader |
+| typed | the atom's value, placement and uses on screen, typed over the section row until it is saved | `@epure/editor` | `@tilia/editor`, which gives them to the rule |
 | atom | `{format: image, value: "", placement}` and its use `src` in the section row | `@epure/editor`, from the atom that `paste` returns | `@tilia/editor` |
 | block | the display block that places the atom | `@epure/editor`, by `embed` | `@tilia/editor` |
 
-The loader reads the three lower layers through the typed text. It fills
-the live atom from the three upper layers of data: the image row, the
-bytes and the blob. The renderer never reads a row.
+The drawing reads the three lower layers through the typed text: its
+use `src` names the row. The binding gives the image of that row from the
+three upper layers of data: the image row, the bytes and the blob. The
+drawing never reads a row.
 
 `@epure/editor` manages a new atom. A paste into an empty paragraph keeps
 the block list, so the atom stays typed and is not saved at once. The
-loader must read the use on screen, and not the saved row, or that image
+drawing reads the use on screen, and not the saved row, or that image
 would not load until the save.
 
 The blob lies over the bytes while the upload runs, like typed text over
 the row. Unlike typed text, it stays once the storage holds the bytes: it
 is the same image, and a new source would blink. `storage/binding`
-releases it when the image leaves the section.
+releases it when no atom on screen holds the row.
 
 ## One rule per format
 
 An image draws the way a formula draws. The host hands the view its rules
-by format, and an atom names its rule by its format. A rule parses and
-encodes its value, gives a first live atom, and has an optional loader, a
-renderer and an optional editor:
+by format, and an atom names its rule by its format. A rule has two parts.
+Its data parses and encodes the value. Its view draws the atom, and may
+give an editor and a pane, each a React component:
 
 ```
-rule<'v, 'live>:
-  parse:   JSON.t => result<'v, string>               reads the value; an error draws the atom as invalid
-  encode:  'v => JSON.t                               writes a value the editor changed
-  first:   (atom, 'v) => 'live                        the live atom before the loader sets
-  loader:  (atom, 'v, 'live, set) => unit             sets the live atom, with the previous one
-  render:  ('live, ~value, ~placement, ~display)      draws the atom, inline or as a display
-  editor:  (atom, 'live, ~value, ~placement, ...)     opens under the atom on a click
+rule<'v>:
+  data.parse:   JSON.t => result<'v, string>    reads the value; an error draws the atom as invalid
+  data.encode:  'v => JSON.t                    writes a value an editor or a pane changed
+  view.render:  {atom, value, placement, display}                        draws the atom
+  view.editor:  {atom, value, placement, display, onChange, onLeave}     draws in place of the drawing
+  view.pane:    {atom, value, placement, onChange?, onLeave}             draws for the selected atom
 ```
 
 The editor imposes no parser: an app that keeps Sury schemas parses with
 them in one line. A value its rule refuses draws as invalid, opens
 nothing, and is saved as it came. The placement is not the rule's: the
-view reads it, as `Placement.t`, and hands it to the renderer and the
-editor. A key the view does not know is kept.
+view reads it, as `Placement.t`, and hands it to the rule's components. A
+key the view does not know is kept.
 
-`'live` is the live atom, the app's model of the atom. Each rule has its
-own, and only the rule knows what it is. `Rule.make` keeps it inside
-closures, so the view holds every rule in one dictionary with no cast. To
-`@tilia/editor`, these are plain calls. It never waits, and it never reads
-a loading state.
+The view mounts the components with `React.createElement`, so they may use
+hooks. In a section the person may edit, the editor draws where the atom
+draws and stays drawn. What happens inside it is the rule's. A click on
+an atom selects it, and the view shows its pane: in a slot the host gives
+with `paneAt`, or under the atom. A rule with neither an editor nor a pane
+enters the editor's box. In a section the person may only read, every
+atom draws with `render`, and a pane gets no `onChange`.
 
-`editor` is optional: a rule without one enters the editor's box. Its two
-callbacks are:
+The callbacks of an editor and a pane are:
 
 ```
 onChange: {value?, placement?, uses?} => unit    typed; the view encodes the value and writes the placement
-onClose:  unit => unit                            closes the editor and gives the focus back
+onLeave:  unit => unit                            gives the caret back to the text, after the atom
 ```
 
 `onChange` goes through `@epure/editor`, like a typed letter. The change is
 typed until the save, it can be undone, and it merges. A new file is not a
-value: the editor hands it to `paste` first, and writes the row it returns
+value: the pane hands it to `paste` first, and writes the row it returns
 as the use `src`.
 
 `latex` and `image` are two rules of the same shape:
 
-| Rule | `'live` | first | loader | renderer | editor |
-| --- | --- | --- | --- | --- | --- |
-| `latex` | the source | the source | none | KaTeX, inline or in display mode | none: it enters the box |
-| `image` | the image model | `Loading(src)` | `image` from `storage/binding` | a placeholder, then the image, placed by the placement | the float, the width, and a new file |
+| Rule | render | editor | pane |
+| --- | --- | --- | --- |
+| `latex` | KaTeX, inline or in display mode | none | none: it enters the box |
+| `image` | a placeholder, then the image, placed by the placement | none | the float, the width, and a new file |
+
+`Image.rule(~image, ~hold, ~replace?)` takes the image of a row from the
+binding, read from tilia, so the drawing follows it. The drawing holds its
+row while it is mounted and lets it go when it unmounts. While a new row
+loads, it keeps the image it drew last on screen, so a replaced image does
+not blink.
 
 ### The editor holds stable objects
 
 The core is a value: every act returns a new document, and its atoms are
 new records. `@tilia/editor` holds the section in `Live`: the core's row
-and document, one tilia object for each atom id, and one live atom for
-each.
+and document, and one tilia object for each atom id.
 
 After every act, save and landing, `Live.sync` writes the new document
 into the same objects:
@@ -189,41 +195,38 @@ into the same objects:
   is written into it. Its placement and its uses are merged key by key: a
   changed value is set, a missing key is deleted, and an equal value is
   not written.
-- A new id gets an atom object, held by its rule. The live atom is a tilia
-  `source` whose setup parses the value and runs the loader with the
-  previous live atom. For a rule without a loader, it is `first` of the
-  current value.
-- An id that leaves the section loses its atom and its live atom.
+- A new id gets an atom object.
+- An id that leaves the section loses its atom.
 
 So a change reaches only what reads the part that changed. A resize
-writes a key of the placement: the renderer draws again, and no loader
-runs. A new value or use runs the loader again, since it read them, and the loader
-receives the previous live atom. An image loader keeps the old image on
-screen until the new one is ready, so a replaced image does not blink,
-and a renderer can animate the change with CSS. The loader also reads the
-record and its bytes from the binding, so tilia runs it again when they
-change.
+writes a key of the placement, and the drawing draws again. The rule's
+component stays mounted, so a landed row hands an editor its new value and
+the editor keeps its focus.
 
-`latex` needs no loader: its live atom is its source, made again when the
-value changes.
+### One image for each row
 
-A loader runs when its live atom is first read, which is when it is first
-drawn. The first value rarely shows. When the storage holds the record and
-the bytes on the device, the loader calls `set` at once, in the same tick.
+The binding keeps one tilia source for each row, made on its first read.
+Its setup reads the record and its bytes from radif, so tilia runs it
+again when they change, with the previous image. Two atoms that show one
+row share its image. When no atom holds the row, the binding waits one
+tick, then releases the file and drops the source. So a block that is
+built again, and mounts its atom again, does not load the image again.
+
+When the storage holds the record and the bytes on the device, the
+source sets the image at once, in the same tick.
 
 ## Loading an image
 
 A section arrives with an atom `{type: image, text: <record id>}`.
 
 ```flow An image already stored, drawn when its section opens
-@tilia/editor | opens the section and builds a source for the atom
-storage/binding | runs as the source's setup, with the record id on screen
-@tilia/editor | hands the live image to the image renderer
-storage/binding | fetches the record and the bytes, and sets each state it reaches
+@tilia/editor | opens the section and draws the atom through its rule
+app | the image drawing reads the image of the row its use names
+storage/binding | builds the row's source, fetches the record and the bytes, and sets each state it reaches
 app | draws each state
 ```
 
-A draw reads the source, so it runs again each time the loader sets. The
+A draw reads the source, so it runs again each time the source sets. The
 editor does not see the change. The image model is `Image.t` in
 `@tilia/editor`:
 
@@ -259,12 +262,11 @@ its content, and a placeholder wider than the column would overflow it.
 
 A row that does not answer may still be on its way. Radif says which: a
 read that finds no row claims fresh only while the client is in step, and
-then the row is absent. So the radif loader sets `Missing` on a fresh no
+then the row is absent. So the radif binding sets `Missing` on a fresh no
 match. Out of step, and offline, the image stays a placeholder.
 
-A click on an image opens the rule's editor. It writes the title and the
-description to the record, and the new values come back through the
-source.
+A click on an image shows the rule's pane. It writes the placement and a
+new file, and the new values come back through the typed text.
 
 ## Pasting an image
 
@@ -282,8 +284,8 @@ before the push that names it, and the push carries the value only.
 @tilia/editor | reads the file from the clipboard and hands it to storage/binding
 storage/binding | makes an image record, keeps the blob under its id, and returns an atom
 @epure/editor | puts the atom in a display block, and the section is saved
-@tilia/editor | builds a source for the atom, as for a stored image
-storage/binding | sets Loading with the blob at once, then Ready once its bytes open
+app | draws the atom, as for a stored image
+storage/binding | sets Uploading with the blob at once, then Ready once its bytes are stored
 app | draws the blob from the first draw
 ```
 
@@ -297,14 +299,14 @@ app | draws the blob from the first draw
 
 ### The upload
 
-The editor does not see the upload: the loader does. The pasted blob is
+The editor does not see the upload: the binding does. The pasted blob is
 the image's `src` from the first draw, so the image shows before any byte
 has left the device. It stays the `src` once the bytes are stored, so the
-image never blinks. The binding releases the pasted blob when the image
-leaves the section.
+image never blinks. The binding releases the pasted blob when no atom
+holds the row.
 
-The loader follows the bytes with `client.transfers`. Radif says each
-state on its way, `Upload(_)` or `Download(_)`, and the loader turns it
+The binding follows the bytes with `client.transfers`. Radif says each
+state on its way, `Upload(_)` or `Download(_)`, and the binding turns it
 into `Uploading` or `Downloading` with its progress. The upload's last
 state, `Done`, sets `Ready`. A file kept before a reload still uploads
 after it, and `client.blob` answers it from the device, so the image
@@ -338,13 +340,12 @@ reader can watch the image travel. It stores nothing.
 
 ## What `storage/binding` offers
 
-- `loader(atom, value, previous, set)`: sets the image that the atom's use
-  `src` names, and runs again whenever the row or its bytes change. It is the
-  loader of the `image` rule.
-- `leave(atom)`: releases the pasted blob of an image that left the
-  section.
+- `image(row)`: the image of a row, read from tilia. It changes whenever
+  the row or its bytes change. The `image` rule draws it.
+- `hold(row)`: keeps the image of a row until the release it answers runs.
+  The release of the last holder lets the pasted blob go.
 - `describe(text, ~title, ~description)`: writes the title and the
-  description to the record. The rule's editor calls it.
+  description to the record. The rule's pane calls it.
 - `paste(file)`: makes an image record from a file and returns its atom at
   once.
 

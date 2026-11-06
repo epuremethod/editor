@@ -14,8 +14,8 @@ Feature: Images
   shows it. The row goes out in the same push as the section that shows
   it: radif refuses a section whose uses name a row it does not hold.
 
-  `image` is the loader of the image rule. It reads the row its use `src`
-  names, drafts included, and the bytes the row names. While the image loads, it draws
+  `image` gives the image rule the image of each row. It reads the row an
+  atom's use `src` names, drafts included, and the bytes the row names. While the image loads, it draws
   the blob when the device holds it, and a placeholder when it does not.
   Once the bytes are stored and on the device, it draws the stored image.
   So a pasted image shows at once, before its row is read back. It keeps

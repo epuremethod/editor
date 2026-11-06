@@ -20,10 +20,6 @@ type orderRow = {entry: string, id: string, section: string}
 type versionRow = {version: string, text: string}
 type drawnRow = {version: string, @as("draws an image described as") description: string}
 
-@send external getAttribute: (Dom.element, string) => Nullable.t<string> = "getAttribute"
-@get external value: Dom.element => string = "value"
-@get external readOnly: Dom.element => bool = "readOnly"
-
 let absent = "—"
 
 let whichOf = (label: string) =>
@@ -88,8 +84,7 @@ let versionOf = (section: Section.t, rows: array<conflictRow>, ~pick): Section.t
 given1("a section", (on, table: array<array<string>>) => {
   let given = ref(sectionOf(table))
   let records: dict<record> = Tilia.tilia(Dict.make())
-  let opened: ref<option<(Rule.change<string> => unit, unit => unit)>> = ref(None)
-  let rules = rules(~records, ~runs=[], ~opened, ~lives=Dict.make())
+  let rules = rules(~records, ~paned=ref(None))
   let rows: ref<array<conflictRow>> = ref([])
   let merges: ref<array<mergeRow>> = ref([])
   let done = ref(0)
@@ -198,16 +193,26 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person clicks the {string} version of atom {string}", (label: string, id: string) =>
     down(versionAtom(label, id))
   )
-  on.step("the person presses {string} in the editor of the {string} version of atom {string}", (
+  on.step("the person presses {string} in the pane of the {string} version of atom {string}", (
     button: string,
     label: string,
     id: string,
-  ) => {
-    down(versionAtom(label, id))
-    switch all(".placement button")->Array.find(element => element->textContent == button) {
+  ) =>
+    switch all(".pane .placement button")->Array.find(element => element->textContent == button) {
     | Some(element) => press(element)
-    | None => panic(`The editor of the ${label} version of atom ${id} has no button ${button}`)
+    | None => panic(`The pane of the ${label} version of atom ${id} has no button ${button}`)
     }
+  )
+  on.step("the {string} version of atom {string} draws the exercise {string}", (
+    label: string,
+    id: string,
+    text: string,
+  ) => {
+    let atom = versionAtom(label, id)
+    expect((
+      atom->querySelector(".exercise--editing")->Nullable.toOption->Option.isSome,
+      atom->querySelector(".exercise__text")->Nullable.toOption->Option.map(textContent),
+    )).toEqual((false, Some(text)))
   })
   on.step("the person presses merge on block {string}", (id: string) =>
     switch side("block", id, "Your edit")->querySelector(".versions__merge")->Nullable.toOption {

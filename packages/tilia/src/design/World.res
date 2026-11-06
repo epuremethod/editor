@@ -1,8 +1,8 @@
 // What the steps of Atoms.feature and Conflict.feature share: the DOM and
 // React bindings, the notation of their tables, and the host's rules. The
-// image rule runs over a fake loader that reads a tilia table of records
-// and remembers each run, and a fake host that keeps a file as the record
-// with the file's title. The exercise rule edits its atom in place.
+// image rule draws the image of a row from a tilia table of records, and a
+// fake host keeps a file as the record with the file's title. The exercise
+// rule has an editor.
 
 open EpureVitest
 open Editor
@@ -21,6 +21,11 @@ open Editor
 @get external textContent: Dom.element => string = "textContent"
 @get external alt: Dom.element => string = "alt"
 @get @scope("style") external styleWidth: Dom.element => string = "width"
+@get @scope("style") external aspectRatio: Dom.element => string = "aspectRatio"
+@send external getAttribute: (Dom.element, string) => Nullable.t<string> = "getAttribute"
+@get external value: Dom.element => string = "value"
+@get external readOnly: Dom.element => bool = "readOnly"
+@val @scope("document") external activeElement: Nullable.t<Dom.element> = "activeElement"
 @send external querySelectorAll: (Dom.element, string) => Dom.nodeList = "querySelectorAll"
 @val @scope("Array") external elements: Dom.nodeList => array<Dom.element> = "from"
 @new external event: (string, {"bubbles": bool}) => Dom.event = "Event"
@@ -77,9 +82,6 @@ type recordRow = {
   height: string,
   bytes: string,
 }
-type liveRow = {atom: string, live: string}
-type runRow = {atom: string, use: string, previous: string}
-type idRow = {atom: string}
 
 type record = {
   title: string,
@@ -88,7 +90,6 @@ type record = {
   height: int,
   mutable bytes: string,
 }
-type run = {atom: string, use: string, previous: string}
 
 let caret = "║"
 
@@ -169,60 +170,41 @@ let int = text =>
   | None => panic(`${text} is not a number`)
   }
 
-let sized = (meta: Image.meta) =>
-  `${meta.record}, ${Int.toString(meta.width)} × ${Int.toString(meta.height)}`
-
-let shown = (image: Image.t) =>
-  switch image {
-  | Loading(record) => `Loading(${record})`
-  | Uploading({meta: Some(meta)}) => `Uploading(${sized(meta)})`
-  | Uploading({record}) => `Uploading(${record})`
-  | Downloading({meta}) => `Downloading(${sized(meta)})`
-  | Missing(id) => `Missing(${id})`
-  | Ready({meta}) => `Ready(${sized(meta)})`
-  }
-
-// The rules a scenario's host gives, over its records. The test editor
-// holds the callbacks of the editor last opened. `lives` holds each live
-// atom as a cell shows it, by atom id, as the rules give it.
-let rules = (
-  ~records: dict<record>,
-  ~runs: array<run>,
-  ~opened: ref<option<(Rule.change<string> => unit, unit => unit)>>,
-  ~lives: dict<string>,
-) => {
-  let latex = Rule.make({
-    parse: Rule.string,
-    encode: text => String(text),
-    first: (atom, text) => {
-      lives->Dict.set(atom.id, text)
-      text
-    },
-    render: (_, ~value, ~placement as _, ~display as _) =>
-      <span className="math"> {React.string(value)} </span>,
-  })
-
-  let loader = (atom: Rule.atom, _, previous: Image.t, set: Image.t => unit) => {
-    let text = Rule.use(atom, "src")->Option.getOr("")
-    runs->Array.push({atom: atom.id, use: text, previous: shown(previous)})
-    switch records->Dict.get(text) {
-    | None => set(Missing(text))
-    | Some(found) =>
-      let meta: Image.meta = {
-        record: text,
-        object: text,
-        width: found.width,
-        height: found.height,
-        title: found.title,
-        description: found.description,
-      }
-      switch found.bytes {
-      | "device" => set(Ready({meta, src: "blob:" ++ text}))
-      | "remote" => set(Downloading({meta, progress: None}))
-      | _ => ()
-      }
+// The image of a row, as the scenario's host gives it from its records. A
+// record still on its way is loading.
+let imageOf = (records: dict<record>, row: string): Image.t =>
+  switch records->Dict.get(row) {
+  | None => Missing(row)
+  | Some(found) =>
+    let meta: Image.meta = {
+      record: row,
+      object: row,
+      width: found.width,
+      height: found.height,
+      title: found.title,
+      description: found.description,
+    }
+    switch found.bytes {
+    | "device" => Ready({meta, src: "blob:" ++ row})
+    | "remote" => Downloading({meta, progress: None})
+    | _ => Loading(row)
     }
   }
+
+// What the pane last drawn was given: its change, missing when the person
+// may only read, and its leave.
+type paned = (option<Rule.change<string> => unit>, unit => unit)
+
+// The rules a scenario's host gives, over its records. The test editor
+// holds the callbacks of the pane last drawn.
+let rules = (~records: dict<record>, ~paned: ref<option<paned>>) => {
+  let latex = Rule.make({
+    data: {parse: Rule.string, encode: text => String(text)},
+    view: {
+      render: ({value}: Rule.shown<string>) =>
+        <span className="math"> {React.string(value)} </span>,
+    },
+  })
 
   let replace = (chosen: Browser.file) =>
     records
@@ -230,67 +212,58 @@ let rules = (
     ->Array.find(((_, record)) => record.title == chosen->name)
     ->Option.map(((id, _)) => id)
 
-  let shownLoader = (atom: Rule.atom, value, previous, set: Image.t => unit) =>
-    loader(atom, value, previous, image => {
-      lives->Dict.set(atom.id, shown(image))
-      set(image)
-    })
-  let base = Image.rule(~loader=shownLoader, ~replace)
+  let base = Image.rule(~image=row => imageOf(records, row), ~hold=_ => () => (), ~replace)
   let image = Rule.make({
     ...base,
-    first: (atom, value) => {
-      let image = base.first(atom, value)
-      lives->Dict.set(atom.id, shown(image))
-      image
-    },
-    editor: (atom, live, ~value, ~placement, ~readonly, ~onChange, ~onClose) => {
-      opened := Some((onChange, onClose))
-      switch base.editor {
-      | Some(editor) => editor(atom, live, ~value, ~placement, ~readonly, ~onChange, ~onClose)
-      | None => React.null
-      }
+    view: {
+      ...base.view,
+      pane: (props: Rule.paned<string>) => {
+        paned := Some((props.onChange, props.onLeave))
+        switch base.view.pane {
+        | Some(pane) => React.createElement(pane, props)
+        | None => React.null
+        }
+      },
     },
   })
-  // An exercise with its box, `- [ ] text` or `- [x] text`, edited in place:
-  // opened, the drawing turns into a checkbox and a field for its text.
+
   let exercise = Rule.make({
-    parse: value =>
-      switch value {
-      | String(text) if text->String.startsWith("- [ ] ") =>
-        Ok((false, text->String.slice(~start=6)))
-      | String(text) if text->String.startsWith("- [x] ") =>
-        Ok((true, text->String.slice(~start=6)))
-      | _ => Error("An exercise starts with - [ ] or - [x]")
-      },
-    encode: ((done, text)) => String((done ? "- [x] " : "- [ ] ") ++ text),
-    first: (_, value) => value,
-    inPlace: true,
-    render: (_, ~value as (done, text), ~placement as _, ~display as _) =>
-      <span className="exercise">
-        <span className="exercise__box"> {React.string(done ? "☑ " : "☐ ")} </span>
-        <span className="exercise__text"> {React.string(text)} </span>
-      </span>,
-    editor: (_, _, ~value as (done, text), ~placement as _, ~readonly, ~onChange, ~onClose) => {
-      opened :=
-        Some((
-          change => change.value->Option.forEach(text => onChange({value: (done, text)})),
-          onClose,
-        ))
-      <span className="exercise exercise--editing">
-        <input
-          type_="checkbox"
-          className="exercise__check"
-          checked=done
-          readOnly=readonly
-          onChange={_ => onChange({value: (!done, text)})}
-        />
-        <input
-          className="exercise__field"
-          value=text
-          readOnly=readonly
-          onChange={event => onChange({value: (done, ReactEvent.Form.target(event)["value"])})}
-        />
-      </span>
+    data: {
+      parse: value =>
+        switch value {
+        | String(text) if text->String.startsWith("- [ ] ") =>
+          Ok((false, text->String.slice(~start=6)))
+        | String(text) if text->String.startsWith("- [x] ") =>
+          Ok((true, text->String.slice(~start=6)))
+        | _ => Error("An exercise starts with - [ ] or - [x]")
+        },
+      encode: ((done, text)) => String((done ? "- [x] " : "- [ ] ") ++ text),
+    },
+    view: {
+      render: ({value: (done, text)}: Rule.shown<(bool, string)>) =>
+        <span className="exercise">
+          <span className="exercise__box"> {React.string(done ? "☑ " : "☐ ")} </span>
+          <span className="exercise__text"> {React.string(text)} </span>
+        </span>,
+      editor: ({value: (done, text), onChange, onLeave}: Rule.edited<(bool, string)>) =>
+        <span className="exercise exercise--editing">
+          <input
+            type_="checkbox"
+            className="exercise__check"
+            checked=done
+            onChange={_ => onChange({value: (!done, text)})}
+          />
+          <input
+            className="exercise__field"
+            value=text
+            onChange={event => onChange({value: (done, ReactEvent.Form.target(event)["value"])})}
+            onKeyDown={event =>
+              if ReactEvent.Keyboard.key(event) == "Escape" {
+                ReactEvent.Keyboard.preventDefault(event)
+                onLeave()
+              }}
+          />
+        </span>,
     },
   })
   Dict.fromArray([("latex", latex), ("image", image), ("exercise", exercise)])

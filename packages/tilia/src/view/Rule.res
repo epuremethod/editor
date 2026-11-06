@@ -1,8 +1,8 @@
-// What the host knows about one format of atom: how its value parses and
-// encodes, the live atom it starts from, how it loads, how it draws and,
-// optionally, its own editor. An atom names its rule by its format. The
-// placement is the editor's, the same for every format, and a rule
-// receives it read.
+// What the host knows about one format of atom, in two parts. Its data
+// parses and encodes the value. Its view draws the atom, and may give an
+// editor and a pane, each a React component. An atom names its rule by its
+// format. The placement is the editor's, the same for every format, and a
+// rule receives it read.
 
 // The atom as the editor holds it: one tilia object for each atom id,
 // written in place by every change. Its uses are the rows it shows, by key,
@@ -28,128 +28,129 @@ let string = (value: JSON.t): result<string, string> =>
   | _ => Error("The value is not a string")
   }
 
-// A change from a rule's editor: a new value, a new placement, new uses by
-// key, or any of them.
+// A change from a rule's editor or pane: a new value, a new placement, new
+// uses by key, or any of them.
 type change<'v> = {value?: 'v, placement?: Placement.t, uses?: dict<string>}
 
-type rule<'v, 'live> = {
+// What a rule knows of its value, with no drawing in it.
+type data<'v> = {
   parse: JSON.t => result<'v, string>,
   encode: 'v => JSON.t,
-  first: (atom, 'v) => 'live,
-  // The setup of a tilia source: it runs again when a value it read
-  // changes, and receives the previous live atom. Without a loader, the
-  // live atom is `first` of the current value.
-  loader?: (atom, 'v, 'live, 'live => unit) => unit,
-  render: ('live, ~value: 'v, ~placement: Placement.t, ~display: bool) => React.element,
-  // A read-only editor opens and shows as always, and changes nothing.
-  editor?: (
-    atom,
-    'live,
-    ~value: 'v,
-    ~placement: Placement.t,
-    ~readonly: bool,
-    ~onChange: change<'v> => unit,
-    ~onClose: unit => unit,
-  ) => React.element,
-  // Called when the atom's id leaves the section, to release what the
-  // rule holds for it.
-  leave?: atom => unit,
-  // The editor draws where the atom draws, in the text, instead of under
-  // it. What happens inside the atom is then the editor's.
-  inPlace?: bool,
 }
+
+// The props of a rule's drawing.
+type shown<'v> = {atom: atom, value: 'v, placement: Placement.t, display: bool}
+
+// The props of a rule's editor. `onLeave` gives the caret back to the
+// text, after the atom.
+type edited<'v> = {
+  atom: atom,
+  value: 'v,
+  placement: Placement.t,
+  display: bool,
+  onChange: change<'v> => unit,
+  onLeave: unit => unit,
+}
+
+// The props of a rule's pane. `onChange` is missing when the person may
+// only read.
+type paned<'v> = {
+  atom: atom,
+  value: 'v,
+  placement: Placement.t,
+  onChange: option<change<'v> => unit>,
+  onLeave: unit => unit,
+}
+
+// How a rule draws its atom. The editor draws in place of the drawing
+// where the person may edit. The pane draws for the selected atom.
+type view<'v> = {
+  render: React.component<shown<'v>>,
+  editor?: React.component<edited<'v>>,
+  pane?: React.component<paned<'v>>,
+}
+
+type rule<'v> = {data: data<'v>, view: view<'v>}
 
 // A change as the section takes it: the value encoded, and the placement
 // written over the stored object.
 type edit = {value?: JSON.t, placement?: dict<JSON.t>, uses?: dict<string>}
 
-// One atom held by its rule: the live atom and the rule's types stay
-// inside these closures.
-type held = {
-  draw: (~display: bool) => React.element,
-  editor: option<
-    (~readonly: bool, ~onChange: edit => unit, ~onClose: unit => unit) => React.element,
-  >,
-  leave: unit => unit,
-}
-
-// A rule with its types hidden, so that one dict holds the rules of every
-// format. `parses` says whether a value is one the rule draws, `editable`
-// whether the rule has its own editor, and `inPlace` whether that editor
-// draws in the text.
+// A rule with its type hidden, so that one dict holds the rules of every
+// format. `editor` and `pane` answer nothing when the rule has none, or
+// refuses the atom's value.
 type t = {
-  hold: atom => held,
   parses: JSON.t => bool,
   editable: bool,
-  inPlace: bool,
+  paned: bool,
+  render: (atom, ~display: bool) => React.element,
+  editor: (
+    atom,
+    ~display: bool,
+    ~onChange: edit => unit,
+    ~onLeave: unit => unit,
+  ) => option<React.element>,
+  pane: (atom, ~onChange: option<edit => unit>, ~onLeave: unit => unit) => option<React.element>,
 }
-
-type box<'live> = {live: option<'live>}
 
 let invalid = (atom: atom) => <span className="atom__invalid"> {React.string(atom.format)} </span>
 
-let make = (rule: rule<'v, 'live>): t => {
-  let hold = (atom: atom): held => {
-    let first = switch rule.parse(atom.value) {
-    | Ok(value) => Some(rule.first(atom, value))
-    | Error(_) => None
-    }
-    let box = Tilia.tilia({
-      live: Tilia.source(first, (previous, set) =>
-        switch rule.parse(atom.value) {
-        | Ok(value) =>
-          switch (rule.loader, previous) {
-          | (Some(loader), Some(previous)) => loader(atom, value, previous, live => set(Some(live)))
-          | (Some(loader), None) =>
-            loader(atom, value, rule.first(atom, value), live => set(Some(live)))
-          | (None, _) => set(Some(rule.first(atom, value)))
-          }
-        | Error(_) => set(None)
-        }
-      ),
-    })
-    let parsed = () =>
-      switch (rule.parse(atom.value), box.live) {
-      | (Ok(value), Some(live)) => Some((value, live))
-      | _ => None
-      }
-    let edit = (change: change<'v>): edit => {
-      value: ?(change.value->Option.map(rule.encode)),
-      placement: ?(
-        change.placement->Option.map(placement => Placement.write(atom.placement, placement))
-      ),
-      uses: ?change.uses,
-    }
-    {
-      draw: (~display) =>
-        switch parsed() {
-        | Some((value, live)) =>
-          rule.render(live, ~value, ~placement=Placement.read(atom.placement), ~display)
-        | None => invalid(atom)
-        },
-      editor: rule.editor->Option.map(editor =>
-        (~readonly, ~onChange, ~onClose) =>
-          switch parsed() {
-          | Some((value, live)) =>
-            editor(
-              atom,
-              live,
-              ~value,
-              ~placement=Placement.read(atom.placement),
-              ~readonly,
-              ~onChange=change => onChange(edit(change)),
-              ~onClose,
-            )
-          | None => React.null
-          }
-      ),
-      leave: () => rule.leave->Option.forEach(leave => leave(atom)),
-    }
+let make = (rule: rule<'v>): t => {
+  let edit = (atom: atom, change: change<'v>): edit => {
+    value: ?(change.value->Option.map(rule.data.encode)),
+    placement: ?(
+      change.placement->Option.map(placement => Placement.write(atom.placement, placement))
+    ),
+    uses: ?change.uses,
   }
+  let parsed = (atom: atom) => rule.data.parse(atom.value)->Result.mapOr(None, value => Some(value))
   {
-    hold,
-    parses: value => rule.parse(value)->Result.isOk,
-    editable: rule.editor->Option.isSome,
-    inPlace: rule.editor->Option.isSome && rule.inPlace->Option.getOr(false),
+    parses: value => rule.data.parse(value)->Result.isOk,
+    editable: rule.view.editor->Option.isSome,
+    paned: rule.view.pane->Option.isSome,
+    render: (atom, ~display) =>
+      switch parsed(atom) {
+      | Some(value) =>
+        React.createElement(
+          rule.view.render,
+          {atom, value, placement: Placement.read(atom.placement), display},
+        )
+      | None => invalid(atom)
+      },
+    editor: (atom, ~display, ~onChange, ~onLeave) =>
+      switch (rule.view.editor, parsed(atom)) {
+      | (Some(editor), Some(value)) =>
+        Some(
+          React.createElement(
+            editor,
+            {
+              atom,
+              value,
+              placement: Placement.read(atom.placement),
+              display,
+              onChange: change => onChange(edit(atom, change)),
+              onLeave,
+            },
+          ),
+        )
+      | _ => None
+      },
+    pane: (atom, ~onChange, ~onLeave) =>
+      switch (rule.view.pane, parsed(atom)) {
+      | (Some(pane), Some(value)) =>
+        Some(
+          React.createElement(
+            pane,
+            {
+              atom,
+              value,
+              placement: Placement.read(atom.placement),
+              onChange: onChange->Option.map(onChange => change => onChange(edit(atom, change))),
+              onLeave,
+            },
+          ),
+        )
+      | _ => None
+      },
   }
 }

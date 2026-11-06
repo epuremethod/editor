@@ -3,22 +3,25 @@ open RadifDb.Data
 open Radif.Query
 
 // The radif side of an image: `paste` makes a row of `Image` from a pasted
-// file, and `loader` brings the image of an atom's use `src` from its row
-// and its bytes. A pasted image stands under the document: the section
+// file, and `image` brings the image of a row from the row and its
+// bytes. A pasted image stands under the document: the section
 // that shows it stands, and a standing row references no draft (radif's
 // D27). Its required description is a generated name. It carries no
 // `Attached`: the use names it. The save of the section that shows the
 // row takes it and writes it with the section: radif refuses a section
 // whose uses name a row it does not hold. The blob of each image this
-// device pasted stays on screen as its source, from the paste until the
-// image leaves the section, so it never blinks. The loader follows
-// what radif says of the bytes: an upload draws the file with its
-// progress, and a download draws a placeholder with its own.
+// device pasted stays on screen as its source, from the paste until no
+// atom holds the row, so it never blinks. The image follows what radif
+// says of the bytes: an upload draws the file with its progress, and a
+// download draws a placeholder with its own. Each row has one image,
+// whichever atoms show it.
 
 type t = {
   paste: TiliaEditor.View.paste,
-  loader: (TiliaEditor.Rule.atom, string, TiliaEditor.Image.t, TiliaEditor.Image.t => unit) => unit,
-  leave: TiliaEditor.Rule.atom => unit,
+  /** The image of a row, read from tilia. */
+  image: Radif.id => TiliaEditor.Image.t,
+  /** Keeps the image of a row until the release it answers runs. */
+  hold: Radif.id => unit => unit,
   /** An object URL of each blob this device pasted, by row id. */
   pasted: dict<string>,
   /** The rows of the pastes among `ids` that no save has taken, once
@@ -103,26 +106,26 @@ let make = (
     named
   }
 
-  // Each run of a loader, by atom id: a check that a later run overtook
-  // sets nothing.
+  // Each run of a row's load, by row id: a check that a later run
+  // overtook sets nothing.
   let runs: dict<int> = Dict.make()
-  // The transfer each atom follows, and the object URL it made of a blob
-  // radif answered, by atom id.
+  // The transfer each row follows, and the object URL made of a blob radif
+  // answered, by row id.
   let follows: dict<Radif.cancel> = Dict.make()
   let made: dict<string> = Dict.make()
-  let unfollow = (atom: string) =>
+  let unfollow = (id: string) =>
     follows
-    ->Dict.get(atom)
+    ->Dict.get(id)
     ->Option.forEach(cancel => {
       cancel()
-      follows->Dict.delete(atom)
+      follows->Dict.delete(id)
     })
-  let release = (atom: string) =>
+  let release = (id: string) =>
     made
-    ->Dict.get(atom)
+    ->Dict.get(id)
     ->Option.forEach(url => {
       revokeObjectURL(url)
-      made->Dict.delete(atom)
+      made->Dict.delete(id)
     })
 
   // The row is made first, so its id answers the paste at once. The size
@@ -159,21 +162,19 @@ let make = (
       Some({TiliaEditor.View.format: "image", value: String(""), uses: [("src", id)]})
     }
 
-  let loader = (atom: TiliaEditor.Rule.atom, _, previous: TiliaEditor.Image.t, set) => {
-    let id = TiliaEditor.Rule.use(atom, "src")->Option.getOr("")
+  let load = (id: Radif.id, previous: TiliaEditor.Image.t, set) => {
     let blob = pasted->Dict.get(id)
-    let run = runs->Dict.get(atom.id)->Option.getOr(0) + 1
-    runs->Dict.set(atom.id, run)
-    let current = () =>
-      runs->Dict.get(atom.id) == Some(run) && TiliaEditor.Rule.use(atom, "src") == Some(id)
-    unfollow(atom.id)
+    let run = runs->Dict.get(id)->Option.getOr(0) + 1
+    runs->Dict.set(id, run)
+    let current = () => runs->Dict.get(id) == Some(run)
+    unfollow(id)
     let uploading = meta =>
       blob->Option.forEach(src =>
         set(TiliaEditor.Image.Uploading({record: id, meta, src, progress: None}))
       )
     // A no match claims fresh only while the client is in step, and then
     // the row is absent. Out of step it claims partial: the row may still
-    // be on its way. An atom with no use names no row.
+    // be on its way.
     let found = id == "" ? None : Some(binding.load(RadifStore.Image.one->withDrafts->at(id)))
     let row = switch found {
     | None => Ok(None)
@@ -235,7 +236,7 @@ let make = (
           }
         show()
         follows->Dict.set(
-          atom.id,
+          id,
           client.transfers(
             row.file.bytes,
             {
@@ -254,8 +255,8 @@ let make = (
               found: read =>
                 if current() {
                   let url = createObjectURL(read)
-                  release(atom.id)
-                  made->Dict.set(atom.id, url)
+                  release(id)
+                  made->Dict.set(id, url)
                   source := Some(url)
                   show()
                 },
@@ -274,17 +275,50 @@ let make = (
     }
   }
 
-  let leave = (atom: TiliaEditor.Rule.atom) => {
-    unfollow(atom.id)
-    release(atom.id)
-    TiliaEditor.Rule.use(atom, "src")->Option.forEach(id =>
-      pasted
-      ->Dict.get(id)
-      ->Option.forEach(url => {
-        revokeObjectURL(url)
-        pasted->Dict.delete(id)
+  // One tilia source for each row, made on its first read.
+  let images: dict<{"image": TiliaEditor.Image.t}> = Dict.make()
+  let image = (id: Radif.id) =>
+    switch images->Dict.get(id) {
+    | Some(held) => held["image"]
+    | None =>
+      let held = Tilia.tilia({
+        "image": Tilia.source(TiliaEditor.Image.Loading(id), (previous, set) =>
+          load(id, previous, set)
+        ),
       })
-    )
+      images->Dict.set(id, held)
+      held["image"]
+    }
+
+  // A row no atom holds lets its image go. It waits one tick, so that an
+  // atom drawn again holds the row before it goes.
+  let holders: dict<int> = Dict.make()
+  let drop = (id: Radif.id) => {
+    runs->Dict.set(id, runs->Dict.get(id)->Option.getOr(0) + 1)
+    unfollow(id)
+    release(id)
+    images->Dict.delete(id)
+    pasted
+    ->Dict.get(id)
+    ->Option.forEach(url => {
+      revokeObjectURL(url)
+      pasted->Dict.delete(id)
+    })
+  }
+  let hold = (id: Radif.id) => {
+    holders->Dict.set(id, holders->Dict.get(id)->Option.getOr(0) + 1)
+    let released = ref(false)
+    () =>
+      if !released.contents {
+        released := true
+        holders->Dict.set(id, holders->Dict.get(id)->Option.getOr(1) - 1)
+        let _ = setTimeout(() =>
+          if holders->Dict.get(id) == Some(0) {
+            holders->Dict.delete(id)
+            drop(id)
+          }
+        , 0)
+      }
   }
 
   let take = ids => {
@@ -298,5 +332,5 @@ let make = (
       : Some(Promise.all(taken)->Promise.thenResolve(rows => rows->Array.filterMap(row => row)))
   }
 
-  {paste, loader, leave, pasted, take}
+  {paste, image, hold, pasted, take}
 }

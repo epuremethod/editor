@@ -60,8 +60,10 @@ A **use** is a row an atom shows, under the key `<atom id>.<slot>`, such as
 `p.src`. An atom holds no row id. The uses of a section sit beside its
 atoms, and the same row may stand under two keys.
 
-A **rule** is what the host knows about a format: how to parse and encode
-its value, how to draw an atom, how to edit it, and which slots it uses.
+A **rule** is what the host knows about a format, in two parts. Its data
+parses and encodes the value. Its view draws the atom, and may give an
+editor, drawn in place of the drawing where the person may edit, and a
+pane, drawn for the selected atom. It also knows which slots it uses.
 The app chooses its parser, such as a Sury schema. The core knows no rule.
 An atom whose format has no rule draws as missing, an atom whose value its
 rule refuses draws as invalid, and either passes through a save
@@ -78,8 +80,8 @@ double braces, as characters of the plain text under a mark of its own. A
 reference inside a sentence is inline. A reference alone in a display block
 is a block. The atom is the same in both, drawn by its rule for its place,
 and its value never sits in the block. The caret sits before or after an
-atom, never inside. A value that is a string is edited in a box the editor
-opens under the atom.
+atom, never inside. A value that is a string, whose rule has no editor and
+no pane, is edited in a box the editor opens under the atom.
 
 **Expansion** is for later. A rule may answer a reference with more text to
 read, so that a template names other atoms, and a letter or a résumé is
@@ -539,22 +541,26 @@ hands a pasted file to the host and embeds the atom it returns. A rule
 parses its value with a function the app gives, and an atom whose value
 it refuses draws as invalid. `Placement` reads the float, the width and
 the rotation, and keeps the keys it does not know. It holds each atom as
-one tilia object, written in place, held by its rule, which keeps the live
-atom in a tilia source with no cast. The image rule's editor is a
-placement widget: it floats the image left or right, sets its width from
-four sizes or its own, and replaces it with a file through the host. It
-acts through the core's typed text: an act that keeps the block list waits
-for the host's save, and a landed row goes through the core's landing.
+one tilia object, written in place. A rule is data and view: the view's
+drawing, editor and pane are React components, mounted with their props,
+so a landed row hands an editor its new value and the editor keeps its
+focus. A section the person may only read cannot be typed in and draws
+every atom. Where the person may edit, an editor stays drawn in place of
+the drawing, and an input, a paste, a key or a mouse down inside it is the
+rule's. A click selects an atom and shows its pane, in the host's slot or
+under the atom. The image rule's pane is a placement widget: it floats the
+image left or right, sets its width from four sizes or its own, and
+replaces it with a file through the host. The host gives the image of each
+row. It acts through the core's typed text: an act that keeps the block
+list waits for the host's save, and a landed row goes through the core's
+landing.
 A conflicted section draws a pill. Clicking it shows Before and Your edit
 above each entry that differs, read-only and drawn as the editor draws
 the entry, with "removed" where a version lacks it, markers where two
 versions are equal, a merge button where the host's merge offers a value,
-and prev, next and Done for several conflicts. A rule's editor takes a
-read-only flag for a version's atom. A rule may edit its atom in place:
-opened, its editor draws where the atom draws, with no floater, and an
-input, a paste, a key or a mouse down inside an atom is the rule's. Escape
-inside it, the rule's close, or a mouse down in the text closes it.
-Seventy-four scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
+and prev, next and Done for several conflicts. A version's atom draws
+with `render`, and a click on it shows its pane with no change.
+Seventy-eight scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. A hundred and forty-five of
 the cards run in Chrome through the same fixtures; twenty-six are skipped
@@ -566,8 +572,8 @@ and untested, and Safari and Firefox are untouched.
 section as radif's compounds: blocks, atoms whose placement is in radif's
 own format `placement`, and uses. A pasted image is a standing `Image` row
 under the document, described `paste01`,
-`paste02` and on. It goes out in one push with its section, and its loader
-reads the atom's `src` use and follows
+`paste02` and on. It goes out in one push with its section. The binding
+keeps one image for each row an atom's `src` use names, and follows
 radif's transfers: an upload draws over the file, a download draws a ring
 in a placeholder of the image's size. A file pasted before a reload
 uploads after it, and a stored or read image comes from radif's cache.
@@ -582,9 +588,10 @@ sign-in code, accepts the offer, and reads the Section back along
 `attached.parents` through `@radif/tilia`. An edit or an image one of them
 pastes reaches the other in Chrome. Nothing on the rows
 and reach pages is built.
-`@radif/db` merges a record field by field, a prose word by word, and
-keeps a conflict as three rows on the device. The keyed array's sequence
-merge is still to write there.
+`@radif/db` merges a record field by field, a prose word by word, a list
+entry by entry with its moves, and keeps a conflict as three rows on the
+device. An atom changed on both sides still clashes whole: a merge for a
+custom value, by its format, is next.
 
 | Stage | State |
 | --- | --- |
@@ -596,10 +603,10 @@ merge is still to write there.
 | Undo | not started |
 | Block forms: headings and items | done |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
-| Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules and live atoms done; images bound to radif, with upload and download progress, and placed by a widget |
+| Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
 | Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |
-| Radif: text diff3, the sequence merge, rows through the port | prose diff3 and rows through the port done; the sequence merge not started |
+| Radif: text diff3, the sequence merge, rows through the port | prose diff3, the sequence merge and rows through the port done; a merge by atom format next |
 
 ## Order of work
 

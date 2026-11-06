@@ -68,7 +68,7 @@ let section: Section.t = {
 
 // The rules the demo knows. A formula draws through KaTeX, inline or in
 // display mode by its place, and enters the editor's box. A video draws
-// its value and opens an editor of its own on a click: here a plain field
+// its value and shows a pane of its own on a click: here a plain field
 // over its value as text, since the demo has no player.
 type katexOptions = {displayMode: bool, throwOnError: bool}
 @module("katex") external renderToString: (string, katexOptions) => string = "renderToString"
@@ -81,37 +81,40 @@ let textOf = (value: JSON.t) =>
   }
 
 let latex = Rule.make({
-  parse: Rule.string,
-  encode: text => String(text),
-  first: (_, text) => text,
-  render: (_, ~value, ~placement as _, ~display) =>
-    <span
-      className="math"
-      dangerouslySetInnerHTML={{
-        "__html": renderToString(value, {displayMode: display, throwOnError: false}),
-      }}
-    />,
+  data: {parse: Rule.string, encode: text => String(text)},
+  view: {
+    render: ({value, display}: Rule.shown<string>) =>
+      <span
+        className="math"
+        dangerouslySetInnerHTML={{
+          "__html": renderToString(value, {displayMode: display, throwOnError: false}),
+        }}
+      />,
+  },
 })
 
 let video = Rule.make({
-  parse: value => Ok(value),
-  encode: value => value,
-  first: (_, value) => value,
-  render: (_, ~value, ~placement as _, ~display as _) =>
-    <span className="video"> {React.string("▶ " ++ textOf(value))} </span>,
-  editor: (_, _, ~value, ~placement as _, ~readonly, ~onChange, ~onClose) =>
-    <textarea
-      className="widget__source"
-      defaultValue={textOf(value)}
-      readOnly=readonly
-      rows=2
-      onChange={event => onChange({value: String(ReactEvent.Form.target(event)["value"])})}
-      onKeyDown={event =>
-        if ReactEvent.Keyboard.key(event) == "Escape" {
-          onClose()
-        }}
-      onBlur={_ => onClose()}
-    />,
+  data: {parse: value => Ok(value), encode: value => value},
+  view: {
+    render: ({value}: Rule.shown<JSON.t>) =>
+      <span className="video"> {React.string("▶ " ++ textOf(value))} </span>,
+    pane: ({value, onChange, onLeave}: Rule.paned<JSON.t>) =>
+      <textarea
+        className="widget__source"
+        defaultValue={textOf(value)}
+        readOnly={onChange->Option.isNone}
+        rows=2
+        onChange={event =>
+          onChange->Option.forEach(onChange =>
+            onChange({value: String(ReactEvent.Form.target(event)["value"])})
+          )}
+        onKeyDown={event =>
+          if ReactEvent.Keyboard.key(event) == "Escape" {
+            onLeave()
+          }}
+        onBlur={_ => onLeave()}
+      />,
+  },
 })
 
 let rules = Dict.fromArray([("latex", latex), ("video", video)])

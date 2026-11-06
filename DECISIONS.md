@@ -570,3 +570,28 @@ in the atom moves nothing.
 Costs a rule whose editor takes a first click to draw and a second to
 focus a field, unless the editor focuses itself.
 
+
+## 2026-11-06 — A rule is data and view, and its editor stays drawn
+
+This replaces the decision above on editing in place. A rule has two
+parts. `data` parses and encodes the value, with no React in it, so a
+merge can sit beside them. `view` has `render`, an optional `editor` and
+an optional `pane`, each a React component that the view mounts with its
+props. Where the person may edit the section, the editor draws in place
+of the drawing and stays drawn, with no click. `onLeave` gives the caret
+back after the atom. A click selects an atom and shows its pane, in the
+host's `paneAt` or under the atom. A section the person may only read
+draws every atom with `render`, and a pane gets no `onChange`. The live
+atom left the rule: the host gives the image of a row, one for each row,
+held by the drawings that show it.
+
+Refused: an optional `onChange` on `render`. It says what a missing
+editor already says, and every rule would carry editing in its drawing.
+Refused: a live atom for each atom, kept by the binding. A row is what
+loads, and two atoms that show one row would load it twice. Refused:
+releasing an image when a save drops its use. An atom deleted and not yet
+saved would keep its file. Refused: the view handling Escape for every
+editor. An editor may need Escape for itself.
+
+Costs a binding that counts holders and waits one tick before it lets a
+row go, so that an atom drawn again does not load its image again.

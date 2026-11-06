@@ -1,22 +1,14 @@
 // The section as the view holds it: the core's typed state, and one tilia
 // object for each atom, written in place so that a change reaches only what
-// reads the part that changed. Each atom whose format has a rule is held
-// by it, and the rule keeps the live atom, loaded through a tilia source.
+// reads the part that changed.
 
 open Editor
 
 type t = {
   mutable typed: Typed.t,
   atoms: dict<Rule.atom>,
-  live: dict<Rule.held>,
   rules: dict<Rule.t>,
 }
-
-let hold = (live: t, id: string, atom: Rule.atom) =>
-  switch live.rules->Dict.get(atom.format) {
-  | Some(rule) => live.live->Dict.set(id, rule.hold(atom))
-  | None => live.live->Dict.delete(id)
-  }
 
 // A key whose value did not change is not written: tilia would notify its
 // readers for nothing. The placement and the uses of an atom merge this way.
@@ -49,9 +41,7 @@ let sync = (live: t) =>
     ->Dict.keysToArray
     ->Array.forEach(id =>
       if !(atoms->Dict.has(id)) {
-        live.live->Dict.get(id)->Option.forEach(held => held.leave())
         live.atoms->Dict.delete(id)
-        live.live->Dict.delete(id)
       }
     )
     atoms->Dict.forEachWithKey((atom, id) =>
@@ -64,7 +54,6 @@ let sync = (live: t) =>
         merge(held.uses, usesOf(uses, id))
         if held.format != atom.format {
           held.format = atom.format
-          hold(live, id, held)
         }
       | None =>
         live.atoms->Dict.set(
@@ -77,7 +66,6 @@ let sync = (live: t) =>
             uses: usesOf(uses, id),
           },
         )
-        live.atoms->Dict.get(id)->Option.forEach(held => hold(live, id, held))
       }
     )
   })
@@ -86,7 +74,6 @@ let make = (~row: Section.t, ~doc: Doc.t, ~rules: dict<Rule.t>): t => {
   let live = Tilia.tilia({
     typed: Typed.make(~row, ~doc),
     atoms: Dict.make(),
-    live: Dict.make(),
     rules,
   })
   sync(live)

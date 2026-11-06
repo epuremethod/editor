@@ -18,9 +18,9 @@ type state = {
   // instead of patching what the browser already touched.
   mutable revisions: dict<int>,
   mutable composing: bool,
-  // The atom whose rule's editor is open under its atom, if any. The box
-  // is the model's state; an editor is the view's.
-  mutable editor: option<Doc.id>,
+  // The selected atom, whose rule's pane shows. The box is the model's
+  // state; the pane is the view's.
+  mutable selected: option<Doc.id>,
   mutable conflicts: array<shown>,
   // Whether the person clicked the conflict pill, and which conflict the
   // versions show.
@@ -42,7 +42,7 @@ let prepare = (
     live: Live.make(~row=section, ~doc=Storage.read(section), ~rules),
     revisions: Dict.make(),
     composing: false,
-    editor: None,
+    selected: None,
     conflicts: [],
     showing: false,
     at: 0,
@@ -60,7 +60,7 @@ let bump = (state: state, id: Doc.id) =>
 // scenario.
 let load = (state: state, loaded: Doc.t) => {
   loaded.blocks->Array.forEach(block => bump(state, block.id))
-  state.editor = None
+  state.selected = None
   state.live.typed = Typed.make(
     ~row=Storage.write(loaded, ~id=state.live.typed.row.id),
     ~doc=loaded,
@@ -149,12 +149,12 @@ let versionOf = (state: state, which: Conflict.which) =>
 type pasted = {format: string, value: JSON.t, uses: array<Doc.use>}
 type paste = Browser.file => option<pasted>
 
-// An atom whose rule has no editor enters the box. An atom whose format
-// has no rule, or whose value its rule refuses, never does.
+// An atom whose rule has no editor and no pane enters the box. An atom
+// whose format has no rule, or whose value its rule refuses, never does.
 let entersOf = (rules: dict<Rule.t>): Edit.enters =>
   atom =>
     switch rules->Dict.get(atom.format) {
-    | Some(rule) => !rule.editable && rule.parses(atom.value)
+    | Some(rule) => !rule.editable && !rule.paned && rule.parses(atom.value)
     | None => false
     }
 
@@ -401,15 +401,20 @@ module Atom = {
     ~live: Live.t,
     ~display: bool,
     ~onOpen: Doc.id => unit,
-    ~opened: option<React.element>=?,
+    ~editorOf: option<(Rule.atom, ~display: bool) => option<React.element>>=?,
     ~version: option<Conflict.which>=?,
   ) => {
     TiliaReact.useTilia()
-    let drawn = switch (opened, live.atoms->Dict.get(id)) {
+    let atom = live.atoms->Dict.get(id)
+    let editor = switch (editorOf, atom) {
+    | (Some(editorOf), Some(atom)) => editorOf(atom, ~display)
+    | _ => None
+    }
+    let drawn = switch (editor, atom) {
     | (Some(editor), _) => editor
     | (None, Some(atom)) =>
-      switch live.live->Dict.get(id) {
-      | Some(held) => held.draw(~display)
+      switch live.rules->Dict.get(atom.format) {
+      | Some(rule) => rule.render(atom, ~display)
       | None => <span className="atom__missing"> {React.string(atom.format)} </span>
       }
     | (None, None) => <span className="atom__missing"> {React.string(text)} </span>
@@ -441,8 +446,8 @@ module Atom = {
         contentEditable=false
         ref=tagged
         onMouseDown={event =>
-          // An atom open in place leaves its mouse down to its editor.
-          if opened == None {
+          // An atom drawn as its editor leaves its mouse down to the editor.
+          if editor == None {
             ReactEvent.Mouse.preventDefault(event)
             onOpen(id)
           }}
@@ -463,7 +468,7 @@ module Block = {
     ~block: Doc.block,
     ~live: Live.t,
     ~onOpen: Doc.id => unit,
-    ~opened: Doc.id => option<React.element>=_ => None,
+    ~editorOf: option<(Rule.atom, ~display: bool) => option<React.element>>=?,
     ~version: option<Conflict.which>=?,
   ) => {
     let pieces = Runs.segments(block.content)
@@ -484,15 +489,7 @@ module Block = {
             )
             let core = switch reference {
             | Some(ref) =>
-              <Atom
-                id=ref
-                text
-                live
-                display={block.form == Display}
-                onOpen
-                opened=?{opened(ref)}
-                ?version
-              />
+              <Atom id=ref text live display={block.form == Display} onOpen ?editorOf ?version />
             | None => React.string(text)
             }
             <React.Fragment key={Int.toString(index)}>
@@ -673,6 +670,8 @@ let make = (
   ~paste: option<paste>=?,
   ~merge: Conflict.merge=Conflict.none,
   ~onDone: unit => unit=() => (),
+  ~editable: bool=true,
+  ~paneAt: option<Dom.element>=?,
 ) => {
   TiliaReact.useTilia()
   let own = React.useMemo0(() =>
@@ -684,11 +683,8 @@ let make = (
   let enters = entersOf(state.live.rules)
   let apply = edit => act(state, storage, edit)
 
-  // A click on an atom: the caret lands after the atom, and then the rule
-  // decides. A rule with an editor opens it, a rule without one opens the
-  // box at the end of its text, and a format with no rule, or a value its
-  // rule refuses, opens nothing.
-  let open_ = (id: Doc.id) => {
+  // Puts the model's caret right after the atom.
+  let after = (id: Doc.id) =>
     doc(state).blocks->Array.forEach(block =>
       block.content.marks->Array.forEach(mark =>
         if mark.kind == Ref(id) {
@@ -697,14 +693,25 @@ let make = (
         }
       )
     )
+
+  // Whether an atom's rule has a pane for its value.
+  let paned = (atom: Doc.atom) =>
+    state.live.rules
+    ->Dict.get(atom.format)
+    ->Option.mapOr(false, rule => rule.paned && rule.parses(atom.value))
+
+  // A click on an atom: the caret lands after the atom, and then the rule
+  // decides. A rule with a pane shows it, a rule with neither a pane nor
+  // an editor opens the box at the end of its text, and a format with no
+  // rule, or a value its rule refuses, opens nothing.
+  let open_ = (id: Doc.id) => {
+    after(id)
     switch doc(state).atoms->Dict.get(id) {
-    | Some(atom) if enters(atom) => apply(doc => Edit.enter(doc, ~id))
-    | Some(atom)
-      if state.live.rules
-      ->Dict.get(atom.format)
-      ->Option.mapOr(false, rule => rule.editable && rule.parses(atom.value)) =>
-      state.editor = Some(id)
-    | _ => ()
+    | Some(atom) if enters(atom) =>
+      state.selected = None
+      apply(doc => Edit.enter(doc, ~id))
+    | Some(atom) if paned(atom) => state.selected = Some(id)
+    | _ => state.selected = None
     }
   }
 
@@ -721,20 +728,10 @@ let make = (
       root->Browser.focusStill
     })
 
-  // Whether an atom's rule edits it in place.
-  let inPlace = (id: Doc.id) =>
-    doc(state).atoms
-    ->Dict.get(id)
-    ->Option.flatMap(atom => state.live.rules->Dict.get(atom.format))
-    ->Option.mapOr(false, rule => rule.inPlace)
-
-  // The atom open in place, if one is.
-  let openInPlace = () => state.editor->Option.filter(inPlace)
-
-  // Closes the atom's editor and gives the text back its caret, after the
-  // atom, where opening it put the model's.
-  let closeEditor = () => {
-    state.editor = None
+  // Hides the pane and gives the text back its caret, after the atom.
+  let leave = (id: Doc.id) => {
+    state.selected = None
+    after(id)
     focusRoot()
   }
 
@@ -750,16 +747,14 @@ let make = (
         ->Array.reduce(doc, (doc, (key, row)) => Edit.use(doc, ~key, ~row))
       })
 
-  // The editor of the atom open in place, which draws where the atom draws.
-  let opened = (id: Doc.id) =>
-    switch openInPlace() {
-    | Some(current) if current == id =>
-      state.live.live
-      ->Dict.get(id)
-      ->Option.flatMap(held => held.editor)
-      ->Option.map(editor => editor(~readonly=false, ~onChange=changes(id), ~onClose=closeEditor))
-    | _ => None
-    }
+  // The editor of an atom, drawn where the atom draws, when the person may
+  // edit the section.
+  let editorOf = (atom: Rule.atom, ~display) =>
+    state.live.rules
+    ->Dict.get(atom.format)
+    ->Option.flatMap(rule =>
+      rule.editor(atom, ~display, ~onChange=changes(atom.id), ~onLeave=() => leave(atom.id))
+    )
 
   // Leaves the box by an act and gives the editor back its caret.
   let leaveBy = (act: Doc.t => Doc.t) => {
@@ -968,27 +963,29 @@ let make = (
     }
   }
 
-  // A key inside an atom is its rule's, but Escape closes an atom open in
-  // place.
+  // A key inside an atom is its rule's.
   let onKeyDown = (event: ReactEvent.Keyboard.t) =>
     switch event->Browser.keyTarget->Nullable.toOption->Option.flatMap(Browser.refAround) {
-    | Some(id) =>
-      if event->ReactEvent.Keyboard.key == "Escape" && openInPlace() == Some(id) {
-        event->ReactEvent.Keyboard.preventDefault
-        closeEditor()
-      }
+    | Some(_) => ()
     | None => onTextKeyDown(event)
     }
 
-  // A mouse down in the text closes the atom open in place, and the
-  // browser places the caret.
+  // A mouse down in the text hides the pane, and the browser places the
+  // caret. A mouse down in an atom drawn as its editor selects it, and an
+  // atom drawn otherwise selects itself.
   let onMouseDown = (event: ReactEvent.Mouse.t) =>
-    switch openInPlace() {
-    | Some(id)
-      if event->Browser.mouseTarget->Nullable.toOption->Option.flatMap(Browser.refAround) !=
-        Some(id) =>
-      state.editor = None
-    | _ => ()
+    switch event->Browser.mouseTarget->Nullable.toOption->Option.flatMap(Browser.refAround) {
+    | None => state.selected = None
+    | Some(id) =>
+      switch doc(state).atoms->Dict.get(id) {
+      | Some(atom)
+        if editable &&
+        state.live.rules
+        ->Dict.get(atom.format)
+        ->Option.mapOr(false, rule => rule.editable && rule.parses(atom.value)) =>
+        state.selected = paned(atom) ? Some(id) : None
+      | _ => ()
+      }
     }
 
   // An event inside an atom is its rule's.
@@ -1067,7 +1064,11 @@ let make = (
         <Box
           text
           offset
-          onChange={(text, offset) => apply(doc => Edit.edit(doc, ~id, ~text, ~offset))}
+          readonly={!editable}
+          onChange={(text, offset) =>
+            if editable {
+              apply(doc => Edit.edit(doc, ~id, ~text, ~offset))
+            }}
           onKey={key =>
             switch key {
             | "ArrowRight" =>
@@ -1093,20 +1094,31 @@ let make = (
   | None => React.null
   }
 
-  let editor = switch state.editor {
-  | Some(id) if !inPlace(id) =>
-    switch state.live.live->Dict.get(id)->Option.flatMap(held => held.editor) {
-    | Some(editor) =>
-      <Floater key=id anchor={anchorOf(id)} className="widget">
-        {editor(~readonly=false, ~onChange=changes(id), ~onClose=closeEditor)}
-      </Floater>
-    | _ => React.null
+  // The pane of the selected atom: in the host's slot when it gives one,
+  // under the atom otherwise.
+  let pane = switch state.selected {
+  | Some(id) =>
+    switch state.live.atoms->Dict.get(id) {
+    | Some(atom) =>
+      switch state.live.rules
+      ->Dict.get(atom.format)
+      ->Option.flatMap(rule =>
+        rule.pane(atom, ~onChange=editable ? Some(changes(id)) : None, ~onLeave=() => leave(id))
+      ) {
+      | Some(drawn) =>
+        switch paneAt {
+        | Some(slot) => ReactDOM.createPortal(<div className="pane"> {drawn} </div>, slot)
+        | None => <Floater key=id anchor={anchorOf(id)} className="pane"> {drawn} </Floater>
+        }
+      | None => React.null
+      }
+    | None => React.null
     }
-  | _ => React.null
+  | None => React.null
   }
 
-  // An atom of a version, opened from its versions: its rule's editor
-  // read-only, whose changes go nowhere, or the box read-only.
+  // An atom of a version, opened from its versions: its rule's pane with no
+  // change, or the box read-only.
   let closeVersion = () => state.version = None
   let version = switch state.version {
   | Some({which, id}) =>
@@ -1120,16 +1132,16 @@ let make = (
           ->Browser.query(`[data-version="${Conflict.key(which)}"][data-version-ref="${id}"]`)
           ->Nullable.toOption
         )
-      switch (
-        live.live->Dict.get(id)->Option.flatMap(held => held.editor),
-        live.atoms->Dict.get(id)->Option.flatMap(atom => live.rules->Dict.get(atom.format)),
-        live.typed.doc.atoms->Dict.get(id)->Option.flatMap(Doc.textOf),
-      ) {
-      | (Some(editor), _, _) =>
-        <Floater key={"version-" ++ id} anchor className="widget">
-          {editor(~readonly=true, ~onChange=_ => (), ~onClose=closeVersion)}
-        </Floater>
-      | (None, Some({editable: false}), Some(text)) =>
+      let atom = live.atoms->Dict.get(id)
+      let rule = atom->Option.flatMap(atom => live.rules->Dict.get(atom.format))
+      let drawn = switch (atom, rule) {
+      | (Some(atom), Some(rule)) => rule.pane(atom, ~onChange=None, ~onLeave=closeVersion)
+      | _ => None
+      }
+      switch (drawn, rule, live.typed.doc.atoms->Dict.get(id)->Option.flatMap(Doc.textOf)) {
+      | (Some(drawn), _, _) =>
+        <Floater key={"version-" ++ id} anchor className="pane"> {drawn} </Floater>
+      | (None, Some({editable: false, paned: false}), Some(text)) =>
         <Floater key={"version-" ++ id} anchor className="box">
           <Box
             text
@@ -1264,7 +1276,7 @@ let make = (
       className="editor"
       style={{whiteSpace: "pre-wrap"}}
       ref={ReactDOM.Ref.domRef(root)}
-      contentEditable=true
+      contentEditable=editable
       suppressContentEditableWarning=true
       onKeyDown
       onMouseDown
@@ -1290,7 +1302,7 @@ let make = (
                 block
                 live=state.live
                 onOpen=open_
-                opened
+                editorOf=?{editable ? Some(editorOf) : None}
               />
               {lacking(Some(block.id), ~list)}
             </React.Fragment>
@@ -1303,7 +1315,7 @@ let make = (
       ->React.array}
     </div>
     {box}
-    {editor}
+    {pane}
     {version}
   </>
 }
