@@ -26,6 +26,8 @@ const keys = {
   item: "ControlOrMeta+Shift+Digit8",
   display: "ControlOrMeta+Alt+Digit4",
   escape: "Escape",
+  tab: "Tab",
+  shiftTab: "Shift+Tab",
 }
 
 // The atoms of a scenario, with the box's caret: a pipe in an atom's
@@ -120,11 +122,21 @@ const focused = doc => {
 
 // `input(...)` as keys: the span that changed, bounded by the old
 // selection the way the model bounds it, selected and typed over.
+// With the caret in a callout's start, the argument is the field the caret
+// is in, and the rest of the start's text stays.
 async function typeInput(page, argument, where) {
   const doc = await current(page, where)
   const {id, lo, hi} = focused(doc)
-  const old = doc.blocks.find(block => block.id === id).content.text
-  const next = read(argument, true).doc.blocks[0].content.text
+  const here = doc.blocks.find(block => block.id === id)
+  const old = here.content.text
+  const typed = read(argument, true).doc.blocks[0].content.text
+  const parting = old.indexOf("\n")
+  const next =
+    here.form?.TAG === "Callout"
+      ? lo <= parting
+        ? typed + old.slice(parting)
+        : old.slice(0, parting + 1) + typed
+      : typed
   let prefix = 0
   const limit = Math.min(lo, old.length, next.length)
   while (prefix < limit && old[prefix] === next[prefix]) prefix++

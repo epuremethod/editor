@@ -161,12 +161,16 @@ let displayMath: Shortcut.t = typed =>
   )
 
 // The shortcuts a scenario names, in order. `markdown` is the core's list.
+// The kinds of callout the harness's host knows.
+let kinds = ["note", "proposed", "quote"]
+
 let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
   names
-  ->Option.getOr(["markdown"])
+  ->Option.getOr(["markdown", "callout"])
   ->Array.flatMap(name =>
     switch name {
     | "markdown" => Shortcut.markdown
+    | "callout" => [Shortcut.callout(~kinds)]
     | "heading" => [Shortcut.heading]
     | "item" => [Shortcut.item]
     | "bold" => [Shortcut.bold]
@@ -229,6 +233,15 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
     | _ => panic("click takes the block's plain text with the caret where the click lands")
     }
   | ("enter", None) => Edit.split(doc, ~id=mint(doc))
+  | ("tab", None) => Edit.tab(doc, ~id=mint(doc))
+  | ("shiftTab", None) => Edit.shiftTab(doc)
+  | ("kind", Some(kind)) =>
+    switch doc.selection->Option.flatMap(({focus}) =>
+      Edit.startOf(doc, Edit.indexOf(doc, focus.block))
+    ) {
+    | Some(at) => Edit.kind(doc, ~id=Edit.blockAt(doc, at).id, ~kind)
+    | None => panic("kind takes a caret in a callout")
+    }
   | ("moveUp", None) => Edit.moveUp(doc)
   | ("moveDown", None) => Edit.moveDown(doc)
   | ("paste", Some(source)) =>
@@ -245,8 +258,29 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("link", Some(href)) => Edit.link(doc, ~href)
   | ("input", Some(block)) =>
     let {doc: changed} = Notation.read(block, ~plain=true)
+    // With the caret in a callout's start, the argument is the field the
+    // caret is in: its author or its date.
+    let (changed, from) = switch doc.selection {
+    | Some({focus}) if Edit.startHolds(doc, focus) =>
+      let start = Edit.blockOf(doc, focus.block)
+      let {author, date} = Callout.parts(start.content.text)
+      let inAuthor = focus.offset <= author->String.length
+      let typed = changed.blocks->Array.get(0)->Option.mapOr("", block => block.content.text)
+      let text = inAuthor ? typed ++ Callout.separator ++ date : author ++ Callout.separator ++ typed
+      let from = inAuthor ? 0 : author->String.length + 1
+      (
+        {
+          ...changed,
+          blocks: changed.blocks->Array.map(block => {...block, content: {text, marks: []}}),
+        },
+        from,
+      )
+    | _ => (changed, 0)
+    }
     switch (changed.blocks, changed.selection) {
     | ([{content: {text}}], Some({anchor, focus})) =>
+      let anchor = {...anchor, offset: from + anchor.offset}
+      let focus = {...focus, offset: from + focus.offset}
       Shortcut.input(
         doc,
         ~text,

@@ -51,6 +51,40 @@ examples:
     code:
       - " U "
 
+  - scenario: a callout reads and writes back as it was
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - "> **Compact.** Every open cover has a finite subcover."
+      - "> - X is covered by finitely many open balls."
+      - So X is compact.
+
+  - scenario: a callout keeps its source, its name and its annexe as written
+    blocks:
+      - '::: note "Anna" 2026-11-07 <https://en.wikipedia.org/wiki/Compact_space> #compact annexe'
+      - "> Every open cover has a finite subcover."
+
+  - scenario: a callout with no author and no date writes its kind alone
+    blocks:
+      - '::: proposed'
+      - "> Prove that [0, 1] is compact."
+
+  - scenario: an empty block in a callout keeps its place in it
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - "> Every open cover has a finite subcover."
+      - ">"
+      - "> So X is compact."
+
+  - scenario: a block in a callout with no start above it reads as a paragraph
+    blocks:
+      - "> Every open cover has a finite subcover."
+    canonical:
+      - Every open cover has a finite subcover.
+
+  - scenario: three colons at the start of a paragraph keep their backslash
+    blocks:
+      - "\\::: note is how a callout opens."
+
   - scenario: a literal delimiter keeps its backslash
     blocks:
       - "A literal \\*star\\* and a literal \\_underscore\\_."

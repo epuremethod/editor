@@ -490,9 +490,33 @@ module Atom = {
   }
 }
 
+// The newline between a callout's author and its date, drawn as a dot. It
+// counts as the one character it stands for, as an atom counts as its
+// reference, so the browser hands a start's text back as the model holds
+// it.
+module Separator = {
+  @react.component
+  let make = () => {
+    let tagged = ReactDOM.Ref.callbackDomRef(node => {
+      node
+      ->Nullable.toOption
+      ->Option.forEach(node => node->Browser.setAttribute("data-atom", Callout.separator))
+      None
+    })
+    <>
+      {React.string(Browser.zwsp)}
+      <span className="callout__separator" contentEditable=false ref=tagged>
+        {React.string(" · ")}
+      </span>
+      {React.string(Browser.zwsp)}
+    </>
+  }
+}
+
 // One block, as the element its form calls for: a paragraph, a heading at
-// its level, a list item, or a display holding its atom. The id on the
-// element is what the selection resolves to. A bare block is a plain span.
+// its level, a list item, a display holding its atom, or the byline of a
+// callout's start, its author and its date. The id on the element is what
+// the selection resolves to. A bare block is a plain span.
 module Block = {
   @react.component
   let make = (
@@ -532,6 +556,13 @@ module Block = {
           ->React.array
     switch block.form {
     | _ if bare => <span id> {inner} </span>
+    | Callout(_) =>
+      let {author, date} = Callout.parts(block.content.text)
+      <p id className="callout__byline">
+        <span className="callout__author"> {React.string(author)} </span>
+        <Separator />
+        <span className="callout__date"> {React.string(date)} </span>
+      </p>
     | Paragraph => <p id> {inner} </p>
     | Heading(1) => <h1 id> {inner} </h1>
     | Heading(2) => <h2 id> {inner} </h2>
@@ -583,6 +614,32 @@ let grouped = (blocks: array<Doc.block>): array<array<Doc.block>> => {
   })
   out
 }
+
+// The blocks in order, each callout's start gathered with its blocks.
+type segment = Plain(array<Doc.block>) | Framed(Doc.block, array<Doc.block>)
+
+let segments = (blocks: array<Doc.block>): array<segment> => {
+  let out: array<segment> = []
+  blocks->Array.forEach(block =>
+    switch out->Array.at(-1) {
+    | _ if Doc.isStart(block) => out->Array.push(Framed(block, []))
+    | Some(Framed(_, inside)) if Doc.isIn(block) => inside->Array.push(block)
+    | Some(Plain(plain)) => plain->Array.push(block)
+    | _ => out->Array.push(Plain([block]))
+    }
+  )
+  out
+}
+
+// Whether the caret sits in a callout's start, or in its start or blocks.
+let inStart = (doc: Doc.t) =>
+  doc.selection->Option.mapOr(false, ({focus}) =>
+    Doc.block(doc, focus.block)->Option.mapOr(false, Doc.isStart)
+  )
+let inCallout = (doc: Doc.t) =>
+  doc.selection->Option.mapOr(false, ({focus}) =>
+    Doc.block(doc, focus.block)->Option.mapOr(false, block => Doc.isStart(block) || Doc.isIn(block))
+  )
 
 // The versions of one entry, drawn above it in the flow and outside the
 // editing: Before and Your edit side by side, each as the editor draws that
@@ -735,8 +792,11 @@ let make = (
   ~paneAt: option<Dom.element>=?,
   ~block as lone: option<block>=?,
   ~prefix="",
+  ~kinds: array<(string, string)>=[],
 ) => {
   TiliaReact.useTilia()
+  // The start whose label shows the host's kinds to choose from.
+  let (choosing, setChoosing) = React.useState(() => None)
   let own = React.useMemo0(() =>
     fresh(id => Doc.block(doc(state), id)->Option.isSome || doc(state).atoms->Dict.has(id))
   )
@@ -894,7 +954,8 @@ let make = (
     | ("insertParagraph", Some(host)) =>
       prevent()
       switch Edit.split(doc, ~id=own()).blocks {
-      | [first, second] => host.onEnter({before: markdownOf(doc, first), after: markdownOf(doc, second)})
+      | [first, second] =>
+        host.onEnter({before: markdownOf(doc, first), after: markdownOf(doc, second)})
       | _ => ()
       }
     | ("deleteContentBackward", Some(host))
@@ -917,6 +978,7 @@ let make = (
     | "insertLineBreak" | "historyUndo" | "historyRedo" | "insertFromDrop" => prevent()
     | "deleteContentBackward"
       if Edit.undoes(doc) ||
+      inStart(doc) ||
       across(doc) ||
       caretAt(doc, ~atStart=true) ||
       besideAtom(doc, ~after=true) ||
@@ -924,7 +986,8 @@ let make = (
       prevent()
       apply(Edit.deleteBackward)
     | "deleteContentForward"
-      if across(doc) ||
+      if inStart(doc) ||
+      across(doc) ||
       caretAt(doc, ~atStart=false) ||
       besideAtom(doc, ~after=false) ||
       overAtom(doc) =>
@@ -996,6 +1059,11 @@ let make = (
       !(event->ReactEvent.Keyboard.ctrlKey)
     let command = event->ReactEvent.Keyboard.metaKey || event->ReactEvent.Keyboard.ctrlKey
     switch event->ReactEvent.Keyboard.key {
+    | "Tab" if inCallout(doc(state)) =>
+      event->ReactEvent.Keyboard.preventDefault
+      event->ReactEvent.Keyboard.shiftKey
+        ? apply(Edit.shiftTab)
+        : apply(doc => Edit.tab(doc, ~id=mint()))
     | "Escape" if lone->Option.isSome =>
       event->ReactEvent.Keyboard.preventDefault
       lone->Option.forEach(host => host.onLeave())
@@ -1403,7 +1471,9 @@ let make = (
       },
       [
         <Block
-          key={block.id ++ ":" ++ Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+          key={block.id ++
+          ":" ++
+          Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
           block
           live=state.live
           onOpen=open_
@@ -1430,31 +1500,90 @@ let make = (
         }}
       >
         {lacking(None, ~list=false)}
-        {grouped(doc(state).blocks)
-        ->Array.map(group => {
-          let list = (group->Array.getUnsafe(0)).form == Item
+        {segments(doc(state).blocks)
+        ->Array.map(segment => {
+          let (start, blocks) = switch segment {
+          | Plain(blocks) => (None, blocks)
+          | Framed(start, inside) => (Some(start), [start]->Array.concat(inside))
+          }
           let drawn =
-            group
-            ->Array.map(block =>
-              <React.Fragment key={block.id}>
-                {placeOf(block.id)->Option.mapOr(React.null, place => panels(place, ~list))}
-                <Block
-                  key={block.id ++
-                  ":" ++
-                  Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
-                  block
-                  live=state.live
-                  onOpen=open_
-                  editorOf=?{editable ? Some(editorOf) : None}
-                  prefix
-                />
-                {lacking(Some(block.id), ~list)}
-              </React.Fragment>
-            )
+            grouped(blocks)
+            ->Array.map(group => {
+              let list = (group->Array.getUnsafe(0)).form == Item
+              let drawn =
+                group
+                ->Array.map(
+                  block =>
+                    <React.Fragment key={block.id}>
+                      {placeOf(block.id)->Option.mapOr(React.null, place => panels(place, ~list))}
+                      <Block
+                        key={block.id ++
+                        ":" ++
+                        Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+                        block
+                        live=state.live
+                        onOpen=open_
+                        editorOf=?{editable ? Some(editorOf) : None}
+                        prefix
+                      />
+                      {lacking(Some(block.id), ~list)}
+                    </React.Fragment>,
+                )
+                ->React.array
+              (group->Array.getUnsafe(0)).form == Item
+                ? <ul key={"list-" ++ (group->Array.getUnsafe(0)).id}> {drawn} </ul>
+                : drawn
+            })
             ->React.array
-          (group->Array.getUnsafe(0)).form == Item
-            ? <ul key={"list-" ++ (group->Array.getUnsafe(0)).id}> {drawn} </ul>
-            : drawn
+          switch start {
+          | None => drawn
+          | Some(start) =>
+            let kind = switch start.form {
+            | Callout({kind}) => kind
+            | _ => ""
+            }
+            let label =
+              kinds
+              ->Array.find(((word, _)) => word == kind)
+              ->Option.mapOr(kind, ((_, label)) => label)
+            // The label is chrome: no caret enters it, and a click on it
+            // shows the host's kinds.
+            <div key={"callout-" ++ start.id} className={"callout callout--" ++ kind}>
+              <div className="callout__head" contentEditable=false>
+                <span
+                  className="callout__label"
+                  onMouseDown={event => {
+                    ReactEvent.Mouse.preventDefault(event)
+                    setChoosing(was => was == Some(start.id) ? None : Some(start.id))
+                  }}
+                >
+                  {React.string(label)}
+                </span>
+                {choosing == Some(start.id)
+                  ? <span className="callout__kinds">
+                      {kinds
+                      ->Array.map(((word, label)) =>
+                        <span
+                          key=word
+                          className={word == kind
+                            ? "callout__kind callout__kind--on"
+                            : "callout__kind"}
+                          onMouseDown={event => {
+                            ReactEvent.Mouse.preventDefault(event)
+                            setChoosing(_ => None)
+                            apply(doc => Edit.kind(doc, ~id=start.id, ~kind=word))
+                          }}
+                        >
+                          {React.string(label)}
+                        </span>
+                      )
+                      ->React.array}
+                    </span>
+                  : React.null}
+              </div>
+              {drawn}
+            </div>
+          }
         })
         ->React.array}
       </div>

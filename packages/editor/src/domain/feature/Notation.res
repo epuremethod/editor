@@ -3,6 +3,8 @@
 // in inline markdown, `|` is the caret and `{` `}` hold a selection. A line
 // may start with `@a ` to name the block's id; a line that names none gets
 // a letter by position. A backslash keeps the character after it literal.
+// A callout opens with its start line, `::: note "Anna" 2026-11-07`, holds
+// the lines after it, and closes with `:::` alone, which is no block.
 
 type read = {doc: Doc.t, labeled: bool}
 
@@ -25,6 +27,35 @@ let quote = (text: string) =>
   ->String.replaceRegExp(/\{\{/g, "\\{\\{")
   ->String.replaceRegExp(/\}\}/g, "\\}\\}")
 
+// The text of a callout's start with its markers taken out. A backslash
+// keeps a marker literal.
+let fieldMarkers = (raw: string): Inline.read => {
+  let markers: array<Inline.found> = []
+  let out = ref("")
+  let length = raw->String.length
+  let index = ref(0)
+  while index.contents < length {
+    let c = raw->String.charAt(index.contents)
+    let next = raw->String.charAt(index.contents + 1)
+    if c == "\\" && ["|", "{", "}"]->Array.includes(next) {
+      out := out.contents ++ next
+      index := index.contents + 2
+    } else if ["|", "{", "}"]->Array.includes(c) {
+      let marker: Inline.marker = switch c {
+      | "|" => Caret
+      | "{" => Open
+      | _ => Close
+      }
+      markers->Array.push({marker, offset: out.contents->String.length, kinds: []})
+      index := index.contents + 1
+    } else {
+      out := out.contents ++ c
+      index := index.contents + 1
+    }
+  }
+  {text: {text: out.contents, marks: []}, markers}
+}
+
 let readLine = (raw, ~plain, ~block) => {
   let (label, rest) = switch labelLine->RegExp.exec(raw) {
   | Some(found) =>
@@ -34,7 +65,10 @@ let readLine = (raw, ~plain, ~block) => {
   | None => (None, raw)
   }
   let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)
-  let {text, markers} = Inline.read(plain ? quote(text) : text, ~references=!block)
+  let {text, markers} = switch form {
+  | Callout(_) => fieldMarkers(text)
+  | _ => Inline.read(plain ? quote(text) : text, ~references=!block)
+  }
   (label, form, text, markers)
 }
 
@@ -47,44 +81,71 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
   let focus = ref(None)
   let pending = ref([])
   let labeled = ref(false)
-  let blocks =
-    lines
-    ->String.split("\n")
-    ->Array.mapWithIndex((raw, index) => {
-      let line = index + 1
-      let (label, form, content, markers) = readLine(raw, ~plain, ~block=oneBlock)
-      let id = switch label {
-      | Some(name) =>
-        labeled := true
-        name
-      | None => letter(index)
+  let open_ = ref(false)
+  let count = ref(0)
+  let callouts = !plain && !oneBlock
+  let all = lines->String.split("\n")
+  let blockOf = (raw, line) => {
+    let (label, form, content, markers) = readLine(raw, ~plain, ~block=oneBlock)
+    let inCallout = switch form {
+    | Callout(_) =>
+      if open_.contents {
+        raise(line, "a callout inside a callout")
       }
-      markers->Array.forEach(({marker, offset, kinds}) =>
-        switch marker {
-        | Caret =>
-          if anchor.contents != None {
-            raise(line, "a caret when the document already holds a selection")
-          }
-          anchor := Some({Doc.block: id, offset})
-          focus := Some({Doc.block: id, offset})
-          pending := kinds
-        | Open =>
-          if anchor.contents != None {
-            raise(line, "a second { when the document already holds a selection")
-          }
-          anchor := Some({Doc.block: id, offset})
-        | Close =>
-          if anchor.contents == None {
-            raise(line, "a } before any {")
-          }
-          if focus.contents != None {
-            raise(line, "a second }")
-          }
-          focus := Some({Doc.block: id, offset})
+      open_ := true
+      false
+    | _ => open_.contents
+    }
+    let id = switch label {
+    | Some(name) =>
+      labeled := true
+      name
+    | None => letter(count.contents)
+    }
+    count := count.contents + 1
+    markers->Array.forEach(({marker, offset, kinds}) =>
+      switch marker {
+      | Caret =>
+        if anchor.contents != None {
+          raise(line, "a caret when the document already holds a selection")
         }
-      )
-      {Doc.id, form, content}
-    })
+        anchor := Some({Doc.block: id, offset})
+        focus := Some({Doc.block: id, offset})
+        pending := kinds
+      | Open =>
+        if anchor.contents != None {
+          raise(line, "a second { when the document already holds a selection")
+        }
+        anchor := Some({Doc.block: id, offset})
+      | Close =>
+        if anchor.contents == None {
+          raise(line, "a } before any {")
+        }
+        if focus.contents != None {
+          raise(line, "a second }")
+        }
+        focus := Some({Doc.block: id, offset})
+      }
+    )
+    {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None)}
+  }
+  let blocks =
+    all
+    ->Array.mapWithIndex((raw, index) => (raw, index + 1))
+    ->Array.filterMap(((raw, line)) =>
+      if callouts && raw == ":::" {
+        if !open_.contents {
+          raise(line, "a ::: with no callout open")
+        }
+        open_ := false
+        None
+      } else {
+        Some(blockOf(raw, line))
+      }
+    )
+  if open_.contents {
+    raise(all->Array.length, "a callout with no :::")
+  }
   let selection = switch (anchor.contents, focus.contents) {
   | (Some(anchor), Some(focus)) => Some({Doc.anchor, focus, pending: pending.contents})
   | (Some(_), None) => raise(lines->String.split("\n")->Array.length, "a { without its }")
@@ -134,13 +195,55 @@ let points = (doc: Doc.t, block: Doc.block): array<Inline.point> =>
     out
   }
 
-let write = (doc: Doc.t, ~labels=false): string =>
+// A field of a callout's start with its markers in, at offsets counted
+// from `from`.
+let field = (text: string, ~from: int, ~points: array<Inline.point>) => {
+  let escaped = c => ["|", "{", "}", "\\"]->Array.includes(c) ? "\\" ++ c : c
+  let at = offset =>
+    points
+    ->Array.filter(point => point.offset == from + offset)
+    ->Array.map(point =>
+      switch point.marker {
+      | Caret => "|"
+      | Open => "{"
+      | Close => "}"
+      }
+    )
+    ->Array.join("")
+  let out = ref("")
+  for index in 0 to text->String.length - 1 {
+    out := out.contents ++ at(index) ++ escaped(text->String.charAt(index))
+  }
+  out.contents ++ at(text->String.length)
+}
+
+let startLine = (doc: Doc.t, block: Doc.block, callout: Doc.callout) => {
+  let {author, date} = Callout.parts(block.content.text)
+  let points = points(doc, block)
+  Callout.write(
+    callout,
+    ~author=field(Callout.quote(author), ~from=0, ~points),
+    ~date=field(date, ~from=author->String.length + 1, ~points),
+  )
+}
+
+let write = (doc: Doc.t, ~labels=false): string => {
+  let lone = Doc.isBlock(doc)
   doc.blocks
-  ->Array.map(block => {
-    let lone = Doc.isBlock(doc)
-    let inline = Inline.write(block.content, ~points=points(doc, block), ~references=!lone)
-    let text = lone ? inline : Form.write(block.form, inline)
+  ->Array.mapWithIndex((block, index) => {
+    let text = switch block.form {
+    | Callout(callout) if !lone => startLine(doc, block, callout)
+    | _ =>
+      let inline = Inline.write(block.content, ~points=points(doc, block), ~references=!lone)
+      lone ? inline : Form.write(block.form, inline)
+    }
     let text = text->String.startsWith("@") ? "\\" ++ text : text
-    labels ? `@${block.id} ${text}` : text
+    let text = labels ? `@${block.id} ${text}` : text
+    let closes =
+      !lone &&
+      (Doc.isStart(block) || Doc.isIn(block)) &&
+      !(doc.blocks->Array.get(index + 1)->Option.mapOr(false, Doc.isIn))
+    closes ? text ++ "\n:::" : text
   })
   ->Array.join("\n")
+}

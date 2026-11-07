@@ -119,6 +119,40 @@ let italic = first([
 
 let code: t = typed => span(typed, ~char="`", ~size=1, ~kind=Code)
 
+// Three colons, one of the host's `kinds` and a space, at the start of a
+// paragraph outside a callout, make the paragraph a callout's start: its
+// author and its date are empty, the caret goes into the author, and the
+// text after the caret goes into the callout's first block, minted.
+let callout = (~kinds: array<string>): t =>
+  typed =>
+    switch Doc.block(typed.doc, typed.block) {
+    | _ if Doc.isBlock(typed.doc) => None
+    | Some({form: Paragraph, content} as here) if !Doc.isIn(here) =>
+      kinds
+      ->Array.find(kind => content.text->String.slice(~start=0, ~end=typed.caret) == `::: ${kind} `)
+      ->Option.map(kind => {
+        let index = Edit.indexOf(typed.doc, typed.block)
+        let rest = Runs.slice(content, ~from=typed.caret, ~to=content.text->String.length)
+        let id = typed.mint()
+        let blocks =
+          typed.doc.blocks
+          ->Array.slice(~start=0, ~end=index)
+          ->Array.concat([
+            {
+              ...here,
+              form: Callout({kind, rest: ""}),
+              content: {text: Callout.separator, marks: []},
+            },
+            {Doc.id, form: Paragraph, content: rest, inCallout: true},
+          ])
+          ->Array.concat(
+            typed.doc.blocks->Array.slice(~start=index + 1, ~end=typed.doc.blocks->Array.length),
+          )
+        {...typed.doc, blocks, selection: Edit.caret(typed.block, 0, [])}
+      })
+    | _ => None
+    }
+
 let markdown = [heading, item, bold, italic, code]
 
 // A block editor's own: a block editor takes no form.
@@ -131,7 +165,10 @@ let input = (doc: Doc.t, ~text, ~anchor, ~focus, ~shortcuts: array<t>, ~mint, ~m
   let typed = {...Edit.input(doc, ~text, ~anchor, ~focus), shortcut: ?None}
   switch (doc.selection, typed.selection) {
   | (Some(was), Some(now))
-    if Edit.collapsed(was) && Edit.collapsed(now) && was.focus.block == now.focus.block =>
+    if Edit.collapsed(was) &&
+    Edit.collapsed(now) &&
+    was.focus.block == now.focus.block &&
+    !Edit.startHolds(doc, was.focus) =>
     let block = was.focus.block
     let from = was.focus.offset
     let caret = now.focus.offset

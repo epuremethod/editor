@@ -14,13 +14,22 @@ type mark = {kind: kind, start: int, stop: int}
 
 type text = {text: string, marks: array<mark>}
 
-// The form of a block: prose, a heading with its level, an item of a
-// list, or a display, which holds one reference alone and draws it as a
-// block. On the port the form is the line's prefix, `# `, `- ` or `:: `; in
-// the model it is not text, so offsets count from the first letter.
-type form = Paragraph | Heading(int) | Item | Display
+// The start of a callout: the word that names its kind, and what follows
+// its date, kept as written: a source in angle brackets, a name after a
+// hash, `annexe`.
+type callout = {kind: string, rest: string}
 
-type block = {id: id, form: form, content: text}
+// The form of a block: prose, a heading with its level, an item of a
+// list, a display, which holds one reference alone and draws it as a
+// block, or the start of a callout. On the port the form is the line's
+// prefix, `# `, `- `, `:: ` or `::: `; in the model it is not text, so
+// offsets count from the first letter. The text of a callout's start is
+// its author, a newline, and its date.
+type form = Paragraph | Heading(int) | Item | Display | Callout(callout)
+
+// A block marked `inCallout` sits in the callout whose start is the
+// nearest one above it, with only marked blocks between.
+type block = {id: id, form: form, content: text, inCallout?: bool}
 
 // A place in the document: a plain-text offset inside a block.
 type point = {block: id, offset: int}
@@ -69,6 +78,14 @@ type rec t = {
 and shortcut = {typed: t, made: t}
 
 let isBlock = (doc: t) => doc.block == Some(true)
+
+let isStart = (block: block) =>
+  switch block.form {
+  | Callout(_) => true
+  | _ => false
+  }
+
+let isIn = (block: block) => block.inCallout == Some(true)
 
 let find = (doc: t, id: id) => doc.blocks->Array.findIndexOpt(block => block.id == id)
 

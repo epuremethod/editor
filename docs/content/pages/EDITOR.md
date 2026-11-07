@@ -505,6 +505,42 @@ own, and is untested there. Inside a shadow root, Chrome fires
 the view ignores a selection read from a block whose DOM text the model
 no longer holds.
 
+## Callouts
+
+A callout sets a few blocks apart and says what they are: a note, a
+proposal, a quote, each with an author and a date. A person who edits a
+page selects across a callout's edge on the first day, so a callout is no
+tree. The section stays one flat list: a callout is a start block, whose
+form is `Callout({kind, rest})`, and the blocks after it marked
+`inCallout`. A marked block sits in the callout whose start is the nearest
+one above it. After every edit a marked block with no start above it is an
+ordinary block again, so a deleted start leaves paragraphs, with no rule
+of its own.
+
+A start's text is its author, a newline, and its date. A caret in either
+field is an offset like any other, and the browser hands the text back as
+the model holds it: the view draws the newline as a dot that counts as one
+character, as an atom counts as its reference. `rest` keeps what follows
+the date as written: a source in angle brackets, a name after a hash, and
+`annexe`. A start holds no mark, and a form, a mark, a formula or an embed
+does nothing there.
+
+On the port a start is its line, `::: note "Anna" 2026-11-07`, and each
+block in the callout is its row behind `> `, or `>` alone when empty. A
+row behind `> ` with no start above it is an ordinary block, and an
+outside row that starts with `>` takes a backslash. In the notation the
+blocks of a callout follow its start up to a line `:::` alone, which is no
+block.
+
+`Shortcut.callout(~kinds)` makes a callout from `::: ` and one of the
+host's kinds, then a space, with the caret in the empty author and one
+empty block in the callout. Tab goes from the author to the date and into
+the callout, Enter in a field does the same, and Shift-Tab goes back. The
+view takes the host's kinds with their labels, draws a frame around a
+start and its blocks with the label as chrome no caret enters, and a click
+on the label chooses another kind. The rules at a callout's edges are the
+cards of the Callout group on the Operations page.
+
 ## Undo
 
 Undo is not built yet. It will be an editor stack of model edits, one per
@@ -595,7 +631,8 @@ the answer is displayed. Shortcuts turn typed markdown, or a host's own
 markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
 were. A block editor's document holds one paragraph, with no form and no
-reference. Two hundred and seventy-five scenarios pass with no browser.
+reference. A callout is a start block and the blocks marked as in it.
+Three hundred and twelve scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -632,10 +669,10 @@ texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A hundred and fifteen scenarios of its
 own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. A hundred and seventy-one
+collaborator whose rows land through the core. Two hundred and one
 runs of the cards pass in Chrome through the same fixtures. A block
 editor's run twice, on a plan of block editors the dev page mounts at
-`/?block`, and again inside a shadow root at `/?block&shadow`. Thirty are skipped
+`/?block`, and again inside a shadow root at `/?block&shadow`. Thirty-two are skipped
 because no key drives them, or because they name shortcuts the dev page
 does not hold. Composition is wired
 and untested, and Safari and Firefox are untouched.
@@ -687,6 +724,7 @@ format, and keeps a conflict as three rows on the device.
 | Copy and paste | paste from plain text; copy and HTML to come |
 | Undo | not started |
 | Block forms: headings and items | done |
+| Callouts: a start and its blocks, edited in place | done; undo across one waits for undo |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |

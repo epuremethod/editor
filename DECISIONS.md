@@ -739,3 +739,28 @@ with a space. The reader drops one space inside each fence when both are
 there and the span is not all spaces, as CommonMark does. Refused:
 escaping the backtick inside the span. CommonMark reads no escape inside
 code.
+
+## 2026-11-07 — A callout is a start block and the blocks marked in it
+
+minidoc's pages hold callouts, and a person selects across a callout's
+edge on the first day: "it's not a tree. It will never be a tree." So the
+section stays one flat list. A callout is a start block, of form
+`Callout({kind, rest})`, and the blocks after it marked `inCallout`.
+Membership is positional, as on the port and in the notation: a marked
+block sits in the nearest start above it. `Edit.settle` drops a mark with
+no start above it, so a deleted start leaves paragraphs with no rule of
+its own.
+
+A start's text is its author, a newline, and its date, so a caret in a
+field is an ordinary offset, and the view draws the newline as a dot that
+counts as one character, as an atom counts as its reference. Refused: a
+point with a field of its own, which every edit and every comparison of
+points would have had to learn.
+
+The port writes a block in a callout behind `> `, with no closing row: on
+the port a row is a block with an id, and a closing `:::` would have been
+a row with no block. The notation writes the closing `:::`, as minidoc
+does, since there a line need not be a block.
+
+Costs a callout inside a callout, which minidoc allows and the editor
+never makes, and undo across a callout, which waits for undo.

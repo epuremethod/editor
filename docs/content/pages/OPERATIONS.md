@@ -42,8 +42,8 @@ Hello world
   `heading(2)`, `paragraph`, `item`, `display`, `moveUp`, `moveDown`,
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
-  `place(f2, {"width": "50%", "rotate": 90})` and
-  `input(For every ε| there is a δ.)`. Several
+  `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
+  `kind(proposed)` and `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
   none are read in it. The argument of `paste` is a document in the notation,
@@ -66,6 +66,14 @@ Hello world
   one and close right after it. A line that starts with `:: ` is a display
   block, which holds one reference alone. A card draws a reference as the
   editor does, the atom rendered by its format, and never as its characters.
+- A line that starts with `::: ` and a kind is the start of a callout:
+  `::: note "Anna" 2026-11-07`. The author is in double quotes, the date
+  follows it, and a source, a name and `annexe` after the date are kept as
+  written. The lines after the start are in the callout, up to a line
+  `:::` alone, which closes it and is no block. The caret may sit in the
+  author, `"An|na"`, or in the date, and an empty field with the caret
+  shows as `"|"` for the author and a lone `|` for the date. A card draws
+  a callout as a frame over the rows of its start and its blocks.
 
 The text of every scenario comes from one course on topology. The course
 needs what the editor finds hard: inline math, LaTeX blocks, letters composed
@@ -276,3 +284,23 @@ included, whichever shortcut fired. Any other act forgets it, and a
 backspace then deletes as always.
 
 {{markdownOps}}
+
+## Callout
+
+A callout sets a few blocks of the page apart and says what they are: a
+note, a proposal, a quote. The section stays one flat list. A callout is a
+start block, which holds the kind, the author and the date, and the blocks
+after it that are marked as in it. No block holds blocks, so a selection, a
+delete and a paste cross a callout's edge as they cross any block's. On
+the port a start is its line, and each block in the callout is its row
+behind `> `.
+
+`::: ` and one of the host's kinds, then a space, make a callout at once,
+with the caret in its author. Tab goes to the date and then into the
+callout, and Shift-Tab goes back. An empty author or date writes nothing.
+At a callout's edges, Enter on its empty last block leaves it, Backspace
+at the start of its first block goes back to the date, and a block moved
+up or down enters or leaves it one step at a time. A callout never holds
+a callout. In the editor a click on the kind's label chooses another kind.
+
+{{calloutOps}}

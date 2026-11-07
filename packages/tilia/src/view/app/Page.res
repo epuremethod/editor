@@ -6,7 +6,16 @@
 open Editor
 open Course
 
-let state = View.prepare(section, ~rules)
+// The kinds of callout the dev page knows, each with its label.
+let kinds = [("note", "Note"), ("proposed", "Proposed"), ("quote", "Quote")]
+
+let state = View.prepare(
+  section,
+  ~rules,
+  ~shortcuts=Shortcut.markdown->Array.concat([
+    Shortcut.callout(~kinds=kinds->Array.map(((word, _)) => word)),
+  ]),
+)
 let mint = mint(state)
 let mintAtom = mintAtom(state)
 let collaborator = Collaborator.make(section)
@@ -53,7 +62,7 @@ module App = {
   let make = () =>
     <main>
       <h1> {React.string("open sets")} </h1>
-      <View state storage mint mintAtom />
+      <View state storage mint mintAtom kinds />
       <Collaborator.Toggle sim=collaborator state storage />
       <p className="label"> {React.string("what the port received")} </p>
       <pre className="port" id="port">
@@ -209,6 +218,16 @@ let style = `
   h1::after { content: ""; display: block; width: 5rem; height: 0.5rem; margin-top: 1rem; background: var(--red); }
   .editor { outline: none; caret-color: var(--red); border-top: 2px solid var(--black); padding-top: 1rem; }
   .editor p { margin: 0 0 1rem; min-height: 1.5em; }
+  .callout { margin: 0 0 1rem; padding: 0.4rem 0.8rem 0.1rem; border-left: 2px solid var(--black); border-top: 2px solid var(--black); border-bottom: 2px solid var(--black); }
+  .callout__head { display: flex; gap: 0.8rem; align-items: baseline; user-select: none; }
+  .callout__label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--red); cursor: pointer; }
+  .callout__kinds { display: flex; gap: 0.6rem; font-size: 0.72rem; }
+  .callout__kind { cursor: pointer; color: var(--grey); }
+  .callout__kind--on { color: var(--black); text-decoration: underline; }
+  .editor .callout__byline { font-family: "IBM Plex Mono", monospace; font-size: 0.8em; margin: 0 0 0.6rem; }
+  .callout__author:empty::before { content: "author"; color: var(--grey-light, #d9d9d9); }
+  .callout__date:empty::before { content: "date"; color: var(--grey-light, #d9d9d9); }
+  .callout__separator { color: var(--grey, #6b6b6b); }
   .editor code { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; background: var(--faint); padding: 0.05em 0.3em; }
   .editor a { color: var(--black); text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
   .atom { display: inline-block; cursor: pointer; border-radius: 2px; }

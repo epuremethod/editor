@@ -1,0 +1,351 @@
+feature: Callout
+background:
+  given: an editor
+examples:
+  - scenario: three colons, a kind and a space make a callout, with the caret in its author
+    before: |
+      \::: note|
+    when: 'input(::: note |)'
+    after: |
+      ::: note "|"
+
+      :::
+
+  - scenario: three colons and a kind the host does not know stay text
+    before: |
+      \::: risk|
+    when: 'input(::: risk |)'
+    after: |
+      \::: risk |
+
+  - scenario: backspace right after a callout is made gives back what was typed
+    before: |
+      \::: note|
+    when: ['input(::: note |)', backspace]
+    after: |
+      \::: note |
+
+  - scenario: three colons and a kind typed in a callout stay text
+    before: |
+      ::: note "Anna" 2026-11-07
+      \::: proposed|
+      :::
+    when: 'input(::: proposed |)'
+    after: |
+      ::: note "Anna" 2026-11-07
+      \::: proposed |
+      :::
+
+  - scenario: typing in the author writes the author
+    before: |
+      ::: note "|"
+      Every open cover has a finite subcover.
+      :::
+    when: input(Anna|)
+    after: |
+      ::: note "Anna|"
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: tab in the author goes to the date
+    before: |
+      ::: note "Anna|"
+      Every open cover has a finite subcover.
+      :::
+    when: tab
+    after: |
+      ::: note "Anna" |
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: enter in the author goes to the date
+    before: |
+      ::: note "Anna|"
+      Every open cover has a finite subcover.
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" |
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: tab in the date goes to the start of the body
+    before: |
+      ::: note "Anna" 2026-11-07|
+      Every open cover has a finite subcover.
+      :::
+    when: tab
+    after: |
+      ::: note "Anna" 2026-11-07
+      |Every open cover has a finite subcover.
+      :::
+
+  - scenario: shift-tab in the date goes back to the end of the author
+    before: |
+      ::: note "Anna" 2026-11-07|
+      Every open cover has a finite subcover.
+      :::
+    when: shiftTab
+    after: |
+      ::: note "Anna|" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: shift-tab in the body goes back to the end of the date
+    before: |
+      ::: note "Anna" 2026-11-07
+      Every open cover| has a finite subcover.
+      :::
+    when: shiftTab
+    after: |
+      ::: note "Anna" 2026-11-07|
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: an empty author writes nothing
+    before: |
+      ::: note "|"
+      Every open cover has a finite subcover.
+      :::
+    when: [tab, input(2026-11-07|)]
+    after: |
+      ::: note 2026-11-07|
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: an empty date writes nothing
+    before: |
+      ::: note "Anna" |
+      Every open cover has a finite subcover.
+      :::
+    when: tab
+    after: |
+      ::: note "Anna"
+      |Every open cover has a finite subcover.
+      :::
+
+  - scenario: backspace at the start of the author changes nothing
+    before: |
+      ::: note "|Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+    when: backspace
+    after: |
+      ::: note "|Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: a new kind chosen on the label changes the kind
+    before: |
+      ::: note "Anna|" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+    when: kind(proposed)
+    after: |
+      ::: proposed "Anna|" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: enter in a callout's block splits it inside the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover. |So X is compact.
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c |So X is compact.
+      :::
+
+  - scenario: enter on an empty last block of a callout takes it out of the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c |
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      :::
+      @c |
+
+  - scenario: backspace at the start of a callout's first block goes back to the end of its date
+    before: |
+      ::: note "Anna" 2026-11-07
+      |Every open cover has a finite subcover.
+      :::
+    when: backspace
+    after: |
+      ::: note "Anna" 2026-11-07|
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: backspace in the only block of a callout, empty, removes the callout
+    before: |
+      A cover of X is a family of open sets.
+      ::: note "Anna" 2026-11-07
+      |
+      :::
+    when: backspace
+    after: |
+      A cover of X is a family of open sets.
+      |
+
+  - scenario: backspace at the start of the block after a callout joins it into the callout's last block
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      :::
+      @c |So X is compact.
+    when: backspace
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover. |So X is compact.
+      :::
+
+  - scenario: delete at the end of a callout's last block joins the block after the callout into it
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.|
+      :::
+      @c So X is compact.
+    when: delete
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.| So X is compact.
+      :::
+
+  - scenario: delete at the end of the block before a callout changes nothing
+    before: |
+      A cover of X is a family of open sets.|
+      ::: note "Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+    when: delete
+    after: |
+      A cover of X is a family of open sets.|
+      ::: note "Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: a delete over a callout's start removes the callout and joins the ends
+    before: |
+      @a A cover of X is {a family of open sets.
+      ::: note "Anna" 2026-11-07
+      **Compact.** Every }open cover has a finite subcover.
+      :::
+    when: backspace
+    after: |
+      @a A cover of X is |open cover has a finite subcover.
+
+  - scenario: the blocks a deleted callout start leaves become paragraphs
+    before: |
+      @a A cover of X is {a family of open sets.
+      ::: note "Anna" 2026-11-07
+      **Compact.** Every }open cover has a finite subcover.
+      @d So X is compact.
+      :::
+    when: backspace
+    after: |
+      @a A cover of X is |open cover has a finite subcover.
+      @d So X is compact.
+
+  - scenario: a delete across two blocks of a callout keeps them in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open {cover has a finite subcover.
+      @c So X} is compact.
+      :::
+    when: backspace
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open | is compact.
+      :::
+
+  - scenario: a delete from a callout to the paragraph after it joins that paragraph into the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open {cover has a finite subcover.
+      :::
+      @c So X} is compact.
+    when: backspace
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open | is compact.
+      :::
+
+  - scenario: pasting two blocks in a callout puts both in the callout
+    before: |
+      @a ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.|
+      :::
+    when: |-
+      paste(
+      So X is compact.)
+    after: |
+      @a ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c So X is compact.|
+      :::
+
+  - scenario: moveUp on a callout's first block takes it out above the callout
+    before: |
+      @a ::: note "Anna" 2026-11-07
+      @b |Every open cover has a finite subcover.
+      @c So X is compact.
+      :::
+    when: moveUp
+    after: |
+      @b |Every open cover has a finite subcover.
+      @a ::: note "Anna" 2026-11-07
+      @c So X is compact.
+      :::
+
+  - scenario: moveUp on the block after a callout puts it in the callout as its last block
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      :::
+      @c |So X is compact.
+    when: moveUp
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c |So X is compact.
+      :::
+
+  - scenario: moveDown on a callout's last block takes it out under the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c |So X is compact.
+      :::
+    when: moveDown
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      :::
+      @c |So X is compact.
+
+  - scenario: moveDown on the block before a callout puts it in the callout as its first block
+    before: |
+      @a |A cover of X is a family of open sets.
+      @b ::: note "Anna" 2026-11-07
+      @c Every open cover has a finite subcover.
+      :::
+    when: moveDown
+    after: |
+      @b ::: note "Anna" 2026-11-07
+      @a |A cover of X is a family of open sets.
+      @c Every open cover has a finite subcover.
+      :::
+
+  - scenario: a callout in a block editor stays text
+    block: true
+    before: |
+      \::: note|
+    when: 'input(::: note |)'
+    after: |
+      \::: note |

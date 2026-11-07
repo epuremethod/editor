@@ -134,7 +134,44 @@ function lead(block) {
   const form = block.form
   if (form === "Item") return '<span class="tree__form">- </span>'
   if (form === "Display") return '<span class="tree__form">:: </span>'
-  if (typeof form === "object") return `<span class="tree__form">${"#".repeat(form._0)} </span>`
+  if (form?.TAG === "Heading") return `<span class="tree__form">${"#".repeat(form._0)} </span>`
+  return ""
+}
+
+const isStart = block => block.form?.TAG === "Callout"
+
+// A callout's start: its kind, then its author and its date as two fields,
+// each with the caret or the part of a range it holds. An empty field shows
+// its name, faint.
+function start(doc, block) {
+  const whole = block.content.text
+  const parting = whole.indexOf("\n")
+  const {caret, range} = within(doc, block)
+  const field = (from, to, name) => {
+    const value = whole.slice(from, to)
+    const [lo, hi] = range ? [Math.max(range[0], from), Math.min(range[1], to)] : [to, to]
+    const marked = lo < hi
+    const at = offset => (caret === offset ? '<span class="tree__caret"></span>' : "")
+    const piece = (a, b) => escape(whole.slice(a, b))
+    const html = marked
+      ? `${piece(from, lo)}<mark class="tree__range">${piece(lo, hi)}</mark>${piece(hi, to)}`
+      : caret !== undefined && caret >= from && caret <= to
+        ? `${piece(from, caret)}${at(caret)}${piece(caret, to)}`
+        : piece(from, to)
+    const empty = value === "" ? ` tree__field--empty" data-name="${name}` : ""
+    return `<span class="tree__field${empty}">${html}</span>`
+  }
+  return `<span class="tree__kind">${escape(block.form._0.kind)}</span>${field(0, parting, "author")}${field(parting + 1, whole.length, "date")}`
+}
+
+// The frame a block draws in: the top of a callout on its start, the sides
+// on each block in it, and the bottom on its last.
+function frame(doc, index) {
+  const block = doc.blocks[index]
+  const next = doc.blocks[index + 1]
+  const closes = next === undefined || !next.inCallout
+  if (isStart(block)) return ` tree__frame tree__frame--start${closes ? " tree__frame--last" : ""}`
+  if (block.inCallout) return ` tree__frame tree__frame--in${closes ? " tree__frame--last" : ""}`
   return ""
 }
 
@@ -167,10 +204,13 @@ function listed(atoms, uses) {
 
 function tree(doc, atoms, uses) {
   const blocks = doc.blocks
-    .map(
-      block =>
-        `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${typeof block.form === "object" ? " tree__text--heading" : ""}">${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}</span></li>`,
-    )
+    .map((block, index) => {
+      const heading = block.form?.TAG === "Heading" ? " tree__text--heading" : ""
+      const shown = isStart(block)
+        ? start(doc, block)
+        : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
+      return `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${heading}${frame(doc, index)}">${shown}</span></li>`
+    })
     .join("")
   return `<ol class="tree">${blocks}</ol>${listed(atoms, uses)}`
 }
@@ -222,6 +262,9 @@ const keys = {
   insert: "⌘M",
   edit: "⌖",
   escape: "⎋",
+  tab: "⇥",
+  shiftTab: "⇧⇥",
+  kind: "▾",
   embed: "⌘V",
   place: "⤢",
   use: "⇄",
