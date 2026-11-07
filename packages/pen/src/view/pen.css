@@ -49,10 +49,11 @@
 .scribble .icon svg { display: block; width: 100%; height: 100%; }
 .scribble .sign--delete { color: var(--red); transform: translate(-50%, -100%); }
 
-/* The dots, bottom left: each a disc of its color, the current one ringed.
- * A free dot's color picker hides behind it, so the picker opens there. */
-.scribble .dots { position: absolute; left: 8px; bottom: 8px; display: flex; }
-.scribble .dots__place { position: relative; display: block; }
+/* The circle of dots, around the finger held still: each a disc of its
+ * color, the current one ringed. A free dot's color picker hides behind
+ * it, so the picker opens there. */
+.scribble .dots { position: absolute; width: 0; height: 0; }
+.scribble .dots__place { position: absolute; display: block; transform: translate(-50%, -50%); }
 .scribble .dot {
   display: grid;
   place-items: center;

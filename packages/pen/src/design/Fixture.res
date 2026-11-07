@@ -1,14 +1,21 @@
-// What the scenarios share: a storage kept in memory, a pad on it, and
-// the pointer events of a pen and of fingers, in screen points.
+// What the scenarios share: a host that keeps the pad's settings and hears
+// their changes, a pad on it, and the pointer events of a pen and of
+// fingers, in screen points.
 
-let storage = () => {
-  let kept = Dict.make()
-  let storage: Pad.storage = {
-    read: key => kept->Dict.get(key),
-    write: (key, value) => kept->Dict.set(key, value),
-  }
-  storage
-}
+/** The host: the settings it saved, and every change it heard. */
+type host = {mutable saved: option<JSON.t>, heard: array<JSON.t>}
+
+let host = (): host => {saved: None, heard: []}
+
+/** A pad made from what the host saved, that tells the host each change. */
+let pad = (host: host) =>
+  Pad.make(
+    ~settings=?host.saved,
+    ~onSettings=json => {
+      host.saved = Some(json)
+      host.heard->Array.push(json)
+    },
+  )
 
 /** "x,y x,y …" as points, at full pressure. */
 let points = (text: string): array<Ink.point> =>
@@ -89,4 +96,24 @@ let traces = (pad: Pad.t, points: array<Ink.point>) => {
     pad.takes(index == 0 ? Down(at) : Move(at))
   })
   points->Array.at(-1)->Option.forEach(last => pad.takes(Up(pointer(~id, ~kind=Touch, ~x=last.x, ~y=last.y))))
+}
+
+/** One finger goes down and stays still until the view's timer says it
+ * was held, then lifts when told to. */
+let holds = (pad: Pad.t, x, y, ~lifts) => {
+  let id = finger()
+  pad.takes(Down(pointer(~id, ~kind=Touch, ~x, ~y)))
+  pad.takes(Held(id))
+  if lifts {
+    pad.takes(Up(pointer(~id, ~kind=Touch, ~x, ~y)))
+  }
+}
+
+/** One finger moves from a point to another, and the timer comes while it
+ * is still down. */
+let movesThenHeld = (pad: Pad.t, (x0, y0), (x1, y1)) => {
+  let id = finger()
+  pad.takes(Down(pointer(~id, ~kind=Touch, ~x=x0, ~y=y0)))
+  pad.takes(Move(pointer(~id, ~kind=Touch, ~x=x1, ~y=y1)))
+  pad.takes(Held(id))
 }

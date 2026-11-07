@@ -123,13 +123,20 @@ module Strokes = {
   })
 }
 
-/** Six dots, bottom left: a tap chooses the slot of the next stroke, and
- * gives it to the selection. A long press on a free dot, 2 to 5, opens the
+/** A press this long, in milliseconds, opens the circle of dots, and on a
+ * free dot its color picker. */
+let long = 500
+
+/** The radius of the circle of dots, in CSS pixels. */
+let radius = 64.
+
+/** Six dots in a circle around the finger that was held still: a tap
+ * chooses the slot of the next stroke, gives it to the selection, and
+ * closes the circle. A long press on a free dot, 2 to 5, opens the
  * browser's color picker for its slot. The dots are not on the surface:
- * they start no stroke and no gesture. */
+ * they start no stroke and no gesture. With the circle closed, nothing is
+ * drawn. */
 module Dots = {
-  /** A press this long, in milliseconds, opens the color picker. */
-  let long = 500
 
   @react.component
   let make = leaf((~pad: Pad.t) => {
@@ -142,10 +149,25 @@ module Dots = {
       timer.current->Option.forEach(clearTimeout)
       timer.current = None
     }
-    <div className="dots">
+    switch pad.ring {
+    | None => React.null
+    | Some(at) =>
+    <div
+      className="dots"
+      style={{
+        left: `clamp(${number(radius +. 24.)}px, ${number(at.x)}px, calc(100% - ${number(radius +. 24.)}px))`,
+        top: `clamp(${number(radius +. 24.)}px, ${number(at.y)}px, calc(100% - ${number(radius +. 24.)}px))`,
+      }}>
       {Array.fromInitializer(~length=Ink.slots, slot => {
         let key = slot->Int.toString
-        <span key className="dots__place">
+        let angle = (Int.toFloat(slot) /. Int.toFloat(Ink.slots) -. 0.25) *. 2. *. Math.Constants.pi
+        <span
+          key
+          className="dots__place"
+          style={{
+            left: `${number(radius *. Math.cos(angle))}px`,
+            top: `${number(radius *. Math.sin(angle))}px`,
+          }}>
           <button
             className={pad.color == slot ? "dot on" : "dot"}
             ariaLabel={`color ${key}`}
@@ -195,6 +217,7 @@ module Dots = {
         </span>
       })->React.array}
     </div>
+    }
   })
 }
 
@@ -297,6 +320,14 @@ let make = leaf((
         }
         // A pointer that went down on a control is the control's, until it lifts.
         let controls: Set.t<int> = Set.make()
+        // A finger down starts a timer: if it is still the gesture's finger
+        // then, and has not moved, the gestures open the circle.
+        let holds = Dict.make()
+        let unholds = (event: Browser.pointerEvent) => {
+          let key = event.pointerId->Int.toString
+          holds->Dict.get(key)->Option.forEach(clearTimeout)
+          holds->Dict.delete(key)
+        }
         let down = (event: Browser.pointerEvent) =>
           if Browser.onControl(event) {
             controls->Set.add(event.pointerId)
@@ -310,6 +341,16 @@ let make = leaf((
             let at = pointer(event)
             onPoint("down", event, at)
             pad.takes(Down(at))
+            if at.kind == Touch {
+              let id = event.pointerId
+              holds->Dict.set(
+                id->Int.toString,
+                setTimeout(() => {
+                  holds->Dict.delete(id->Int.toString)
+                  pad.takes(Held(id))
+                }, long),
+              )
+            }
           }
         let move = (event: Browser.pointerEvent) =>
           if !(controls->Set.has(event.pointerId)) {
@@ -333,6 +374,7 @@ let make = leaf((
           if controls->Set.delete(event.pointerId) {
             ()
           } else {
+            unholds(event)
             onEvent("up", event)
             event->Browser.preventDefault
             let at = pointer(event)
@@ -343,6 +385,7 @@ let make = leaf((
           if controls->Set.delete(event.pointerId) {
             ()
           } else {
+            unholds(event)
             onEvent("cancel", event)
             let at = pointer(event)
             onPoint("cancel", event, at)

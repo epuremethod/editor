@@ -5,11 +5,12 @@ external renderToStaticMarkup: React.element => string = "renderToStaticMarkup"
 
 // Steps for Colors.feature. The view is at the top left corner with zoom
 // 1, so screen points and pad points are the same. A tap on a dot is the
-// pad's `chooses`, and a pick in the color picker its `recolors`.
+// pad's `chooses`, and a pick in the color picker its `recolors`. The host
+// keeps the settings as JSON, and records each change it hears.
 
 given("a blank pad", ({step}) => {
-  let storage = Fixture.storage()
-  let pad = ref(Pad.make(~storage))
+  let host = Fixture.host()
+  let pad = ref(Fixture.pad(host))
   let named = Dict.make()
   let stroke = name =>
     switch named
@@ -24,11 +25,18 @@ given("a blank pad", ({step}) => {
     | None => JsError.throwWithMessage("the pad has no stroke")
     }
   let read = ref(None)
-  // Saved settings, then the pad reloads them.
-  let saves = text => {
-    storage.write(Pad.key, text)
-    pad := Pad.make(~storage)
+  // The host gives the pad these settings: the pad is made again from
+  // them, and the host has heard nothing yet.
+  let gives = (json: JSON.t) => {
+    host.saved = Some(json)
+    host.heard->Array.splice(~start=0, ~remove=host.heard->Array.length, ~insert=[])
+    pad := Fixture.pad(host)
   }
+  let heard = () =>
+    switch host.heard->Array.at(-1) {
+    | Some(json) => Pad.read(json)
+    | None => JsError.throwWithMessage("the host heard no change")
+    }
   let slots = () =>
     Array.fromInitializer(~length=Ink.slots, slot =>
       Ink.paint(pad.contents.settings, slot)
@@ -41,18 +49,32 @@ given("a blank pad", ({step}) => {
     pad.contents.strokes->Array.at(-1)->Option.forEach(one => named->Dict.set(name, one.id))
   })
   step("one finger tapped ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
-  step("the dot {number} was tapped", slot => pad.contents.chooses(slot))
+  step("one finger taps ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
+  step("one finger holds still at ({number},{number})", (x, y) =>
+    Fixture.holds(pad.contents, x, y, ~lifts=false)
+  )
+  step("one finger holds still at ({number},{number}) and lifts", (x, y) =>
+    Fixture.holds(pad.contents, x, y, ~lifts=true)
+  )
+  step("one finger held still at ({number},{number})", (x, y) =>
+    Fixture.holds(pad.contents, x, y, ~lifts=true)
+  )
+  step(
+    "one finger moves from ({number},{number}) to ({number},{number}) and stays down for half a second",
+    (x0, y0, x1, y1) => Fixture.movesThenHeld(pad.contents, (x0, y0), (x1, y1)),
+  )
+  step("the dot {number} was chosen", slot => pad.contents.chooses(slot))
   step("I tap the dot {number}", slot => pad.contents.chooses(slot))
   step("I pick {string} for the slot {number}", (color, slot) => pad.contents.recolors(slot, color))
-  step("the pad reloads", () => pad := Pad.make(~storage))
+  step("I set the width to {number}", width =>
+    pad.contents.sets({...pad.contents.settings, width})
+  )
 
-  step("the saved free colors are {string}", text =>
-    saves(JSON.stringify(Pad.json({"settings": {"colors": text->String.split(" ")}})))
+  step("the host's free colors are {string}", text =>
+    gives(Pad.json({"colors": text->String.split(" ")}))
   )
-  step("the settings were saved without colors", () => saves(`{"settings":{"smoothing":0.05}}`))
-  step("the settings were saved with the colors {string}", text =>
-    saves(JSON.stringify(Pad.json({"settings": {"colors": text}})))
-  )
+  step("the host's settings hold no colors", () => gives(Pad.json({"smoothing": 0.05})))
+  step("the host's settings hold the colors {string}", text => gives(Pad.json({"colors": text})))
   step("a stroke saved without a color", () =>
     read :=
       Some((JSON.parseOrThrow(`{"id":"1","raw":[{"x":0,"y":0,"p":1}]}`)->Pad.cast: Pad.stroke))
@@ -83,6 +105,18 @@ given("a blank pad", ({step}) => {
     expect(Pad.slot(stroke(name))).toBe(slot)
   )
   step("the current slot is {number}", (slot: int) => expect(pad.contents.color).toBe(slot))
+  step("the circle is around ({number},{number})", (x, y) =>
+    expect(pad.contents.ring).toEqual(Some({Gesture.x, y}))
+  )
+  step("nothing is selected", () => expect(pad.contents.selection).toEqual([]))
+  step("the stroke {string} is selected", name =>
+    expect(pad.contents.selection->Array.includes(stroke(name).id)).toBe(true)
+  )
+  step("the host heard the slot {number} paint {string}", (slot, color) =>
+    expect(Ink.paint(heard(), slot)).toBe(color)
+  )
+  step("the host heard the width {number}", width => expect(heard().width).toBe(width))
+  step("the host heard no change", () => expect(host.heard->Array.length).toBe(0))
   let markup = () => renderToStaticMarkup(<ScribbleView pad=pad.contents />)
   let count = (text, part) => text->String.split(part)->Array.length - 1
   step("the pad shows {number} dots", (dots: int) => {

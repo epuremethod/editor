@@ -2,14 +2,12 @@ open Tilia
 
 // The pad: my strokes, the selection, the view and the settings. Pointer
 // events go through the gestures, and their actions change the pad. The
-// storage is given: the browser's in the app, a fake one in the scenarios.
-// Only the settings are kept: a reload starts a blank page.
+// host gives the settings it saved as JSON, and hears each change of them:
+// the pad keeps no storage, and a reload starts a blank page.
 
 /** `color` is the stroke's slot, 0 to 5: an older stroke has none, and
  * reads as slot 0. */
 type stroke = {id: string, raw: array<Ink.point>, color?: int}
-
-type storage = {read: string => option<string>, write: (string, string) => unit}
 
 type t = {
   mutable strokes: array<stroke>,
@@ -18,6 +16,8 @@ type t = {
   /** The ids of the selected strokes: one ink group. */
   mutable selection: array<string>,
   mutable view: Gesture.view,
+  /** The circle of dots, around this point of the screen, or none. */
+  mutable ring: option<Gesture.spot>,
   mutable settings: Ink.settings,
   /** The slot a new stroke takes. */
   mutable color: int,
@@ -43,8 +43,6 @@ type t = {
   clears: unit => unit,
 }
 
-let key = "scribble.settings"
-
 /** Strokes this close, in pad units, are one ink group. */
 let gap = 12.
 
@@ -56,8 +54,6 @@ let kept = (view: Gesture.view): Gesture.view => {...view, x: Math.max(0., view.
 
 let origin: Gesture.view = {x: 0., y: 0., zoom: 1.}
 
-type saved = {settings: Ink.settings}
-
 /** The defaults, with what was saved over them: an older pad may lack a
  * setting. */
 let merged: (Ink.settings, Ink.settings) => Ink.settings = %raw(`(defaults, saved) => ({...defaults, ...saved})`)
@@ -65,13 +61,14 @@ let merged: (Ink.settings, Ink.settings) => Ink.settings = %raw(`(defaults, save
 external json: 'a => JSON.t = "%identity"
 external cast: JSON.t => 'a = "%identity"
 
-let decode = (text: string): option<saved> =>
-  try {
-    let value: saved = JSON.parseOrThrow(text)->cast
-    let settings = merged(Ink.defaults, value.settings)
-    Some({settings: {...settings, colors: Ink.readColors(json(settings.colors))}})
-  } catch {
-  | _ => None
+/** The settings a host saved, as JSON: a missing or wrong setting reads as
+ * its default, and so does a wrong free color. */
+let read = (saved: JSON.t): Ink.settings =>
+  switch saved {
+  | Object(_) =>
+    let settings = merged(Ink.defaults, saved->cast)
+    {...settings, colors: Ink.readColors(json(settings.colors))}
+  | _ => Ink.defaults
   }
 
 /** A stroke's slot: none, or one out of range, is slot 0. */
@@ -162,21 +159,19 @@ let strokeAt = (pad: t, at: Gesture.spot) => {
   ->Option.map(((stroke, _)) => stroke)
 }
 
-let make = (~storage: storage): t => {
-  let saved = storage.read(key)->Option.flatMap(decode)
+let make = (~settings: option<JSON.t>=?, ~onSettings: JSON.t => unit=_ => ()): t => {
   let count = ref(0)
   let fresh = () => {
     count := count.contents + 1
     count.contents->Int.toString
   }
-  let saves = (pad: t) =>
-    storage.write(
-      key,
-      JSON.stringify(json({settings: pad.settings})),
-    )
+  let tells = (pad: t) => onSettings(json(pad.settings))
   let applies = (pad: t, action: Gesture.action) =>
     switch action {
-    | Starts(point) => pad.live = Some({id: fresh(), raw: [point], color: pad.color})
+    | Starts(point) => {
+        pad.ring = None
+        pad.live = Some({id: fresh(), raw: [point], color: pad.color})
+      }
     | Extends(point) =>
       pad.live->Option.forEach(live =>
         switch live.raw->Array.at(-1) {
@@ -188,8 +183,9 @@ let make = (~storage: storage): t => {
       pad.live->Option.forEach(live => {
         pad.live = None
         pad.strokes = [...pad.strokes, {...live, raw: live.raw->Array.copy}]
-        saves(pad)
       })
+    // With the circle open, a tap only closes it.
+    | Taps(_) if pad.ring != None => pad.ring = None
     // A tap clears a selection, wherever it lands. With nothing selected, a
     // tap on a stroke selects its ink group.
     | Taps(at) =>
@@ -201,6 +197,7 @@ let make = (~storage: storage): t => {
     // selected, a drag from a stroke moves its group, and a drag from empty
     // paper circles what it selects.
     | Grabs(at) =>
+      pad.ring = None
       switch (pad.selection, strokeAt(pad, at)) {
       | ([], Some(stroke)) => {
           pad.selection = group(pad.strokes, stroke)
@@ -258,19 +255,17 @@ let make = (~storage: storage): t => {
         pad.scrub = []
         pad.scrubTip = None
       }
-    | Drops =>
-      if pad.dragging {
-        pad.dragging = false
-        saves(pad)
-      }
+    | Drops => pad.dragging = false
     | Views(view) => pad.view = kept(view)
+    | Rings(at) => pad.ring = Some(at)
     }
   carve(({derived}) => {
     strokes: [],
     live: None,
     selection: [],
     view: origin,
-    settings: saved->Option.mapOr(Ink.defaults, saved => saved.settings),
+    ring: None,
+    settings: settings->Option.mapOr(Ink.defaults, read),
     color: 0,
     gesture: Idle,
     dragging: false,
@@ -282,29 +277,24 @@ let make = (~storage: storage): t => {
           let (next, actions) = Gesture.step(pad.gesture, event, pad.view)
           pad.gesture = next
           actions->Array.forEach(action => applies(pad, action))
-          // The view is kept when the fingers lift.
-          switch (next, event) {
-          | (Lingering(_) | Idle, Up({kind: Touch}) | Cancel({kind: Touch})) => saves(pad)
-          | _ => ()
-          }
         })
     ),
     deletes: derived(pad =>
       () => {
         pad.strokes = pad.strokes->Array.filter(stroke => !(pad.selection->Array.includes(stroke.id)))
         pad.selection = []
-        saves(pad)
       }
     ),
     sets: derived(pad =>
       settings => {
         pad.settings = settings
-        saves(pad)
+        tells(pad)
       }
     ),
     chooses: derived(pad =>
       slot =>
         if slot >= 0 && slot < Ink.slots {
+          pad.ring = None
           pad.color = slot
           if pad.selection->Array.length > 0 {
             pad.strokes = pad.strokes->Array.map(stroke =>
@@ -317,7 +307,7 @@ let make = (~storage: storage): t => {
       (slot, color) =>
         if slot >= 2 && slot < Ink.slots && Ink.rgb(color) {
           pad.settings = Ink.recolored(pad.settings, slot, color)
-          saves(pad)
+          tells(pad)
         }
     ),
     clears: derived(pad =>

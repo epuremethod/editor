@@ -712,3 +712,23 @@ builds into this site's `dist/lab` before the docs.
 
 Costs one more set of versions in the workspace: the pen keeps
 `@epure/vitest` 2.1.0 and Vite 7.3.7, as lea had them.
+
+## 2026-11-07 — The pen's colors open on a held finger, and the host keeps the settings
+
+The six dots stayed bottom left all the time, and they were in the way.
+They are hidden now. One finger held still for half a second opens them in
+a circle around it; a tap on a dot chooses the slot and closes it, and a
+tap away, a drag or the pen closes it too. The view's timer sends the
+gestures a `Held` event, so the gestures stay free of time and the
+scenarios need no clock. Refused: a timestamp on every pointer event.
+Refused: Apple Pencil's squeeze, which Safari does not give a web page.
+
+The pad kept its settings in a storage of its own, and lea gave it one
+that wrote nothing, so a picked color was lost. Now the host gives the
+pad the settings it saved, as JSON, and `onSettings` hands it each change
+as JSON; `Pad.read` checks it, so a wrong field reads as its default.
+Refused: typed settings across the API, which would leave the host to
+check the colors.
+
+Costs every host a change of `Pad.make`: lea saves the JSON beside its
+theme and voice, and the playground in `localStorage`.

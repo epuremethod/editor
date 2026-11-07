@@ -5,7 +5,7 @@ open EpureVitest
 // left corner with zoom 1, so a stroke drawn there is in pad points too.
 
 given("a blank pad", ({step}) => {
-  let pad = Pad.make(~storage=Fixture.storage())
+  let pad = Pad.make()
   let named = Dict.make()
   let stroke = name =>
     switch named->Dict.get(name)->Option.flatMap(id => pad.strokes->Array.find(one => one.Pad.id == id)) {

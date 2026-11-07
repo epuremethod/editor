@@ -55,10 +55,8 @@ let coalesced: pointerEvent => array<pointerEvent> = %raw(`
 `)
 
 /** The browser's storage, or nothing in a private window. */
-let storage: Pad.storage = {
-  read: %raw(`key => { try { return localStorage.getItem(key) ?? undefined } catch { return undefined } }`),
-  write: %raw(`(key, value) => { try { localStorage.setItem(key, value) } catch {} }`),
-}
+let stored: string => option<string> = %raw(`key => { try { return localStorage.getItem(key) ?? undefined } catch { return undefined } }`)
+let stores: (string, string) => unit = %raw(`(key, value) => { try { localStorage.setItem(key, value) } catch {} }`)
 
 let setTheme: string => unit = %raw(`name => { document.documentElement.dataset.theme = name }`)
 

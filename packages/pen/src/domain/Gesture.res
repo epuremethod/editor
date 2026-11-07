@@ -1,15 +1,18 @@
 // The gestures, as a pure state machine: a pointer event and the view in,
 // a new state and the pad's actions out. The pen writes. One finger taps
-// or drags. Two fingers pan and zoom. A touch while the pen writes is a
-// palm, and is ignored until it lifts.
+// or drags, or is held still to open the circle of dots. Two fingers pan
+// and zoom. A touch while the pen writes is a palm, and is ignored until it
+// lifts.
 
 type kind = Pen | Touch
 
 /** A pointer on the screen, in CSS pixels from the pad's top left. */
 type pointer = {id: int, kind: kind, x: float, y: float, pressure: float}
 
-/** Cancel: the browser took the pointer back, as Safari can do with the pen. */
-type event = Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer)
+/** Cancel: the browser took the pointer back, as Safari can do with the
+ * pen. Held: the finger has been down half a second, as the view's timer
+ * says, so the machine needs no clock. */
+type event = Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer) | Held(int)
 
 type view = {x: float, y: float, zoom: float}
 
@@ -28,6 +31,9 @@ type state =
   | Pinching(pinch)
   /** A finger stays after a pinch: it does nothing until it lifts. */
   | Lingering({finger: int})
+  /** A finger held still opened the circle: it does nothing until it
+   * lifts. */
+  | Holding({finger: int})
 
 type action =
   /** The pen starts, extends or ends a stroke, in pad units. */
@@ -43,6 +49,9 @@ type action =
   | Drops
   /** The view the fingers ask for, not yet kept to the top left corner. */
   | Views(view)
+  /** A finger held still opens the circle of dots around it, in CSS
+   * pixels. */
+  | Rings(spot)
 
 /** A finger moves farther than this, in CSS pixels, to drag and not tap. */
 let slop = 6.
@@ -109,6 +118,9 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
         (state, [])
       }
     }
+  | (Pressing({finger, start, moved: false}), Held(id)) if id == finger =>
+    (Holding({finger: finger}), [Rings(start)])
+  | (Holding({finger}), Up(pointer)) if pointer.id == finger => (Idle, [])
   | (Pressing({finger, start, moved}), Up(pointer)) if pointer.id == finger =>
     (Idle, moved ? [Drops] : [Taps(toPad(view, start.x, start.y))])
   | (Pressing({finger, last, moved}), Down({kind: Touch} as second)) => {
@@ -144,6 +156,7 @@ let cancels = (state: state, pointer: pointer) =>
   | Pinching({a, b}) if pointer.id == a => (Lingering({finger: b}), [])
   | Pinching({a, b}) if pointer.id == b => (Lingering({finger: a}), [])
   | Lingering({finger}) if pointer.id == finger => (Idle, [])
+  | Holding({finger}) if pointer.id == finger => (Idle, [])
   | _ => (state, [])
   }
 

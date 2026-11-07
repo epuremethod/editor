@@ -19,11 +19,9 @@ let load: unit => promise<array<Case.t>> = %raw(`async () => {
 
 let frame: (float => unit) => unit = %raw(`callback => requestAnimationFrame(callback)`)
 
-let storage: Pad.storage = {read: _ => None, write: (_, _) => ()}
-
 /** The strokes and the live stroke of a case at a time. */
 let replay = (case: Case.t, ~until: float) => {
-  let pad = Pad.make(~storage)
+  let pad = Pad.make()
   Case.replays(pad, case, ~until)
   (pad.strokes->Array.map(stroke => stroke.raw), pad.live->Option.map(live => live.raw->Array.copy))
 }

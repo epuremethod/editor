@@ -1,9 +1,19 @@
-// The playground's pad: a pad on the browser's storage, its view, and the
-// tools to look at it: the event log and the recorder.
+// The playground's pad: a pad whose settings the playground keeps in the
+// browser's storage, its view, and the tools to look at it: the event log
+// and the recorder.
 
 open TiliaReact
 
-let pad = Pad.make(~storage=Browser.storage)
+let key = "scribble.settings"
+
+let pad = Pad.make(
+  ~settings=?Browser.stored(key)->Option.flatMap(text =>
+    try Some(JSON.parseOrThrow(text)) catch {
+    | _ => None
+    }
+  ),
+  ~onSettings=json => Browser.stores(key, JSON.stringify(json)),
+)
 
 let number = Ink.number
 
