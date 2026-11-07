@@ -39,12 +39,36 @@ module Live = {
 }
 
 /** A dashed box around the selection, and the sign that deletes it. */
+/** The finger's loop while it circles what it selects. */
+module Scrub = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch pad.scrub {
+    | [] | [_] => React.null
+    | path => {
+        let view = pad.view
+        let points =
+          path
+          ->Array.map(point =>
+            `${number((point.x -. view.x) *. view.zoom)},${number(
+                (point.y -. view.y) *. view.zoom,
+              )}`
+          )
+          ->Array.join(" ")
+        <svg className="scribble__layer">
+          <polyline className="scrub" points />
+        </svg>
+      }
+    }
+  )
+}
+
 module Selection = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
     let selected = pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.Pad.id))
     switch selected {
-    | [] => React.null
+    | [] => <Scrub pad />
     | _ => {
         let box = selected->Array.flatMap(stroke => stroke.raw)->Ink.bounds
         let margin = 8. /. pad.view.zoom
@@ -52,6 +76,7 @@ module Selection = {
         let right = (box.right +. margin -. view.x) *. view.zoom
         let top = (box.top -. margin -. view.y) *. view.zoom
         <>
+          <Scrub pad />
           <svg className="scribble__layer">
             <rect
               className="selection"
@@ -65,7 +90,8 @@ module Selection = {
             className="sign sign--delete"
             style={{left: `${number(right)}px`, top: `${number(top)}px`}}
             onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}
-            onClick={_ => pad.deletes()}>
+            onClick={_ => pad.deletes()}
+          >
             <Icon svg=Icon.delete />
           </button>
         </>
@@ -80,7 +106,9 @@ module Strokes = {
   let make = leaf((~pad: Pad.t) => {
     let view = pad.view
     <svg className="scribble__layer">
-      <g transform={`scale(${number(view.zoom)}) translate(${number(-.view.x)} ${number(-.view.y)})`}>
+      <g
+        transform={`scale(${number(view.zoom)}) translate(${number(-.view.x)} ${number(-.view.y)})`}
+      >
         {pad.strokes->Array.map(stroke => <Stroke key=stroke.id stroke pad />)->React.array}
         <Live pad />
       </g>
@@ -90,7 +118,14 @@ module Strokes = {
 
 module Slider = {
   @react.component
-  let make = (~label, ~value: float, ~min: float, ~max: float, ~step: float, ~sets: float => unit) =>
+  let make = (
+    ~label,
+    ~value: float,
+    ~min: float,
+    ~max: float,
+    ~step: float,
+    ~sets: float => unit,
+  ) =>
     <label className="setting">
       <span> {React.string(label)} </span>
       <input
@@ -116,7 +151,9 @@ module Settings = {
       <button className={current ? "word on" : "word"} onClick={_ => chooses(value)}>
         {React.string(label)}
       </button>
-    <section className="settings" onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}>
+    <section
+      className="settings" onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}
+    >
       <div className="setting">
         <span> {React.string("ink")} </span>
         <span className="words">
@@ -185,7 +222,8 @@ module Paper = {
       style={{
         backgroundSize: `${number(size)}px ${number(size)}px`,
         backgroundPosition: `${number(-.view.x *. view.zoom)}px ${number(-.view.y *. view.zoom)}px`,
-      }}>
+      }}
+    >
       children
     </div>
   })
@@ -226,83 +264,99 @@ let make = leaf((
   React.useEffect0(() =>
     surface.current
     ->Nullable.toOption
-    ->Option.map(element => {
-      let pointer = (event: Browser.pointerEvent): Gesture.pointer => {
-        let origin = element->Browser.rect
-        {
-          id: event.pointerId,
-          kind: event.pointerType == "touch" ? Touch : Pen,
-          x: event.clientX -. origin.left,
-          y: event.clientY -. origin.top,
-          pressure: event.pointerType == "mouse" ? 0.5 : event.pressure,
-        }
-      }
-      // Safari's coalesced events overlap: each batch repeats the last
-      // points of the batch before. A move counts only if it is newer than
-      // the last event of its pointer.
-      let latest = Dict.make()
-      let newer = (event: Browser.pointerEvent) => {
-        let key = event.pointerId->Int.toString
-        switch latest->Dict.get(key) {
-        | Some(before) if event.timeStamp <= before => false
-        | _ => {
-            latest->Dict.set(key, event.timeStamp)
-            true
+    ->Option.map(
+      element => {
+        let pointer = (event: Browser.pointerEvent): Gesture.pointer => {
+          let origin = element->Browser.rect
+          {
+            id: event.pointerId,
+            kind: event.pointerType == "touch" ? Touch : Pen,
+            x: event.clientX -. origin.left,
+            y: event.clientY -. origin.top,
+            pressure: event.pointerType == "mouse" ? 0.5 : event.pressure,
           }
         }
-      }
-      let down = (event: Browser.pointerEvent) => {
-        latest->Dict.set(event.pointerId->Int.toString, event.timeStamp)
-        onEvent("down", event)
-        event->Browser.preventDefault
-        try element->Browser.capture(event.pointerId) catch {
-        | _ => ()
-        }
-        let at = pointer(event)
-        onPoint("down", event, at)
-        pad.takes(Down(at))
-      }
-      let move = event => {
-        onEvent("move", event)
-        event->Browser.preventDefault
-        event
-        ->Browser.coalesced
-        ->Array.forEach(one => {
-          let at = pointer(one)
-          // The recording keeps every event, repeats too: the replay drops
-          // them the same way.
-          onPoint("move", one, at)
-          if newer(one) {
-            pad.takes(Move(at))
+        // Safari's coalesced events overlap: each batch repeats the last
+        // points of the batch before. A move counts only if it is newer than
+        // the last event of its pointer.
+        let latest = Dict.make()
+        let newer = (event: Browser.pointerEvent) => {
+          let key = event.pointerId->Int.toString
+          switch latest->Dict.get(key) {
+          | Some(before) if event.timeStamp <= before => false
+          | _ => {
+              latest->Dict.set(key, event.timeStamp)
+              true
+            }
           }
-        })
-      }
-      let up = event => {
-        onEvent("up", event)
-        event->Browser.preventDefault
-        let at = pointer(event)
-        onPoint("up", event, at)
-        pad.takes(Up(at))
-      }
-      let cancel = event => {
-        onEvent("cancel", event)
-        let at = pointer(event)
-        onPoint("cancel", event, at)
-        pad.takes(Cancel(at))
-      }
-      let unblocks = Browser.blocksGestures(element)
-      element->Browser.listen("pointerdown", down, {"passive": false})
-      element->Browser.listen("pointermove", move, {"passive": false})
-      element->Browser.listen("pointerup", up, {"passive": false})
-      element->Browser.listen("pointercancel", cancel, {"passive": false})
-      () => {
-        unblocks()
-        element->Browser.unlisten("pointerdown", down)
-        element->Browser.unlisten("pointermove", move)
-        element->Browser.unlisten("pointerup", up)
-        element->Browser.unlisten("pointercancel", cancel)
-      }
-    })
+        }
+        // A pointer that went down on a control is the control's, until it lifts.
+        let controls: Set.t<int> = Set.make()
+        let down = (event: Browser.pointerEvent) =>
+          if Browser.onControl(event) {
+            controls->Set.add(event.pointerId)
+          } else {
+            latest->Dict.set(event.pointerId->Int.toString, event.timeStamp)
+            onEvent("down", event)
+            event->Browser.preventDefault
+            try element->Browser.capture(event.pointerId) catch {
+            | _ => ()
+            }
+            let at = pointer(event)
+            onPoint("down", event, at)
+            pad.takes(Down(at))
+          }
+        let move = (event: Browser.pointerEvent) =>
+          if !(controls->Set.has(event.pointerId)) {
+            onEvent("move", event)
+            event->Browser.preventDefault
+            event
+            ->Browser.coalesced
+            ->Array.forEach(
+              one => {
+                let at = pointer(one)
+                // The recording keeps every event, repeats too: the replay drops
+                // them the same way.
+                onPoint("move", one, at)
+                if newer(one) {
+                  pad.takes(Move(at))
+                }
+              },
+            )
+          }
+        let up = (event: Browser.pointerEvent) =>
+          if controls->Set.delete(event.pointerId) {
+            ()
+          } else {
+            onEvent("up", event)
+            event->Browser.preventDefault
+            let at = pointer(event)
+            onPoint("up", event, at)
+            pad.takes(Up(at))
+          }
+        let cancel = (event: Browser.pointerEvent) =>
+          if controls->Set.delete(event.pointerId) {
+            ()
+          } else {
+            onEvent("cancel", event)
+            let at = pointer(event)
+            onPoint("cancel", event, at)
+            pad.takes(Cancel(at))
+          }
+        let unblocks = Browser.blocksGestures(element)
+        element->Browser.listen("pointerdown", down, {"passive": false})
+        element->Browser.listen("pointermove", move, {"passive": false})
+        element->Browser.listen("pointerup", up, {"passive": false})
+        element->Browser.listen("pointercancel", cancel, {"passive": false})
+        () => {
+          unblocks()
+          element->Browser.unlisten("pointerdown", down)
+          element->Browser.unlisten("pointermove", move)
+          element->Browser.unlisten("pointerup", up)
+          element->Browser.unlisten("pointercancel", cancel)
+        }
+      },
+    )
   )
 
   <main className="scribble">
@@ -312,7 +366,10 @@ let make = leaf((
         <Selection pad />
       </Paper>
     </div>
-    <button className={open_ ? "sign sign--settings on" : "sign sign--settings"} onClick={_ => opens(v => !v)}>
+    <button
+      className={open_ ? "sign sign--settings on" : "sign sign--settings"}
+      onClick={_ => opens(v => !v)}
+    >
       <Icon svg=Icon.settings />
     </button>
     tools

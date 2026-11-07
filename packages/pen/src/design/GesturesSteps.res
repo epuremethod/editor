@@ -37,6 +37,8 @@ given("a blank pad", ({step}) => {
   step("one finger drags from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) =>
     Fixture.drags(pad, (x0, y0), (x1, y1))
   )
+  step("one finger circles through {string}", text => Fixture.traces(pad, Fixture.points(text)))
+  step("one finger circled through {string}", text => Fixture.traces(pad, Fixture.points(text)))
   step("I delete the selection", () => pad.deletes())
 
   step("two fingers move together by ({number},{number})", (dx, dy) =>

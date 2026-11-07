@@ -26,6 +26,7 @@
 .scribble .ink--line { fill: none; stroke: var(--white); stroke-linecap: round; stroke-linejoin: round; }
 
 .scribble .selection { fill: none; stroke: var(--cyan); stroke-width: 1; stroke-dasharray: 4 4; }
+.scribble .scrub { fill: none; stroke: var(--cyan); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; opacity: .7; }
 
 /* A sign is a button with no box: the drawing alone. */
 .scribble .sign {

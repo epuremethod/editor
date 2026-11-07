@@ -20,6 +20,11 @@ type t = {
   mutable gesture: Gesture.state,
   /** A drag moves the selection. */
   mutable dragging: bool,
+  /** A drag from empty paper: the finger's loop, in pad units. The strokes
+   * it circles are selected. */
+  mutable scrub: array<Ink.point>,
+  /** Where the finger is now: the loop keeps a point only every few pixels. */
+  mutable scrubTip: option<Ink.point>,
   /** The pad takes a pointer event. */
   takes: Gesture.event => unit,
   deletes: unit => unit,
@@ -79,6 +84,51 @@ let group = (strokes: array<stroke>, first: stroke) => {
 }
 
 /** The stroke under a point of the pad, if any: the nearest one. */
+/** The point is inside the loop (ray casting): the loop closes from its
+ * last point back to its first. */
+let inside = (loop: array<Ink.point>, point: Ink.point) => {
+  let count = loop->Array.length
+  let within = ref(false)
+  for index in 0 to count - 1 {
+    let a = loop->Array.getUnsafe(index)
+    let b = loop->Array.getUnsafe(index == 0 ? count - 1 : index - 1)
+    if a.y > point.y != (b.y > point.y) && point.x < (b.x -. a.x) *. (point.y -. a.y) /. (b.y -. a.y) +. a.x {
+      within := !within.contents
+    }
+  }
+  within.contents
+}
+
+/** At most this many points of a stroke are tested against a loop. */
+let tested = 16
+
+/** A stroke is circled when at least half of its points are inside the
+ * loop: its box must touch the loop's box, and a sample of its points is
+ * tested, so a long stroke costs no more than a short one. */
+let circled = (loop: array<Ink.point>, raw: array<Ink.point>, ~box=Ink.bounds(loop)) =>
+  loop->Array.length >= 3 &&
+  raw->Array.length > 0 &&
+  Ink.near(box, Ink.bounds(raw), 0.) && {
+      let count = raw->Array.length
+      let sample =
+        count <= tested
+          ? raw
+          : Array.fromInitializer(~length=tested, index => raw->Array.getUnsafe(index * (count - 1) / (tested - 1)))
+      Int.toFloat(sample->Array.filter(point => inside(loop, point))->Array.length) >=
+        Int.toFloat(sample->Array.length) /. 2.
+    }
+
+/** The strokes the loop circles, in their order. */
+let circles = (pad: t) => {
+  let box = Ink.bounds(pad.scrub)
+  pad.strokes->Array.filter(stroke => circled(pad.scrub, stroke.raw, ~box))->Array.map(stroke => stroke.id)
+}
+
+/** The loop keeps a point only this far from the last one, in CSS pixels,
+ * and selects again every few points it keeps. */
+let step = 4.
+let every = 4
+
 let strokeAt = (pad: t, at: Gesture.spot) => {
   let point: Ink.point = {x: at.x, y: at.y, p: 1.}
   let reach = touch /. pad.view.zoom
@@ -122,31 +172,73 @@ let make = (~storage: storage): t => {
         pad.strokes = [...pad.strokes, {id: live.id, raw: live.raw->Array.copy}]
         saves(pad)
       })
+    // A tap clears a selection, wherever it lands. With nothing selected, a
+    // tap on a stroke selects its ink group.
     | Taps(at) =>
-      pad.selection = switch strokeAt(pad, at) {
-      | Some(stroke) => group(pad.strokes, stroke)
-      | None => []
+      pad.selection = switch (pad.selection, strokeAt(pad, at)) {
+      | ([], Some(stroke)) => group(pad.strokes, stroke)
+      | _ => []
       }
+    // A drag moves the selection, from wherever it starts. With nothing
+    // selected, a drag from a stroke moves its group, and a drag from empty
+    // paper circles what it selects.
     | Grabs(at) =>
-      switch strokeAt(pad, at) {
-      | Some(stroke) => {
-          if !(pad.selection->Array.includes(stroke.id)) {
-            pad.selection = group(pad.strokes, stroke)
-          }
+      switch (pad.selection, strokeAt(pad, at)) {
+      | ([], Some(stroke)) => {
+          pad.selection = group(pad.strokes, stroke)
           pad.dragging = true
         }
-      | None => pad.dragging = false
+      | ([], None) => {
+          pad.dragging = false
+          pad.scrub = [{x: at.x, y: at.y, p: 1.}]
+          pad.scrubTip = None
+        }
+      | _ => pad.dragging = true
+      }
+    | Drags(delta) if !pad.dragging =>
+      switch pad.scrub->Array.at(-1) {
+      | Some(last) => {
+          // The finger draws a loop: what it circles is selected, as it goes,
+          // every few points it keeps, and once more when it lifts.
+          let tip = pad.scrubTip->Option.getOr(last)
+          let next: Ink.point = {x: tip.x +. delta.x, y: tip.y +. delta.y, p: 1.}
+          pad.scrubTip = Some(next)
+          if Ink.distance(next, last) >= step /. pad.view.zoom {
+            pad.scrub = [...pad.scrub, next]
+            if pad.scrub->Array.length->mod(every) == 0 {
+              pad.selection = circles(pad)
+            }
+          }
+        }
+      | None => ()
       }
     | Drags(delta) =>
       if pad.dragging {
+        // The selection stops at the top left corner: nothing goes where the
+        // view cannot go.
+        let box =
+          pad.strokes
+          ->Array.filter(stroke => pad.selection->Array.includes(stroke.id))
+          ->Array.flatMap(stroke => stroke.raw)
+          ->Ink.bounds
+        let dx = Math.max(delta.x, -.box.left)
+        let dy = Math.max(delta.y, -.box.top)
         pad.strokes = pad.strokes->Array.map(stroke =>
           pad.selection->Array.includes(stroke.id)
             ? {
                 ...stroke,
-                raw: stroke.raw->Array.map(point => {...point, x: point.x +. delta.x, y: point.y +. delta.y}),
+                raw: stroke.raw->Array.map(point => {...point, x: point.x +. dx, y: point.y +. dy}),
               }
             : stroke
         )
+      }
+    | Drops if !pad.dragging => {
+        if pad.scrub->Array.length > 0 {
+          pad.scrubTip->Option.forEach(tip => pad.scrub = [...pad.scrub, tip])
+          pad.selection = circles(pad)
+        }
+        pad.scrub = []
+        pad.scrubTip = None
       }
     | Drops =>
       if pad.dragging {
@@ -163,6 +255,8 @@ let make = (~storage: storage): t => {
     settings: saved->Option.mapOr(Ink.defaults, saved => saved.settings),
     gesture: Idle,
     dragging: false,
+    scrub: [],
+    scrubTip: None,
     takes: derived(pad =>
       event =>
         batch(() => {
@@ -194,6 +288,8 @@ let make = (~storage: storage): t => {
         pad.strokes = []
         pad.live = None
         pad.selection = []
+        pad.scrub = []
+        pad.scrubTip = None
         pad.gesture = Idle
       }
     ),

@@ -80,3 +80,13 @@ let only = (pad: Pad.t) =>
   | [one] => one
   | strokes => JsError.throwWithMessage(`expected one stroke, the pad has ${strokes->Array.length->Int.toString}`)
   }
+
+/** One finger goes through screen points, from its first to its last. */
+let traces = (pad: Pad.t, points: array<Ink.point>) => {
+  let id = finger()
+  points->Array.forEachWithIndex((point, index) => {
+    let at = pointer(~id, ~kind=Touch, ~x=point.x, ~y=point.y)
+    pad.takes(index == 0 ? Down(at) : Move(at))
+  })
+  points->Array.at(-1)->Option.forEach(last => pad.takes(Up(pointer(~id, ~kind=Touch, ~x=last.x, ~y=last.y))))
+}

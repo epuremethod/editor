@@ -107,3 +107,43 @@ Feature: Gestures
     When the pen starts a stroke at (300,300)
     And Safari cancels the pen at (350,300)
     Then the pad has 2 strokes
+
+  Scenario: One finger circling strokes selects them
+    Given the pen drew a stroke "c" through "100,400 200,400"
+    And the pen drew a stroke "d" through "500,100 600,100"
+    When one finger circles through "50,50 250,50 250,450 50,450 50,60"
+    Then the selection is "a c"
+
+  Scenario: A stroke mostly outside the loop is not selected
+    Given the pen drew a stroke "e" through "200,250 300,250 400,250 500,250"
+    When one finger circles through "50,50 250,50 250,450 50,450 50,60"
+    Then the selection is "a"
+
+  Scenario: A loop around nothing selects nothing
+    When one finger circles through "300,300 400,300 400,400 300,400 300,310"
+    Then nothing is selected
+
+  Scenario: Delete removes every circled stroke
+    Given the pen drew a stroke "c" through "100,400 200,400"
+    And one finger circled through "50,50 250,50 250,450 50,450 50,60"
+    When I delete the selection
+    Then the pad has 0 strokes
+
+  Scenario: A finger that starts on a stroke still moves it
+    When one finger drags from (150,100) to (150,150)
+    Then the stroke "a" goes through "100,150 200,150"
+
+  Scenario: A dragged stroke stops at the top left corner
+    When one finger drags from (150,100) to (0,0)
+    Then the stroke "a" goes through "0,0 100,0"
+
+  Scenario: A tap clears the selection, even on a stroke
+    Given one finger tapped (150,102)
+    When one finger taps (150,102)
+    Then nothing is selected
+
+  Scenario: A drag from anywhere moves the selection
+    Given one finger tapped (150,102)
+    When one finger drags from (400,400) to (400,450)
+    Then the stroke "a" goes through "100,150 200,150"
+    And the stroke "a" is selected

@@ -27,11 +27,19 @@ external unlisten: (Dom.element, string, pointerEvent => unit) => unit = "remove
  * listeners, not passive, stop them on the element. Answers a function
  * that removes them. */
 let blocksGestures: Dom.element => (unit => unit) = %raw(`element => {
-  const block = event => event.preventDefault()
+  // A control over the surface (the delete sign, a note's word) keeps its
+  // own touches, so its tap becomes a click.
+  const block = event => {
+    if (!(event.target && event.target.closest && event.target.closest("button, a, input, [data-control]"))) event.preventDefault()
+  }
   const kinds = ["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange", "dblclick"]
   for (const kind of kinds) element.addEventListener(kind, block, { passive: false })
   return () => { for (const kind of kinds) element.removeEventListener(kind, block) }
 }`)
+
+/** The pointer went down on a control over the surface, such as the delete
+ * sign: the surface lets it be, and the control gets its click. */
+let onControl: pointerEvent => bool = %raw(`event => !!(event.target && event.target.closest && event.target.closest("button, a, input, [data-control]"))`)
 
 /** Milliseconds since the page loaded. */
 let now: unit => float = %raw(`() => performance.now()`)
