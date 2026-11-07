@@ -19,3 +19,6 @@ packages/tilia/test-results/
 packages/radif/.data*/
 packages/radif/.ports.json
 packages/radif/dist/
+
+# The pen playground's bundle.
+packages/pen/dist/

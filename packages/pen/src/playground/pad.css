@@ -1,0 +1,37 @@
+/* The playground's pad: the page, the event log and the recorder. */
+
+@import "../../../../../maia/app/src/view/themes.css";
+@import "../view/pen.css";
+
+
+html, body, #root {
+  touch-action: none;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.4 var(--sans);
+}
+
+/* The event log: small, in a corner, and never in the way of the pen. */
+.log {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-height: 60%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: 11px/1.35 var(--mono);
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* The recorder: a sign at the top left, and the name of the last case. */
+.recorder { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: .3rem; }
+.scribble .recorder .sign { position: static; }
+.scribble .sign--record.on { color: var(--red); }
+.recorder__said { color: var(--faint); font: 11px var(--mono); }

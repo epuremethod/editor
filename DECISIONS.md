@@ -691,3 +691,24 @@ the model no longer holds. The redraw places the caret.
 
 Costs one more element in a line's markup, which a host's styles may
 need to know.
+
+## 2026-11-07 — The pen joins the editor as @epure/pen
+
+lea's pencil surface moves here, so lea's learning pad and maia's drawing
+tools link one package, as they link `@epure/editor`. The namespace `Pen`
+keeps `Ink`, `Pad`, `Case`, `Browser` and `Icon` from colliding in a
+host.
+
+The library is the domain and `ScribbleView`. The pad page, the recorder,
+the event log and the lab are a playground, in a dev source that is not
+published. `ScribbleView` called the log and the recorder, and the
+recorder posts to the dev server, so they leave the view: it takes
+`onEvent`, `onPoint`, `tools` and `rows`, and the playground passes them
+in. The library's sheet holds every rule inside `.scribble` and imports
+no tokens: the host gives them, as maia's themes do.
+
+The cases stay in git, 2.5 MB, since they are the ink's test data. The lab
+builds into this site's `dist/lab` before the docs.
+
+Costs one more set of versions in the workspace: the pen keeps
+`@epure/vitest` 2.1.0 and Vite 7.3.7, as lea had them.

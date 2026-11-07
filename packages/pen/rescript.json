@@ -1,0 +1,15 @@
+{
+  "name": "@epure/pen",
+  "namespace": "Pen",
+  "sources": [
+    { "dir": "src/domain" },
+    { "dir": "src/view" },
+    { "dir": "src/playground", "type": "dev" },
+    { "dir": "src/design", "type": "dev" }
+  ],
+  "package-specs": { "module": "esmodule", "in-source": true },
+  "suffix": ".res.mjs",
+  "jsx": { "version": 4 },
+  "dependencies": ["tilia", "@tilia/react", "@rescript/react"],
+  "dev-dependencies": ["@epure/vitest"]
+}

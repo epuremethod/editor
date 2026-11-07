@@ -657,6 +657,17 @@ sign-in code, accepts the offer, and reads the Section back along
 `attached.parents` through `@radif/tilia`. An edit or an image one of them
 pastes reaches the other in Chrome. Nothing on the rows
 and reach pages is built.
+
+`@epure/pen` is an ink surface for the iPad, under the namespace `Pen`.
+The pen writes, one finger selects and drags, two fingers pan and zoom,
+and a palm is ignored. `Ink` fits a window of points behind the pen,
+`Gesture` reads the pointers, `Pad` holds the strokes and the settings,
+and `Case` replays a recording. `ScribbleView` draws the pad as one SVG; a
+host hears its raw events and adds its own signs and settings rows. The
+playground holds the pad page, the recorder, the event log and the lab,
+and is not published. Thirty-two scenarios pass with no browser, and five
+recordings of real handwriting are the ink's test data. The Ink lab page
+of this site replays them.
 `@radif/db` merges a record field by field, a prose word by word, a list
 entry by entry with its moves, a custom value by the app's merge for its
 format, and keeps a conflict as three rows on the device.
