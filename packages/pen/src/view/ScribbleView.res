@@ -1,19 +1,25 @@
 open TiliaReact
 
 // The pad on the screen: one SVG under one transform, the pointer events
-// sent to the pad, and the selection with its delete sign. A host hears the
-// raw events, and adds its own signs. The pen has no settings.
+// sent to the pad, the selection with its delete sign, and the dots that
+// choose a color. A host hears the raw events, and adds its own signs. The
+// pen has no settings.
 
 let number = Ink.number
 
-/** One stroke, fitted once the pen lifted. It renders again only when its
- * points or the settings change. */
+/** A slot's color, as the CSS variable the ink and the dots read. */
+let painted = (pad: Pad.t, slot: int) =>
+  ReactDOM.Style._dictToStyle(dict{"--pen-color": Ink.paint(pad.settings, slot)})
+
+/** One stroke, fitted once the pen lifted, in its slot's color. It renders
+ * again only when its points, its slot or the settings change. */
 module Stroke = {
   @react.component
   let make = leaf((~stroke: Pad.stroke, ~pad: Pad.t) => {
     let settings = pad.settings
     <path
       className="ink ink--line"
+      style={painted(pad, Pad.slot(stroke))}
       d={stroke.raw->Ink.drawn(settings, ~lifted=true)}
       strokeWidth={number(settings.width)}
     />
@@ -30,6 +36,7 @@ module Live = {
     | Some(stroke) =>
       <path
         className="ink ink--line"
+        style={painted(pad, Pad.slot(stroke))}
         d={stroke.raw->Array.copy->Ink.drawn(pad.settings, ~lifted=false)}
         strokeWidth={number(pad.settings.width)}
       />
@@ -113,6 +120,81 @@ module Strokes = {
         <Live pad />
       </g>
     </svg>
+  })
+}
+
+/** Six dots, bottom left: a tap chooses the slot of the next stroke, and
+ * gives it to the selection. A long press on a free dot, 2 to 5, opens the
+ * browser's color picker for its slot. The dots are not on the surface:
+ * they start no stroke and no gesture. */
+module Dots = {
+  /** A press this long, in milliseconds, opens the color picker. */
+  let long = 500
+
+  @react.component
+  let make = leaf((~pad: Pad.t) => {
+    let timer = React.useRef(None)
+    // The dot held long enough: its lift opens the picker, and its click
+    // chooses nothing.
+    let held = React.useRef(None)
+    let pickers: React.ref<dict<Dom.element>> = React.useRef(Dict.make())
+    let stops = () => {
+      timer.current->Option.forEach(clearTimeout)
+      timer.current = None
+    }
+    <div className="dots">
+      {Array.fromInitializer(~length=Ink.slots, slot => {
+        let key = slot->Int.toString
+        <span key className="dots__place">
+          <button
+            className={pad.color == slot ? "dot on" : "dot"}
+            ariaLabel={`color ${key}`}
+            style={painted(pad, slot)}
+            onPointerDown={event => {
+              ReactEvent.Pointer.stopPropagation(event)
+              stops()
+              held.current = None
+              if slot >= 2 {
+                timer.current = Some(setTimeout(() => held.current = Some(slot), long))
+              }
+            }}
+            onPointerUp={event => {
+              ReactEvent.Pointer.stopPropagation(event)
+              stops()
+              if held.current == Some(slot) {
+                pickers.current->Dict.get(key)->Option.forEach(Browser.opensPicker)
+              }
+            }}
+            onPointerCancel={_ => stops()}
+            onPointerLeave={_ => stops()}
+            onContextMenu={event => ReactEvent.Mouse.preventDefault(event)}
+            onClick={_ =>
+              if held.current == Some(slot) {
+                held.current = None
+              } else {
+                pad.chooses(slot)
+              }}
+          />
+          {slot >= 2
+            ? <input
+                type_="color"
+                className="dots__picker"
+                tabIndex={-1}
+                ariaHidden=true
+                value={Ink.free(pad.settings, slot)->String.slice(~start=0, ~end=7)}
+                onChange={event => pad.recolors(slot, (event->ReactEvent.Form.target)["value"])}
+                ref={ReactDOM.Ref.callbackDomRef(element => {
+                  switch element->Nullable.toOption {
+                  | Some(element) => pickers.current->Dict.set(key, element)
+                  | None => pickers.current->Dict.delete(key)
+                  }
+                  None
+                })}
+              />
+            : React.null}
+        </span>
+      })->React.array}
+    </div>
   })
 }
 
@@ -289,6 +371,7 @@ let make = leaf((
         <Selection pad />
       </Paper>
     </div>
+    <Dots pad />
     tools
   </main>
 })

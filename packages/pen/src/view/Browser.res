@@ -61,3 +61,9 @@ let storage: Pad.storage = {
 }
 
 let setTheme: string => unit = %raw(`name => { document.documentElement.dataset.theme = name }`)
+
+/** Opens the browser's color picker of an `<input type="color">`. Safari
+ * opens it only from a touch's lift or a click. */
+let opensPicker: Dom.element => unit = %raw(`element => {
+  try { if (element.showPicker) element.showPicker(); else element.click() } catch { element.click() }
+}`)

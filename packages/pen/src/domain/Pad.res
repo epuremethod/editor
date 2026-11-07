@@ -5,7 +5,9 @@ open Tilia
 // storage is given: the browser's in the app, a fake one in the scenarios.
 // Only the settings are kept: a reload starts a blank page.
 
-type stroke = {id: string, raw: array<Ink.point>}
+/** `color` is the stroke's slot, 0 to 5: an older stroke has none, and
+ * reads as slot 0. */
+type stroke = {id: string, raw: array<Ink.point>, color?: int}
 
 type storage = {read: string => option<string>, write: (string, string) => unit}
 
@@ -17,6 +19,8 @@ type t = {
   mutable selection: array<string>,
   mutable view: Gesture.view,
   mutable settings: Ink.settings,
+  /** The slot a new stroke takes. */
+  mutable color: int,
   mutable gesture: Gesture.state,
   /** A drag moves the selection. */
   mutable dragging: bool,
@@ -29,6 +33,12 @@ type t = {
   takes: Gesture.event => unit,
   deletes: unit => unit,
   sets: Ink.settings => unit,
+  /** A dot chooses the slot of the next stroke, and gives it to the
+   * selection. */
+  chooses: int => unit,
+  /** A free slot, 2 to 5, takes a "#rrggbb" from the color picker: its
+   * strokes follow. */
+  recolors: (int, string) => unit,
   /** A blank page. */
   clears: unit => unit,
 }
@@ -58,9 +68,17 @@ external cast: JSON.t => 'a = "%identity"
 let decode = (text: string): option<saved> =>
   try {
     let value: saved = JSON.parseOrThrow(text)->cast
-    Some({settings: merged(Ink.defaults, value.settings)})
+    let settings = merged(Ink.defaults, value.settings)
+    Some({settings: {...settings, colors: Ink.readColors(json(settings.colors))}})
   } catch {
   | _ => None
+  }
+
+/** A stroke's slot: none, or one out of range, is slot 0. */
+let slot = (stroke: stroke) =>
+  switch stroke.color {
+  | Some(color) if color >= 0 && color < Ink.slots && Math.floor(Int.toFloat(color)) == Int.toFloat(color) => color
+  | _ => 0
   }
 
 /** The strokes near `first`, and near those, and so on: one ink group. */
@@ -158,7 +176,7 @@ let make = (~storage: storage): t => {
     )
   let applies = (pad: t, action: Gesture.action) =>
     switch action {
-    | Starts(point) => pad.live = Some({id: fresh(), raw: [point]})
+    | Starts(point) => pad.live = Some({id: fresh(), raw: [point], color: pad.color})
     | Extends(point) =>
       pad.live->Option.forEach(live =>
         switch live.raw->Array.at(-1) {
@@ -169,7 +187,7 @@ let make = (~storage: storage): t => {
     | Ends =>
       pad.live->Option.forEach(live => {
         pad.live = None
-        pad.strokes = [...pad.strokes, {id: live.id, raw: live.raw->Array.copy}]
+        pad.strokes = [...pad.strokes, {...live, raw: live.raw->Array.copy}]
         saves(pad)
       })
     // A tap clears a selection, wherever it lands. With nothing selected, a
@@ -253,6 +271,7 @@ let make = (~storage: storage): t => {
     selection: [],
     view: origin,
     settings: saved->Option.mapOr(Ink.defaults, saved => saved.settings),
+    color: 0,
     gesture: Idle,
     dragging: false,
     scrub: [],
@@ -282,6 +301,24 @@ let make = (~storage: storage): t => {
         pad.settings = settings
         saves(pad)
       }
+    ),
+    chooses: derived(pad =>
+      slot =>
+        if slot >= 0 && slot < Ink.slots {
+          pad.color = slot
+          if pad.selection->Array.length > 0 {
+            pad.strokes = pad.strokes->Array.map(stroke =>
+              pad.selection->Array.includes(stroke.id) ? {...stroke, color: slot} : stroke
+            )
+          }
+        }
+    ),
+    recolors: derived(pad =>
+      (slot, color) =>
+        if slot >= 2 && slot < Ink.slots && Ink.rgb(color) {
+          pad.settings = Ink.recolored(pad.settings, slot, color)
+          saves(pad)
+        }
     ),
     clears: derived(pad =>
       () => {

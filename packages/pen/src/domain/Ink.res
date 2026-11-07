@@ -32,6 +32,8 @@ type settings = {
    * the speed. */
   cutoff: float,
   beta: float,
+  /** The free colors, slots 2 to 5, as "#rrggbbaa": for every drawing. */
+  colors: array<string>,
 }
 
 let defaults = {
@@ -45,12 +47,74 @@ let defaults = {
   window: 12.,
   cutoff: 1.,
   beta: 0.02,
+  colors: ["#e5484dff", "#3e8ef7ff", "#30a46cff", "#f5a524ff"],
 }
 
 /** The ways to draw the ink, to compare in the lab. */
 let modes = ["exact", "window", "lift", "filter"]
 
 let themes = ["paper", "solarized", "midnight", "synthwave84"]
+
+/** A stroke keeps its slot, not its color. Slot 0 is the theme's text,
+ * slot 1 its accent; slots 2 to 5 are the free colors of the settings. */
+let slots = 6
+
+/** The paper theme's accent, from maia's themes.css: slot 1 on a white
+ * page. */
+let paperAccent = "#0d7797"
+
+let hex = (text: string) => RegExp.fromString("^#[0-9a-fA-F]{8}$")->RegExp.test(text)
+let rgb = (text: string) => RegExp.fromString("^#[0-9a-fA-F]{6}$")->RegExp.test(text)
+
+/** Saved free colors, of any shape: a color that is not "#rrggbbaa" reads
+ * as its default, and anything but a list as the defaults. */
+let readColors = (value: JSON.t): array<string> =>
+  switch value {
+  | JSON.Array(saved) =>
+    defaults.colors->Array.mapWithIndex((fallback, index) =>
+      switch saved[index] {
+      | Some(JSON.String(color)) if hex(color) => color
+      | _ => fallback
+      }
+    )
+  | _ => defaults.colors
+  }
+
+/** The free color of a slot, 2 to 5, or its default. */
+let free = (settings: settings, slot: int) =>
+  switch settings.colors[slot - 2] {
+  | Some(color) => color
+  | None => defaults.colors[slot - 2]->Option.getOr("#000000ff")
+  }
+
+/** A slot's color on the pad: the theme's tokens for slots 0 and 1, so
+ * they follow the theme. */
+let paint = (settings: settings, slot: int) =>
+  switch slot {
+  | 1 => "var(--cyan)"
+  | slot if slot >= 2 && slot < slots => free(settings, slot)
+  | _ => "var(--white)"
+  }
+
+/** A slot's color in a PNG on a white page. */
+let printed = (settings: settings, slot: int) =>
+  switch slot {
+  | 1 => paperAccent
+  | slot if slot >= 2 && slot < slots => free(settings, slot)
+  | _ => "#111111"
+  }
+
+/** The settings with a free slot set to "#rrggbb", as the browser's color
+ * picker gives it: the slot keeps its alpha. Slots 0 and 1 take no color. */
+let recolored = (settings: settings, slot: int, color: string) =>
+  if slot >= 2 && slot < slots && rgb(color) {
+    let alpha = free(settings, slot)->String.slice(~start=7, ~end=9)
+    let colors = Array.fromInitializer(~length=slots - 2, index => free(settings, index + 2))
+    colors->Array.setUnsafe(slot - 2, `${color->String.toLowerCase}${alpha == "" ? "ff" : alpha}`)
+    {...settings, colors}
+  } else {
+    settings
+  }
 
 /** The tolerance never goes under or over these, in pad units. */
 let finest = 0.3
