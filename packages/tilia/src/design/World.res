@@ -1,8 +1,8 @@
-// What the steps of Atoms.feature, Conflict.feature and Line.feature share: the DOM and
+// What the steps of Atoms.feature, Conflict.feature and Block.feature share: the DOM and
 // React bindings, the notation of their tables, and the host's rules. The
 // image rule draws the image of a row from a tilia table of records, and a
 // fake host keeps a file as the record with the file's title. The exercise
-// rule has an editor, and the theorem rule's editor is a line.
+// rule has an editor, and the theorem rule's editor is a block editor.
 
 open EpureVitest
 open Editor
@@ -279,7 +279,7 @@ let rules = (~records: dict<record>, ~paned: ref<option<paned>>) => {
       editor: ({value, onChange, onLeave}: Rule.edited<string>) =>
         <span className="theorem theorem--editing">
           {React.string("Theorem. ")}
-          <Line markdown=value onChange={markdown => onChange({value: markdown})} onLeave />
+          <Block markdown=value onChange={markdown => onChange({value: markdown})} onLeave />
         </span>,
     },
   })

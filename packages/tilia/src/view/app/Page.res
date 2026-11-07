@@ -1,6 +1,7 @@
 // The dev page: one section of the course in the editor, and under it what
 // the port receives, so an act can be watched landing on the host. At
-// `/?line` it holds one line instead, for the operations a line runs.
+// `/?block` it holds block editors instead, for the operations a block
+// editor runs.
 
 open Editor
 open Course
@@ -61,21 +62,21 @@ module App = {
     </main>
 }
 
-// A plan of lines, as maia's is: each text is a line, and Enter leaves the
-// first half in its line and puts the second in a new line under it,
-// focused at its start. It holds the same hook. A line keeps its document
-// to itself, so the hook reads the markdown each line last wrote, and the
-// caret from the DOM of the tree the lines sit in.
-module LinePage = {
+// A plan, as maia's is: each text is a block editor, and Enter leaves the
+// first half in its editor and puts the second in a new one under it,
+// focused at its start. It holds the same hook. A block editor keeps its
+// document to itself, so the hook reads the markdown each one last wrote,
+// and the caret from the DOM of the tree they sit in.
+module BlockPage = {
   type entry = {key: int, markdown: string}
 
   @react.component
   let make = (~scope: Browser.node) => {
-    let (lines, setLines) = React.useState(() => [{key: 0, markdown: ""}])
-    let latest = React.useRef(lines)
+    let (entries, setEntries) = React.useState(() => [{key: 0, markdown: ""}])
+    let latest = React.useRef(entries)
     let next = React.useRef(1)
     let focusing = React.useRef(None)
-    let handles: React.ref<dict<React.ref<Nullable.t<Line.handle>>>> = React.useRef(Dict.make())
+    let handles: React.ref<dict<React.ref<Nullable.t<Block.handle>>>> = React.useRef(Dict.make())
     let handleOf = (key: int) => {
       let name = Int.toString(key)
       switch handles.current->Dict.get(name) {
@@ -88,7 +89,7 @@ module LinePage = {
     }
     let change = (update: array<entry> => array<entry>) => {
       latest.current = update(latest.current)
-      setLines(_ => latest.current)
+      setEntries(_ => latest.current)
     }
     let mint = () => {
       next.current = next.current + 1
@@ -103,14 +104,14 @@ module LinePage = {
       | None => ()
       }
       None
-    }, [lines])
+    }, [entries])
 
     React.useEffect0(() => {
       window->expose({
         load: (source, _, _) => {
-          let {doc} = Notation.read(source, ~line=true)
+          let {doc} = Notation.read(source, ~block=true)
           let entries =
-            doc.blocks->Array.map(block => {key: mint(), markdown: View.lineOf(doc, block)})
+            doc.blocks->Array.map(block => {key: mint(), markdown: View.markdownOf(doc, block)})
           focusing.current =
             doc.selection->Option.flatMap(({focus}) =>
               entries
@@ -123,7 +124,7 @@ module LinePage = {
           let roots: array<Browser.node> = scope->Browser.queryAll("[data-editor]")->Browser.listed
           let blocks =
             latest.current->Array.mapWithIndex((entry, index) =>
-              Storage.readLine(entry.markdown, ~id=Notation.letter(index)).blocks->Array.getUnsafe(
+              Storage.readBlock(entry.markdown, ~id=Notation.letter(index)).blocks->Array.getUnsafe(
                 0,
               )
             )
@@ -155,7 +156,7 @@ module LinePage = {
             })
             ->Array.findMap(found => found)
           Notation.write(
-            {blocks, selection, atoms: Dict.make(), uses: [], editing: None, line: true},
+            {blocks, selection, atoms: Dict.make(), uses: [], editing: None, block: true},
             ~labels,
           )
         },
@@ -166,10 +167,10 @@ module LinePage = {
     })
 
     <main>
-      {lines
+      {entries
       ->Array.map(({key, markdown}) =>
         <div key={Int.toString(key)}>
-          <Line
+          <Block
             markdown
             onChange={written =>
               change(entries =>
@@ -256,22 +257,22 @@ head->append(sheet)
 @send external appendChild: (Dom.element, Dom.element) => unit = "appendChild"
 @set external id: (Dom.element, string) => unit = "id"
 
-// At `/?line&shadow` the plan of lines renders inside a shadow root, as a
-// host that keeps its styles apart draws it.
+// At `/?block&shadow` the plan renders inside a shadow root, as a host that
+// keeps its styles apart draws it.
 ReactDOM.querySelector("#root")->Option.forEach(root =>
   switch search {
-  | "?line" =>
+  | "?block" =>
     ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(
-      <LinePage scope=Browser.document />,
+      <BlockPage scope=Browser.document />,
     )
-  | "?line&shadow" =>
+  | "?block&shadow" =>
     let host = createElement("div")
-    host->id("line-host")
+    host->id("block-host")
     root->appendChild(host)
     let shadow = host->attachShadow({"mode": "open"})
     let container = createElement("div")
     shadow->appendChild(container)
-    ReactDOM.Client.createRoot(container)->ReactDOM.Client.Root.render(<LinePage scope=shadow />)
+    ReactDOM.Client.createRoot(container)->ReactDOM.Client.Root.render(<BlockPage scope=shadow />)
   | _ => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<App />)
   }
 )

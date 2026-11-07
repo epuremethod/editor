@@ -227,48 +227,48 @@ examples:
       $$ |
     atomsAfter: {}
 
-  - scenario: a hash and a space typed at the start of a line stay text
-    line: true
+  - scenario: a hash and a space typed at the start of a block editor stay text
+    block: true
     before: |
       #|
     when: input(# |)
     after: |
       # |
 
-  - scenario: a dash and a space typed at the start of a line stay text
-    line: true
+  - scenario: a dash and a space typed at the start of a block editor stay text
+    block: true
     before: |
       -|
     when: input(- |)
     after: |
       - |
 
-  - scenario: two closing stars make the span bold in a line
-    line: true
+  - scenario: two closing stars make the span bold in a block editor
+    block: true
     before: |
       Prove that \*\*every closed subset\*|
     when: input(Prove that **every closed subset**|)
     after: |
       Prove that **every closed subset**|
 
-  - scenario: two closing stars in the middle of a line make the span bold
-    line: true
+  - scenario: two closing stars in the middle of a block editor make the span bold
+    block: true
     before: |
       Prove that \*\*every\*| closed subset is compact.
     when: input(Prove that **every**| closed subset is compact.)
     after: |
       Prove that **every**| closed subset is compact.
 
-  - scenario: a closing star in the middle of a line makes the span italic
-    line: true
+  - scenario: a closing star in the middle of a block editor makes the span italic
+    block: true
     before: |
       Every \*open| set is a union of balls.
     when: input(Every *open*| set is a union of balls.)
     after: |
       Every _open_| set is a union of balls.
 
-  - scenario: a closing backtick in the middle of a line makes the span code
-    line: true
+  - scenario: a closing backtick in the middle of a block editor makes the span code
+    block: true
     before: |
       The set \`U| is open in X.
     when: input(The set `U`| is open in X.)

@@ -695,19 +695,22 @@ let removedAt = (id: Doc.id, ~list) => {
     : <div key={"removed-" ++ id} className="removed" contentEditable=false ref=tag> {text} </div>
 }
 
-// The two halves Enter cuts in a line, each written back as markdown.
+// The two halves Enter cuts in a block editor, each written back as
+// markdown.
 type halves = {before: string, after: string}
 
-// What a line tells its host. `onEdit` hears the document after each act.
-type line = {
+// A block editor: the element its root draws as, and what it tells its
+// host. `onEdit` hears the document after each act.
+type block = {
+  tag: string,
   onEnter: halves => unit,
   onBackspaceAtStart: unit => unit,
   onLeave: unit => unit,
   onEdit: Doc.t => unit,
 }
 
-// The markdown of one block of a line.
-let lineOf = (doc: Doc.t, block: Doc.block) => Storage.writeLine({...doc, blocks: [block]})
+// The markdown of one block of a block editor.
+let markdownOf = (doc: Doc.t, block: Doc.block) => Storage.writeBlock({...doc, blocks: [block]})
 
 // The DOM caret goes on the model's before the focus: a root focused with
 // no caret in it takes one at its start and scrolls there.
@@ -730,7 +733,7 @@ let make = (
   ~onDone: unit => unit=() => (),
   ~editable: bool=true,
   ~paneAt: option<Dom.element>=?,
-  ~line: option<line>=?,
+  ~block as lone: option<block>=?,
   ~prefix="",
 ) => {
   TiliaReact.useTilia()
@@ -743,7 +746,7 @@ let make = (
   let enters = entersOf(state.live.rules)
   let apply = edit => {
     act(state, storage, edit)
-    line->Option.forEach(line => line.onEdit(doc(state)))
+    lone->Option.forEach(host => host.onEdit(doc(state)))
   }
   let selected = root => selected(root, ~prefix)
   let place = (root, model, selection) => place(root, model, selection, ~prefix)
@@ -887,20 +890,20 @@ let make = (
     sync()
     let doc = doc(state)
     let prevent = () => event->Browser.prevent
-    switch (event->Browser.inputType, line) {
-    | ("insertParagraph", Some(line)) =>
+    switch (event->Browser.inputType, lone) {
+    | ("insertParagraph", Some(host)) =>
       prevent()
       switch Edit.split(doc, ~id=own()).blocks {
-      | [first, second] => line.onEnter({before: lineOf(doc, first), after: lineOf(doc, second)})
+      | [first, second] => host.onEnter({before: markdownOf(doc, first), after: markdownOf(doc, second)})
       | _ => ()
       }
-    | ("deleteContentBackward", Some(line))
+    | ("deleteContentBackward", Some(host))
       if switch doc.selection {
       | Some({anchor, focus}) => anchor == focus && focus.offset == 0
       | None => false
       } =>
       prevent()
-      line.onBackspaceAtStart()
+      host.onBackspaceAtStart()
     | (inputType, _) => inputOf(event, ~inputType, ~doc)
     }
   }
@@ -945,7 +948,7 @@ let make = (
         text
         ->String.split("\n")
         ->Array.map(pasted =>
-          Inline.read(pasted, ~notation=false, ~references=!Doc.isLine(doc)).text
+          Inline.read(pasted, ~notation=false, ~references=!Doc.isBlock(doc)).text
         )
       let ids = blocks->Array.slice(~start=1, ~end=blocks->Array.length)->Array.map(_ => mint())
       apply(doc => {
@@ -993,9 +996,9 @@ let make = (
       !(event->ReactEvent.Keyboard.ctrlKey)
     let command = event->ReactEvent.Keyboard.metaKey || event->ReactEvent.Keyboard.ctrlKey
     switch event->ReactEvent.Keyboard.key {
-    | "Escape" if line->Option.isSome =>
+    | "Escape" if lone->Option.isSome =>
       event->ReactEvent.Keyboard.preventDefault
-      line->Option.forEach(line => line.onLeave())
+      lone->Option.forEach(host => host.onLeave())
     | "ArrowRight" if plain && !across(doc(state)) =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.right(doc, ~enters))
@@ -1374,36 +1377,41 @@ let make = (
   // `pre-wrap` keeps every space as typed: without it Chrome drops a space it
   // deems collapsed while editing, and the model's diff sees a replacement
   // where a letter was inserted.
-  // A line draws no look of its own. Its one block is a span inside the
-  // root, which a rebuild replaces whole: the browser may already have
-  // removed an emptied mark, and React must not remove it again.
+  // A block editor draws no look of its own, and its root is the element
+  // its host names. Its one block is a span inside the root, which a
+  // rebuild replaces whole: the browser may already have removed an
+  // emptied mark, and React must not remove it again.
   // The box comes after the editor: React attaches refs in tree order, and
   // the box finds its atom by one.
-  switch (line, doc(state).blocks) {
-  | (Some(line), [block]) =>
-    <span
-      style={{whiteSpace: "pre-wrap"}}
-      ref={ReactDOM.Ref.domRef(root)}
-      contentEditable=editable
-      suppressContentEditableWarning=true
-      onKeyDown
-      onMouseDown
-      onBlur={_ => line.onLeave()}
-      onCompositionStart={_ => state.composing = true}
-      onCompositionEnd={_ => {
-        state.composing = false
-        readBack()
-      }}
-    >
-      <Block
-        key={block.id ++ ":" ++ Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
-        block
-        live=state.live
-        onOpen=open_
-        prefix
-        bare=true
-      />
-    </span>
+  switch (lone, doc(state).blocks) {
+  | (Some(host), [block]) =>
+    ReactDOM.createElement(
+      host.tag,
+      ~props={
+        style: {whiteSpace: "pre-wrap"},
+        ref: ReactDOM.Ref.domRef(root),
+        contentEditable: editable,
+        suppressContentEditableWarning: true,
+        onKeyDown,
+        onMouseDown,
+        onBlur: _ => host.onLeave(),
+        onCompositionStart: _ => state.composing = true,
+        onCompositionEnd: _ => {
+          state.composing = false
+          readBack()
+        },
+      },
+      [
+        <Block
+          key={block.id ++ ":" ++ Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+          block
+          live=state.live
+          onOpen=open_
+          prefix
+          bare=true
+        />,
+      ],
+    )
   | _ =>
     <>
       {bar}
@@ -1438,6 +1446,7 @@ let make = (
                   live=state.live
                   onOpen=open_
                   editorOf=?{editable ? Some(editorOf) : None}
+                  prefix
                 />
                 {lacking(Some(block.id), ~list)}
               </React.Fragment>

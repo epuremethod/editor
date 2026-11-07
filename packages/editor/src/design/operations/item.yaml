@@ -58,8 +58,8 @@ examples:
     after: |
       - Every open ball is open. |The whole space is open.
 
-  - scenario: item in a line changes nothing
-    line: true
+  - scenario: item in a block editor changes nothing
+    block: true
     before: |
       Every open ball is open.|
     when: item

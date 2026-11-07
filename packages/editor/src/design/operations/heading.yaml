@@ -87,8 +87,8 @@ examples:
     after: |
       # The _open_ sets of a space |X
 
-  - scenario: heading in a line changes nothing
-    line: true
+  - scenario: heading in a block editor changes nothing
+    block: true
     before: |
       Compactness|
     when: heading(1)

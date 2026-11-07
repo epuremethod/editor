@@ -331,20 +331,20 @@ given1("a section", (on, table: array<array<string>>) => {
     act(() => field->dispatchEvent(paste))
     act(() => field->dispatchEvent(before))
   })
-  // The line an atom's editor holds, where the person types.
-  let lineOf = (id: string) =>
+  // The block editor an atom's editor holds, where the person types.
+  let editorOf = (id: string) =>
     switch drawn(id)->querySelector("[data-editor]")->Nullable.toOption {
-    | Some(line) => line
-    | None => panic(`Atom ${id} draws no line`)
+    | Some(editor) => editor
+    | None => panic(`Atom ${id} draws no block editor`)
     }
-  on.step("the person types {string} in the line of atom {string}", (text: string, id: string) =>
-    typeInto(lineOf(id), text)
+  on.step("the person types {string} in the block editor of atom {string}", (text: string, id: string) =>
+    typeInto(editorOf(id), text)
   )
-  on.step("the person presses {string} in the line of atom {string}", (key: string, id: string) => {
-    let line = lineOf(id)
+  on.step("the person presses {string} in the block editor of atom {string}", (key: string, id: string) => {
+    let editor = editorOf(id)
     act(
       () =>
-        line->dispatchEvent(
+        editor->dispatchEvent(
           keyboardEvent("keydown", {"key": key, "bubbles": true, "cancelable": true}),
         ),
     )

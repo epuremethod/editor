@@ -52,8 +52,8 @@ examples:
       A topology on X has three axioms. The empty set and X are open.
       Any union of open sets is open.|
 
-  - scenario: pasting several blocks in a line joins them with a space
-    line: true
+  - scenario: pasting several blocks in a block editor joins them with a space
+    block: true
     before: |
       Prove that | is compact.
     when: |-
@@ -62,8 +62,8 @@ examples:
     after: |
       Prove that every closed subset of a compact space| is compact.
 
-  - scenario: a pasted reference is text in a line
-    line: true
+  - scenario: a pasted reference is text in a block editor
+    block: true
     before: |
       Write | for an open set of X.
     when: paste({{U}})

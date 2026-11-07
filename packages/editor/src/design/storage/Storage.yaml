@@ -19,6 +19,38 @@ examples:
     blocks:
       - "A code span keeps its stars: `a * b` and `**x**`."
 
+  - scenario: a code span that holds a backtick takes a longer fence
+    blocks:
+      - "Write ``{{`x`}}`` to name an atom by hand."
+    code:
+      - "{{`x`}}"
+
+  - scenario: a code span that starts with a backtick takes a space inside each fence
+    blocks:
+      - "The fence `` `U` `` holds a code span."
+    code:
+      - "`U`"
+
+  - scenario: a code span that holds two backticks in a row takes a fence of three
+    blocks:
+      - "The run ```a``b``` holds two backticks."
+    code:
+      - "a``b"
+
+  - scenario: one space inside each fence of a code span is dropped
+    blocks:
+      - "The set ` U ` is open."
+    canonical:
+      - "The set `U` is open."
+    code:
+      - "U"
+
+  - scenario: a code span with a space at each edge keeps them
+    blocks:
+      - "The gap `  U  ` keeps its spaces."
+    code:
+      - " U "
+
   - scenario: a literal delimiter keeps its backslash
     blocks:
       - "A literal \\*star\\* and a literal \\_underscore\\_."
@@ -232,30 +264,35 @@ examples:
     usesAfter:
       f2.src: r42
 
-  - scenario: a line that starts with a dash and a space holds them as text
-    line: true
+  - scenario: a dash and a space at the start of a block editor stay text
+    block: true
     blocks:
       - "- [ ] Prove that [0, 1] is compact."
     text:
       - "- [ ] Prove that [0, 1] is compact."
 
-  - scenario: a line that starts with a hash and a space holds them as text
-    line: true
+  - scenario: a hash and a space at the start of a block editor stay text
+    block: true
     blocks:
       - "# Compactness"
     text:
       - "# Compactness"
 
-  - scenario: a line that starts with two colons and a space holds them as text
-    line: true
+  - scenario: two colons and a space at the start of a block editor stay text
+    block: true
     blocks:
       - ":: A closed subset of a compact space"
     text:
       - ":: A closed subset of a compact space"
 
-  - scenario: double braces in a line are text
-    line: true
+  - scenario: double braces in a block editor are text
+    block: true
     blocks:
       - "Write {{U}} for an open set of X."
     text:
       - "Write {{U}} for an open set of X."
+
+  - scenario: a code span that holds a backtick in a block editor takes a longer fence
+    block: true
+    blocks:
+      - "Write ``{{`x`}}`` to name an atom by hand."

@@ -4,13 +4,15 @@ open EpureVitest
 // its uses, read into the model and written back. An atom is its format,
 // its value of any shape, and its placement, a JSON object. Without `canonical` the round
 // trip is the identity; with it, the blocks come back in the canonical
-// form. A line is one block read and written as a line, and `text` is the
-// plain text it holds once read, with no mark.
+// form. A block editor's markdown is read and written as one block, and
+// `text` is the plain text it holds once read, with no mark. `code` is the text of each
+// code span once read, in order.
 type roundTrip = {
   blocks: array<string>,
   canonical?: array<string>,
-  line?: bool,
+  block?: bool,
   text?: array<string>,
+  code?: array<string>,
   atoms?: dict<JSON.t>,
   uses?: dict<string>,
 }
@@ -52,12 +54,20 @@ let section = (blocks: array<string>, ~atoms, ~uses): Section.t => {
   uses,
 }
 
+// The text of each code span of the blocks, in order.
+let codeOf = (blocks: array<Doc.block>) =>
+  blocks->Array.flatMap(block =>
+    block.content.marks
+    ->Array.filter(mark => mark.kind == Code)
+    ->Array.map(mark => block.content.text->String.slice(~start=mark.start, ~end=mark.stop))
+  )
+
 given1("a stored section", (_on, example: roundTrip) => {
   let expected = example.canonical->Option.getOr(example.blocks)
-  switch example.line {
+  switch example.block {
   | Some(true) =>
-    let read = example.blocks->Array.map(markdown => Storage.readLine(markdown, ~id="l"))
-    expect(read->Array.map(Storage.writeLine)).toEqual(expected)
+    let read = example.blocks->Array.map(markdown => Storage.readBlock(markdown, ~id="l"))
+    expect(read->Array.map(Storage.writeBlock)).toEqual(expected)
     example.text->Option.forEach(text =>
       expect(read->Array.flatMap(doc => doc.blocks->Array.map(block => block.content))).toEqual(
         text->Array.map((text): Doc.text => {text, marks: []}),
@@ -66,7 +76,9 @@ given1("a stored section", (_on, example: roundTrip) => {
   | _ =>
     let atoms = pairs(example.atoms)
     let uses = Steps.usesOf(example.uses)
-    let written = Storage.write(Storage.read(section(example.blocks, ~atoms, ~uses)), ~id="s")
+    let read = Storage.read(section(example.blocks, ~atoms, ~uses))
+    example.code->Option.forEach(code => expect(codeOf(read.blocks)).toEqual(code))
+    let written = Storage.write(read, ~id="s")
     expect(written.blocks->Array.map(((_, text)) => text)).toEqual(expected)
     expect(written.atoms).toEqual(atoms)
     expect(written.uses).toEqual(uses)

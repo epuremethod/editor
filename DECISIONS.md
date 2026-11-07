@@ -712,3 +712,30 @@ builds into this site's `dist/lab` before the docs.
 
 Costs one more set of versions in the workspace: the pen keeps
 `@epure/vitest` 2.1.0 and Vite 7.3.7, as lea had them.
+
+## 2026-11-07 — The line becomes a block editor, with the tag of its root
+
+minidoc's docs will draw each paragraph, item and title as an editor of
+its own, so the host names the element the root draws as: `span`, `p`,
+`li` or `h3`. A tag that is a `p` or an `h3` is not a line any more, so
+`TiliaEditor.Line` becomes `TiliaEditor.Block`, with `~tag`, and the
+core's line mode becomes the block mode: `block: true` in the fixtures,
+`Doc.isBlock`, `Storage.readBlock` and `writeBlock`, `Shortcut.block`, and
+the view's `~block`. The tag changes the root alone: the text is still one
+paragraph of inline markdown, with no form, and Enter and Backspace at the
+start still go to the host.
+
+The document's field is `block`, beside the point's field of the same
+name. Fixture titles say "a block editor", since "a block" is every
+paragraph of a section.
+
+## 2026-11-07 — A code span is fenced as CommonMark fences it
+
+A code span that held a backtick was written with one backtick on each
+side, so it read back broken. The writer now fences a code span with one
+backtick more than its longest run inside, and puts a space inside each
+fence when the text starts or ends with a backtick, or starts and ends
+with a space. The reader drops one space inside each fence when both are
+there and the span is not all spaces, as CommonMark does. Refused:
+escaping the backtick inside the span. CommonMark reads no escape inside
+code.

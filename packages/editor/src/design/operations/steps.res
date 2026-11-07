@@ -31,7 +31,7 @@ type example = {
   uses?: dict<string>,
   usesAfter?: dict<string>,
   shortcuts?: array<string>,
-  line?: bool,
+  block?: bool,
 }
 
 let actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
@@ -178,7 +178,7 @@ let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
     }
   )
 
-let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~line=false) => {
+let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lone=false) => {
   let (name, argument) = switch actLine->RegExp.exec(said->String.trim) {
   | Some(found) =>
     let matches = found->RegExp.Result.matches
@@ -232,7 +232,7 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~line=false) 
   | ("moveUp", None) => Edit.moveUp(doc)
   | ("moveDown", None) => Edit.moveDown(doc)
   | ("paste", Some(source)) =>
-    let {doc: pasted} = Notation.read(source, ~line)
+    let {doc: pasted} = Notation.read(source, ~block=lone)
     let blocks = pasted.blocks->Array.map(block => block.content)
     let atomIds = mintAtoms(doc, Edit.adopted(doc, ~blocks)->Array.length)
     Edit.paste(doc, ~blocks, ~ids=mintMany(doc, blocks->Array.length - 1), ~atomIds)
@@ -279,24 +279,24 @@ let acts = (when_: JSON.t) =>
   }
 
 given1("an editor", (_on, example: example) => {
-  let line = example.line->Option.getOr(false)
-  let before = Notation.read(example.before, ~line)
-  let after = Notation.read(example.after, ~line)
+  let lone = example.block->Option.getOr(false)
+  let before = Notation.read(example.before, ~block=lone)
+  let after = Notation.read(example.after, ~block=lone)
   let labels = after.labeled
   let (atoms, editing) = atomsOf(example.atoms)
   let start = {...before.doc, atoms, uses: usesOf(example.uses), editing}
-  let shortcuts = switch (example.shortcuts, line) {
-  | (None, true) => Shortcut.line
+  let shortcuts = switch (example.shortcuts, lone) {
+  | (None, true) => Shortcut.block
   | (names, _) => shortcutsOf(names)
   }
   let result =
-    acts(example.when_)->Array.reduce(start, (doc, said) => act(doc, said, ~shortcuts, ~line))
+    acts(example.when_)->Array.reduce(start, (doc, said) => act(doc, said, ~shortcuts, ~block=lone))
   expect(Notation.write(result, ~labels)).toBe(Notation.write(after.doc, ~labels))
 
-  // A reference writes back as its characters, and a line writes no form,
-  // so the notation alone cannot tell a line's text from a reference, nor
-  // its paragraph from a heading.
-  if line {
+  // A reference writes back as its characters, and a block editor writes
+  // no form, so the notation alone cannot tell its text from a reference,
+  // nor its paragraph from a heading.
+  if lone {
     expect(result.blocks->Array.map(block => block.form)).toEqual(
       result.blocks->Array.map(_ => Doc.Paragraph),
     )

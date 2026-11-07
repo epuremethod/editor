@@ -676,8 +676,8 @@ let renamed = (text: Doc.text, ~take: Doc.id => option<Doc.id>): Doc.text => {
 // atoms take `atomIds`, one per adopted reference, both minted by the
 // caller. A copied atom takes the uses of the atom it copies, under its own
 // key. A reference to an atom the document does not hold stays as it is.
-// The caret lands at the end of what was pasted. A line takes the blocks
-// as one, parted by spaces.
+// The caret lands at the end of what was pasted. A block editor takes the
+// blocks as one, parted by spaces.
 let rec paste = (
   doc: Doc.t,
   ~blocks: array<Doc.text>,
@@ -686,7 +686,7 @@ let rec paste = (
 ): Doc.t =>
   switch doc.selection {
   | None => doc
-  | Some(_) if Doc.isLine(doc) && blocks->Array.length > 1 =>
+  | Some(_) if Doc.isBlock(doc) && blocks->Array.length > 1 =>
     let joined =
       blocks
       ->Array.slice(~start=1)
@@ -795,11 +795,11 @@ let edit = (doc: Doc.t, ~id: Doc.id, ~text: string, ~offset=?): Doc.t => {
 
 // Mints an atom under `id`, which the caller minted, and places its
 // reference at the caret, over the selection when there is one. The caret
-// lands after the atom. A line takes no atom.
+// lands after the atom. A block editor takes no atom.
 let rec insert = (doc: Doc.t, ~id: Doc.id, ~format: string, ~value: JSON.t): Doc.t =>
   switch doc.selection {
   | None => doc
-  | Some(_) if Doc.isLine(doc) => doc
+  | Some(_) if Doc.isBlock(doc) => doc
   | Some(selection) if !collapsed(selection) =>
     insert(deleteRange(doc, selection), ~id, ~format, ~value)
   | Some({focus: {block, offset}}) =>
@@ -826,12 +826,12 @@ let rec insert = (doc: Doc.t, ~id: Doc.id, ~format: string, ~value: JSON.t): Doc
 
 // Sets the form of every block the selection covers. Setting the form a
 // block already has turns it back into prose, so one key toggles. Only a
-// block holding one reference alone takes the display form. A line takes
-// no form.
+// block holding one reference alone takes the display form. A block editor
+// takes no form.
 let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
   switch doc.selection {
   | None => doc
-  | Some(_) if Doc.isLine(doc) => doc
+  | Some(_) if Doc.isBlock(doc) => doc
   | Some(selection) =>
     let (from, to) = reach(doc, selection)
     let covered = doc.blocks->Array.slice(~start=from, ~end=to + 1)
@@ -865,7 +865,7 @@ let place = (doc: Doc.t, ~id: Doc.id, ~placement: dict<JSON.t>): Doc.t =>
 // becomes that display block; any other block stays whole, and a new one
 // takes `block`. Both ids are the caller's. The atom's uses come by slot
 // and are written under its key. The box closes and the caret lands after
-// the atom. A line takes no atom.
+// the atom. A block editor takes no atom.
 let embed = (
   doc: Doc.t,
   ~atom: Doc.id,
@@ -876,7 +876,7 @@ let embed = (
 ): Doc.t =>
   switch doc.selection {
   | None => doc
-  | Some(_) if Doc.isLine(doc) => doc
+  | Some(_) if Doc.isBlock(doc) => doc
   | Some(selection) =>
     let (_, stop) = ordered(doc, selection)
     let index = indexOf(doc, stop.block)

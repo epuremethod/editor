@@ -1,17 +1,35 @@
 ::: plan Plan block
-1. [x] **Copy**
-   - [x] packages/pen: package.json, rescript.json (namespace Pen), vitest config
-   - [x] Library: domain, ScribbleView, Browser, Icon, the two icons
-   - [x] Playground: pages, lab, recorder, log, vite configs, cases
-2. [x] **Split**
-   - [x] ScribbleView takes ~onEvent, ~onPoint, ~tools and ~rows
-   - [x] Styles: the library's sheet, the playground's theme import
-3. [x] **Checks**
-   - [x] 32 scenarios pass in the workspace
-   - [x] The pad and the lab build and draw in Chrome
-4. [x] **Lab page in the editor docs**
-5. [x] **Tell lea the path and how to link it**
-6. [ ] **Commit** waiting
+1. [x] **A code span that holds a backtick**
+2. [x] **Line becomes Block, with a tag**
+3. [x] **A section editor with a prefix**
+4. [/] **Commit, and tell minidoc and maia the hash** waiting
+5. [x] **Callouts: intention, notation, drawing, fixture, technical**
+6. [/] **Callouts: steps** waiting
+7. [ ] **Callouts: model and notation**
+   - [ ] Doc: the Callout form and the inCallout flag
+   - [ ] Callout.res: read and write the start line
+   - [ ] Form and Notation: the start line, the closing :::, ids by block
+   - [ ] Storage: the > rows and their escape
+   - [ ] Steps: tab, shiftTab, kind, input in a field, the callout shortcut
+   - [ ] Storage examples pass
+8. [ ] **Callouts: edits**
+   - [ ] Callout.settle after every edit; spread blocks in Edit
+   - [ ] Shortcut.callout
+   - [ ] tab, shiftTab, kind
+   - [ ] split, deleteBackward, deleteForward, deleteRange at the edges
+   - [ ] moveUp and moveDown at the edges
+   - [ ] Guards in a start: toggle, form, insert, embed, link, paste
+   - [ ] The 31 callout scenarios pass, and the core suite
+9. [ ] **Callouts: view**
+   - [ ] Browser: the separator counts as one character
+   - [ ] View: the frame, the label and its kinds, the byline, Tab
+   - [ ] Dev page: kinds and a plain frame
+   - [ ] Browser run: tab, shiftTab, input in a field
+   - [ ] Chrome passes
+10. [ ] **Callouts: docs**
+   - [ ] operations.mjs draws callout cards; a Callouts section on the Operations page
+   - [ ] EDITOR.md and DECISIONS.md
+11. [ ] **Callouts: commit, and tell minidoc the hash**
 :::
 
 # Todo

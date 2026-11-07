@@ -51,8 +51,8 @@ examples:
       The circle
       |are homeomorphic.
 
-  - scenario: a click and enter in a line cut it into the two halves the host receives
-    line: true
+  - scenario: a click and enter in a block editor cut it into the two halves the host receives
+    block: true
     before: |
       Prove that **[0, 1]** is compact. Deduce that it is closed.
     when:

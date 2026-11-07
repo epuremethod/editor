@@ -167,24 +167,24 @@ examples:
     after: |
       The composite `f |g` is continuous.
 
-  - scenario: backspace over the last letter of a bold run in a line removes the run
-    line: true
+  - scenario: backspace over the last letter of a bold run in a block editor removes the run
+    block: true
     before: |
       Every **U**| is open.
     when: backspace
     after: |
       Every | is open.
 
-  - scenario: backspace over the last letter of an italic run in a line removes the run
-    line: true
+  - scenario: backspace over the last letter of an italic run in a block editor removes the run
+    block: true
     before: |
       Every _U_| is open.
     when: backspace
     after: |
       Every | is open.
 
-  - scenario: backspace over the last letter of a code run in a line removes the run
-    line: true
+  - scenario: backspace over the last letter of a code run in a block editor removes the run
+    block: true
     before: |
       Every `U`| is open.
     when: backspace

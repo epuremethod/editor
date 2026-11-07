@@ -7,8 +7,8 @@
 // italic, then code. In the notation the line may carry markers, `|` for
 // the caret and `{` `}` for a selection, at any place; where a marker sits
 // among the delimiters says which marks it holds. On the port there are no
-// markers: those characters are text. Without references, as in a line,
-// `{{id}}` is text too.
+// markers: those characters are text. Without references, as in a block
+// editor, `{{id}}` is text too.
 
 type marker = Caret | Open | Close
 
@@ -235,7 +235,16 @@ let parse = (source: string, ~notation: bool, ~references=true): (read, array<in
       | Some(close) =>
         let id = mint()
         push(Start(id, Code, range(at, size)))
-        let inside = ref(end)
+        // CommonMark drops one space inside each fence when both are there
+        // and the span is not all spaces.
+        let inner = source->String.slice(~start=end, ~end=close)
+        let padded =
+          inner->String.length >= 2 &&
+          inner->String.startsWith(" ") &&
+          inner->String.endsWith(" ") &&
+          inner->String.trim != ""
+        let inside = ref(padded ? end + 1 : end)
+        let close = padded ? close - 1 : close
         while inside.contents < close {
           let i = inside.contents
           let c = char(i)
@@ -258,6 +267,7 @@ let parse = (source: string, ~notation: bool, ~references=true): (read, array<in
             inside := i + 1
           }
         }
+        let close = padded ? close + 1 : close
         push(Stop(id, Code, range(close, size)))
         index := close + size
       | None =>
@@ -416,6 +426,30 @@ let italic = (content: Doc.text, offset: int) => {
     : "_"
 }
 
+// The fences of a code span: one backtick more than its longest run of
+// backticks, and a space inside each where the text starts or ends with a
+// backtick, or starts and ends with a space.
+let fences = (code: string) => {
+  let longest =
+    code
+    ->String.match(/`+/g)
+    ->Option.getOr([])
+    ->Array.reduce(0, (most, run) => Math.Int.max(most, run->Option.getOr("")->String.length))
+  let fence = "`"->String.repeat(longest + 1)
+  let padded =
+    code->String.startsWith("`") ||
+    code->String.endsWith("`") ||
+    (code->String.startsWith(" ") && code->String.endsWith(" ") && code->String.trim != "")
+  padded ? (fence ++ " ", " " ++ fence) : (fence, fence)
+}
+
+// The text of the code span that starts at `offset`.
+let codeAt = (content: Doc.text, offset: int) => {
+  let rec stop = at =>
+    at < content.text->String.length && Runs.has(Runs.at(content, at), Code) ? stop(at + 1) : at
+  content.text->String.slice(~start=offset, ~end=stop(offset))
+}
+
 let opening = (kind: Doc.kind, ~italic="_") =>
   switch kind {
   | Bold => "**"
@@ -468,14 +502,20 @@ let render = (content: Doc.text, ~points, ~notation, ~references, ~escaped: arra
   let emit = piece => out := out.contents ++ piece
   let pop = () =>
     switch (stack->Array.pop, ends->Array.pop) {
-    | (Some(kind), Some(italic)) => emit(closing(kind, ~italic))
+    | (Some(_), Some(close)) => emit(close)
     | _ => ()
     }
   let push = (kind, offset) => {
-    let italic = kind == Doc.Italic ? italic(content, offset) : "_"
+    let (open_, close) = switch kind {
+    | Doc.Italic =>
+      let italic = italic(content, offset)
+      (opening(kind, ~italic), closing(kind, ~italic))
+    | Code => fences(codeAt(content, offset))
+    | _ => (opening(kind), closing(kind))
+    }
     stack->Array.push(kind)
-    ends->Array.push(italic)
-    emit(opening(kind, ~italic))
+    ends->Array.push(close)
+    emit(open_)
   }
   let stateIs = kinds => stack == kinds
   let literal = (from, to, ~kinds) => {

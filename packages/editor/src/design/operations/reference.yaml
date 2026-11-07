@@ -276,8 +276,8 @@ examples:
       f2.src: r42
       e1.src: r42
 
-  - scenario: insert in a line changes nothing
-    line: true
+  - scenario: insert in a block editor changes nothing
+    block: true
     before: |
       Every open ball | is open.
     when: "insert(latex, B(x, r))"

@@ -41,9 +41,9 @@ let write = (doc: Doc.t, ~id: Doc.id): Section.t => {
   uses: doc.uses,
 }
 
-// A line crosses as its markdown alone: one paragraph, with no form and no
-// reference.
-let readLine = (markdown: string, ~id: Doc.id): Doc.t => {
+// A block editor crosses as its markdown alone: one paragraph, with no form
+// and no reference.
+let readBlock = (markdown: string, ~id: Doc.id): Doc.t => {
   blocks: [
     {
       Doc.id,
@@ -55,10 +55,10 @@ let readLine = (markdown: string, ~id: Doc.id): Doc.t => {
   atoms: Dict.make(),
   uses: [],
   editing: None,
-  line: true,
+  block: true,
 }
 
-let writeLine = (doc: Doc.t): string =>
+let writeBlock = (doc: Doc.t): string =>
   doc.blocks
   ->Array.map(block => Inline.write(block.content, ~notation=false, ~references=false))
   ->Array.join(" ")

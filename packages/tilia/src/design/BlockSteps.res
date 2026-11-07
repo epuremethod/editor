@@ -2,19 +2,29 @@ open EpureVitest
 open Editor
 open World
 
-// Steps for Line.feature. The line renders into jsdom with a host that
-// keeps what it hears, and the acts go through the DOM.
+// Steps for Block.feature. The block editor renders into jsdom with a host
+// that keeps what it hears, and the acts go through the DOM.
 
-given1("a line {string}", (on, written: string) => {
+let tagOf = (name: string): Block.tag =>
+  switch name {
+  | "span" => Span
+  | "p" => P
+  | "li" => Li
+  | "h3" => H3
+  | other => panic(`A block editor draws as no ${other}`)
+  }
+
+let editor = (on: given, written: string, ~tag: Block.tag) => {
   let received: ref<array<string>> = ref([])
-  let halves: ref<array<Line.halves>> = ref([])
+  let halves: ref<array<Block.halves>> = ref([])
   let backspaces = ref(0)
   let leaves = ref(0)
-  let handle: React.ref<Nullable.t<Line.handle>> = React.createRef()
+  let handle: React.ref<Nullable.t<Block.handle>> = React.createRef()
 
   let element = markdown =>
-    <Line
+    <Block
       markdown
+      tag
       onChange={markdown => received := received.contents->Array.concat([markdown])}
       onEnter={cut => halves := halves.contents->Array.concat([cut])}
       onBackspaceAtStart={() => backspaces := backspaces.contents + 1}
@@ -28,36 +38,36 @@ given1("a line {string}", (on, written: string) => {
   act(() => root->ReactDOM.Client.Root.render(element(written->String.replace(caret, ""))))
   on.test.onTestFinished(_ => act(() => root->ReactDOM.Client.Root.unmount()))
 
-  let line = () =>
+  let editor = () =>
     switch container->querySelector("[data-editor]")->Nullable.toOption {
-    | Some(line) => line
-    | None => panic("No line is drawn")
+    | Some(editor) => editor
+    | None => panic("No block editor is drawn")
     }
-  let focus = (at: Line.at) =>
+  let focus = (at: Block.at) =>
     switch handle.current->Nullable.toOption {
     | Some({focus}) => act(() => focus(at))
-    | None => panic("The line gives no handle")
+    | None => panic("The block editor gives no handle")
     }
 
   switch written->String.indexOf(caret) {
   | -1 => ()
   | _ =>
-    let {doc} = Notation.read(written->String.replace(caret, "|"), ~line=true)
+    let {doc} = Notation.read(written->String.replace(caret, "|"), ~block=true)
     switch doc.selection {
     | Some({focus: {offset}}) => focus(At(offset))
-    | None => panic(`The line ${written} holds no caret`)
+    | None => panic(`The block editor ${written} holds no caret`)
     }
   }
 
   let key = (key: string) =>
     act(() =>
-      line()->dispatchEvent(
+      editor()->dispatchEvent(
         keyboardEvent("keydown", {"key": key, "bubbles": true, "cancelable": true}),
       )
     )
   let input = (inputType: string) =>
     act(() =>
-      line()->dispatchEvent(
+      editor()->dispatchEvent(
         inputEvent(
           "beforeinput",
           {"inputType": inputType, "data": Nullable.null, "bubbles": true, "cancelable": true},
@@ -65,7 +75,7 @@ given1("a line {string}", (on, written: string) => {
       )
     )
 
-  on.step("the person types {string}", (text: string) => typeInto(line(), text))
+  on.step("the person types {string}", (text: string) => typeInto(editor(), text))
   on.step("the person presses {string}", (name: string) =>
     switch name {
     | "Enter" =>
@@ -77,11 +87,11 @@ given1("a line {string}", (on, written: string) => {
     | other => key(other)
     }
   )
-  on.step("the person leaves the line", () => act(() => line()->blur))
-  on.step("the host focuses the line at its end", () => focus(End))
-  on.step("the host focuses the line at its start", () => focus(Start))
-  on.step("the host focuses the line at offset {number}", (offset: int) => focus(At(offset)))
-  on.step("the host gives the line {string}", (markdown: string) =>
+  on.step("the person leaves the editor", () => act(() => editor()->blur))
+  on.step("the host focuses the editor at its end", () => focus(End))
+  on.step("the host focuses the editor at its start", () => focus(Start))
+  on.step("the host focuses the editor at offset {number}", (offset: int) => focus(At(offset)))
+  on.step("the host gives the editor {string}", (markdown: string) =>
     act(() => root->ReactDOM.Client.Root.render(element(markdown)))
   )
 
@@ -95,12 +105,17 @@ given1("a line {string}", (on, written: string) => {
   on.step("the host hears a backspace at the start", () => expect(backspaces.contents).toBe(1))
   on.step("the host hears no backspace at the start", () => expect(backspaces.contents).toBe(0))
   on.step("the host hears that the person left", () => expect(leaves.contents).toBe(1))
-  on.step("the caret reads {string}", (text: string) => expect(caretIn(line())).toEqual(Some(text)))
-  // The line's own attributes say how it edits, not how it looks: they go,
-  // and what is left is the look the host would have to undo.
-  on.step("the line draws {string}", (html: string) => {
-    let drawn = line()->cloneNode
+  on.step("the caret reads {string}", (text: string) => expect(caretIn(editor())).toEqual(Some(text)))
+  // The editor's own attributes say how it edits, not how it looks: they
+  // go, and what is left is the look the host would have to undo.
+  on.step("the editor draws {string}", (html: string) => {
+    let drawn = editor()->cloneNode
     ["contenteditable", "data-editor", "style"]->Array.forEach(name => drawn->removeAttribute(name))
     expect(drawn->outerHTML->String.replaceRegExp(/ id="[^"]*"/g, "")).toBe(html)
   })
-})
+}
+
+given1("a block editor {string}", (on, written: string) => editor(on, written, ~tag=Span))
+given2("a block editor {string} drawn as {string}", (on, written: string, tag: string) =>
+  editor(on, written, ~tag=tagOf(tag))
+)
