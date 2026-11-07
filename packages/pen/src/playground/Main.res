@@ -26,7 +26,7 @@ module Events = {
   )
 }
 
-/** Shows, hides or clears the event log, as a row of the settings. */
+/** Shows, hides or clears the event log, at the bottom left. */
 module Shown = {
   @react.component
   let make = leaf(() => {
@@ -34,7 +34,7 @@ module Shown = {
       <button className={current ? "word on" : "word"} onClick={_ => Log.shows(value)}>
         {React.string(label)}
       </button>
-    <div className="setting">
+    <div className="setting events-toggle">
       <span> {React.string("events")} </span>
       <span className="words">
         {choice(Log.shown.value, true, "show")}
@@ -86,8 +86,8 @@ switch ReactDOM.querySelector("#root") {
       tools={<>
         <Events />
         <Record />
+        <Shown />
       </>}
-      rows={<Shown />}
     />,
   )
 | None => ()

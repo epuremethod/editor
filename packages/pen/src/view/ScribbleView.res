@@ -1,8 +1,8 @@
 open TiliaReact
 
 // The pad on the screen: one SVG under one transform, the pointer events
-// sent to the pad, the selection with its delete sign, and the settings. A
-// host hears the raw events, and adds its own signs and settings rows.
+// sent to the pad, and the selection with its delete sign. A host hears the
+// raw events, and adds its own signs. The pen has no settings.
 
 let number = Ink.number
 
@@ -141,76 +141,6 @@ module Slider = {
     </label>
 }
 
-/** The settings: sliders and words, so I need no keyboard. */
-module Settings = {
-  @react.component
-  let make = leaf((~pad: Pad.t, ~rows: React.element) => {
-    let settings = pad.settings
-    let sets = pad.sets
-    let choice = (current, value, label, chooses) =>
-      <button className={current ? "word on" : "word"} onClick={_ => chooses(value)}>
-        {React.string(label)}
-      </button>
-    <section
-      className="settings" onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}
-    >
-      <div className="setting">
-        <span> {React.string("ink")} </span>
-        <span className="words">
-          {Ink.modes
-          ->Array.map(mode =>
-            <React.Fragment key=mode>
-              {choice(settings.mode == mode, mode, mode, mode => sets({...settings, mode}))}
-            </React.Fragment>
-          )
-          ->React.array}
-        </span>
-      </div>
-      {settings.mode == "window"
-        ? <>
-            <Slider
-              label="tolerance"
-              value=settings.tolerance
-              min=0.1
-              max=4.
-              step=0.1
-              sets={tolerance => sets({...settings, tolerance})}
-            />
-            <Slider
-              label="window"
-              value=settings.window
-              min=6.
-              max=60.
-              step=2.
-              sets={window => sets({...settings, window})}
-            />
-          </>
-        : React.null}
-      <Slider
-        label="width"
-        value=settings.width
-        min=0.5
-        max=6.
-        step=0.1
-        sets={width => sets({...settings, width})}
-      />
-      <div className="setting">
-        <span> {React.string("theme")} </span>
-        <span className="words">
-          {Ink.themes
-          ->Array.map(theme =>
-            <React.Fragment key=theme>
-              {choice(settings.theme == theme, theme, theme, theme => sets({...settings, theme}))}
-            </React.Fragment>
-          )
-          ->React.array}
-        </span>
-      </div>
-      rows
-    </section>
-  })
-}
-
 /** The dots of the paper follow the view. */
 module Paper = {
   @react.component
@@ -231,14 +161,14 @@ module Paper = {
 
 /** `onEvent` hears each pointer event the browser sends, and `onPoint` each
  * point read from it, a coalesced one included, before the pad drops a
- * repeat. `tools` draws over the surface, and `rows` ends the settings. */
+ * repeat. `tools` draws over the surface. The pen has no settings: the
+ * host sets the theme on the page. */
 @react.component
 let make = leaf((
   ~pad: Pad.t,
   ~onEvent: (string, Browser.pointerEvent) => unit=(_, _) => (),
   ~onPoint: (string, Browser.pointerEvent, Gesture.pointer) => unit=(_, _, _) => (),
   ~tools: React.element=React.null,
-  ~rows: React.element=React.null,
 ) => {
   let surface = React.useRef(Nullable.null)
   // The listeners are set once, so they read the host's latest callbacks.
@@ -252,13 +182,6 @@ let make = leaf((
     let (_, onPoint) = hears.current
     onPoint(name, event, at)
   }
-  let (open_, opens) = React.useState(() => false)
-
-  React.useEffect1(() => {
-    Browser.setTheme(pad.settings.theme)
-    None
-  }, [pad.settings.theme])
-
   // Native listeners: not passive, so the iPad does not scroll, zoom or
   // select; and the pen's coalesced events, for a smooth line.
   React.useEffect0(() =>
@@ -366,13 +289,6 @@ let make = leaf((
         <Selection pad />
       </Paper>
     </div>
-    <button
-      className={open_ ? "sign sign--settings on" : "sign sign--settings"}
-      onClick={_ => opens(v => !v)}
-    >
-      <Icon svg=Icon.settings />
-    </button>
     tools
-    {open_ ? <Settings pad rows /> : React.null}
   </main>
 })

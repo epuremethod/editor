@@ -37,7 +37,7 @@ type settings = {
 let defaults = {
   smoothing: 0.02,
   corners: 45.,
-  width: 2.2,
+  width: 1.2,
   pressure: false,
   theme: "paper",
   mode: "window",

@@ -35,3 +35,6 @@ html, body, #root {
 .scribble .recorder .sign { position: static; }
 .scribble .sign--record.on { color: var(--red); }
 .recorder__said { color: var(--faint); font: 11px var(--mono); }
+
+/* The event log's words, at the bottom left: the pen has no settings. */
+.scribble .events-toggle { position: absolute; bottom: 8px; left: 8px; z-index: 2; padding: .2rem .6rem; background: var(--panel); }
