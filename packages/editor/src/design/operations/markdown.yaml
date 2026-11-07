@@ -250,3 +250,27 @@ examples:
     when: input(Prove that **every closed subset**|)
     after: |
       Prove that **every closed subset**|
+
+  - scenario: two closing stars in the middle of a line make the span bold
+    line: true
+    before: |
+      Prove that \*\*every\*| closed subset is compact.
+    when: input(Prove that **every**| closed subset is compact.)
+    after: |
+      Prove that **every**| closed subset is compact.
+
+  - scenario: a closing star in the middle of a line makes the span italic
+    line: true
+    before: |
+      Every \*open| set is a union of balls.
+    when: input(Every *open*| set is a union of balls.)
+    after: |
+      Every _open_| set is a union of balls.
+
+  - scenario: a closing backtick in the middle of a line makes the span code
+    line: true
+    before: |
+      The set \`U| is open in X.
+    when: input(The set `U`| is open in X.)
+    after: |
+      The set `U`| is open in X.

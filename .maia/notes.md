@@ -1,18 +1,15 @@
 ::: plan Plan block
-1. [x] **Intention**
-2. [x] **Fixture**
-   - [x] split.yaml: enter in a line, as the host receives it
-   - [x] Every line example runs again inside a shadow root
-3. [x] **Technical**
-4. [x] **Steps**
-   - [x] operations.spec.mjs: each line example at /?line and at /?line&shadow
-5. [/] **Build** waiting
-   - [x] Browser: selectionIn and activeIn read the root's own tree
-   - [x] View, World: every read of the caret and the focus goes through them
-   - [x] Page: a plan of lines, and the same page in a shadow root
-   - [x] Every suite green; docs and decision written
-   - [ ] Commit
-6. [ ] **Tell minidoc** commit hash
+1. [x] **Caret after a shortcut in a shadow root**
+   - [x] Line examples: a shortcut closed mid-line
+   - [x] Ignore a stale selectionchange
+2. [x] **Backspace over a mark's last letter**
+   - [x] Line examples: Backspace over one-letter bold, italic, code
+   - [x] Draw the line's block in an inner span
+   - [x] Update the Line "draws" scenario
+3. [x] **Checks**
+   - [x] Core, tilia, radif and browser suites pass
+   - [x] EDITOR.md and DECISIONS.md
+4. [/] **Commit and tell minidoc the hash** waiting
 :::
 
 \# Todo

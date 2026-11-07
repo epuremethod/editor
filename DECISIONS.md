@@ -668,3 +668,26 @@ person's click is what the view must read.
 
 Costs Safari, which gives a shadow root no selection of its own; an
 editor inside one there is untested.
+
+## 2026-11-07 — A line draws its block in a span of its own, and ignores a stale selection
+
+Two bugs showed in maia's plan, which draws each text as a line inside a
+shadow root.
+
+Backspace over the last letter of a mark crashed React in every line. The
+browser removes the emptied element itself, and a line drew its block's
+children straight under its root, so the rebuild removed that element a
+second time. A line now draws its block as a bare `<span>` inside its
+root, as a section draws a `<p>`, and the rebuild replaces that span
+whole. Refused: keeping the root as the block and stopping the browser's
+own delete. Every delete would then go through the model, which is a
+larger change than the bug.
+
+Inside a shadow root, the caret landed past a shortcut by the length of
+its markup. Chrome fires `selectionchange` there after the input is read
+back and before React redraws, so the view read the caret from the old
+text. The view now ignores a selection read from a block whose DOM text
+the model no longer holds. The redraw places the caret.
+
+Costs one more element in a line's markup, which a host's styles may
+need to know.

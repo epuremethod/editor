@@ -477,9 +477,12 @@ Escape or a blur `onLeave`. Its `ref` focuses it: `focus("start")`,
 `focus("end")` or `focus(n)`, where `n` counts the text as it shows,
 without its markup.
 
-A line has no look of its own: its root is a bare `<span>`, which is also
-its block, its marks are bare `<strong>`, `<em>`, `<code>` and `<a>`, and
-its one style, `white-space: pre-wrap`, keeps typed spaces. An empty line
+A line has no look of its own: its root is a bare `<span>`, its block is
+a bare `<span>` inside it, its marks are bare `<strong>`, `<em>`, `<code>`
+and `<a>`, and the root's one style, `white-space: pre-wrap`, keeps typed
+spaces. The block's own span lets a rebuild replace it whole: Backspace
+over the last letter of a mark leaves the browser to remove the emptied
+element, and React must not remove it again. An empty line
 draws a `<br>` so the caret has a line to sit on.
 
 A line may sit inside an atom's editor. Each editor's root carries
@@ -494,7 +497,10 @@ in, so it works inside a shadow root, as maia draws minidoc's blocks.
 There the document's selection and focus point at the shadow host. Chrome
 gives a shadow root its own `getSelection()`, and where a tree has none,
 the document's serves. Safari gives a shadow root no selection of its
-own, and is untested there.
+own, and is untested there. Inside a shadow root, Chrome fires
+`selectionchange` after an input is read back and before the redraw, so
+the view ignores a selection read from a block whose DOM text the model
+no longer holds.
 
 ## Undo
 
@@ -584,7 +590,7 @@ the answer is displayed. Shortcuts turn typed markdown, or a host's own
 markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
 were. A line is a document of one paragraph, with no form and no
-reference. Two hundred and sixty-three scenarios pass with no browser.
+reference. Two hundred and sixty-nine scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -620,7 +626,7 @@ span merge for a text. `Line` edits one paragraph for a host's short
 texts, with no look of its own, and may sit inside an atom's editor. A
 hundred and ten scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. A hundred and fifty-nine
+collaborator whose rows land through the core. A hundred and seventy-one
 runs of the cards pass in Chrome through the same fixtures. A line's run
 twice, on a plan of lines the dev page mounts at `/?line`, and again inside
 a shadow root at `/?line&shadow`. Thirty are skipped

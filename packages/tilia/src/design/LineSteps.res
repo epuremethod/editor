@@ -100,9 +100,7 @@ given1("a line {string}", (on, written: string) => {
   // and what is left is the look the host would have to undo.
   on.step("the line draws {string}", (html: string) => {
     let drawn = line()->cloneNode
-    ["id", "contenteditable", "data-editor", "style"]->Array.forEach(
-      name => drawn->removeAttribute(name),
-    )
-    expect(drawn->outerHTML).toBe(html)
+    ["contenteditable", "data-editor", "style"]->Array.forEach(name => drawn->removeAttribute(name))
+    expect(drawn->outerHTML->String.replaceRegExp(/ id="[^"]*"/g, "")).toBe(html)
   })
 })

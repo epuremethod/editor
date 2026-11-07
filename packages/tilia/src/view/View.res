@@ -358,16 +358,26 @@ let same = (a: option<(Doc.point, Doc.point)>, selection: option<Doc.selection>)
   }
 
 // The element of a block, wherever it sits under the root: an item is
-// inside its list, and a line's root is its block.
+// inside its list.
 let blockElement = (root: Browser.node, id: Doc.id, ~prefix) => {
   let dom = "block-" ++ prefix ++ id
-  root->Browser.attribute("id")->Nullable.toOption == Some(dom)
-    ? Some(root)
-    : root
-      ->Browser.queryAll(`[id="${dom}"]`)
-      ->Browser.listed
-      ->Array.find(block => owns(root, block))
+  root
+  ->Browser.queryAll(`[id="${dom}"]`)
+  ->Browser.listed
+  ->Array.find(block => owns(root, block))
 }
+
+// Whether the DOM of each block a selection reads still holds the model's
+// text. Inside a shadow root, Chrome fires `selectionchange` after an input
+// is read back and before the redraw, so its offsets count text the model
+// no longer holds.
+let shows = (root: Browser.node, doc: Doc.t, points: array<Doc.point>, ~prefix) =>
+  points->Array.every(point =>
+    switch (blockElement(root, point.block, ~prefix), Doc.block(doc, point.block)) {
+    | (Some(element), Some(block)) => Browser.plainText(element) == block.content.text
+    | _ => false
+    }
+  )
 
 // Puts the DOM selection on the model's.
 let place = (root: Browser.node, {anchor, focus}: Doc.selection, selection, ~prefix) => {
@@ -482,7 +492,7 @@ module Atom = {
 
 // One block, as the element its form calls for: a paragraph, a heading at
 // its level, a list item, or a display holding its atom. The id on the
-// element is what the selection resolves to.
+// element is what the selection resolves to. A bare block is a plain span.
 module Block = {
   @react.component
   let make = (
@@ -521,7 +531,7 @@ module Block = {
           })
           ->React.array
     switch block.form {
-    | _ if bare => inner
+    | _ if bare => <span id> {inner} </span>
     | Paragraph => <p id> {inner} </p>
     | Heading(1) => <h1 id> {inner} </h1>
     | Heading(2) => <h2 id> {inner} </h2>
@@ -1091,7 +1101,9 @@ let make = (
         | Some(root) if !state.composing =>
           let now = selected(root)
           switch now {
-          | Some((anchor, focus)) if !same(now, doc(state).selection) =>
+          | Some((anchor, focus))
+            if !same(now, doc(state).selection) &&
+            shows(root, doc(state), [anchor, focus], ~prefix) =>
             apply(doc => Edit.select(doc, ~anchor, ~focus))
           | _ => ()
           }
@@ -1362,13 +1374,14 @@ let make = (
   // `pre-wrap` keeps every space as typed: without it Chrome drops a space it
   // deems collapsed while editing, and the model's diff sees a replacement
   // where a letter was inserted.
-  // A line draws no look of its own: its root is its one block.
+  // A line draws no look of its own. Its one block is a span inside the
+  // root, which a rebuild replaces whole: the browser may already have
+  // removed an emptied mark, and React must not remove it again.
   // The box comes after the editor: React attaches refs in tree order, and
   // the box finds its atom by one.
   switch (line, doc(state).blocks) {
   | (Some(line), [block]) =>
     <span
-      id={"block-" ++ prefix ++ block.id}
       style={{whiteSpace: "pre-wrap"}}
       ref={ReactDOM.Ref.domRef(root)}
       contentEditable=editable

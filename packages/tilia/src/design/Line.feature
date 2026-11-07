@@ -21,7 +21,7 @@ Feature: A line
   offset counts the text as it shows, without its markup.
 
   A line has no look of its own: the host's styles decide it. It draws its
-  text in a span, and its marks as bare elements.
+  text in a span inside its root span, and its marks as bare elements.
 
   A line given with a caret, written ║, holds the focus at the caret.
 
@@ -29,7 +29,7 @@ Feature: A line
 
   Scenario: A line draws its text in a span and its marks as bare elements
     Given a line "Prove that **every** closed subset is _compact_."
-    Then the line draws "<span>Prove that <strong>every</strong> closed subset is <em>compact</em>.</span>"
+    Then the line draws "<span><span>Prove that <strong>every</strong> closed subset is <em>compact</em>.</span></span>"
 
   # ── Writing ────────────────────────────────────────────────────────────
 
@@ -99,7 +99,7 @@ Feature: A line
   Scenario: A new markdown from the host shows in the line
     Given a line "Prove that [0, 1] is compact.║"
     When the host gives the line "Prove that **[0, 1]** is compact and closed."
-    Then the line draws "<span>Prove that <strong>[0, 1]</strong> is compact and closed.</span>"
+    Then the line draws "<span><span>Prove that <strong>[0, 1]</strong> is compact and closed.</span></span>"
 
   Scenario: A new markdown from the host keeps the caret's offset
     Given a line "Prove that every║ closed subset is compact."
