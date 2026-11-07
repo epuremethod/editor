@@ -4,7 +4,10 @@
 // may start with `@a ` to name the block's id; a line that names none gets
 // a letter by position. A backslash keeps the character after it literal.
 // A callout opens with its start line, `::: note "Anna" 2026-11-07`, holds
-// the lines after it, and closes with `:::` alone, which is no block.
+// the lines after it, and closes with `:::` alone, which is no block. A
+// code block is its fence: the opening line with the language, one line
+// for each line of the code, and the closing fence. A code line reads no
+// mark.
 
 type read = {doc: Doc.t, labeled: bool}
 
@@ -27,8 +30,8 @@ let quote = (text: string) =>
   ->String.replaceRegExp(/\{\{/g, "\\{\\{")
   ->String.replaceRegExp(/\}\}/g, "\\}\\}")
 
-// The text of a callout's start with its markers taken out. A backslash
-// keeps a marker literal.
+// The text of a callout's start or a code block with its markers taken
+// out. A backslash keeps a marker, a backslash or an `@` literal.
 let fieldMarkers = (raw: string): Inline.read => {
   let markers: array<Inline.found> = []
   let out = ref("")
@@ -37,7 +40,7 @@ let fieldMarkers = (raw: string): Inline.read => {
   while index.contents < length {
     let c = raw->String.charAt(index.contents)
     let next = raw->String.charAt(index.contents + 1)
-    if c == "\\" && ["|", "{", "}"]->Array.includes(next) {
+    if c == "\\" && ["|", "{", "}", "\\", "@"]->Array.includes(next) {
       out := out.contents ++ next
       index := index.contents + 2
     } else if ["|", "{", "}"]->Array.includes(c) {
@@ -56,20 +59,69 @@ let fieldMarkers = (raw: string): Inline.read => {
   {text: {text: out.contents, marks: []}, markers}
 }
 
-let readLine = (raw, ~plain, ~block) => {
-  let (label, rest) = switch labelLine->RegExp.exec(raw) {
+let labelOf = (raw: string) =>
+  switch labelLine->RegExp.exec(raw) {
   | Some(found) =>
     let name = found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr("")
     let whole = found->RegExp.Result.fullMatch
     (Some(name), raw->String.slice(~start=whole->String.length))
   | None => (None, raw)
   }
-  let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)
-  let {text, markers} = switch form {
-  | Callout(_) => fieldMarkers(text)
-  | _ => Inline.read(plain ? quote(text) : text, ~references=!block)
+
+// A line of the source, or the lines of one code block gathered: its
+// fence, and its text with the markers still in.
+type entry = Line(string) | Fenced({label: option<string>, fence: string, text: string})
+
+let readLine = (entry, ~plain, ~block) =>
+  switch entry {
+  | Fenced({label, fence, text}) =>
+    let {text, markers} = fieldMarkers(text)
+    (label, Doc.Code({fence: fence}), text, markers)
+  | Line(raw) =>
+    let (label, rest) = labelOf(raw)
+    let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)
+    let {text, markers} = switch form {
+    | Callout(_) => fieldMarkers(text)
+    | _ => Inline.read(plain ? quote(text) : text, ~references=!block)
+    }
+    (label, form, text, markers)
   }
-  (label, form, text, markers)
+
+// The source's lines, with the lines of each code block gathered into one
+// entry, and the line each entry starts on.
+let entries = (all: array<string>, ~fences) => {
+  let out = []
+  let index = ref(0)
+  let count = all->Array.length
+  while index.contents < count {
+    let raw = all->Array.getUnsafe(index.contents)
+    let line = index.contents + 1
+    let (label, rest) = labelOf(raw)
+    switch fences ? Code.opens(rest) : None {
+    | Some((fence, language)) =>
+      let lines = []
+      let closed = ref(false)
+      index := index.contents + 1
+      while !closed.contents && index.contents < count {
+        let next = all->Array.getUnsafe(index.contents)
+        if Code.closes(next, ~fence) {
+          closed := true
+        } else {
+          lines->Array.push(next)
+        }
+        index := index.contents + 1
+      }
+      if !closed.contents {
+        raise(line, "a code block with no closing fence")
+      }
+      let text = language ++ Code.separator ++ lines->Array.join("\n")
+      out->Array.push((Fenced({label, fence, text}), line))
+    | None =>
+      out->Array.push((Line(raw), line))
+      index := index.contents + 1
+    }
+  }
+  out
 }
 
 // Reads a document. A plain source holds no marks: its delimiters are text,
@@ -85,8 +137,8 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
   let count = ref(0)
   let callouts = !plain && !oneBlock
   let all = lines->String.split("\n")
-  let blockOf = (raw, line) => {
-    let (label, form, content, markers) = readLine(raw, ~plain, ~block=oneBlock)
+  let blockOf = (entry, line) => {
+    let (label, form, content, markers) = readLine(entry, ~plain, ~block=oneBlock)
     let inCallout = switch form {
     | Callout(_) =>
       if open_.contents {
@@ -130,17 +182,15 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
     {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None)}
   }
   let blocks =
-    all
-    ->Array.mapWithIndex((raw, index) => (raw, index + 1))
-    ->Array.filterMap(((raw, line)) =>
-      if callouts && raw == ":::" {
+    entries(all, ~fences=callouts)->Array.filterMap(((entry, line)) =>
+      switch entry {
+      | Line(":::") if callouts =>
         if !open_.contents {
           raise(line, "a ::: with no callout open")
         }
         open_ := false
         None
-      } else {
-        Some(blockOf(raw, line))
+      | _ => Some(blockOf(entry, line))
       }
     )
   if open_.contents {
@@ -227,12 +277,27 @@ let startLine = (doc: Doc.t, block: Doc.block, callout: Doc.callout) => {
   )
 }
 
+// A code block as its fence: the language and each line of the code with
+// their markers in, and a line that starts with `@` behind a backslash.
+let fenced = (doc: Doc.t, block: Doc.block, {fence}: Doc.code) => {
+  let {code} = Code.parts(block.content.text)
+  let fence = Code.fenceFor(fence, code)
+  let lines = field(block.content.text, ~from=0, ~points=points(doc, block))->String.split("\n")
+  let language = lines->Array.getUnsafe(0)
+  let code =
+    lines
+    ->Array.slice(~start=1)
+    ->Array.map(line => line->String.startsWith("@") ? "\\" ++ line : line)
+  [fence ++ language]->Array.concat(code)->Array.concat([fence])->Array.join("\n")
+}
+
 let write = (doc: Doc.t, ~labels=false): string => {
   let lone = Doc.isBlock(doc)
   doc.blocks
   ->Array.mapWithIndex((block, index) => {
     let text = switch block.form {
     | Callout(callout) if !lone => startLine(doc, block, callout)
+    | Code(code) if !lone => fenced(doc, block, code)
     | _ =>
       let inline = Inline.write(block.content, ~points=points(doc, block), ~references=!lone)
       lone ? inline : Form.write(block.form, inline)

@@ -19,13 +19,18 @@ type text = {text: string, marks: array<mark>}
 // hash, `annexe`.
 type callout = {kind: string, rest: string}
 
+// A code block: the opening fence as written, three or more backticks or
+// tildes.
+type code = {fence: string}
+
 // The form of a block: prose, a heading with its level, an item of a
 // list, a display, which holds one reference alone and draws it as a
-// block, or the start of a callout. On the port the form is the line's
-// prefix, `# `, `- `, `:: ` or `::: `; in the model it is not text, so
-// offsets count from the first letter. The text of a callout's start is
-// its author, a newline, and its date.
-type form = Paragraph | Heading(int) | Item | Display | Callout(callout)
+// block, the start of a callout, or a code block. On the port the form is
+// the line's prefix, `# `, `- `, `:: ` or `::: `, or the fence around the
+// code; in the model it is not text, so offsets count from the first
+// letter. The text of a callout's start is its author, a newline, and its
+// date. The text of a code block is its language, a newline, and its code.
+type form = Paragraph | Heading(int) | Item | Display | Callout(callout) | Code(code)
 
 // A block marked `inCallout` sits in the callout whose start is the
 // nearest one above it, with only marked blocks between.
@@ -84,6 +89,16 @@ let isStart = (block: block) =>
   | Callout(_) => true
   | _ => false
   }
+
+let isCode = (block: block) =>
+  switch block.form {
+  | Code(_) => true
+  | _ => false
+  }
+
+// A block of fields and plain text: a callout's start or a code block. It
+// holds no mark, and its first newline parts its first field from the rest.
+let isPlain = (block: block) => isStart(block) || isCode(block)
 
 let isIn = (block: block) => block.inCallout == Some(true)
 

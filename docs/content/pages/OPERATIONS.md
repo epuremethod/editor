@@ -43,7 +43,7 @@ Hello world
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
   `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
-  `kind(proposed)` and `input(For every ε| there is a δ.)`. Several
+  `cmdEnter`, `kind(proposed)` and `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
   none are read in it. The argument of `paste` is a document in the notation,
@@ -74,6 +74,14 @@ Hello world
   author, `"An|na"`, or in the date, and an empty field with the caret
   shows as `"|"` for the author and a lone `|` for the date. A card draws
   a callout as a frame over the rows of its start and its blocks.
+- A line that starts with three backticks or three tildes, or more, opens
+  a code block: ```` ```python ````. The word after the fence is the
+  language. The lines after it are the code, one line of the notation for
+  each line of the code, up to a line with the same fence alone. An empty
+  code is one empty line. A code line is plain text: no mark and no
+  reference is read in it, and only `\|`, `\{`, `\}`, `\\` and `\@` take a
+  backslash. The caret may sit in the language, ```` ```pyth|on ````. A
+  card draws a code block as one frame over its lines.
 
 The text of every scenario comes from one course on topology. The course
 needs what the editor finds hard: inline math, LaTeX blocks, letters composed
@@ -304,3 +312,21 @@ up or down enters or leaves it one step at a time. A callout never holds
 a callout. In the editor a click on the kind's label chooses another kind.
 
 {{calloutOps}}
+
+## Code
+
+A code block holds a short program, such as one that tests whether a cover
+is finite. It is one block: its language, and the lines of its code. The
+code holds no mark and no reference, and it keeps its spaces and its blank
+lines. On the port the block is its fence, which keeps its character and
+its length. In a callout each line of the fence is behind `> `.
+
+Three backticks, a language, then Enter make a code block, with the caret
+in its code. Enter in the code makes a new line with the spaces of the line
+before. Enter on an empty last line leaves the block, and Cmd-Enter leaves
+it from any line. Tab writes two spaces, and Shift-Tab removes up to two at
+the start of the line. The language is a field: Tab and Enter in it go to
+the code, and Shift-Tab and Backspace at the start of the code go back to
+it.
+
+{{codeOps}}

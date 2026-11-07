@@ -490,13 +490,13 @@ module Atom = {
   }
 }
 
-// The newline between a callout's author and its date, drawn as a dot. It
+// The newline between a callout's author and its date, drawn as a dot, or
+// between a code block's language and its code, drawn as a line break. It
 // counts as the one character it stands for, as an atom counts as its
-// reference, so the browser hands a start's text back as the model holds
-// it.
+// reference, so the browser hands the text back as the model holds it.
 module Separator = {
   @react.component
-  let make = () => {
+  let make = (~className="callout__separator", ~shown=" · ") => {
     let tagged = ReactDOM.Ref.callbackDomRef(node => {
       node
       ->Nullable.toOption
@@ -505,9 +505,7 @@ module Separator = {
     })
     <>
       {React.string(Browser.zwsp)}
-      <span className="callout__separator" contentEditable=false ref=tagged>
-        {React.string(" · ")}
-      </span>
+      <span className contentEditable=false ref=tagged> {React.string(shown)} </span>
       {React.string(Browser.zwsp)}
     </>
   }
@@ -515,8 +513,9 @@ module Separator = {
 
 // One block, as the element its form calls for: a paragraph, a heading at
 // its level, a list item, a display holding its atom, or the byline of a
-// callout's start, its author and its date. The id on the element is what
-// the selection resolves to. A bare block is a plain span.
+// callout's start, its author and its date, or a code block, its language
+// over its code. The id on the element is what the selection resolves to.
+// A bare block is a plain span.
 module Block = {
   @react.component
   let make = (
@@ -563,6 +562,16 @@ module Block = {
         <Separator />
         <span className="callout__date"> {React.string(date)} </span>
       </p>
+    | Code(_) =>
+      let {language, code} = Code.parts(block.content.text)
+      // A last line that is empty draws only with a line break after it,
+      // which counts as nothing.
+      <pre id className="code">
+        <span className="code__language"> {React.string(language)} </span>
+        <Separator className="code__separator" shown="\n" />
+        {React.string(code)}
+        {code == "" || code->String.endsWith("\n") ? <br /> : React.null}
+      </pre>
     | Paragraph => <p id> {inner} </p>
     | Heading(1) => <h1 id> {inner} </h1>
     | Heading(2) => <h2 id> {inner} </h2>
@@ -631,10 +640,15 @@ let segments = (blocks: array<Doc.block>): array<segment> => {
   out
 }
 
-// Whether the caret sits in a callout's start, or in its start or blocks.
+// Whether the caret sits in a callout's start or a code block, in a code
+// block, or in a callout's start or blocks.
 let inStart = (doc: Doc.t) =>
   doc.selection->Option.mapOr(false, ({focus}) =>
-    Doc.block(doc, focus.block)->Option.mapOr(false, Doc.isStart)
+    Doc.block(doc, focus.block)->Option.mapOr(false, Doc.isPlain)
+  )
+let inCode = (doc: Doc.t) =>
+  doc.selection->Option.mapOr(false, ({focus}) =>
+    Doc.block(doc, focus.block)->Option.mapOr(false, Doc.isCode)
   )
 let inCallout = (doc: Doc.t) =>
   doc.selection->Option.mapOr(false, ({focus}) =>
@@ -974,6 +988,10 @@ let make = (
     switch inputType {
     | "insertParagraph" =>
       prevent()
+      let id = mint()
+      apply(doc => Shortcut.enter(doc, ~id, ~shortcuts=state.shortcuts, ~mintAtom))
+    | "insertLineBreak" if inCode(doc) =>
+      prevent()
       apply(doc => Edit.split(doc, ~id=mint()))
     | "insertLineBreak" | "historyUndo" | "historyRedo" | "insertFromDrop" => prevent()
     | "deleteContentBackward"
@@ -1007,12 +1025,14 @@ let make = (
         ->Nullable.toOption
         ->Option.map(t => t->Browser.getData("text/plain"))
         ->Option.getOr("")
-      let blocks =
-        text
-        ->String.split("\n")
-        ->Array.map(pasted =>
-          Inline.read(pasted, ~notation=false, ~references=!Doc.isBlock(doc)).text
-        )
+      // Into a code block the text goes as it is, with no mark.
+      let blocks = inCode(doc)
+        ? [{Doc.text, marks: []}]
+        : text
+          ->String.split("\n")
+          ->Array.map(pasted =>
+            Inline.read(pasted, ~notation=false, ~references=!Doc.isBlock(doc)).text
+          )
       let ids = blocks->Array.slice(~start=1, ~end=blocks->Array.length)->Array.map(_ => mint())
       apply(doc => {
         let atomIds = Edit.adopted(doc, ~blocks)->Array.map(_ => mintAtom())
@@ -1059,7 +1079,10 @@ let make = (
       !(event->ReactEvent.Keyboard.ctrlKey)
     let command = event->ReactEvent.Keyboard.metaKey || event->ReactEvent.Keyboard.ctrlKey
     switch event->ReactEvent.Keyboard.key {
-    | "Tab" if inCallout(doc(state)) =>
+    | "Enter" if command && inCode(doc(state)) =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(doc => Edit.below(doc, ~id=mint()))
+    | "Tab" if inCallout(doc(state)) || inCode(doc(state)) =>
       event->ReactEvent.Keyboard.preventDefault
       event->ReactEvent.Keyboard.shiftKey
         ? apply(Edit.shiftTab)

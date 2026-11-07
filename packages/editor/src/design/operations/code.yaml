@@ -1,0 +1,476 @@
+feature: Code
+background:
+  given: an editor
+examples:
+  - scenario: three backticks, a language and enter make a code block, with the caret in its code
+    before: |
+      \```python|
+    when: enter
+    after: |
+      ```python
+      |
+      ```
+
+  - scenario: three backticks and enter make a code block with no language
+    before: |
+      \```|
+    when: enter
+    after: |
+      ```
+      |
+      ```
+
+  - scenario: three backticks and a language with a word after it stay text
+    before: |
+      \```python covers|
+    when: enter
+    after: |
+      \```python covers
+      |
+
+  - scenario: backspace right after a code block is made gives back what was typed
+    before: |
+      \```python|
+    when: [enter, backspace]
+    after: |
+      \```python|
+
+  - scenario: three backticks and a language typed in a code block stay text
+    before: |
+      ```python
+      |
+      ```
+    when: ['input(```sh|)', enter]
+    after: |
+      ```python
+      ```sh
+      |
+      ```
+
+  - scenario: enter in the code makes a new line
+    before: |
+      ```python
+      def is_open(U, tau):|
+      ```
+    when: enter
+    after: |
+      ```python
+      def is_open(U, tau):
+      |
+      ```
+
+  - scenario: enter keeps the spaces at the start of the line
+    before: |
+      ```python
+      def is_open(U, tau):
+        return U in tau|
+      ```
+    when: enter
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+        |
+      ```
+
+  - scenario: enter on an empty last line leaves the code block
+    before: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+      |
+      ```
+    when: enter
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+      ```
+      |
+
+  - scenario: enter on a last line of spaces alone leaves the code block
+    before: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+        |
+      ```
+    when: enter
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+      ```
+      |
+
+  - scenario: enter on an empty line inside the code makes a new line
+    before: |
+      ```python
+      def is_open(U, tau):
+      |
+        return U in tau
+      ```
+    when: enter
+    after: |
+      ```python
+      def is_open(U, tau):
+
+      |
+        return U in tau
+      ```
+
+  - scenario: cmd-enter in the code makes a paragraph after the code block
+    before: |
+      ```python
+      def is_open(U, tau):|
+        return U in tau
+      ```
+    when: cmdEnter
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+      ```
+      |
+
+  - scenario: cmd-enter on an empty last line keeps it in the code
+    before: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+      |
+      ```
+    when: cmdEnter
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+
+      ```
+      |
+
+  - scenario: tab in the code writes two spaces
+    before: |
+      ```python
+      def is_open(U, tau):
+      |return U in tau
+      ```
+    when: tab
+    after: |
+      ```python
+      def is_open(U, tau):
+        |return U in tau
+      ```
+
+  - scenario: shift-tab in the code removes two spaces at the start of the line
+    before: |
+      ```python
+      def is_open(U, tau):
+          return U |in tau
+      ```
+    when: shiftTab
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U |in tau
+      ```
+
+  - scenario: shift-tab removes the one space at the start of the line
+    before: |
+      ```python
+      def is_open(U, tau):
+       return U |in tau
+      ```
+    when: shiftTab
+    after: |
+      ```python
+      def is_open(U, tau):
+      return U |in tau
+      ```
+
+  - scenario: tab over several lines writes two spaces at the start of each
+    before: |
+      ```python
+      for U in tau:
+      {if U == X:
+      return True}
+      ```
+    when: tab
+    after: |
+      ```python
+      for U in tau:
+        {if U == X:
+        return True}
+      ```
+
+  - scenario: shift-tab over several lines removes two spaces at the start of each
+    before: |
+      ```python
+      for U in tau:
+          {if U == X:
+            return True}
+      ```
+    when: shiftTab
+    after: |
+      ```python
+      for U in tau:
+        {if U == X:
+          return True}
+      ```
+
+  - scenario: shift-tab at the start of the code goes to the end of the language
+    before: |
+      ```python
+      |def is_open(U, tau):
+      ```
+    when: shiftTab
+    after: |
+      ```python|
+      def is_open(U, tau):
+      ```
+
+  - scenario: typing in the language writes the language
+    before: |
+      ```|
+      def is_open(U, tau):
+      ```
+    when: input(python|)
+    after: |
+      ```python|
+      def is_open(U, tau):
+      ```
+
+  - scenario: tab in the language goes to the start of the code
+    before: |
+      ```pyth|on
+      def is_open(U, tau):
+      ```
+    when: tab
+    after: |
+      ```python
+      |def is_open(U, tau):
+      ```
+
+  - scenario: enter in the language goes to the start of the code
+    before: |
+      ```python|
+      def is_open(U, tau):
+      ```
+    when: enter
+    after: |
+      ```python
+      |def is_open(U, tau):
+      ```
+
+  - scenario: backspace at the start of the code goes to the end of the language
+    before: |
+      ```python
+      |def is_open(U, tau):
+      ```
+    when: backspace
+    after: |
+      ```python|
+      def is_open(U, tau):
+      ```
+
+  - scenario: backspace at the start of the language changes nothing
+    before: |
+      ```|python
+      def is_open(U, tau):
+      ```
+    when: backspace
+    after: |
+      ```|python
+      def is_open(U, tau):
+      ```
+
+  - scenario: backspace in an empty language with no code makes the block a paragraph
+    before: |
+      A program can test a finite cover.
+      ```|
+
+      ```
+    when: backspace
+    after: |
+      A program can test a finite cover.
+      |
+
+  - scenario: bold over the code changes nothing
+    before: |
+      ```python
+      def {is_open}(U, tau):
+      ```
+    when: bold
+    after: |
+      ```python
+      def {is_open}(U, tau):
+      ```
+
+  - scenario: two stars typed around a word in the code stay text
+    before: |
+      ```python
+      print(|)
+      ```
+    when: input(print(**open**|))
+    after: |
+      ```python
+      print(**open**|)
+      ```
+
+  - scenario: a hash and a space at the start of a code line stay text
+    before: |
+      ```python
+      |
+      ```
+    when: input(# a finite cover|)
+    after: |
+      ```python
+      # a finite cover|
+      ```
+
+  - scenario: a formula inserted in the code changes nothing
+    before: |
+      ```python
+      cover = |
+      ```
+    when: insert(latex, U \in \tau)
+    after: |
+      ```python
+      cover = |
+      ```
+
+  - scenario: pasting two blocks in the code puts them in as lines
+    before: |
+      ```python
+      |
+      ```
+    when: |-
+      paste(covers = [[1, 2], [2, 3]]
+      print(len(covers)))
+    after: |
+      ```python
+      covers = [[1, 2], [2, 3]]
+      print(len(covers))|
+      ```
+
+  - scenario: backspace at the start of the paragraph after a code block goes to the end of the code
+    before: |
+      ```python
+      print(len(covers))
+      ```
+      |So the cover is finite.
+    when: backspace
+    after: |
+      ```python
+      print(len(covers))|
+      ```
+      So the cover is finite.
+
+  - scenario: backspace in an empty paragraph after a code block removes it
+    before: |
+      ```python
+      print(len(covers))
+      ```
+      |
+    when: backspace
+    after: |
+      ```python
+      print(len(covers))|
+      ```
+
+  - scenario: delete at the end of the code changes nothing
+    before: |
+      ```python
+      print(len(covers))|
+      ```
+      So the cover is finite.
+    when: delete
+    after: |
+      ```python
+      print(len(covers))|
+      ```
+      So the cover is finite.
+
+  - scenario: delete at the end of the block before a code block changes nothing
+    before: |
+      A program can test a finite cover.|
+      ```python
+      print(len(covers))
+      ```
+    when: delete
+    after: |
+      A program can test a finite cover.|
+      ```python
+      print(len(covers))
+      ```
+
+  - scenario: a delete across two lines of the code joins them
+    before: |
+      ```python
+      covers = {[[1, 2], [2, 3]]
+      print(}len(covers))
+      ```
+    when: backspace
+    after: |
+      ```python
+      covers = |len(covers))
+      ```
+
+  - scenario: a delete from a paragraph into a code block keeps the code block and what follows the range
+    before: |
+      @a A program can {test a finite cover.
+      ```python
+      covers = }[[1, 2], [2, 3]]
+      print(len(covers))
+      ```
+    when: backspace
+    after: |
+      @a A program can |
+      ```python
+      [[1, 2], [2, 3]]
+      print(len(covers))
+      ```
+
+  - scenario: a delete from a code block to the paragraph after it joins that paragraph's text into the code
+    before: |
+      ```python
+      print(len({covers))
+      ```
+      So the **cover**} is finite.
+    when: backspace
+    after: |
+      ```python
+      print(len(| is finite.
+      ```
+
+  - scenario: three backticks, a language and enter in a callout make a code block in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      \```python|
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      ```python
+      |
+      ```
+      :::
+
+  - scenario: enter on an empty last line of a code block in a callout leaves the code and stays in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      ```python
+      print(len(covers))
+      |
+      ```
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      ```python
+      print(len(covers))
+      ```
+      |
+      :::

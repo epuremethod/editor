@@ -20,9 +20,9 @@ var:
       <a class="brand" href="./index.html">editor <span class="brand__edition">/ 1926</span></a>
       <p class="contents__label">Contents</p>
       <ol class="contents__pages">
-        <li><a href="./index.html"{{indexCurrent}}>The editor</a>{{indexToc}}</li>
+        <li><a href="./index.html"{{operationsCurrent}}>Operations</a>{{operationsToc}}</li>
+        <li><a href="./editor.html"{{indexCurrent}}>The editor</a>{{indexToc}}</li>
         <li><a href="./demo.html"{{demoCurrent}}>Demo</a>{{demoToc}}</li>
-        <li><a href="./operations.html"{{operationsCurrent}}>Operations</a>{{operationsToc}}</li>
         <li><a href="./image.html"{{imageCurrent}}>Images</a>{{imageToc}}</li>
         <li><a href="./lab.html"{{labCurrent}}>Ink lab</a>{{labToc}}</li>
       </ol>
@@ -64,10 +64,10 @@ var:
     </html>
   port: 51990
 build:
-  - output: "{{output}}/index.html"
+  - output: "{{output}}/editor.html"
     input: "{{shell}}"
     var:
-      title: Editor
+      title: The editor — Editor
       running: Model
       pageBody: { file: pages/EDITOR.md, transform: docsMd }
       indexToc: { file: pages/EDITOR.md, transform: docsToc }
@@ -80,7 +80,7 @@ build:
       pageBody: { file: pages/DEMO.md, transform: docsMd }
       demoToc: { file: pages/DEMO.md, transform: docsToc }
       demoCurrent: ' aria-current="page"'
-  - output: "{{output}}/operations.html"
+  - output: "{{output}}/index.html"
     input: "{{shell}}"
     var:
       title: Operations — Editor
@@ -101,6 +101,7 @@ build:
       placeOps: { value: place, transform: operations }
       markdownOps: { value: markdown, transform: operations }
       calloutOps: { value: callout, transform: operations }
+      codeOps: { value: code, transform: operations }
       pageBody: { file: pages/OPERATIONS.md, transform: docsMd }
       operationsToc: { file: pages/OPERATIONS.md, transform: docsToc }
       operationsCurrent: ' aria-current="page"'

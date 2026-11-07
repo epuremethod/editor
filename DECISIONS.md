@@ -764,3 +764,27 @@ does, since there a line need not be a block.
 
 Costs a callout inside a callout, which minidoc allows and the editor
 never makes, and undo across a callout, which waits for undo.
+
+## 2026-11-07 — A code block is one block with its language as a field
+
+minidoc's pages hold many fenced code blocks, and a fence read as an atom
+kept the caret out of the code. A code block is now one block, of form
+`Code({fence})`. Its text is the language, a newline, and the code, as a
+callout's start is its author and its date, so the language is a field
+the caret enters and the code's newlines are characters of the text. The
+fence keeps its character and its length on the port, and grows only when
+a line of the code would close it. Refused: an atom with an editor in
+place, which a caret and a selection cannot cross. Refused: one block for
+each line, which would have grouped rows into one fence on the port and
+minted an id for every new line.
+
+Enter reaches the shortcuts as a typed newline, so the fence shortcut is
+one of the host's ordered list. Its `typed` is the document before the
+Enter, so a backspace gives back the paragraph.
+
+A delete from a paragraph into a code block keeps the code block and what
+follows the range, and nothing joins. Refused: the code's other lines as
+paragraphs, which needed ids that a delete has no way to mint.
+
+Costs highlighting, which minidoc draws on its static page, and undo
+inside the code, which waits for undo.

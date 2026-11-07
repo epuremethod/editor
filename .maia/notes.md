@@ -15,7 +15,17 @@
 9. [x] **Callouts: docs**
    - [x] operations.mjs draws callout cards; a Callout section on the Operations page
    - [x] EDITOR.md and DECISIONS.md
-10. [/] **Callouts: commit, and tell minidoc the hash** waiting
+10. [x] **Callouts: commit, and tell minidoc the hash** 41320d8
+11. [x] **Callouts: test in minidoc** tested
+12. [/] **Code blocks** waiting
+   - [x] The form, its language and its fence on the port
+   - [x] The notation reads and writes a fence
+   - [x] The shortcut, new lines, and the way out
+   - [x] Tab, the language field, and the edges
+   - [x] A code block in a callout
+   - [x] The view: the frame, the language, the lines
+   - [x] Docs: cards from the model, EDITOR.md, DECISIONS.md
+   - [ ] Commit, and tell minidoc the hash and the port format
 :::
 
 # Todo

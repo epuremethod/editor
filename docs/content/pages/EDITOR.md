@@ -446,7 +446,10 @@ or `* ` an item. A closing `**` or `__` makes bold, `*` or `_` italic, and
 a backtick code, when the two runs flank as the reader's do: the shortcut
 and the reader share one test, so what typing makes, reading keeps. A dead
 key arrives with the key that ended it, so one character may follow the
-closing run, and it stays after the span. A host
+closing run, and it stays after the span. Enter reaches the shortcuts as
+a typed newline: three backticks and a language, the whole text of a
+paragraph, then Enter, make a code block. The other shortcuts let a newline
+pass. A host
 adds its own shortcuts before or after these, built from `Shortcut.marker`,
 `Shortcut.prefix` and the core's edits.
 
@@ -541,6 +544,39 @@ start and its blocks with the label as chrome no caret enters, and a click
 on the label chooses another kind. The rules at a callout's edges are the
 cards of the Callout group on the Operations page.
 
+## Code blocks
+
+A code block holds a short program, such as one that tests whether a
+cover is finite. It is one block, of form `Code({fence})`, where `fence`
+is the opening fence as written: three or more backticks or tildes. Its
+text is the language, a newline, and the code, as a callout's start is its
+author, a newline, and its date. So the language is a field the caret
+enters, and a newline in the code is a character of the text. A code block
+holds no mark and no reference, and a form, a mark, a formula or an embed
+does nothing there. `Doc.isPlain` is true for a code block and for a
+callout's start.
+
+On the port the block is its fence, in one row: the opening fence with
+the language, the lines of the code, and the closing fence. The fence
+keeps its character and its length. The writer makes it longer only when
+a line of the code would close it. A row with no closing fence runs to its
+end. In a callout each line of the row is behind `> `. A paragraph that
+starts with three backticks or three tildes takes a backslash.
+
+Enter in the code makes a new line with the spaces of the line it leaves.
+Enter on a last line of spaces alone, after another line, removes the
+line and makes a paragraph under the block, and Cmd-Enter, `Edit.below`,
+does the same from any line. Tab writes two spaces, and Shift-Tab removes
+up to two at the start of the line; over a range they change every line
+it touches. Tab and Enter in the language go to the code, and Shift-Tab
+and Backspace at the start of the code go back to it. Nothing joins a
+code block from the paragraph after it: Backspace there moves the caret
+into the code. A paste into the code is its plain text. The view draws the
+block in a `<pre>`, the newline after the language as a separator that
+counts as one character, and a line break after an empty last line, which
+counts as nothing. The rules at a code block's edges are the cards of the
+Code group on the Operations page.
+
 ## Undo
 
 Undo is not built yet. It will be an editor stack of model edits, one per
@@ -631,8 +667,9 @@ the answer is displayed. Shortcuts turn typed markdown, or a host's own
 markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
 were. A block editor's document holds one paragraph, with no form and no
-reference. A callout is a start block and the blocks marked as in it.
-Three hundred and twelve scenarios pass with no browser.
+reference. A callout is a start block and the blocks marked as in it. A
+code block is one block that holds its language and its code.
+Three hundred and sixty-two scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -725,6 +762,7 @@ format, and keeps a conflict as three rows on the device.
 | Undo | not started |
 | Block forms: headings and items | done |
 | Callouts: a start and its blocks, edited in place | done; undo across one waits for undo |
+| Code blocks: the language and the code, edited in place | done; highlighting left to the host |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |

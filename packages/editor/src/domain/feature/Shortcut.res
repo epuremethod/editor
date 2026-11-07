@@ -18,6 +18,9 @@ type typed = {
 
 type t = typed => option<Doc.t>
 
+// What Enter inserts, as a shortcut sees it.
+let newline = "\n"
+
 let none: Doc.text = {text: "", marks: []}
 
 // The block typed in, with its new content in place and the caret at
@@ -29,9 +32,11 @@ let placed = (typed: typed, content: Doc.text, ~caret, ~pending): Doc.t => {
 }
 
 // The document with `marker` removed, when it is the whole text before the
-// caret in a paragraph. A shortcut for a form or an embed starts here.
+// caret in a paragraph and Enter did not fire it. A shortcut for a form or
+// an embed starts here.
 let marker = (typed: typed, marker: string): option<Doc.t> =>
   switch Doc.block(typed.doc, typed.block) {
+  | _ if typed.inserted == newline => None
   | Some({form: Paragraph, content})
     if content.text->String.slice(~start=0, ~end=typed.caret) == marker =>
     let content = Runs.splice(content, ~from=0, ~to=typed.caret, ~inserted=none)
@@ -126,7 +131,7 @@ let code: t = typed => span(typed, ~char="`", ~size=1, ~kind=Code)
 let callout = (~kinds: array<string>): t =>
   typed =>
     switch Doc.block(typed.doc, typed.block) {
-    | _ if Doc.isBlock(typed.doc) => None
+    | _ if Doc.isBlock(typed.doc) || typed.inserted == newline => None
     | Some({form: Paragraph, content} as here) if !Doc.isIn(here) =>
       kinds
       ->Array.find(kind => content.text->String.slice(~start=0, ~end=typed.caret) == `::: ${kind} `)
@@ -153,7 +158,32 @@ let callout = (~kinds: array<string>): t =>
     | _ => None
     }
 
-let markdown = [heading, item, bold, italic, code]
+// Three backticks and a language, the whole text of a paragraph, then
+// Enter, make the paragraph a code block with the caret in its code.
+let fence: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | _ if Doc.isBlock(typed.doc) || typed.inserted != newline => None
+  | Some({form: Paragraph, content} as here) if typed.caret == content.text->String.length =>
+    /^```([^\s`]*)$/
+    ->RegExp.exec(content.text)
+    ->Option.map(found => {
+      let language = found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr("")
+      let index = Edit.indexOf(typed.doc, typed.block)
+      let blocks = typed.doc.blocks->Array.copy
+      blocks->Array.set(
+        index,
+        {...here, form: Code({fence: "```"}), content: {text: language ++ Code.separator, marks: []}},
+      )
+      {
+        ...typed.doc,
+        blocks,
+        selection: Edit.caret(typed.block, language->String.length + 1, []),
+      }
+    })
+  | _ => None
+  }
+
+let markdown = [heading, item, fence, bold, italic, code]
 
 // A block editor's own: a block editor takes no form.
 let block = [bold, italic, code]
@@ -168,7 +198,7 @@ let input = (doc: Doc.t, ~text, ~anchor, ~focus, ~shortcuts: array<t>, ~mint, ~m
     if Edit.collapsed(was) &&
     Edit.collapsed(now) &&
     was.focus.block == now.focus.block &&
-    !Edit.startHolds(doc, was.focus) =>
+    !Edit.plainHolds(doc, was.focus) =>
     let block = was.focus.block
     let from = was.focus.offset
     let caret = now.focus.offset
@@ -186,3 +216,26 @@ let input = (doc: Doc.t, ~text, ~anchor, ~focus, ~shortcuts: array<t>, ~mint, ~m
   | _ => typed
   }
 }
+
+// Enter, as a shortcut sees it: a newline typed at a caret outside a start
+// and a code block. The first shortcut that answers wins, and a backspace
+// right after gives back the document before the Enter. When none answers,
+// the block splits under `id`.
+let enter = (doc: Doc.t, ~id: Doc.id, ~shortcuts: array<t>, ~mintAtom): Doc.t =>
+  switch doc.selection {
+  | Some({focus} as selection) if Edit.collapsed(selection) && !Edit.plainHolds(doc, focus) =>
+    let typed = {
+      before: doc,
+      doc,
+      block: focus.block,
+      inserted: newline,
+      caret: focus.offset,
+      mint: () => id,
+      mintAtom,
+    }
+    switch first(shortcuts)(typed) {
+    | Some(made) => {...made, shortcut: {typed: {...doc, shortcut: ?None}, made}}
+    | None => Edit.split(doc, ~id)
+    }
+  | _ => Edit.split(doc, ~id)
+  }

@@ -59,10 +59,27 @@ let parting = (block: Doc.block) => block.content.text->String.indexOf(Callout.s
 let blockOf = (doc: Doc.t, id) => blockAt(doc, indexOf(doc, id))
 
 let startHolds = (doc: Doc.t, point: Doc.point) => Doc.isStart(blockOf(doc, point.block))
+let plainHolds = (doc: Doc.t, point: Doc.point) => Doc.isPlain(blockOf(doc, point.block))
+let codeHolds = (doc: Doc.t, point: Doc.point) => Doc.isCode(blockOf(doc, point.block))
 
 // Whether the block at `index` is a start, or is in a callout.
 let startAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isStart)
 let inAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isIn)
+let plainAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isPlain)
+let codeAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isCode)
+
+// The line of a code block's text around `offset`: where it starts and
+// where it ends.
+let lineAround = (text: string, offset) => {
+  let start = text->String.slice(~start=0, ~end=offset)->String.lastIndexOf("\n") + 1
+  let stop = switch text->String.indexOfFrom("\n", offset) {
+  | -1 => text->String.length
+  | at => at
+  }
+  (start, stop)
+}
+
+let plain = (text: string): Doc.text => {text, marks: []}
 
 // The start of the callout the block at `index` sits in, or is.
 let rec startOf = (doc: Doc.t, index) =>
@@ -106,8 +123,9 @@ let deleteRange = (doc: Doc.t, selection: Doc.selection): Doc.t => {
   let to = indexOf(doc, stop.block)
   let head = blockAt(doc, from)
   let last = blockAt(doc, to)
-  if from == to && Doc.isStart(head) {
-    // Within a start the newline between author and date stays.
+  if from == to && Doc.isPlain(head) {
+    // Within a start or a code block the newline after the first field
+    // stays.
     let text = head.content.text
     let at = parting(head)
     let kept = start.offset <= at && stop.offset > at ? Callout.separator : ""
@@ -118,6 +136,43 @@ let deleteRange = (doc: Doc.t, selection: Doc.selection): Doc.t => {
       marks: [],
     }
     {...replace(doc, from, content), selection: caret(start.block, start.offset, [])}
+  } else if Doc.isCode(head) {
+    // A range that starts in a code block takes what the last block keeps
+    // into the code, as plain text.
+    let text = head.content.text
+    let kept = start.offset <= parting(head) ? Code.separator : ""
+    let tail = if Doc.isCode(last) {
+      last.content.text->String.slice(~start=Math.Int.max(stop.offset, parting(last) + 1))
+    } else if Doc.isStart(last) {
+      ""
+    } else {
+      last.content.text->String.slice(~start=stop.offset)
+    }
+    let content = plain(text->String.slice(~start=0, ~end=start.offset) ++ kept ++ tail)
+    let blocks =
+      doc.blocks
+      ->Array.slice(~start=0, ~end=from)
+      ->Array.concat([{...head, content}])
+      ->Array.concat(doc.blocks->Array.slice(~start=to + 1, ~end=doc.blocks->Array.length))
+    settle({...doc, blocks, selection: caret(start.block, start.offset, [])})
+  } else if Doc.isCode(last) {
+    // A range that ends in a code block keeps the code block, its language
+    // and what follows the range. Nothing joins.
+    let first = Runs.slice(head.content, ~from=0, ~to=start.offset)
+    let {language} = Code.parts(last.content.text)
+    let rest = last.content.text->String.slice(~start=Math.Int.max(stop.offset, parting(last) + 1))
+    let blocks =
+      doc.blocks
+      ->Array.slice(~start=0, ~end=from)
+      ->Array.concat([
+        {...head, content: Doc.isStart(head) ? head.content : first},
+        {...last, content: plain(language ++ Code.separator ++ rest)},
+      ])
+      ->Array.concat(doc.blocks->Array.slice(~start=to + 1, ~end=doc.blocks->Array.length))
+    let selection = Doc.isStart(head)
+      ? caret(head.id, head.content.text->String.length, [])
+      : caret(start.block, start.offset, Runs.before(first, start.offset))
+    settle({...doc, blocks, selection})
   } else if Doc.isStart(head) {
     // A range that starts in a start takes the start whole, and what the
     // last block keeps stays where it was.
@@ -231,8 +286,25 @@ let deleteBackward = (doc: Doc.t): Doc.t =>
     let here = blockAt(doc, index)
     let afterStart = offset == 0 && startAt(doc, index - 1)
     switch Runs.refEnding(here.content, offset) {
+    | _ if Doc.isCode(here) && offset == 0 =>
+      // An empty code block with no language is a paragraph again.
+      if here.content.text == Code.separator {
+        let blocks = doc.blocks->Array.copy
+        blocks->Array.set(index, {...here, form: Paragraph, content: plain("")})
+        {...doc, blocks, selection: caret(block, 0, [])}
+      } else {
+        doc
+      }
     | _ if Doc.isStart(here) && offset == 0 => doc
-    | _ if Doc.isStart(here) && offset == parting(here) + 1 => caretOn(doc, block, parting(here))
+    | _ if Doc.isPlain(here) && offset == parting(here) + 1 => caretOn(doc, block, parting(here))
+    | _ if offset == 0 && here.form == Paragraph && codeAt(doc, index - 1) =>
+      // After a code block nothing joins: the caret goes to the end of the
+      // code, and an empty paragraph goes.
+      let code = blockAt(doc, index - 1)
+      let doc = caretOn(doc, code.id, code.content.text->String.length)
+      here.content.text == ""
+        ? {...doc, blocks: doc.blocks->Array.filter(other => other.id != block)}
+        : doc
     | _ if afterStart && Doc.isIn(here) && here.content.text == "" && !inAt(doc, index + 1) =>
       // The only block of a callout, empty: the callout goes, and the block
       // stays as an empty paragraph.
@@ -280,8 +352,8 @@ let deleteForward = (doc: Doc.t): Doc.t =>
     let content = here.content
     let atEnd = offset == content.text->String.length
     switch Runs.refStarting(content, offset) {
-    | _ if Doc.isStart(here) && (offset == parting(here) || atEnd) => doc
-    | _ if atEnd && startAt(doc, index + 1) => doc
+    | _ if Doc.isPlain(here) && (offset == parting(here) || atEnd) => doc
+    | _ if atEnd && plainAt(doc, index + 1) => doc
     | Some(mark) => selectMark(doc, block, mark)
     | None =>
       if offset == content.text->String.length {
@@ -322,14 +394,121 @@ let halves = (form: Doc.form, ~firstEmpty, ~secondEmpty): (Doc.form, Doc.form) =
   | Paragraph => (Paragraph, Paragraph)
   | Item => (Item, Item)
   | Heading(_) | Display => firstEmpty && !secondEmpty ? (Paragraph, form) : (form, Paragraph)
-  | Callout(_) => (form, Paragraph)
+  | Callout(_) | Code(_) => (form, Paragraph)
   }
+
+// The starts of the lines of a code block's text from the line `lo` is in
+// to the line `hi` is in.
+let lineStarts = (text: string, ~lo, ~hi) => {
+  let (first, _) = lineAround(text, lo)
+  let (last, _) = lineAround(text, hi)
+  let starts = [first]
+  let at = ref(first)
+  while at.contents < last {
+    at := text->String.indexOfFrom("\n", at.contents) + 1
+    starts->Array.push(at.contents)
+  }
+  starts
+}
+
+// Changes the start of each line from `lo`'s to `hi`'s in the code block at
+// `index`: `cut(start)` is how many characters go there, and `put` what
+// comes in their place. The selection moves with the text.
+let reindent = (doc: Doc.t, index, ~lo, ~hi, ~cut, ~put) => {
+  let here = blockAt(doc, index)
+  let text = here.content.text
+  let starts = lineStarts(text, ~lo, ~hi)
+  let changes = starts->Array.map(start => (start, cut(start)))
+  let out = ref("")
+  let from = ref(0)
+  changes->Array.forEach(((start, count)) => {
+    out := out.contents ++ text->String.slice(~start=from.contents, ~end=start) ++ put
+    from := start + count
+  })
+  out := out.contents ++ text->String.slice(~start=from.contents)
+  let moved = offset =>
+    changes->Array.reduce(offset, (moved, (start, count)) =>
+      if offset < start {
+        moved
+      } else {
+        moved + put->String.length - Math.Int.min(count, offset - start)
+      }
+    )
+  let point = (point: Doc.point) => {...point, offset: moved(point.offset)}
+  {
+    ...replace(doc, index, plain(out.contents)),
+    selection: doc.selection->Option.map(selection => {
+      ...selection,
+      anchor: point(selection.anchor),
+      focus: point(selection.focus),
+    }),
+  }
+}
+
+let indent = "  "
+
+// The spaces at the start of the line that starts at `start`, at most two.
+let spacesAt = (text: string, start) => {
+  let count = ref(0)
+  while count.contents < 2 && text->String.charAt(start + count.contents) == " " {
+    count := count.contents + 1
+  }
+  count.contents
+}
+
+// Tab in a code block: from the language to the start of the code. In the
+// code, two spaces at the caret, or at the start of each line a range
+// touches.
+let tabCode = (doc: Doc.t, selection: Doc.selection) => {
+  let index = indexOf(doc, selection.focus.block)
+  let here = blockAt(doc, index)
+  let at = parting(here)
+  let lo = Math.Int.min(selection.anchor.offset, selection.focus.offset)
+  let hi = Math.Int.max(selection.anchor.offset, selection.focus.offset)
+  if lo <= at {
+    collapsed(selection) ? caretOn(doc, here.id, at + 1) : doc
+  } else if collapsed(selection) {
+    let text = here.content.text
+    let offset = lo + indent->String.length
+    {
+      ...replace(
+        doc,
+        index,
+        plain(text->String.slice(~start=0, ~end=lo) ++ indent ++ text->String.slice(~start=lo)),
+      ),
+      selection: caret(here.id, offset, []),
+    }
+  } else {
+    reindent(doc, index, ~lo, ~hi, ~cut=_ => 0, ~put=indent)
+  }
+}
+
+// Shift-Tab in a code block: from the start of the code back to the end of
+// the language. In the code, up to two spaces go from the start of each
+// line the selection touches.
+let shiftTabCode = (doc: Doc.t, selection: Doc.selection) => {
+  let index = indexOf(doc, selection.focus.block)
+  let here = blockAt(doc, index)
+  let at = parting(here)
+  let lo = Math.Int.min(selection.anchor.offset, selection.focus.offset)
+  let hi = Math.Int.max(selection.anchor.offset, selection.focus.offset)
+  if collapsed(selection) && lo == at + 1 {
+    caretOn(doc, here.id, at)
+  } else if lo <= at {
+    doc
+  } else {
+    reindent(doc, index, ~lo, ~hi, ~cut=start => spacesAt(here.content.text, start), ~put="")
+  }
+}
 
 // Tab in a callout's start: from the author to the end of the date, and
 // from the date to the start of the callout's first block, which is made,
-// under `id`, when the callout has none. Anywhere else it changes nothing.
+// under `id`, when the callout has none. In a code block it indents.
+// Anywhere else it changes nothing.
 let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
+  | Some({anchor, focus} as selection) if anchor.block == focus.block && codeHolds(doc, focus) =>
+    tabCode(doc, selection)
   | Some({focus: {block, offset}} as selection)
     if collapsed(selection) && startHolds(doc, {block, offset}) =>
     let index = indexOf(doc, block)
@@ -354,6 +533,8 @@ let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
 // nothing.
 let shiftTab = (doc: Doc.t): Doc.t =>
   switch doc.selection {
+  | Some({anchor, focus} as selection) if anchor.block == focus.block && codeHolds(doc, focus) =>
+    shiftTabCode(doc, selection)
   | Some({focus: {block, offset}} as selection) if collapsed(selection) =>
     let index = indexOf(doc, block)
     let here = blockAt(doc, index)
@@ -383,10 +564,67 @@ let kind = (doc: Doc.t, ~id: Doc.id, ~kind: string): Doc.t => {
   }
 }
 
+// A paragraph under the block at `index`, under `id`, in the callout the
+// block is in, with the caret.
+let paragraphAfter = (doc: Doc.t, index, ~id: Doc.id) => {
+  let here = blockAt(doc, index)
+  let blocks =
+    doc.blocks
+    ->Array.slice(~start=0, ~end=index + 1)
+    ->Array.concat([{Doc.id, form: Paragraph, content: plain(""), inCallout: ?here.inCallout}])
+    ->Array.concat(doc.blocks->Array.slice(~start=index + 1, ~end=doc.blocks->Array.length))
+  {...doc, blocks, selection: caret(id, 0, [])}
+}
+
+// Enter in a code block. In the language it goes to the start of the code.
+// In the code it makes a new line with the spaces of the line it leaves.
+// On a last line that holds nothing but spaces, after another line, the
+// line goes and a paragraph under the block takes `id`.
+let newline = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
+  let here = blockAt(doc, index)
+  let text = here.content.text
+  let at = parting(here)
+  if offset <= at {
+    caretOn(doc, here.id, at + 1)
+  } else {
+    let (start, stop) = lineAround(text, offset)
+    let line = text->String.slice(~start, ~end=stop)
+    if stop == text->String.length && start > at + 1 && line->String.trim == "" {
+      paragraphAfter(
+        replace(doc, index, plain(text->String.slice(~start=0, ~end=start - 1))),
+        index,
+        ~id,
+      )
+    } else {
+      let spaces = ref(0)
+      while start + spaces.contents < offset && text->String.charAt(start + spaces.contents) == " " {
+        spaces := spaces.contents + 1
+      }
+      let inserted = "\n" ++ " "->String.repeat(spaces.contents)
+      let content = plain(
+        text->String.slice(~start=0, ~end=offset) ++ inserted ++ text->String.slice(~start=offset),
+      )
+      {
+        ...replace(doc, index, content),
+        selection: caret(here.id, offset + inserted->String.length, []),
+      }
+    }
+  }
+}
+
+// Cmd-Enter in a code block: a paragraph under it, under `id`, from any
+// line. Anywhere else it changes nothing.
+let below = (doc: Doc.t, ~id: Doc.id): Doc.t =>
+  switch doc.selection {
+  | Some({focus}) if codeHolds(doc, focus) => paragraphAfter(doc, indexOf(doc, focus.block), ~id)
+  | _ => doc
+  }
+
 // Splits the block holding the caret. The first half keeps its id; the second
 // takes `id`, which the caller minted. The spaces at the seam go. Over a
 // range, the range goes first. Enter on an empty item leaves the list: the
-// item turns into prose and nothing splits.
+// item turns into prose and nothing splits. In a code block it makes a new
+// line.
 let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
   | None => doc
@@ -395,7 +633,9 @@ let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
     let index = indexOf(doc, block)
     let here = blockAt(doc, index)
     let content = here.content
-    if Doc.isStart(here) {
+    if Doc.isCode(here) {
+      newline(doc, index, ~offset, ~id)
+    } else if Doc.isStart(here) {
       tab(doc, ~id)
     } else if here.form == Item && content.text == "" {
       let blocks = doc.blocks->Array.copy
@@ -487,8 +727,8 @@ let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
     let to = oldLength - suffix
     let inserted = text->String.slice(~start=prefix, ~end=newLength - suffix)
     // Typed text is never a reference: what replaces a selected atom is text.
-    // A callout's start holds no mark.
-    let kinds = Doc.isStart(blockAt(doc, index))
+    // A callout's start and a code block hold no mark.
+    let kinds = Doc.isPlain(blockAt(doc, index))
       ? []
       : (to > from ? Runs.at(old, from) : selection.pending)->Array.filter(k => !Runs.isRef(k))
     // Punctuation typed at the end of a run lands outside it, and so does
@@ -534,7 +774,7 @@ let spanIn = (doc: Doc.t, selection: Doc.selection, index) => {
 let overSelection = (doc: Doc.t, selection, change) =>
   doc.blocks->Array.reduceWithIndex(doc, (doc, block, index) =>
     switch spanIn(doc, selection, index) {
-    | Some((from, to)) if !Doc.isStart(block) =>
+    | Some((from, to)) if !Doc.isPlain(block) =>
       replace(doc, index, change(blockAt(doc, index).content, ~from, ~to))
     | _ => doc
     }
@@ -547,7 +787,7 @@ let overSelection = (doc: Doc.t, selection, change) =>
 let toggle = (doc: Doc.t, ~mark: string): Doc.t =>
   switch doc.selection {
   | None => doc
-  | Some(selection) if collapsed(selection) && startHolds(doc, selection.focus) => doc
+  | Some(selection) if collapsed(selection) && plainHolds(doc, selection.focus) => doc
   | Some(selection) if collapsed(selection) =>
     let kind = kindOf(mark)
     let pending = Runs.has(selection.pending, kind)
@@ -558,7 +798,7 @@ let toggle = (doc: Doc.t, ~mark: string): Doc.t =>
     let kind = kindOf(mark)
     let all = doc.blocks->Array.everyWithIndex((block, index) =>
       switch spanIn(doc, selection, index) {
-      | Some((from, to)) if !Doc.isStart(block) => Runs.covered(block.content, ~from, ~to, kind)
+      | Some((from, to)) if !Doc.isPlain(block) => Runs.covered(block.content, ~from, ~to, kind)
       | _ => true
       }
     )
@@ -587,7 +827,7 @@ let isLink = (kind: Doc.kind) =>
 let link = (doc: Doc.t, ~href: string): Doc.t =>
   switch doc.selection {
   | None => doc
-  | Some(selection) if collapsed(selection) && startHolds(doc, selection.focus) => doc
+  | Some(selection) if collapsed(selection) && plainHolds(doc, selection.focus) => doc
   | Some(selection) if collapsed(selection) =>
     let pending = Runs.sorted(
       selection.pending->Array.filter(kind => !isLink(kind))->Array.concat([Link(href)]),
@@ -876,6 +1116,11 @@ let rec paste = (
 ): Doc.t =>
   switch doc.selection {
   | None => doc
+  | Some({focus})
+    if codeHolds(doc, focus) &&
+    (blocks->Array.length > 1 || blocks->Array.some(block => block.marks != [])) =>
+    let joined = blocks->Array.map(block => block.text)->Array.join("\n")
+    paste(doc, ~blocks=[plain(joined)], ~ids=[], ~atomIds=[])
   | Some({focus} as selection)
     if collapsed(selection) &&
     startHolds(doc, focus) &&
@@ -998,7 +1243,7 @@ let rec insert = (doc: Doc.t, ~id: Doc.id, ~format: string, ~value: JSON.t): Doc
   switch doc.selection {
   | None => doc
   | Some(_) if Doc.isBlock(doc) => doc
-  | Some(selection) if startHolds(doc, selection.focus) || startHolds(doc, selection.anchor) => doc
+  | Some(selection) if plainHolds(doc, selection.focus) || plainHolds(doc, selection.anchor) => doc
   | Some(selection) if !collapsed(selection) =>
     insert(deleteRange(doc, selection), ~id, ~format, ~value)
   | Some({focus: {block, offset}}) =>
@@ -1034,10 +1279,10 @@ let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
   | Some(selection) =>
     let (from, to) = reach(doc, selection)
     let covered =
-      doc.blocks->Array.slice(~start=from, ~end=to + 1)->Array.filter(block => !Doc.isStart(block))
+      doc.blocks->Array.slice(~start=from, ~end=to + 1)->Array.filter(block => !Doc.isPlain(block))
     let already = covered->Array.every(block => block.form == form)
     let blocks = doc.blocks->Array.mapWithIndex((block, index) =>
-      if index < from || index > to || Doc.isStart(block) {
+      if index < from || index > to || Doc.isPlain(block) {
         block
       } else if already {
         {...block, form: Paragraph}
@@ -1077,7 +1322,7 @@ let embed = (
   switch doc.selection {
   | None => doc
   | Some(_) if Doc.isBlock(doc) => doc
-  | Some(selection) if startHolds(doc, selection.focus) || startHolds(doc, selection.anchor) => doc
+  | Some(selection) if plainHolds(doc, selection.focus) || plainHolds(doc, selection.anchor) => doc
   | Some(selection) =>
     let (_, stop) = ordered(doc, selection)
     let index = indexOf(doc, stop.block)

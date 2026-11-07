@@ -20,11 +20,15 @@ let writeAtoms = (atoms: dict<Doc.atom>): array<Section.atom> =>
     placement,
   })
 
-// A row in a callout starts with `> `, or is `>` alone when it is empty.
-// It sits in the callout whose start is above it; with none, it is an
-// ordinary block.
-let inside = (line: string) =>
-  line == ">" ? Some("") : line->String.startsWith("> ") ? Some(line->String.slice(~start=2)) : None
+// A row in a callout starts with `> `, or is `>` alone when it is empty,
+// and so does each line of a code block's row. It sits in the callout
+// whose start is above it; with none, it is an ordinary block.
+let inside = (row: string) => {
+  let lines = row->String.split("\n")
+  lines->Array.every(line => line == ">" || line->String.startsWith("> "))
+    ? Some(lines->Array.map(line => line->String.slice(~start=2))->Array.join("\n"))
+    : None
+}
 
 let read = (section: Section.t): Doc.t => {
   let open_ = ref(false)
@@ -36,7 +40,7 @@ let read = (section: Section.t): Doc.t => {
       }
       let (form, text) = Form.read(line)
       let content = switch form {
-      | Callout(_) => {Doc.text, marks: []}
+      | Callout(_) | Code(_) => {Doc.text, marks: []}
       | _ => Inline.read(text, ~notation=false).text
       }
       let inCallout = switch form {
@@ -56,15 +60,18 @@ let read = (section: Section.t): Doc.t => {
   }
 }
 
-// The row of a block: a block in a callout behind `> `, and a block
-// outside one that starts with `>` behind a backslash.
+// The row of a block: each line of a block in a callout behind `> `, and
+// a block outside one that starts with `>` behind a backslash.
 let row = (block: Doc.block) => {
   let line = switch block.form {
-  | Callout(callout) => Callout.writeText(callout, block.content.text)
+  | Callout(_) | Code(_) => Form.write(block.form, block.content.text)
   | form => Form.write(form, Inline.write(block.content, ~notation=false))
   }
   Doc.isIn(block)
-    ? line == "" ? ">" : "> " ++ line
+    ? line
+      ->String.split("\n")
+      ->Array.map(line => line == "" ? ">" : "> " ++ line)
+      ->Array.join("\n")
     : line->String.startsWith(">")
     ? "\\" ++ line
     : line

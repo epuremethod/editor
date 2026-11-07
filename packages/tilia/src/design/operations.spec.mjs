@@ -28,6 +28,7 @@ const keys = {
   escape: "Escape",
   tab: "Tab",
   shiftTab: "Shift+Tab",
+  cmdEnter: "ControlOrMeta+Enter",
 }
 
 // The atoms of a scenario, with the box's caret: a pipe in an atom's
@@ -122,21 +123,19 @@ const focused = doc => {
 
 // `input(...)` as keys: the span that changed, bounded by the old
 // selection the way the model bounds it, selected and typed over.
-// With the caret in a callout's start, the argument is the field the caret
-// is in, and the rest of the start's text stays.
+// With the caret in a callout's start or a code block, the argument is
+// the line of the text the caret is in, and the other lines stay.
 async function typeInput(page, argument, where) {
   const doc = await current(page, where)
   const {id, lo, hi} = focused(doc)
   const here = doc.blocks.find(block => block.id === id)
   const old = here.content.text
   const typed = read(argument, true).doc.blocks[0].content.text
-  const parting = old.indexOf("\n")
-  const next =
-    here.form?.TAG === "Callout"
-      ? lo <= parting
-        ? typed + old.slice(parting)
-        : old.slice(0, parting + 1) + typed
-      : typed
+  const plain = here.form?.TAG === "Callout" || here.form?.TAG === "Code"
+  const lineStart = old.slice(0, lo).lastIndexOf("\n") + 1
+  const end = old.indexOf("\n", lo)
+  const lineEnd = end === -1 ? old.length : end
+  const next = plain ? old.slice(0, lineStart) + typed + old.slice(lineEnd) : typed
   let prefix = 0
   const limit = Math.min(lo, old.length, next.length)
   while (prefix < limit && old[prefix] === next[prefix]) prefix++
@@ -178,6 +177,7 @@ async function editAtom(page, argument, open) {
 }
 
 // `insert(latex, text)` as Cmd+M, the source typed into the box, and Escape.
+// Where the model takes no atom, Cmd+M opens no box and is pressed alone.
 async function insertAtom(page, argument) {
   const [, text] = twoParts(argument)
   await page.keyboard.press("ControlOrMeta+m")
@@ -226,7 +226,8 @@ for (const file of readdirSync(dir).filter(name => name.endsWith(".yaml"))) {
             if (name === "input") await typeInput(page, argument, where)
             else if (name === "click") await click(page, argument, where)
             else if (name === "edit") await editAtom(page, argument, editing !== null)
-            else if (name === "insert" && example.block) await page.keyboard.press("ControlOrMeta+m")
+            else if (name === "insert" && (example.block || example.before === example.after))
+              await page.keyboard.press("ControlOrMeta+m")
             else if (name === "insert") await insertAtom(page, argument)
             else await page.keyboard.press(keyFor(act))
             await settle(page)

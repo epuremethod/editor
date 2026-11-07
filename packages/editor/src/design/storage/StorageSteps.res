@@ -86,11 +86,13 @@ given1("a stored section", (_on, example: roundTrip) => {
 })
 
 // An editor over a section: the document before, in the notation, the act,
-// and the section `update` receives, one `@id text` line per block.
+// and the section `update` receives, one `@id text` line per block. `port`
+// is the same section as its rows, the markdown of each block in order.
 type edit = {
   before: string,
   @as("when") when_: JSON.t,
-  update: string,
+  update?: string,
+  port?: array<string>,
   atoms?: dict<JSON.t>,
   atomsAfter?: dict<JSON.t>,
   uses?: dict<string>,
@@ -115,8 +117,18 @@ given1("an editor over a section", (_on, example: edit) => {
   }
   let result = Steps.acts(example.when_)->Array.reduce(doc, (doc, said) => Steps.act(doc, said))
   Storage.commit(storage, ~id="s", result)
-  let update = example.update->String.trimEnd
-  expect(received.contents->Array.map(lines)->Array.join("\n")).toBe(update)
+  switch (example.update, example.port) {
+  | (None, None) => panic("an edit over a section says its update or its port")
+  | _ => ()
+  }
+  example.update->Option.forEach(update =>
+    expect(received.contents->Array.map(lines)->Array.join("\n")).toBe(update->String.trimEnd)
+  )
+  switch (example.port, received.contents) {
+  | (Some(rows), [section]) => expect(section.blocks->Array.map(((_, row)) => row)).toEqual(rows)
+  | (Some(_), _) => panic("one section was expected in the update")
+  | (None, _) => ()
+  }
   switch (example.atomsAfter, received.contents) {
   | (Some(atoms), [section]) => expect(section.atoms).toEqual(pairs(Some(atoms)))
   | (Some(_), _) => panic("one section was expected in the update")

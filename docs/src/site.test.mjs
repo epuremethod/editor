@@ -6,7 +6,7 @@ const dist = new URL("../dist/", import.meta.url)
 const page = name => readFileSync(new URL(name, dist), "utf8")
 
 test("every page is built with the shell", () => {
-  for (const name of ["index.html", "operations.html"]) {
+  for (const name of ["index.html", "editor.html"]) {
     const html = page(name)
     assert.match(html, /<aside class="contents"/)
     assert.match(html, /<article class="prose"/)
@@ -14,7 +14,7 @@ test("every page is built with the shell", () => {
 })
 
 test("the operations page draws a card for the join fixture", () => {
-  const html = page("operations.html")
+  const html = page("index.html")
   assert.match(html, /<figure class="op" id="/)
   assert.match(html, /<ol class="contents__sections">/)
   assert.match(html, /<span class="tree__caret"><\/span>/)
@@ -22,7 +22,7 @@ test("the operations page draws a card for the join fixture", () => {
 })
 
 test("the editor page draws its schemas and flows", () => {
-  const html = page("index.html")
+  const html = page("editor.html")
   assert.match(html, /<figure class="schema">/)
   assert.match(html, /<span class="schema__class">Section<\/span>/)
   assert.match(html, /<span class="schema__embed">/)

@@ -140,28 +140,43 @@ function lead(block) {
 
 const isStart = block => block.form?.TAG === "Callout"
 
-// A callout's start: its kind, then its author and its date as two fields,
-// each with the caret or the part of a range it holds. An empty field shows
-// its name, faint.
+// One field of a callout's start or a code block, the text from `from` to
+// `to`, with the caret or the part of a range it holds. An empty field
+// shows its name, faint.
+function field(doc, block, from, to, name, kind = "tree__field") {
+  const whole = block.content.text
+  const {caret, range} = within(doc, block)
+  const value = whole.slice(from, to)
+  const [lo, hi] = range ? [Math.max(range[0], from), Math.min(range[1], to)] : [to, to]
+  const marked = lo < hi
+  const at = offset => (caret === offset ? '<span class="tree__caret"></span>' : "")
+  const piece = (a, b) => escape(whole.slice(a, b))
+  const html = marked
+    ? `${piece(from, lo)}<mark class="tree__range">${piece(lo, hi)}</mark>${piece(hi, to)}`
+    : caret !== undefined && caret >= from && caret <= to
+      ? `${piece(from, caret)}${at(caret)}${piece(caret, to)}`
+      : piece(from, to)
+  const empty = value === "" && name ? ` ${kind}--empty" data-name="${name}` : ""
+  return `<span class="${kind}${empty}">${html}</span>`
+}
+
+// A callout's start: its kind, then its author and its date as two fields.
 function start(doc, block) {
   const whole = block.content.text
   const parting = whole.indexOf("\n")
-  const {caret, range} = within(doc, block)
-  const field = (from, to, name) => {
-    const value = whole.slice(from, to)
-    const [lo, hi] = range ? [Math.max(range[0], from), Math.min(range[1], to)] : [to, to]
-    const marked = lo < hi
-    const at = offset => (caret === offset ? '<span class="tree__caret"></span>' : "")
-    const piece = (a, b) => escape(whole.slice(a, b))
-    const html = marked
-      ? `${piece(from, lo)}<mark class="tree__range">${piece(lo, hi)}</mark>${piece(hi, to)}`
-      : caret !== undefined && caret >= from && caret <= to
-        ? `${piece(from, caret)}${at(caret)}${piece(caret, to)}`
-        : piece(from, to)
-    const empty = value === "" ? ` tree__field--empty" data-name="${name}` : ""
-    return `<span class="tree__field${empty}">${html}</span>`
-  }
-  return `<span class="tree__kind">${escape(block.form._0.kind)}</span>${field(0, parting, "author")}${field(parting + 1, whole.length, "date")}`
+  return `<span class="tree__kind">${escape(block.form._0.kind)}</span>${field(doc, block, 0, parting, "author")}${field(doc, block, parting + 1, whole.length, "date")}`
+}
+
+const isCode = block => block.form?.TAG === "Code"
+
+// A code block: its language as a field, then its lines in a frame. An
+// empty last line draws with a zero-width space, so the caret has a line.
+function codeRow(doc, block) {
+  const whole = block.content.text
+  const parting = whole.indexOf("\n")
+  const lines = field(doc, block, parting + 1, whole.length, "", "tree__code")
+  const last = whole === "" || whole.endsWith("\n") ? "&#8203;" : ""
+  return `${field(doc, block, 0, parting, "language")}${lines.replace(/<\/span>$/, `${last}</span>`)}`
 }
 
 // The frame a block draws in: the top of a callout on its start, the sides
@@ -206,10 +221,13 @@ function tree(doc, atoms, uses) {
   const blocks = doc.blocks
     .map((block, index) => {
       const heading = block.form?.TAG === "Heading" ? " tree__text--heading" : ""
+      const code = isCode(block) ? " tree__text--code" : ""
       const shown = isStart(block)
         ? start(doc, block)
-        : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
-      return `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${heading}${frame(doc, index)}">${shown}</span></li>`
+        : isCode(block)
+          ? codeRow(doc, block)
+          : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
+      return `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${heading}${code}${frame(doc, index)}">${shown}</span></li>`
     })
     .join("")
   return `<ol class="tree">${blocks}</ol>${listed(atoms, uses)}`
@@ -264,6 +282,7 @@ const keys = {
   escape: "⎋",
   tab: "⇥",
   shiftTab: "⇧⇥",
+  cmdEnter: "⌘↵",
   kind: "▾",
   embed: "⌘V",
   place: "⤢",

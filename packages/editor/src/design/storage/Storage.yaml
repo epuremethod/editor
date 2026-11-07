@@ -85,6 +85,99 @@ examples:
     blocks:
       - "\\::: note is how a callout opens."
 
+  - scenario: a code block reads and writes back as it was
+    blocks:
+      - A program can test a finite cover.
+      - |-
+        ```python
+        def is_open(U, tau):
+          return U in tau
+        ```
+
+  - scenario: a code block keeps its blank lines and its spaces
+    blocks:
+      - |-
+        ```python
+        def is_open(U, tau):
+
+            return U in tau
+        ```
+
+  - scenario: a code block keeps the character and the length of its fence
+    blocks:
+      - |-
+        ~~~~sh
+        ls covers
+        ~~~~
+
+  - scenario: a code block with no language writes its fence alone
+    blocks:
+      - |-
+        ```
+        print(len(covers))
+        ```
+
+  - scenario: an empty code block writes its two fences
+    blocks:
+      - |-
+        ```python
+        ```
+
+  - scenario: a code block that holds a shorter fence keeps its own
+    blocks:
+      - |-
+        ````md
+        ```python
+        print(len(covers))
+        ```
+        ````
+
+  - scenario: a code block whose code comes to hold its fence writes a longer fence
+    given: an editor over a section
+    before: |
+      ```md
+      |
+      ```
+    when: 'input(```|)'
+    port:
+      - |-
+        ````md
+        ```
+        ````
+
+  - scenario: a code block with no closing fence runs to the end of its row
+    blocks:
+      - |-
+        ```python
+        print(len(covers))
+    canonical:
+      - |-
+        ```python
+        print(len(covers))
+        ```
+
+  - scenario: marks and references in a code block are text
+    blocks:
+      - |-
+        ```md
+        **Compact** means {{a8f1}} holds.
+        ```
+
+  - scenario: a code block in a callout writes each line behind a quote marker
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - |-
+        > ```python
+        > def is_open(U, tau):
+        >
+        >   return U in tau
+        > ```
+      - So X is compact.
+
+  - scenario: three backticks at the start of a paragraph keep their backslash
+    blocks:
+      - "\\```python is how a code block opens."
+
   - scenario: a literal delimiter keeps its backslash
     blocks:
       - "A literal \\*star\\* and a literal \\_underscore\\_."
@@ -318,6 +411,13 @@ examples:
       - ":: A closed subset of a compact space"
     text:
       - ":: A closed subset of a compact space"
+
+  - scenario: three backticks at the start of a block editor stay text
+    block: true
+    blocks:
+      - "```python"
+    text:
+      - "```python"
 
   - scenario: double braces in a block editor are text
     block: true

@@ -1,12 +1,13 @@
 // The form of a block, read off the front of its markdown line and written
 // back there: hashes for a heading, a dash for an item, two colons for a
-// display, three colons and a kind for a callout's start, nothing for
-// prose. A line that must start with a literal prefix escapes it.
+// display, three colons and a kind for a callout's start, a fence around a
+// code block, nothing for prose. A line that must start with a literal
+// prefix escapes it.
 
 let prefix = /^(#{1,3}) |^- |^:: /
 
 let read = (line: string): (Doc.form, string) =>
-  switch Callout.read(line) {
+  switch Callout.read(line)->Option.orElse(Code.read(line)) {
   | Some(read) => read
   | None =>
     switch prefix->RegExp.exec(line) {
@@ -28,16 +29,23 @@ let lead = (form: Doc.form) =>
   | Item => "- "
   | Display => ":: "
   | Callout(_) => "::: "
+  | Code({fence}) => fence
   }
 
 // The line for a block: its prefix, then its text, with a backslash before
 // a start that would otherwise read as a prefix. `#hashtag` and `-x` need
 // none, since a prefix ends with a space. Three colons at the start are
-// escaped whatever follows them. A callout's start writes its own line.
+// escaped whatever follows them, and so are three backticks or three
+// tildes. A callout's start writes its own line, and a code block its
+// fence.
 let write = (form: Doc.form, text: string) =>
   switch form {
   | Callout(callout) => Callout.writeText(callout, text)
+  | Code(code) => Code.write(code, text)
   | _ =>
-    let literal = prefix->RegExp.test(text) || text->String.startsWith(":::")
+    let literal =
+      prefix->RegExp.test(text) ||
+      text->String.startsWith(":::") ||
+      Code.opens(text) != None
     lead(form) ++ (literal ? "\\" : "") ++ text
   }

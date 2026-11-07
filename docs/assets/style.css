@@ -772,3 +772,10 @@ body {
 .tree__field { font-family: var(--mono); font-size: 0.8em; }
 
 .tree__field--empty::after { content: attr(data-name); color: var(--grey-light); }
+
+/* A code block on a card: one row, its language as a field, then its
+   lines in a frame, in the mono face, with their spaces. */
+
+.tree__text--code { display: flex; flex-direction: column; gap: 0.2rem; }
+
+.tree__code { display: block; padding: 0.35rem 0.6rem; font-family: var(--mono); font-size: 0.85em; line-height: 1.35rem; white-space: pre; overflow-x: auto; background: var(--grey-faint, rgba(0, 0, 0, 0.035)); border-left: 2px solid var(--grey-light); }

@@ -176,6 +176,7 @@ let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
     | "bold" => [Shortcut.bold]
     | "italic" => [Shortcut.italic]
     | "code" => [Shortcut.code]
+    | "fence" => [Shortcut.fence]
     | "section" => [section]
     | "displayMath" => [displayMath]
     | other => panic(`The shortcut ${other} is not known`)
@@ -232,7 +233,14 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
       Edit.select(doc, ~anchor={block: id, offset}, ~focus={block: id, offset})
     | _ => panic("click takes the block's plain text with the caret where the click lands")
     }
-  | ("enter", None) => Edit.split(doc, ~id=mint(doc))
+  | ("enter", None) =>
+    Shortcut.enter(
+      doc,
+      ~id=mint(doc),
+      ~shortcuts,
+      ~mintAtom=() => mintAtoms(doc, 1)->Array.getUnsafe(0),
+    )
+  | ("cmdEnter", None) => Edit.below(doc, ~id=mint(doc))
   | ("tab", None) => Edit.tab(doc, ~id=mint(doc))
   | ("shiftTab", None) => Edit.shiftTab(doc)
   | ("kind", Some(kind)) =>
@@ -258,16 +266,20 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("link", Some(href)) => Edit.link(doc, ~href)
   | ("input", Some(block)) =>
     let {doc: changed} = Notation.read(block, ~plain=true)
-    // With the caret in a callout's start, the argument is the field the
-    // caret is in: its author or its date.
+    // With the caret in a callout's start or a code block, the argument is
+    // the line of the text the caret is in: the author, the date, the
+    // language or one line of the code.
     let (changed, from) = switch doc.selection {
-    | Some({focus}) if Edit.startHolds(doc, focus) =>
-      let start = Edit.blockOf(doc, focus.block)
-      let {author, date} = Callout.parts(start.content.text)
-      let inAuthor = focus.offset <= author->String.length
+    | Some({focus}) if Doc.isPlain(Edit.blockOf(doc, focus.block)) =>
+      let whole = Edit.blockOf(doc, focus.block).content.text
+      let from = whole->String.slice(~start=0, ~end=focus.offset)->String.lastIndexOf("\n") + 1
+      let to = switch whole->String.indexOfFrom("\n", focus.offset) {
+      | -1 => whole->String.length
+      | at => at
+      }
       let typed = changed.blocks->Array.get(0)->Option.mapOr("", block => block.content.text)
-      let text = inAuthor ? typed ++ Callout.separator ++ date : author ++ Callout.separator ++ typed
-      let from = inAuthor ? 0 : author->String.length + 1
+      let text =
+        whole->String.slice(~start=0, ~end=from) ++ typed ++ whole->String.slice(~start=to)
       (
         {
           ...changed,
