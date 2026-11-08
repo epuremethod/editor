@@ -1,51 +1,12 @@
 open TiliaReact
 
-// The pad on the screen: one SVG under one transform, the pointer events
-// sent to the pad, the selection with its delete sign, and the dots that
-// choose a color. A host hears the raw events, and adds its own signs. The
-// pen has no settings.
+// The pad on the screen: the ink on canvas layers under the page, the
+// selection and the rings in SVG over it, and the pointer events sent to the
+// pad. A host hears the raw events, and adds its own signs. The host gives
+// the theme: `theme`, or the page's own background when it gives none.
 
 let number = Ink.number
 
-/** A slot's color, as the CSS variable the ink and the dots read. */
-let painted = (pad: Pad.t, slot: int) =>
-  ReactDOM.Style._dictToStyle(dict{"--pen-color": Ink.paint(pad.settings, slot)})
-
-/** One stroke, fitted once the pen lifted, in its slot's color. It renders
- * again only when its points, its slot or the settings change. */
-module Stroke = {
-  @react.component
-  let make = leaf((~stroke: Pad.stroke, ~pad: Pad.t) => {
-    let settings = pad.settings
-    <path
-      className="ink ink--line"
-      style={painted(pad, Pad.slot(stroke))}
-      d={stroke.raw->Ink.drawn(settings, ~lifted=true)}
-      strokeWidth={number(settings.width)}
-    />
-  })
-  let make = React.memo(make)
-}
-
-/** The stroke the pen draws now, exactly where the pen goes: the only one
- * that renders while it moves. */
-module Live = {
-  @react.component
-  let make = leaf((~pad: Pad.t) =>
-    switch pad.live {
-    | Some(stroke) =>
-      <path
-        className="ink ink--line"
-        style={painted(pad, Pad.slot(stroke))}
-        d={stroke.raw->Array.copy->Ink.drawn(pad.settings, ~lifted=false)}
-        strokeWidth={number(pad.settings.width)}
-      />
-    | None => React.null
-    }
-  )
-}
-
-/** A dashed box around the selection, and the sign that deletes it. */
 /** The finger's loop while it circles what it selects. */
 module Scrub = {
   @react.component
@@ -70,6 +31,7 @@ module Scrub = {
   )
 }
 
+/** A dashed box around the selection, and the sign that deletes it. */
 module Selection = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
@@ -77,7 +39,14 @@ module Selection = {
     switch selected {
     | [] => <Scrub pad />
     | _ => {
-        let box = selected->Array.flatMap(stroke => stroke.raw)->Ink.bounds
+        let bare = selected->Array.flatMap(stroke => stroke.raw)->Ink.bounds
+        let moved = pad.moved
+        let box: Ink.bounds = {
+          left: bare.left +. moved.x,
+          top: bare.top +. moved.y,
+          right: bare.right +. moved.x,
+          bottom: bare.bottom +. moved.y,
+        }
         let margin = 8. /. pad.view.zoom
         let view = pad.view
         let right = (box.right +. margin -. view.x) *. view.zoom
@@ -107,118 +76,65 @@ module Selection = {
   })
 }
 
-/** The strokes under the view's transform. */
-module Strokes = {
+/** The eraser's circle, while it touches. */
+module Eraser = {
   @react.component
-  let make = leaf((~pad: Pad.t) => {
-    let view = pad.view
-    <svg className="scribble__layer">
-      <g
-        transform={`scale(${number(view.zoom)}) translate(${number(-.view.x)} ${number(-.view.y)})`}
-      >
-        {pad.strokes->Array.map(stroke => <Stroke key=stroke.id stroke pad />)->React.array}
-        <Live pad />
-      </g>
-    </svg>
-  })
+  let make = leaf((~pad: Pad.t) =>
+    switch pad.erasing {
+    | Some(point) => {
+        let view = pad.view
+        <svg className="scribble__layer">
+          <circle
+            className="eraser"
+            cx={number((point.x -. view.x) *. view.zoom)}
+            cy={number((point.y -. view.y) *. view.zoom)}
+            r={number(Math.max(pad.settings.width /. 2. *. view.zoom, 3.))}
+          />
+        </svg>
+      }
+    | None => React.null
+    }
+  )
 }
 
-/** A press this long, in milliseconds, opens the circle of dots, and on a
- * free dot its color picker. */
-let long = 500
+/** A press this long, in milliseconds, opens the rings. */
+let long = Rings.hold
 
-/** The radius of the circle of dots, in CSS pixels. */
-let radius = 64.
-
-/** Six dots in a circle around the finger that was held still: a tap
- * chooses the slot of the next stroke, gives it to the selection, and
- * closes the circle. A long press on a free dot, 2 to 5, opens the
- * browser's color picker for its slot. The dots are not on the surface:
- * they start no stroke and no gesture. With the circle closed, nothing is
- * drawn. */
-module Dots = {
-
+/** The canvases of the ink, painted by the painter. */
+module Layers = {
   @react.component
-  let make = leaf((~pad: Pad.t) => {
-    let timer = React.useRef(None)
-    // The dot held long enough: its lift opens the picker, and its click
-    // chooses nothing.
-    let held = React.useRef(None)
-    let pickers: React.ref<dict<Dom.element>> = React.useRef(Dict.make())
-    let stops = () => {
-      timer.current->Option.forEach(clearTimeout)
-      timer.current = None
-    }
-    switch pad.ring {
-    | None => React.null
-    | Some(at) =>
-    <div
-      className="dots"
-      style={{
-        left: `clamp(${number(radius +. 24.)}px, ${number(at.x)}px, calc(100% - ${number(radius +. 24.)}px))`,
-        top: `clamp(${number(radius +. 24.)}px, ${number(at.y)}px, calc(100% - ${number(radius +. 24.)}px))`,
-      }}>
-      {Array.fromInitializer(~length=Ink.slots, slot => {
-        let key = slot->Int.toString
-        let angle = (Int.toFloat(slot) /. Int.toFloat(Ink.slots) -. 0.25) *. 2. *. Math.Constants.pi
-        <span
-          key
-          className="dots__place"
-          style={{
-            left: `${number(radius *. Math.cos(angle))}px`,
-            top: `${number(radius *. Math.sin(angle))}px`,
-          }}>
-          <button
-            className={pad.color == slot ? "dot on" : "dot"}
-            ariaLabel={`color ${key}`}
-            style={painted(pad, slot)}
-            onPointerDown={event => {
-              ReactEvent.Pointer.stopPropagation(event)
-              stops()
-              held.current = None
-              if slot >= 2 {
-                timer.current = Some(setTimeout(() => held.current = Some(slot), long))
-              }
-            }}
-            onPointerUp={event => {
-              ReactEvent.Pointer.stopPropagation(event)
-              stops()
-              if held.current == Some(slot) {
-                pickers.current->Dict.get(key)->Option.forEach(Browser.opensPicker)
-              }
-            }}
-            onPointerCancel={_ => stops()}
-            onPointerLeave={_ => stops()}
-            onContextMenu={event => ReactEvent.Mouse.preventDefault(event)}
-            onClick={_ =>
-              if held.current == Some(slot) {
-                held.current = None
-              } else {
-                pad.chooses(slot)
-              }}
-          />
-          {slot >= 2
-            ? <input
-                type_="color"
-                className="dots__picker"
-                tabIndex={-1}
-                ariaHidden=true
-                value={Ink.free(pad.settings, slot)->String.slice(~start=0, ~end=7)}
-                onChange={event => pad.recolors(slot, (event->ReactEvent.Form.target)["value"])}
-                ref={ReactDOM.Ref.callbackDomRef(element => {
-                  switch element->Nullable.toOption {
-                  | Some(element) => pickers.current->Dict.set(key, element)
-                  | None => pickers.current->Dict.delete(key)
-                  }
-                  None
-                })}
-              />
-            : React.null}
-        </span>
-      })->React.array}
+  let make = (~pad: Pad.t) => {
+    let host = React.useRef(Nullable.null)
+    let finished = React.useRef(Nullable.null)
+    let group = React.useRef(Nullable.null)
+    let frozen = React.useRef(Nullable.null)
+    let tail = React.useRef(Nullable.null)
+    let moving = React.useRef(Nullable.null)
+    React.useEffect0(() => {
+      switch (
+        host.current->Nullable.toOption,
+        finished.current->Nullable.toOption,
+        group.current->Nullable.toOption,
+        frozen.current->Nullable.toOption,
+        tail.current->Nullable.toOption,
+        moving.current->Nullable.toOption,
+      ) {
+      | (Some(host), Some(finished), Some(group), Some(frozen), Some(tail), Some(moving)) => {
+          let painter = Painter.make(pad, ~host, ~finished, ~group, ~frozen, ~tail, ~moving)
+          Some(() => Painter.dispose(painter))
+        }
+      | _ => None
+      }
+    })
+    <div className="scribble__layers" ref={ReactDOM.Ref.domRef(host)}>
+      <canvas className="scribble__finished" ref={ReactDOM.Ref.domRef(finished)} />
+      <div className="scribble__live" ref={ReactDOM.Ref.domRef(group)}>
+        <canvas ref={ReactDOM.Ref.domRef(frozen)} />
+        <canvas ref={ReactDOM.Ref.domRef(tail)} />
+      </div>
+      <canvas className="scribble__moving" ref={ReactDOM.Ref.domRef(moving)} />
     </div>
-    }
-  })
+  }
 }
 
 module Slider = {
@@ -271,11 +187,32 @@ module Paper = {
 @react.component
 let make = leaf((
   ~pad: Pad.t,
+  ~theme: option<string>=?,
   ~onEvent: (string, Browser.pointerEvent) => unit=(_, _) => (),
   ~onPoint: (string, Browser.pointerEvent, Gesture.pointer) => unit=(_, _, _) => (),
   ~tools: React.element=React.null,
 ) => {
   let surface = React.useRef(Nullable.null)
+  // The theme: the host's, or read from the page's own background.
+  React.useEffect1(() => {
+    switch theme {
+    | Some(theme) => {
+        pad.theme = theme
+        None
+      }
+    | None =>
+      surface.current
+      ->Nullable.toOption
+      ->Option.map(element => {
+        let reads = () => {
+          let bg = Canvas.cssVar(element, "--bg")
+          pad.theme = Canvas.lightness(bg)->Option.mapOr("light", light => light < 0.5 ? "dark" : "light")
+        }
+        reads()
+        Canvas.themeChanges(reads)
+      })
+    }
+  }, [theme])
   // The listeners are set once, so they read the host's latest callbacks.
   let hears = React.useRef((onEvent, onPoint))
   hears.current = (onEvent, onPoint)
@@ -296,12 +233,16 @@ let make = leaf((
       element => {
         let pointer = (event: Browser.pointerEvent): Gesture.pointer => {
           let origin = element->Browser.rect
+          let tilted = Brush.asksForTilt(Pad.brushNow(pad))
           {
             id: event.pointerId,
             kind: event.pointerType == "touch" ? Touch : Pen,
             x: event.clientX -. origin.left,
             y: event.clientY -. origin.top,
             pressure: event.pointerType == "mouse" ? 0.5 : event.pressure,
+            t: event.timeStamp,
+            altitude: ?(tilted ? event.altitudeAngle : None),
+            azimuth: ?(tilted ? event.azimuthAngle : None),
           }
         }
         // Safari's coalesced events overlap: each batch repeats the last
@@ -320,8 +261,8 @@ let make = leaf((
         }
         // A pointer that went down on a control is the control's, until it lifts.
         let controls: Set.t<int> = Set.make()
-        // A finger down starts a timer: if it is still the gesture's finger
-        // then, and has not moved, the gestures open the circle.
+        // A pen down starts a timer: if it is still the gesture's pen then,
+        // and has stayed still, the gestures open the rings.
         let holds = Dict.make()
         let unholds = (event: Browser.pointerEvent) => {
           let key = event.pointerId->Int.toString
@@ -341,7 +282,7 @@ let make = leaf((
             let at = pointer(event)
             onPoint("down", event, at)
             pad.takes(Down(at))
-            if at.kind == Touch {
+            if at.kind == Pen {
               let id = event.pointerId
               holds->Dict.set(
                 id->Int.toString,
@@ -356,7 +297,7 @@ let make = leaf((
           if !(controls->Set.has(event.pointerId)) {
             onEvent("move", event)
             event->Browser.preventDefault
-            event
+            Tilia.batch(() => event
             ->Browser.coalesced
             ->Array.forEach(
               one => {
@@ -368,7 +309,7 @@ let make = leaf((
                   pad.takes(Move(at))
                 }
               },
-            )
+            ))
           }
         let up = (event: Browser.pointerEvent) =>
           if controls->Set.delete(event.pointerId) {
@@ -410,11 +351,12 @@ let make = leaf((
   <main className="scribble">
     <div className="scribble__surface" ref={ReactDOM.Ref.domRef(surface)}>
       <Paper pad>
-        <Strokes pad />
+        <Layers pad />
         <Selection pad />
+        <Eraser pad />
       </Paper>
     </div>
-    <Dots pad />
+    <RingsView pad />
     tools
   </main>
 })

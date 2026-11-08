@@ -1,8 +1,8 @@
 /* The pad: one sheet of paper, sober. The host gives the tokens, as maia's
  * themes do: --bg, --panel, --white, --muted, --faint, --line, --border,
- * --cyan, --red and --mono. Every rule holds inside `.scribble`.
- * A stroke and a dot set --pen-color to their slot's color: var(--white),
- * the theme's text, for slot 0; var(--cyan), its accent, for slot 1. */
+ * --cyan, --red and --mono. Every rule holds inside `.scribble`. The theme's
+ * text color and accent, --white and --cyan, are the colors of lanes 0 and
+ * 1. */
 
 .scribble, .scribble * { box-sizing: border-box; }
 
@@ -24,10 +24,21 @@
 }
 .scribble__layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 
+/* The lab's ink, in SVG. */
 .scribble .ink { fill: var(--pen-color, var(--white)); stroke: none; }
 .scribble .ink--line { fill: none; stroke: var(--pen-color, var(--white)); stroke-linecap: round; stroke-linejoin: round; }
 
+/* The ink on canvases, blended once with the page as one stack: a light page
+ * multiplies it, a dark page screens it. Inside the stack a stroke is opaque
+ * and on top, as it is after the lift. */
+.scribble__layers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; }
+.scribble__layers.scribble__ink--dark { mix-blend-mode: screen; }
+.scribble__layers canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
+.scribble__live { position: absolute; inset: 0; }
+.scribble__moving { display: none; }
+
 .scribble .selection { fill: none; stroke: var(--cyan); stroke-width: 1; stroke-dasharray: 4 4; }
+.scribble .eraser { fill: none; stroke: var(--white); stroke-width: 1; }
 .scribble .scrub { fill: none; stroke: var(--cyan); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; opacity: .7; }
 
 /* A sign is a button with no box: the drawing alone. */
@@ -49,42 +60,8 @@
 .scribble .icon svg { display: block; width: 100%; height: 100%; }
 .scribble .sign--delete { color: var(--red); transform: translate(-50%, -100%); }
 
-/* The circle of dots, around the finger held still: each a disc of its
- * color, the current one ringed. A free dot's color picker hides behind
- * it, so the picker opens there. */
-.scribble .dots { position: absolute; width: 0; height: 0; }
-.scribble .dots__place { position: absolute; display: block; transform: translate(-50%, -50%); }
-.scribble .dot {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.scribble .dot::before {
-  content: "";
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--pen-color);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--faint) 50%, transparent);
-}
-.scribble .dot.on::before { box-shadow: 0 0 0 3px var(--bg), 0 0 0 4.5px var(--muted); }
-.scribble .dots__picker {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
-}
+/* The rings, in screen pixels, over the ink. */
+.scribble .scribble__rings { pointer-events: none; }
 
 .scribble .setting {
   display: grid;

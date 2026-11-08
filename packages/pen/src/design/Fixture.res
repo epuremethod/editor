@@ -98,6 +98,24 @@ let traces = (pad: Pad.t, points: array<Ink.point>) => {
   points->Array.at(-1)->Option.forEach(last => pad.takes(Up(pointer(~id, ~kind=Touch, ~x=last.x, ~y=last.y))))
 }
 
+/** The pen goes down and stays still until the view's timer says it was
+ * held, then lifts when told to. */
+let penHolds = (pad: Pad.t, x, y, ~lifts) => {
+  pad.takes(Down(pointer(~id=pen, ~kind=Pen, ~x, ~y)))
+  pad.takes(Held(pen))
+  if lifts {
+    pad.takes(Up(pointer(~id=pen, ~kind=Pen, ~x, ~y)))
+  }
+}
+
+/** The pen moves from a point to another, and the timer comes while it is
+ * still down. */
+let penMovesThenHeld = (pad: Pad.t, (x0, y0), (x1, y1)) => {
+  pad.takes(Down(pointer(~id=pen, ~kind=Pen, ~x=x0, ~y=y0)))
+  pad.takes(Move(pointer(~id=pen, ~kind=Pen, ~x=x1, ~y=y1)))
+  pad.takes(Held(pen))
+}
+
 /** One finger goes down and stays still until the view's timer says it
  * was held, then lifts when told to. */
 let holds = (pad: Pad.t, x, y, ~lifts) => {
@@ -107,13 +125,4 @@ let holds = (pad: Pad.t, x, y, ~lifts) => {
   if lifts {
     pad.takes(Up(pointer(~id, ~kind=Touch, ~x, ~y)))
   }
-}
-
-/** One finger moves from a point to another, and the timer comes while it
- * is still down. */
-let movesThenHeld = (pad: Pad.t, (x0, y0), (x1, y1)) => {
-  let id = finger()
-  pad.takes(Down(pointer(~id, ~kind=Touch, ~x=x0, ~y=y0)))
-  pad.takes(Move(pointer(~id, ~kind=Touch, ~x=x1, ~y=y1)))
-  pad.takes(Held(id))
 }

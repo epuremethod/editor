@@ -1,7 +1,7 @@
 {
   "name": "@epure/pen",
   "version": "0.1.0-beta.1",
-  "description": "An ink surface for the iPad: the ink, the gestures and the settings, drawn as one SVG.",
+  "description": "An ink surface for the iPad: the ink on canvas, the gestures, the color rings, and a binary file of curves.",
   "files": [
     "src/domain",
     "src/view",
@@ -20,7 +20,8 @@
     "build": "rescript && vite build",
     "lab": "rescript && vite build --config vite.lab.mjs",
     "pretest": "rescript",
-    "test": "vitest run"
+    "test": "vitest run",
+    "demo": "rescript && vite build --config vite.demo.mjs"
   },
   "devDependencies": {
     "@epure/vitest": "2.1.0",

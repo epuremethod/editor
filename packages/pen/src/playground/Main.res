@@ -1,10 +1,16 @@
-// The playground's pad: a pad whose settings the playground keeps in the
-// browser's storage, its view, and the tools to look at it: the event log
-// and the recorder.
+// The playground's pad: a pad whose settings and drawing the playground keeps
+// in the browser's storage, its view, and the tools to look at it: the event
+// log, the recorder and the size of the saved file.
 
 open TiliaReact
 
-let key = "scribble.settings"
+let key = "scribble.pen-settings"
+
+let drawingKey = "scribble.drawing"
+let themeKey = "scribble.theme"
+
+/** The theme the Theme switch last chose: maia's light and dark themes. */
+let (theme, setsTheme) = Tilia.signal(Browser.stored(themeKey)->Option.getOr("light"))
 
 let pad = Pad.make(
   ~settings=?Browser.stored(key)->Option.flatMap(text =>
@@ -13,7 +19,39 @@ let pad = Pad.make(
     }
   ),
   ~onSettings=json => Browser.stores(key, JSON.stringify(json)),
+  ~onTheme=next => {
+    Browser.stores(themeKey, next)
+    setsTheme(next)
+  },
 )
+
+let (saved, says) = Tilia.signal("")
+
+/** Keeps the drawing in the browser's storage, as the file. */
+let saves = async () => {
+  let bytes = await File.encode(pad.strokes, pad.settings)
+  Browser.stores(drawingKey, File.toBase64(bytes))
+  let kib = Int.toFloat(bytes->File.byteCount) /. 1024.
+  says(`${pad.strokes->Array.length->Int.toString} strokes · ${kib->Float.toFixed(~digits=1)} KiB`)
+}
+
+switch Browser.stored(drawingKey) {
+| Some(text) if text != "" =>
+  try pad.loads(File.decode(File.ofBase64(text))) catch {
+  | _ => ()
+  }
+| _ => ()
+}
+
+/** A drawing saves itself a moment after each change of its strokes. */
+let () = {
+  let timer = ref(None)
+  let cancel: unit => unit = Tilia.watch(() => pad.strokes, _ => {
+    timer.contents->Option.forEach(clearTimeout)
+    timer := Some(setTimeout(() => saves()->ignore, 300))
+  })
+  ignore(cancel)
+}
 
 let number = Ink.number
 
@@ -33,6 +71,20 @@ module Events = {
           ->React.string}
         </pre>
       : React.null
+  )
+}
+
+/** The size of the saved file, and a blank page. */
+module Drawing = {
+  @react.component
+  let make = leaf(() =>
+    <div className="setting drawing">
+      <span> {React.string(saved.value)} </span>
+      <button className="word" onClick={_ => {
+        pad.clears()
+        saves()->ignore
+      }}> {React.string("blank")} </button>
+    </div>
   )
 }
 
@@ -86,19 +138,36 @@ module Record = {
   })
 }
 
-switch ReactDOM.querySelector("#root") {
-| Some(root) =>
-  ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(
+/** The recorder posts to the dev server, so the website has no use for it. */
+let dev: bool = %raw(`import.meta.env.DEV`)
+
+/** The page: the app sets maia's theme on the document, and the pen reads it. */
+module Page = {
+  @react.component
+  let make = leaf(() => {
+    let current = theme.value
+    React.useEffect1(() => {
+      Browser.setTheme(current == "dark" ? "midnight" : "paper")
+      None
+    }, [current])
     <ScribbleView
       pad
+      theme=current
       onEvent=Log.keeps
       onPoint=Recorder.keeps
-      tools={<>
-        <Events />
-        <Record />
-        <Shown />
-      </>}
-    />,
-  )
+      tools={dev
+        ? <>
+            <Events />
+            <Record />
+            <Drawing />
+            <Shown />
+          </>
+        : <Drawing />}
+    />
+  })
+}
+
+switch ReactDOM.querySelector("#root") {
+| Some(root) => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Page />)
 | None => ()
 }

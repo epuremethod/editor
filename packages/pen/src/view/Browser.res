@@ -8,6 +8,9 @@ type pointerEvent = {
   pressure: float,
   /** Milliseconds since the page loaded, when the event happened. */
   timeStamp: float,
+  /** The pen's tilt in radians, where the browser gives it. */
+  altitudeAngle?: float,
+  azimuthAngle?: float,
 }
 
 type rect = {left: float, top: float, width: float, height: float}
