@@ -15,6 +15,8 @@ var:
   imageToc: ""
   labCurrent: ""
   labToc: ""
+  penCurrent: ""
+  penToc: ""
   contents: |-
     <aside class="contents" aria-label="Contents">
       <a class="brand" href="./index.html">editor <span class="brand__edition">/ 1926</span></a>
@@ -24,6 +26,7 @@ var:
         <li><a href="./editor.html"{{indexCurrent}}>The editor</a>{{indexToc}}</li>
         <li><a href="./demo.html"{{demoCurrent}}>Demo</a>{{demoToc}}</li>
         <li><a href="./image.html"{{imageCurrent}}>Images</a>{{imageToc}}</li>
+        <li><a href="./pen.html"{{penCurrent}}>Pen</a>{{penToc}}</li>
         <li><a href="./lab.html"{{labCurrent}}>Ink lab</a>{{labToc}}</li>
       </ol>
       <footer class="contents__colophon">
@@ -121,6 +124,22 @@ build:
       pageBody: { file: pages/LAB.md, transform: docsMd }
       labToc: { file: pages/LAB.md, transform: docsToc }
       labCurrent: ' aria-current="page"'
+  - output: "{{output}}/pen.html"
+    input: "{{shell}}"
+    var:
+      title: Pen — Editor
+      running: Pen
+      pageBody: { file: pages/PEN.md, transform: docsMd }
+      penToc: { file: pages/PEN.md, transform: docsToc }
+      penCurrent: ' aria-current="page"'
+  - output: "{{output}}/lanes.js"
+    input: { copy: ../assets/lanes.js }
+  - output: "{{output}}/palettes.js"
+    input: { copy: ../assets/palettes.js }
+  - output: "{{output}}/references.js"
+    input: { copy: ../assets/references.js }
+  - output: "{{output}}/riley-red-dominance.jpg"
+    input: { copy: ../assets/riley-red-dominance.jpg }
   - output: "{{output}}/style.css"
     input: { copy: ../assets/style.css }
   - output: "{{output}}/demo.js"
