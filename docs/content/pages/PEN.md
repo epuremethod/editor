@@ -2,7 +2,19 @@
 
 This page proposes how the pen chooses its color and its width. Each
 proposal below is a prototype: try it with the mouse, a finger or the pen.
-Nothing here is built in `@epure/pen` yet.
+The inputs are built in `@epure/pen` on the branch `pen-scrub`, which is not merged.
+
+## Demo
+
+This is `@epure/pen` itself, with every input, palette and brush. Press the pen and hold it
+still to open the rings. A finger does not open them, because it is not precise enough to
+choose a color. The mouse counts as the pen. On the width cell, a vertical move sets the width and a horizontal
+move sets the transparency, each after 12 px. The drawing saves itself in this browser. The bar
+shows the size of its file.
+
+[**Open the demo**](./pen-demo/index.html) on a page of its own, or use it here.
+
+<iframe class="lab-frame" src="./pen-demo/index.html" title="pen demo" loading="lazy"></iframe>
 
 ## Lanes
 
@@ -159,17 +171,19 @@ Compass will have 36 palettes in six families. A palette has five colors and a
 symbol. The symbol helps a person who cannot see the color. Compass uses them in
 its first ring.
 
-The colors come from `docs/scripts/palette-search.mjs`. Each palette has a goal: bands
-of hue, a range of lightness and a range of strength. The search keeps its five colors
-as far apart as it can. The Teacher palette is fixed: its colors stay apart under
+The colors come from `docs/scripts/palette-extract.mjs`. The script reads the reference
+work of each palette and groups its pixels by color. A second pass groups only the vivid
+pixels, so a small bright area can count. The script then keeps the five groups that are
+far apart and strong in the work. All colors keeps the first ring from the search above.
+The Teacher palette is fixed: its colors stay apart under
 simulated color blindness, with a contrast of about 3:1. It has one row of colors
 for the light theme, and one for the dark theme. A Teacher stroke remembers its cell,
-so a drawing follows the theme. The Watercolor family draws at 45% opacity, and two
+so a drawing follows the theme of the person who reads it. Under Teacher, the first ring is the whole choice: a stroke past a color opens no next group. The Watercolor family draws at 45% opacity, and two
 strokes that overlap get deeper.
 
 Each palette except Teacher shows a reference: a work by a strong colorist of that
 subject. Each work links to its page. The works are in the public domain or under CC0, except
-the two by Bridget Riley, which are under copyright and shown here in homage. The colors of a palette do not come from its work yet.
+the two by Bridget Riley, which are under copyright and shown here in homage.
 
 Each card shows the first ring of its palette, then the group that the second stroke
 opens on each of its five colors. Click a card to see its work large, the details of
@@ -284,5 +298,265 @@ The text under a map scores it:
 A good rule has a long bar, many colors and few repeats in few strokes.
 
 <div class="compass-rules"></div>
+
+## Storage
+
+This section describes how the pen saves a drawing. `@epure/pen` reads and writes this
+format on the branch `pen-scrub`. lea does not save it yet.
+
+### Words
+
+| Word | Meaning |
+|---|---|
+| Stroke | One line, from the moment the pen touches to the moment it lifts |
+| Pen point | One position that the pen reports: its place, pressure and time. A stroke has about 52 of them. |
+| Fit | The step that replaces the pen points of a stroke with smooth curves |
+| Curve | One smooth piece of a stroke: a start, two control points and an end |
+| Control point | A point that pulls the curve toward it. The curve does not pass through it. |
+| Pad unit | The unit of place in a drawing. It does not change with the zoom. |
+| Ink | What gives a stroke its color: a cell, a color or a lane |
+| Brush | What turns the pen points into curves, and lays the ink along them |
+| Window | The number of pen points that the brush fits into curves at one time. The default is 12. |
+| Palette | Five colors with a name, such as Teacher or Sea |
+| Family | A group of six palettes, such as Nature |
+| Place | The position of a color in its palette, from 0 to 4 |
+| Cell | One palette and one place, such as "Teacher, place 2". In the rings above, a cell is also a shape that the finger touches. In this section, it always means the palette and the place. |
+| Lane | One of the six color positions of the first ring, with Ring and Fan. A lane keeps the last color chosen in it. A stroke that follows a lane changes when the lane gets a new color. |
+| Theme | Light or dark, as the person who reads the drawing has chosen |
+| Channel | An optional value at each curve end: pressure, time, altitude or azimuth |
+| Tagged part | A piece of the file that starts with a tag and its byte length, so an app can skip it |
+| Altitude and azimuth | The tilt of the pen: its angle from the page, and its direction around the point |
+| Band | A horizontal slice of the drawing, 2,000 pad units high |
+| Box | The smallest rectangle around a stroke |
+| Zone | A rectangle of the drawing that the app must draw again |
+| R-tree | An index of boxes. For a zone, it finds the boxes that touch it, and it does not look at every stroke. |
+| Deflate | A standard method of compression, which browsers can read |
+
+### What is kept
+
+The file keeps what the person saw. While the pen writes, the brush turns its points into
+curves, one window of points at a time. A curve finishes as soon as the three points after its
+window exist, because they give its end tangent. So the part not yet fitted, behind the
+pen, is at most 15 points long. A finished curve never changes. When the pen lifts,
+the brush makes the last curves from the points that remain. No step fits that stroke
+again, so a drawing stays as its author left it. The raw points of the pen exist only while
+the stroke is written.
+
+A later improvement of the fit changes new strokes only. Selection and erasing use
+points along the saved curves. An older file that holds raw points is fitted once, when
+it loads.
+
+### Size
+
+These numbers come from nine tries of a real topology course: 2,115 strokes and 110,548
+points of the pen. The longest proof has 490 strokes and 24,479 points.
+
+| Format | Bytes per pen point | All nine tries | Longest proof |
+|---|---|---|---|
+| JSON objects of raw points, as lea saves today | 67.2 | 7,256 KiB | 1,321 KiB |
+| JSON with curves in base64, pressure and time | 3.3 | 354 KiB | 81 KiB |
+| This format, pressure and time | 0.94 | 101 KiB | 22.3 KiB |
+| This format, time, no pressure | 0.85 | 91 KiB | 20.2 KiB |
+| This format, pressure, no time | 0.74 | 80 KiB | 17.6 KiB |
+| **This format, no time, no pressure** | **0.65** | **70 KiB** | **15.3 KiB** |
+
+The same longest proof as an image of 2120 by 2900 pixels:
+
+| Image | Size |
+|---|---|
+| WebP, quality 60 | 100 KiB |
+| WebP, lossless | 133 KiB |
+| WebP, quality 90 | 150 KiB |
+| PNG | 372 KiB |
+
+The format is about ten times smaller than WebP at quality 90, and it stays sharp at any
+zoom. A file of 20 MB would hold about 31 million points of the pen, or about 1,270 proofs
+as long as this one.
+
+### The file
+
+The file is binary. Every number is a variable-length integer: seven bits in each byte,
+and the top bit says that another byte follows. A signed number is stored in zigzag form,
+so a small negative number stays small.
+
+| Part | Content |
+|---|---|
+| Format number | It changes only for a change that an older app cannot skip |
+| Tagged parts | The number of parts, then each part: its tag, its byte length and its bytes |
+| Bands | Each band alone, compressed with raw deflate |
+
+| Tag | Part |
+|---|---|
+| 1 | The table of inks |
+| 2 | The table of brushes |
+| 3 | The table of widths |
+| 4 | The band table. For each band: its number, its lowest point, its stroke count and its byte length |
+
+An app skips a part with a tag that it does not know. It can read the band table and
+decompress only the bands that it shows.
+
+| Field of a stroke | Content |
+|---|---|
+| Order | The difference from the order number of the stroke before |
+| Ink | An index in the table of inks |
+| Brush | An index in the table of brushes |
+| Width | An index in the table of widths |
+| Flags | Straight pieces, paint area, single dot |
+| Box | Left, top, width and height, in whole pad units |
+| Count | The number of curves |
+| Length | The number of bytes of the curves and the channels |
+| Curve bytes | The number of bytes of the curves |
+| Curves | The start point, and then the curves |
+| Channels | The number of channels, then each channel: its id, its byte length and its values |
+
+The order number is also the identity of the stroke. It keeps the time order across
+bands, because crossing strokes and watercolor depend on that order. A deleted stroke
+leaves a gap: the other numbers do not change.
+
+A curve holds two control points and an end point. Each one is the difference from the
+point before it. Coordinates are in quarters of a pad unit, so a point moves by 0.125
+unit at most. The fit itself allows more than that.
+
+The curves hold only places. Every other value is a channel. A channel has one value at
+the start of the stroke and one at each curve end. The first value is whole, and each next
+value is the difference from the one before. There is about one curve for each 11 points of
+the pen. A stroke with no channel pays one byte, for the number of channels. An app skips a
+channel that it does not know, so it still draws the stroke.
+
+| Id | Channel | Unit | When it exists |
+|---|---|---|---|
+| 1 | Pressure | Hundredths | The stroke uses pressure |
+| 2 | Time | Milliseconds | The app turns it on, for example when a teacher records their voice while annotating a work |
+| 3 | Altitude | Hundredths of a radian | A brush asks for tilt |
+| 4 | Azimuth | Hundredths of a radian | A brush asks for tilt |
+
+Each channel costs about two bytes on each stroke, before compression, for its id and its
+byte length.
+
+- A **paint area** stores its outline as straight points, then its cuts: two points and
+  a width each.
+- An **erased part** of a stroke leaves separate strokes, each with its own curves.
+
+### Inks
+
+| Ink | Content | On another theme |
+|---|---|---|
+| Cell | A palette name, a place, and the light and dark colors of that place. The fallback is the light color. A Teacher color uses it. | The reader's theme chooses the light or the dark color |
+| Color | One color, such as `#272589ff`. Every other palette and the Compass use it. | Stays the same, so a dark color can disappear on a dark page |
+| Lane | The number of a lane, from 0 to 5, and its color when the file was saved. The two theme lanes hold a light and a dark color. Ring and Fan use it, while lanes exist. | The two theme lanes follow the reader's theme. The others stay the same. |
+
+A cell uses the name of the palette, because the order of the palettes can change.
+
+The table of inks holds the colors, so the file alone gives the same drawing on any app and
+any version. A later change to a palette changes only new strokes. A lane can recolor its
+strokes only while the drawing is open.
+
+Each entry starts with one fallback color. Then a tag and a byte length give its kind and
+its own data, and a plain color has no more data. An app that does not know a kind draws the
+fallback, so a new kind of ink never hides a stroke.
+
+A color is stored in sRGB as `#RRGGBBAA`, in four bytes. The pen makes its colors in OKLCH
+and fits them to sRGB, so eight bits for each channel are enough. On a grid of 51,600 colors
+of the pen, this moves a color by 0.0043 at most in Oklab, and by 0.001 on average. Two
+colors look different from about 0.02. A wide-gamut color is a new kind of entry: it adds its exact color after its fallback.
+
+### Brushes
+
+A brush has two jobs. It turns the pen points into curves, fitted or not, and it lays the
+ink along those curves. A brush that does not fit gives straight pieces, and a flag of the
+stroke says so. The file stores only curves and straight pieces, for every brush. A brush
+never stores data of its own, and a stroke cannot change its brush later.
+
+A stroke stores the index of its brush in the table of brushes. An entry of the table holds
+the id and the version of the brush, such as `pen@1` or `watercolor@1`, and its settings,
+such as an opacity of 0.45.
+
+The ink is drawn on canvas, so a brush can do more than a plain line: grain, texture or a
+wet edge. The curves do not change, and only the brush reads them. Watercolor is a brush
+in this format.
+
+- **Version.** A new look for a brush gets a new version. A stroke keeps the version it was
+  drawn with, so what the person saw is what stays.
+- **Chance.** A brush that uses chance takes its seed from the order number of the stroke.
+  So it draws the same stroke the same way each time.
+- **An unknown brush.** An app that does not know a brush draws the stroke with `pen@1`. The
+  stroke stays visible.
+
+The brush adds about one byte to each stroke, before compression.
+
+### Bands
+
+A band is 2,000 pad units high and holds the strokes that start in it. Its entry in the band
+table gives its lowest point, so the app knows when a stroke from a band above reaches the
+view. A long note loads only the bands that it shows. The points of a stroke stay in pen
+order, so the order by position applies to strokes, not to points.
+
+A move changes only the start point and the box of a stroke, because every other value is
+a difference.
+
+### Painting
+
+The cost of a pen move must not grow with the number of strokes. So the app paints in
+layers, from bottom to top:
+
+| Layer | Content | When it changes |
+|---|---|---|
+| Page | The paper, a PDF or a score. The app gives it. | Never, for the pen |
+| Finished canvas | Every finished stroke in the view and in a margin around it | Only in a zone, when strokes change |
+| Live group | The stroke under the pen, on two canvases | At each pen move |
+| Moving layer | The strokes of a selection that moves | Once, when the move starts |
+| SVG | The selection box and the rings | With the gesture |
+
+**The layers of ink are transparent,** so the page shows under them. The finished canvas,
+the live group and the moving layer are inside one wrapper. Only the wrapper uses
+`mix-blend-mode`: `multiply` on a light page and `screen` on a dark one. So black notes stay
+black under watercolor. The browser does one blend for all the ink, and a new line stays
+opaque and on top of the older ink.
+
+**While the pen writes,** the live group holds two canvases. One receives each finished
+curve once. The other holds the tail, at most 15 points, and it is cleared at each move.
+So a move draws only the tail. The group element carries the opacity of the brush, so a
+watercolor stroke stays even where it crosses itself. While a watercolor stroke is written,
+the group also blends with the ink under it, so it looks the same before and after the lift.
+
+**When the pen lifts,** the app draws the stroke once on the finished canvas and clears the
+live group. A new stroke is always on top of the others, so nothing below it redraws.
+
+**When strokes change,** by a delete, an undo or the end of a move, the app redraws a zone:
+
+1. An R-tree holds the box of each stroke, and finds the strokes that touch the zone.
+2. The app sorts them by order number.
+3. The app clips to the zone, clears it, and draws those strokes again.
+
+**A watercolor stroke** is drawn on a temporary layer the size of its own box inside the
+zone. The layer is then laid on the finished canvas at the opacity of the brush, with
+`multiply` on a light page and `screen` on a dark one. So two strokes that overlap get
+deeper.
+
+**A selection that moves** goes on its own transparent layer, and only that layer moves.
+The strokes leave the finished canvas when the move starts, and the app redraws their zone.
+When the finger lifts, the strokes return and the app redraws the zone they land on.
+
+**A pan** moves the finished canvas with a CSS transform and paints nothing, so it shows no
+blank area. The canvas is 1.5 times the view on each axis: a quarter of the view is ready on
+each side. When the view passes 75% of that margin, the app shifts the pixels back and paints
+the new strips. A guard reduces the margin if the canvas would pass 16.7 million pixels, the
+limit that iOS has had.
+**A zoom** scales the canvas during the gesture, and the app redraws the whole view at the
+end. **A change of theme** also redraws the whole view. Each decoded stroke keeps its
+`Path2D`, so a redraw does not decode it again.
+
+### What other products do
+
+| Product | What it stores |
+|---|---|
+| [PencilKit](https://developer.apple.com/documentation/pencilkit/pkstrokepoint-swift.struct.md) | Control points with time, size, opacity, force and tilt, in opaque binary |
+| [tldraw](https://tldraw.dev/sdk-features/draw-shape) | One start point and small deltas in base64, about [80% smaller](https://tldraw.dev/releases/v4.3.0) than JSON. A shape ends after 600 points. An [R-tree](https://tldraw.dev/sdk-features/performance) finds the shapes in view. |
+| [Excalidraw](https://docs.excalidraw.com/docs/codebase/json-schema) | JSON points and an array of pressures |
+| [Rnote](https://github.com/flxzt/rnote) | Gzipped JSON |
+| [InkML](https://www.w3.org/TR/InkML) | XML traces, a W3C standard |
+
+[Concepts](https://concepts.tophatch.com/en/media) says that its strokes are vectors. It
+does not publish its file format or the design of its engine.
 
 <script type="module" src="./lanes.js"></script>

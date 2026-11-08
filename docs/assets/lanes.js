@@ -467,7 +467,7 @@ function mount(root) {
     draw()
   }
 
-  const newStroke = points => ({points, slot: current, color: copy(inkColor()), own: design === "compass", cell: design === "compass" ? pickedCell : null, wash: design === "compass" && pickedWash, width, paint: tool === "paint", cuts: []})
+  const newStroke = points => ({points, slot: current, color: copy(inkColor()), own: design === "compass" && !!picked, cell: design === "compass" ? pickedCell : null, wash: design === "compass" && pickedWash, width, paint: tool === "paint", cuts: []})
 
   // A tap, or a touch that never moved: a dot needs two points apart to draw.
   const mark = points => (points.some(q => dist(q, points[0]) > 0) ? points : [points[0], {x: points[0].x + 0.01, y: points[0].y}])
@@ -718,7 +718,8 @@ function mount(root) {
       menu.stack = free(item) ? [first(menu.center, menu.lane, null)] : null
       if (item && item.hue !== undefined) {
         menu.stack = null
-        if (r > STROKE) {
+        // A Teacher color stays a cell, so each reader's theme gives its color.
+        if (r > STROKE && !PALETTES[paletteChoice[0]].palettes[paletteChoice[1]].dark) {
           menu.entered = {lane: menu.lane, at: p, compass: true}
           menu.stack = [{node: add(menu.center, scale(laneDir(menu.lane), HOP)), level: 1, pick: item.hue, color: colorsOf(paletteChoice)[item.hue]}]
           menu.value = compass(menu.stack, p)
@@ -1114,7 +1115,7 @@ function mount(root) {
   function lookOf(item) {
     const cell = (color, name) => ({name, fill: css(color), ink: inkOn(color)})
     if (item === "palette") return {name: PALETTES[paletteChoice[0]].palettes[paletteChoice[1]].symbol}
-    if (item.family !== undefined) return cell(PALETTES[item.family].palettes[0].colors[0], PALETTES[item.family].symbol)
+    if (item.family !== undefined) return cell(PALETTES[item.family].color, PALETTES[item.family].symbol)
     if (item.choice !== undefined) return cell(colorsOf(item.palette)[item.choice], "")
     if (isPaletteItem(item)) {
       const palette = PALETTES[item.palette[0]].palettes[item.palette[1]]
@@ -1294,7 +1295,7 @@ function mount(root) {
     if (SYMBOLS[name]) {
       const shape = new Path2D(SYMBOLS[name].d)
       if (SYMBOLS[name].line) g.stroke(shape)
-      else g.fill(shape)
+      else g.fill(shape, "evenodd")
     } else if (name === "color") {
       g.lineWidth = 3
       g.beginPath(); g.arc(0, 0, 6, 0, 2 * Math.PI); g.stroke()
@@ -1644,26 +1645,54 @@ function measure(rule, tiles) {
 // ── The palettes ────────────────────────────────────────────────────────────
 
 const SYMBOLS = {
-  dot: {d: "M0 -4a4 4 0 1 0 0.01 0"},
-  ring: {d: "M0 -6a6 6 0 1 0 0.01 0", line: true},
-  square: {d: "M-5 -5H5V5H-5Z"},
-  triangle: {d: "M0 -6.5L6 4.5H-6Z"},
-  line: {d: "M-7 3L7 -3", line: true},
-  stripes: {d: "M-6 -4H6M-6 0H6M-6 4H6", line: true},
-  wave: {d: "M-8 0C-5 -6 -3 -6 0 0S5 6 8 0", line: true},
-  drop: {d: "M0 -7C4 -2 5.5 0 5.5 2.5A5.5 5.5 0 0 1 -5.5 2.5C-5.5 0 -4 -2 0 -7Z"},
-  leaf: {d: "M-6 6C-7 -3 -1 -7 7 -7C7 1 3 7 -6 6Z"},
-  flower: {d: "M0 -2.6a3 3 0 1 1 2.5 1.8a3 3 0 1 1 -1 2.9a3 3 0 1 1 -3 0a3 3 0 1 1 -1 -2.9a3 3 0 1 1 2.5 -1.8Z"},
-  sun: {d: "M0 -3.5a3.5 3.5 0 1 0 0.01 0M0 -8V-6M0 6V8M-8 0H-6M6 0H8M-5.6 -5.6L-4.3 -4.3M4.3 4.3L5.6 5.6M-5.6 5.6L-4.3 4.3M4.3 -4.3L5.6 -5.6", line: true},
-  moon: {d: "M2 -7A7 7 0 1 0 7 3A5.5 5.5 0 0 1 2 -7Z"},
-  star: {d: "M0 -7L2 -2.2L7 -2L3.1 1.1L4.4 6L0 3.2L-4.4 6L-3.1 1.1L-7 -2L-2 -2.2Z"},
-  spiral: {d: "M0 0C1 -2 3 -1 3 1C3 4 -1 5 -3 3C-6 0 -4 -6 1 -6C6 -6 8 -1 7 3", line: true},
+  pencil: {d: "M4.5 -8L8 -4.5L-3 6.5L-8 8L-6.5 3ZM2 -5.5L5.5 -2L4.5 -1L1 -4.5Z"},
+  bulb: {d: "M0 -8C-3.6 -8 -5.5 -5.2 -5.5 -2.6C-5.5 .4 -3 1.6 -2.6 4H2.6C3 1.6 5.5 .4 5.5 -2.6C5.5 -5.2 3.6 -8 0 -8ZM-2.4 5H2.4V6.2H-2.4ZM-1.6 7H1.6V8H-1.6Z"},
+  leaf: {d: "M-7 7C-8.5 -2 -2 -8 8 -8C8 2 2 8.5 -7 7ZM-5.6 5L3.6 -4.4L4.4 -3.6L-4.8 5.8Z"},
+  skyline: {d: "M-8 8V1H-4V8ZM-3 8V-2H2V8ZM3 8V3H8V8ZM-1.4 -.4H.4V1.4H-1.4ZM-1.4 3H.4V4.8H-1.4ZM4 -8A3.6 3.6 0 1 0 7.6 -3.4A2.8 2.8 0 0 1 4 -8Z"},
+  fingerprint: {d: "M-6.5 3V-1A6.5 6.5 0 0 1 6.5 -1V4M-4 6.5V-1A4 4 0 0 1 4 -1V7M-1.5 8V-1A1.5 1.5 0 0 1 1.5 -1V5.5", line: true},
+  brush: {d: "M7.5 -8L1.5 -.5L-1 -2.5ZM-2.2 -2.2L1 .4C.8 3.5 -2.5 6 -8 7C-6 5 -6.5 2.5 -5 -.5C-4.2 -1.8 -3 -2.4 -2.2 -2.2ZM-5 -8C-3.4 -6 -2.8 -5.2 -2.8 -4.2A2.2 2.2 0 0 1 -7.2 -4.2C-7.2 -5.2 -6.6 -6 -5 -8Z"},
+  paints: {d: "M-1 -7.5C4 -8.5 8 -5 8 -.5C8 3 5 3.5 3.5 2.5C2 1.5 .5 2.5 1 4.5C1.5 6.5 -.5 7.5 -2.5 7.5C-6 7.5 -8 4 -8 0C-8 -4 -5 -6.8 -1 -7.5ZM-4 -3.9a1.4 1.4 0 1 0 .01 0ZM-.8 -6.2a1.4 1.4 0 1 0 .01 0ZM3.2 -5.2a1.4 1.4 0 1 0 .01 0ZM-5 .8a1.4 1.4 0 1 0 .01 0Z"},
+  cap: {d: "M0 -5.5L8 -2L0 1.5L-8 -2ZM-4.5 .2V4C-3 6 3 6 4.5 4V.2L0 2.2ZM7 -1.4H8V4H7Z"},
+  nib: {d: "M0 8L-4.5 -.5L-2 -8H2L4.5 -.5ZM-.5 -1H.5V5H-.5ZM0 -4.5a1.3 1.3 0 1 0 .01 0Z"},
+  marker: {d: "M3.5 -8L8 -3.5L-1 5.5L-5.5 1ZM-5 2.5L-1.5 6L-4.5 7L-7 6.5ZM0 7H8V8.5H0Z"},
+  crayon: {d: "M-3 -8H3V3L0 8L-3 3ZM-3 -4H3V-2.5H-3Z"},
+  shapes: {d: "M0 -8L3.2 -2.5H-3.2ZM-4 .3a3.2 3.2 0 1 0 .01 0ZM1 .5H7V6.5H1Z"},
+  bolt: {d: "M2 -8L-5 1H-.5L-2 8L5 -1.5H.5Z"},
+  spiral: {d: "M-1.2 0a1.2 1.2 0 0 1 2.4 0a2.4 2.4 0 0 1 -4.8 0a3.6 3.6 0 0 1 7.2 0a4.8 4.8 0 0 1 -9.6 0a6 6 0 0 1 12 0", line: true},
+  candy: {d: "M-4 0a4 3.6 0 1 0 8 0a4 3.6 0 1 0 -8 0ZM-8 -4L-4.6 0L-8 4ZM8 -4L4.6 0L8 4Z"},
+  burst: {d: "M0 -8L2 -4.2L6.3 -5.4L5 -1.4L8 1.4L3.9 2.6L3.4 7L0 4.5L-3.4 7L-3.9 2.6L-8 1.4L-5 -1.4L-6.3 -5.4L-2 -4.2Z"},
+  sun: {d: "M0 -3.6a3.6 3.6 0 1 0 .01 0ZM-1 -5L0 -8L1 -5ZM-1 5L0 8L1 5ZM5 -1L8 0L5 1ZM-5 -1L-8 0L-5 1ZM2.83 -4.24L5.66 -5.66L4.24 -2.83ZM-2.83 -4.24L-5.66 -5.66L-4.24 -2.83ZM2.83 4.24L5.66 5.66L4.24 2.83ZM-2.83 4.24L-5.66 5.66L-4.24 2.83Z"},
+  palm: {d: "M.2 8C.8 3 1 1 .8 -2L-.6 -2C-.6 1 -1.2 4 -1.8 8ZM-.2 -2.8C-4 -7 -7 -5.5 -8 -1C-5 -3.5 -3 -3.8 -.2 -2.8ZM.2 -2.8C4 -7 7 -5.5 8 -1C5 -3.5 3 -3.8 .2 -2.8ZM0 -3.5C-1.5 -6.5 -4 -8 -6.5 -7.5C-4 -6.5 -2 -5.5 0 -3.5ZM0 -3.5C1.5 -6.5 4 -8 6.5 -7.5C4 -6.5 2 -5.5 0 -3.5Z"},
+  pine: {d: "M0 -8L4 -3H2L5.5 1.5H3L7 6H1V8H-1V6H-7L-3 1.5H-5.5L-2 -3H-4Z"},
+  poppy: {d: "M-2 -7.5a3.5 3.5 0 1 0 .01 0ZM-2.5 -.8H-1.5V8H-2.5ZM.5 8C1 5 3 1.5 6 -1C4 3 3 5 3 8ZM-7 8C-7 5 -6 3 -5 1C-5 4 -4.5 6 -4 8Z"},
+  wave: {d: "M-8 7C-8 1 -3 -6 4 -7C7 -7.5 8 -5 7.5 -3C6.5 -5 4.5 -5 3 -3.5C1 -1.5 2 2 5 3L8 3.5V7Z"},
+  cactus: {d: "M-1.6 8V-6.5a1.6 1.6 0 0 1 3.2 0V8ZM-1.6 3H-5a1.6 1.6 0 0 1 -1.6 -1.6V-2a1.2 1.2 0 0 1 2.4 0V.6H-1.6ZM1.6 1H5a1.6 1.6 0 0 0 1.6 -1.6V-4a1.2 1.2 0 0 0 -2.4 0V-1.4H1.6Z"},
+  acorn: {d: "M-5.5 -2C-5.5 -5.5 5.5 -5.5 5.5 -2ZM-.6 -7.5H.6V-5H-.6ZM-4.5 -1H4.5C4.5 3 2 5.5 0 8C-2 5.5 -4.5 3 -4.5 -1Z"},
+  snowflake: {d: "M0 -8V8M-6.93 -4L6.93 4M-6.93 4L6.93 -4M-2 -7L0 -5L2 -7M-2 7L0 5L2 7M5.06 -5.23L4.33 -2.5L7.06 -1.77M7.06 1.77L4.33 2.5L5.06 5.23M-5.06 5.23L-4.33 2.5L-7.06 1.77M-7.06 -1.77L-4.33 -2.5L-5.06 -5.23", line: true},
+  umbrella: {d: "M-8 0C-8 -5 -4 -7.5 0 -7.5C4 -7.5 8 -5 8 0C6.5 -1.8 5 -1.8 4 0C3 -1.8 1.5 -1.8 0 0C-1.5 -1.8 -3 -1.8 -4 0C-5 -1.8 -6.5 -1.8 -8 0ZM-.7 .4H.7V5.6A1 1 0 0 0 2.7 5.6V5H4.1V5.6A2.4 2.4 0 0 1 -.7 5.6Z"},
+  bricks: {d: "M-8 -7.5H-1V-3.5H-8ZM1 -7.5H8V-3.5H1ZM-8 -2.5H-5V1.5H-8ZM-4 -2.5H4V1.5H-4ZM5 -2.5H8V1.5H5ZM-8 2.5H-1V6.5H-8ZM1 2.5H8V6.5H1Z"},
+  rain: {d: "M-4.5 1.5A3.3 3.3 0 0 1 -5 -5A5 5 0 0 1 3.5 -5.7A3.2 3.2 0 0 1 4.7 1.5ZM-4.5 3.5L-3 3.5L-4.5 8L-6 8ZM0 3.5L1.5 3.5L0 8L-1.5 8ZM4.5 3.5L6 3.5L4.5 8L3 8Z"},
+  moon: {d: "M2 -7A7 7 0 1 0 7 3A5.5 5.5 0 0 1 2 -7ZM5.5 -7.5L6.4 -5.4L8.5 -4.5L6.4 -3.6L5.5 -1.5L4.6 -3.6L2.5 -4.5L4.6 -5.4Z"},
+  bat: {d: "M0 -2L-1.2 -4.2L-1.8 -2C-3 -3.5 -6 -4.5 -8 -2.5C-6.5 -2 -6.5 0 -6 1.5C-5 0 -3.5 0 -3 2C-2 .5 -1 .5 0 3C1 .5 2 .5 3 2C3.5 0 5 0 6 1.5C6.5 0 6.5 -2 8 -2.5C6 -4.5 3 -3.5 1.8 -2L1.2 -4.2Z"},
+  lamp: {d: "M-3.5 -5L-1.5 -8H1.5L3.5 -5ZM-.6 -4.4H.6V7H-.6ZM-2.5 7H2.5V8.2H-2.5ZM-7 -6.5L-5 -6L-7 -5.5ZM7 -6.5L5 -6L7 -5.5Z"},
+  camera: {d: "M-8 -3.5H-3.5L-2 -6H2L3.5 -3.5H8V6H-8ZM0 -2a3 3 0 1 0 .01 0Z"},
+  wheat: {d: "M-.5 -7.5H.5V8H-.5ZM-1.2 -6C-4.5 -5 -5 -3 -5 -1C-2.5 -1.5 -1.5 -3.5 -1.2 -6ZM1.2 -6C4.5 -5 5 -3 5 -1C2.5 -1.5 1.5 -3.5 1.2 -6ZM-1.2 -1.5C-4.5 -.5 -5 1.5 -5 3.5C-2.5 3 -1.5 1 -1.2 -1.5ZM1.2 -1.5C4.5 -.5 5 1.5 5 3.5C2.5 3 1.5 1 1.2 -1.5ZM-1.2 3C-4.5 4 -5 6 -5 8C-2.5 7.5 -1.5 5.5 -1.2 3ZM1.2 3C4.5 4 5 6 5 8C2.5 7.5 1.5 5.5 1.2 3Z"},
+  amphora: {d: "M-2 -8H2V-6.5H1.5V-5C4 -4 6 -2 6 1C6 4.5 3 7 2 8H-2C-3 7 -6 4.5 -6 1C-6 -2 -4 -4 -1.5 -5V-6.5H-2Z"},
+  graces: {d: "M-5 -7a2 2 0 1 0 .01 0ZM0 -8a2 2 0 1 0 .01 0ZM5 -7a2 2 0 1 0 .01 0ZM-7.6 8C-7.8 3 -7.6 -1.8 -5 -2.2C-3.4 -2 -2.7 -.8 -2.6 1L-3.4 8ZM-2.2 8L-1.8 -2C-1.8 -3.2 1.8 -3.2 1.8 -2L2.2 8ZM7.6 8C7.8 3 7.6 -1.8 5 -2.2C3.4 -2 2.7 -.8 2.6 1L3.4 8Z"},
+  openhand: {d: "M-5.2 -4.1a.9 .9 0 0 1 1.8 0V0H-5.2ZM-3 -6.1a.9 .9 0 0 1 1.8 0V0H-3ZM-.8 -5.9a.9 .9 0 0 1 1.8 0V0H-.8ZM1.4 -4.6a.9 .9 0 0 1 1.8 0V0H1.4ZM-5.2 .4H3.2V5C3.2 7 1.5 8 -1 8C-3.5 8 -5.2 7 -5.2 5ZM3.6 1.2L6.5 -1.6C7.5 -2.5 8.8 -1.2 7.9 -.2L3.6 4.4Z"},
+  scroll: {d: "M-5 -7H6.5C7.5 -7 8 -6 8 -5C8 -4.2 7.5 -3.5 6.5 -3.5H5.5V5C5.5 7 4.5 8 3 8H-6C-7 8 -8 7 -8 5.5C-8 4.5 -7.2 4 -6.5 4H-5ZM-3 -4H3V-3H-3ZM-3 -1H3V0H-3ZM-3 2H2V3H-3Z"},
+  tulip: {d: "M-5 -7L-2.5 -4.5L0 -8L2.5 -4.5L5 -7V-1C5 1.5 2.5 3 0 3C-2.5 3 -5 1.5 -5 -1ZM-.5 3.5H.5V8H-.5ZM-1 8C-5 7.5 -6 5 -6 3C-3.5 3.5 -1.5 5 -1 8ZM1 8C5 7.5 6 5 6 3C3.5 3.5 1.5 5 1 8Z"},
+  sprout: {d: "M-5 2H5L3.5 8H-3.5ZM-.5 -2H.5V1.7H-.5ZM-.7 -2.5C-1 -5.5 -4 -7.5 -8 -7.5C-8 -4 -5.2 -2.2 -.7 -2.5ZM.7 -2.5C1 -5.5 4 -7.5 8 -7.5C8 -4 5.2 -2.2 .7 -2.5Z"},
+  boat: {d: "M-1 -8V2H-7ZM1 -5V2H6ZM-8 3.5H8L5 7.5H-5Z"},
+  sunset: {d: "M-4.5 1A4.5 4.5 0 0 1 4.5 1ZM-.8 -4.8L0 -7.5L.8 -4.8ZM-4.4 -3.2L-6.8 -5L-5.4 -2.3ZM4.4 -3.2L6.8 -5L5.4 -2.3ZM-8 2.5H8V3.7H-8ZM-4 5.2H4V6.2H-4Z"},
+  cloud: {d: "M-4.5 4.5A3.3 3.3 0 0 1 -5 -2A5 5 0 0 1 3.5 -2.7A3.2 3.2 0 0 1 4.7 4.5Z"},
+  drop: {d: "M0 -8C4 -3 5.5 -1 5.5 1.5A5.5 5.5 0 0 1 -5.5 1.5C-5.5 -1 -4 -3 0 -8Z"},
 }
 
 const inkOn = color => (color.l > 0.62 ? "#000" : "#fff")
 function symbolCell(color, symbol) {
   const shape = SYMBOLS[symbol], ink = inkOn(color)
-  const paint = shape.line ? `fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"` : `fill="${ink}"`
+  const paint = shape.line ? `fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"` : `fill="${ink}" fill-rule="evenodd"`
   return `<svg viewBox="-19 -17 38 34" width="38" height="34"><polygon points="${hexPoints(0, 0, 18)}" fill="${css(color)}"/><path d="${shape.d}" ${paint}/></svg>`
 }
 const COLOR_PLACES = [0, 4, 5, 6, 7]    // the lanes of the five colors of a first ring
@@ -1681,7 +1710,7 @@ function firstRingPicture(palette, colors, transparent, size) {
   const place = lane => { const d = laneDir(lane); return `${(d.x * WEDGE_MID).toFixed(2)} ${(d.y * WEDGE_MID).toFixed(2)}` }
   const wedges = colors.map((color, i) => `<path d="${wedgePath(COLOR_PLACES[i])}" fill="${css(color)}"${transparent ? ' fill-opacity="0.45"' : ""}><title>${valueText(color)}</title></path>`).join("")
   const shape = SYMBOLS[palette.symbol]
-  const paint = shape.line ? 'fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"' : 'fill="#000"'
+  const paint = shape.line ? 'fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"' : 'fill="#000" fill-rule="evenodd"'
   const tools = `<path d="${wedgePath(1)}" fill="${PALE}"/><path transform="translate(${place(1)})" d="${shape.d}" ${paint}/>`
     + `<path d="${wedgePath(2)}" fill="${PALE}"/><path transform="translate(${place(2)})" d="M-6 0H6" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>`
     + `<path d="${wedgePath(3)}" fill="${PALE}"/><g transform="translate(${place(3)})" fill="#000"><circle cx="-5" r="1.6"/><circle r="1.6"/><circle cx="5" r="1.6"/></g>`
@@ -1723,7 +1752,7 @@ function mountPalettes(root) {
     const credit = work ? `<span class="palettes__credit">${work.artist}, ${work.work}</span>` : ""
     return `<article class="palettes__card" role="button" tabindex="0" data-family="${f}" data-palette="${p}"><div class="palettes__art">${art}</div><div class="palettes__body"><header>${symbolCell(palette.colors[0], palette.symbol)}<span>${palette.name}</span></header>${ringsOf(palette, palette.colors, family.transparent)}${palette.dark ? ringsOf(palette, palette.dark, false, "#17171a") : ""}${credit}</div></article>`
   }
-  root.innerHTML = PALETTES.map((family, f) => `<section class="palettes__family"><h3>${symbolCell(family.palettes[0].colors[0], family.symbol)}${family.name}</h3><div class="palettes__grid">${family.palettes.map((palette, p) => card(family, f, palette, p)).join("")}</div></section>`).join("") + `<dialog class="palettes__dialog"></dialog>`
+  root.innerHTML = PALETTES.map((family, f) => `<section class="palettes__family"><h3>${symbolCell(family.color, family.symbol)}${family.name}</h3><div class="palettes__grid">${family.palettes.map((palette, p) => card(family, f, palette, p)).join("")}</div></section>`).join("") + `<dialog class="palettes__dialog"></dialog>`
   const dialog = root.querySelector("dialog")
   const all = PALETTES.flatMap((family, f) => family.palettes.map((_, p) => [f, p]))
   let shown_at = 0
