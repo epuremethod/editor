@@ -106,6 +106,7 @@ build:
       calloutOps: { value: callout, transform: operations }
       codeOps: { value: code, transform: operations }
       tableOps: { value: table, transform: operations }
+      fileOps: { value: ../storage/Page, transform: operations }
       pageBody: { file: pages/OPERATIONS.md, transform: docsMd }
       operationsToc: { file: pages/OPERATIONS.md, transform: docsToc }
       operationsCurrent: ' aria-current="page"'

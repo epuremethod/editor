@@ -451,6 +451,20 @@ body {
   color: var(--grey);
 }
 
+/* A file on a card: one row for each line, as the file has them. */
+
+.op__file { font-family: var(--mono); font-size: 0.85em; line-height: 1.5; }
+
+.op__line { display: block; min-height: 1.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.op__line--changed { background: #ffe9e4; }
+
+.op__end { color: var(--grey); font-size: 0.85em; }
+
+.op__opaque { display: grid; gap: 0.3rem; }
+
+.prose .op__same { margin: 0; color: var(--grey); }
+
 /* The tree of blocks: a black square holds each id, the text runs beside
    it on a rule, and the caret is a red stroke. */
 

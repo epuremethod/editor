@@ -1,31 +1,33 @@
-::: plan Plan block
-1. [x] **A code span that holds a backtick**
-2. [x] **Line becomes Block, with a tag**
-3. [x] **A section editor with a prefix**
-4. [x] **Commit, and tell minidoc and maia the hash** 16900d9
-5. [x] **Callouts: intention, notation, drawing, fixture, technical, steps**
-6. [x] **Callouts: model and notation**
-7. [x] **Callouts: edits**
-8. [x] **Callouts: view**
-   - [x] Browser: the separator counts as one character
-   - [x] View: the frame, the label and its kinds, the byline, Tab
-   - [x] Dev page: kinds and a plain frame
-   - [x] Browser run: tab, shiftTab, input in a field
-   - [x] Chrome passes (201, 32 skipped)
-9. [x] **Callouts: docs**
-   - [x] operations.mjs draws callout cards; a Callout section on the Operations page
-   - [x] EDITOR.md and DECISIONS.md
-10. [x] **Callouts: commit, and tell minidoc the hash** 41320d8
-11. [x] **Callouts: test in minidoc** tested
-12. [/] **Code blocks** waiting
-   - [x] The form, its language and its fence on the port
-   - [x] The notation reads and writes a fence
-   - [x] The shortcut, new lines, and the way out
-   - [x] Tab, the language field, and the edges
-   - [x] A code block in a callout
-   - [x] The view: the frame, the language, the lines
-   - [x] Docs: cards from the model, EDITOR.md, DECISIONS.md
-   - [ ] Commit, and tell minidoc the hash and the port format
+::: plan Markdown, then tasks
+1. [x] **Move the file flow into the editor**
+   - [x] Read a file into a section
+   - [x] Keep every other block opaque
+   - [x] Write the file back, with the same bytes when nobody edited it
+   - [x] Make minidoc use the core's page and draw tables
+   - [x] Update the Markdown page and the Editor page
+2. [ ] **Tasks in the core**
+   - [ ] Read and write a task as a GitHub task
+   - [ ] Add the act that ticks a task, and its shortcut
+   - [ ] Draw the box that a click ticks
+3. [ ] **Edit the frontmatter**
+   - [ ] Add the small helper in the editor that reads and writes it
+   - [ ] Let a person edit it in minidoc's page editor
+4. [ ] **maia uses the core**
+   - [ ] Read maia's notes with the core's page
+   - [ ] Read the plan through minidoc's blocks
+5. [/] **Fix the pen freeze** waiting for a report
+   - [x] Check the gestures, the timers and the save
+   - [x] Add the Frozen word to the board in lea
+   - [ ] Measure a freeze on the iPad
+   - [ ] Remove the cause
+   - [ ] Remove the Frozen word
+6. [ ] **Update the lea app**
+   - [ ] Convert the tries written since the migration
+   - [ ] Make Wire carry the new file
+   - [ ] Save and load the new file in lea
+   - [ ] Give the theme of lea to the pen
+   - [ ] Remove the path that refits raw points
+   - [ ] Test the blend over a PDF on the iPad
 :::
 
 # Todo

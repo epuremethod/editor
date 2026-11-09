@@ -816,3 +816,27 @@ of a paragraph such as `|X| = 3`, and Backspace gives it back.
 Costs: a new column rewrites every row, so it can conflict with an edit of a
 row on the other side, and two columns added on two sides leave rows of other
 lengths, which a read pads or cuts. Undo across a table waits for undo.
+
+## 2026-11-09 — The core reads a file with a small reader
+
+`Editor.Page` turns a markdown file into one section and back. Its reader gives
+each line a shape and knows a short list of shapes: a paragraph, a title of
+level 1 to 3, a `- ` item, a fence, a callout and a table. Other lines stay
+opaque, as an atom of format `markdown` that holds their exact source. A host
+names its own blocks through `~opaque`, which receives a block's opening line.
+
+Refused: the full CommonMark block rules, which cost several hundred lines for
+cases the editor does not hold. markdown-it passed in by the host, because the
+core depends on nothing and could not test the cut alone. A list of words for
+`~opaque`, because `note` is a language after a fence and a kind after three
+colons.
+
+An edited paragraph keeps its line breaks after the same words, in place of the
+wrap at 76 columns that the Markdown page first proposed, so a diff shows only
+the words that changed. The rule "a source that minidoc refuses is not written"
+stays in minidoc: the core stores what the host gives.
+
+Costs: the site renders with markdown-it, so the editor can cut a rare block in
+another place than the site does. A paragraph with a line of an unknown shape
+directly under it is opaque as a whole. A file with Windows line ends keeps them
+in unedited blocks only.

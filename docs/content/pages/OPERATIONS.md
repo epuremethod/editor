@@ -364,3 +364,19 @@ is empty, or else its row when the row is empty. The header stays. A delete
 over a range clears the text and keeps the grid.
 
 {{tableOps}}
+
+## File
+
+A host reads a markdown file into a section, and writes the section back into
+the file. The cards of this group come from
+`packages/editor/src/design/storage/Page.yaml`.
+
+A card shows the file beside the blocks the editor holds. A block is its row on
+the port, drawn as the editor draws it. Lines that the reader does not know are
+one opaque atom, with their exact source. A file with no edit writes back the
+same bytes.
+
+A card with an edit shows the file beside the file written after the edit. The
+written lines that the first file does not hold have a color.
+
+{{fileOps}}

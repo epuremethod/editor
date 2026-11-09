@@ -776,7 +776,7 @@ examples:
       ¦= Example ¦= Compact ¦
       ¦ The circle| ¦ yes ¦
 
-  - scenario: backspace in an empty row removes it and goes to the cell above
+  - scenario: backspace in the last cell of an empty row removes it and goes to the end of the row above
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes ¦
@@ -805,6 +805,26 @@ examples:
     when: backspace
     after: |
       ¦= Example ¦= Compact| ¦
+
+  - scenario: backspace in the first cell of the only row, empty, goes to the end of the header
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ | ¦  ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact| ¦
+
+  - scenario: backspace in the first cell of an empty row goes to the end of the row above
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ | ¦  ¦
+      ¦ The real line ¦ no ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      ¦ The real line ¦ no ¦
 
   - scenario: backspace in an empty row of an empty column removes the column first
     before: |

@@ -1,0 +1,920 @@
+feature: Page
+background:
+  given: a file read into a section
+examples:
+  - scenario: a file with no edit writes back the same bytes
+    file: |
+      ---
+      title: Compactness
+      refs: [open sets]
+      ---
+
+      A space is compact when every open cover
+      has a finite subcover.
+
+
+      ### Examples
+
+      - The circle is compact,
+        as a closed bounded set.
+      - The real line is not.
+
+      | Space | Compact |
+      |---|:-:|
+      | The circle   | yes |
+
+      ```python
+      def is_open(U, tau):
+
+        return U in tau
+      ```
+
+      ::: note "Anna" 2026-11-07
+      Every closed subset of a compact space
+      is compact.
+      :::
+
+      > A quote from the course.
+
+  - scenario: a frontmatter is not a block
+    file: |
+      ---
+      title: Open sets
+      ---
+
+      The empty set is open.
+    blocks:
+      - The empty set is open.
+
+  - scenario: blank lines after the last block stay
+    file: "The empty set is open.\n\n\n"
+
+  - scenario: a file with no line break at its end keeps none
+    file: The empty set is open.
+
+  - scenario: a file with Windows line ends writes back the same bytes
+    file: "The empty set is open.\r\n\r\n- X is open.\r\n"
+    blocks:
+      - The empty set is open.
+      - "- X is open."
+
+  - scenario: an empty file has no block
+    file: ""
+    blocks: []
+
+  - scenario: a paragraph over several lines is one block
+    file: |
+      A topology on a set X is a collection
+      of subsets called open sets.
+    blocks:
+      - A topology on a set X is a collection of subsets called open sets.
+
+  - scenario: a blank line ends a paragraph
+    file: |
+      The empty set is open.
+
+      X itself is open.
+    blocks:
+      - The empty set is open.
+      - X itself is open.
+
+  - scenario: a title is a block at each of three levels
+    file: |
+      # Topology
+
+      ## Open sets
+
+      ### The open ball
+    blocks:
+      - "# Topology"
+      - "## Open sets"
+      - "### The open ball"
+
+  - scenario: a title directly above a paragraph is its own block
+    file: |
+      ## Compactness
+      Every open cover has a finite subcover.
+    blocks:
+      - "## Compactness"
+      - Every open cover has a finite subcover.
+
+  - scenario: a title directly under a paragraph is its own block
+    file: |
+      Every open cover has a finite subcover.
+      ## Continuity
+    blocks:
+      - Every open cover has a finite subcover.
+      - "## Continuity"
+
+  - scenario: an item is a block
+    file: |
+      - X is open.
+    blocks:
+      - "- X is open."
+
+  - scenario: an indented line under an item belongs to the item
+    file: |
+      - A union of open sets
+        is open.
+    blocks:
+      - "- A union of open sets is open."
+
+  - scenario: a line with no indent under an item belongs to the item
+    file: |
+      - A union of open sets
+      is open.
+    blocks:
+      - "- A union of open sets is open."
+
+  - scenario: each item of a list is its own block
+    file: |
+      - The empty set is open.
+      - X is open.
+    blocks:
+      - "- The empty set is open."
+      - "- X is open."
+
+  - scenario: an item directly under a paragraph starts a list
+    file: |
+      Two sets are always open:
+      - The empty set.
+      - X itself.
+    blocks:
+      - "Two sets are always open:"
+      - "- The empty set."
+      - "- X itself."
+
+  - scenario: items with a blank line between them stay as they were
+    file: |
+      - The empty set is open.
+
+      - X is open.
+    blocks:
+      - "- The empty set is open."
+      - "- X is open."
+
+  - scenario: a fence is one block with its blank lines
+    file: |
+      ```python
+      def is_open(U, tau):
+
+        return U in tau
+      ```
+    blocks:
+      - |-
+        ```python
+        def is_open(U, tau):
+
+          return U in tau
+        ```
+
+  - scenario: a fence directly under a paragraph starts a code block
+    file: |
+      A program tests a finite cover:
+      ```python
+      finite(cover)
+      ```
+    blocks:
+      - "A program tests a finite cover:"
+      - |-
+        ```python
+        finite(cover)
+        ```
+
+  - scenario: a fence keeps its character and its length
+    file: |
+      ~~~~python
+      finite(cover)
+      ~~~~
+    blocks:
+      - |-
+        ~~~~python
+        finite(cover)
+        ~~~~
+
+  - scenario: a callout is a start and the blocks in it
+    file: |
+      ::: note "Anna" 2026-11-07
+      Every closed subset of a compact space
+      is compact.
+
+      - The circle is compact.
+
+      ### A corollary
+      :::
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - "> Every closed subset of a compact space is compact."
+      - "> - The circle is compact."
+      - "> ### A corollary"
+
+  - scenario: a callout holds a code block
+    file: |
+      ::: note
+      Test a finite cover:
+
+      ```python
+      finite(cover)
+
+      closed(cover)
+      ```
+      :::
+    blocks:
+      - "::: note"
+      - "> Test a finite cover:"
+      - |-
+        > ```python
+        > finite(cover)
+        >
+        > closed(cover)
+        > ```
+
+  - scenario: a callout holds a table
+    file: |
+      ::: note
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      :::
+    blocks:
+      - "::: note"
+      - |-
+        > | Space | Compact |
+        > | --- | --- |
+      - "> | The circle | yes |"
+
+  - scenario: a table is a header block and one block for each row
+    file: |
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+    blocks:
+      - |-
+        | Space | Compact |
+        | --- | --- |
+      - "| The circle | yes |"
+      - "| The real line | no |"
+
+  - scenario: a table directly under a paragraph starts at its header
+    file: |
+      Some spaces are compact:
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+    blocks:
+      - "Some spaces are compact:"
+      - |-
+        | Space | Compact |
+        | --- | --- |
+      - "| The circle | yes |"
+
+  - scenario: a table with other spacing reads in its one form
+    file: |
+      | Space  |Compact|
+      |---|:-:|
+      | The circle   | yes |
+    blocks:
+      - |-
+        | Space | Compact |
+        | --- | :---: |
+      - "| The circle | yes |"
+
+  - scenario: a line of bars with no delimiter under it is a paragraph
+    file: |
+      | Open set | Closed set |
+    blocks:
+      - "\\| Open set | Closed set |"
+
+  - scenario: a table with no outer bars is opaque
+    file: |
+      Space | Compact
+      --- | ---
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          Space | Compact
+          --- | ---
+
+  - scenario: a line with no bar directly under a table makes the lines opaque
+    file: |
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      The real line is not compact.
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          | Space | Compact |
+          | --- | --- |
+          | The circle | yes |
+          The real line is not compact.
+
+  - scenario: a quote is opaque
+    file: |
+      > Every open cover
+      > has a finite subcover.
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          > Every open cover
+          > has a finite subcover.
+
+  - scenario: a numbered list is opaque
+    file: |
+      1. The empty set is open.
+      2. X is open.
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          1. The empty set is open.
+          2. X is open.
+
+  - scenario: a nested list is one opaque block
+    file: |
+      - Open sets
+        - The open ball
+      - Closed sets
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          - Open sets
+            - The open ball
+          - Closed sets
+
+  - scenario: a list with a second paragraph in an item is one opaque block
+    file: |
+      - A union of open sets is open.
+
+        The union can be infinite.
+      - X is open.
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          - A union of open sets is open.
+
+            The union can be infinite.
+          - X is open.
+
+  - scenario: a list with another marker is opaque
+    file: |
+      * The empty set is open.
+      * X is open.
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          * The empty set is open.
+          * X is open.
+
+  - scenario: a title of level four is opaque
+    file: |
+      #### The open ball
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: markdown, value: "#### The open ball"}
+
+  - scenario: a title with spaces before it is opaque
+    file: "   # Compactness\n"
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: markdown, value: "   # Compactness"}
+
+  - scenario: a title with a line of equals under it is opaque
+    file: |
+      Compactness
+      ===
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          Compactness
+          ===
+
+  - scenario: a line of dashes is opaque
+    file: |
+      The empty set is open.
+
+      ---
+
+      X is open.
+    blocks:
+      - The empty set is open.
+      - ":: {{a1}}"
+      - X is open.
+    atoms:
+      a1: {format: markdown, value: "---"}
+
+  - scenario: an indented block is opaque
+    file: |
+      The cover is finite:
+
+          finite(cover)
+    blocks:
+      - "The cover is finite:"
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: markdown, value: "    finite(cover)"}
+
+  - scenario: an HTML comment is one opaque block across its blank lines
+    file: |
+      <!-- A proof to finish.
+
+      The cover is finite. -->
+
+      X is open.
+    blocks:
+      - ":: {{a1}}"
+      - X is open.
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          <!-- A proof to finish.
+
+          The cover is finite. -->
+
+  - scenario: a LaTeX block is opaque
+    file: |
+      $$
+      \emptyset \in \tau
+      $$
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          $$
+          \emptyset \in \tau
+          $$
+
+  - scenario: a link definition is opaque
+    file: |
+      [compact]: /compactness
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: markdown, value: "[compact]: /compactness"}
+
+  - scenario: a paragraph with a quote line directly under it is one opaque block
+    file: |
+      Every open cover has a finite subcover.
+      > A quote from the course.
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          Every open cover has a finite subcover.
+          > A quote from the course.
+
+  - scenario: a fence with no close is opaque to the end of the file
+    file: |
+      ```python
+      finite(cover)
+
+      closed(cover)
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          ```python
+          finite(cover)
+
+          closed(cover)
+
+  - scenario: a callout with no close is opaque to the end of the file
+    file: |
+      ::: note
+      Every open cover has a finite subcover.
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          ::: note
+          Every open cover has a finite subcover.
+
+  - scenario: a callout that holds an opaque block is one opaque block
+    file: |
+      ::: note
+      1. The empty set is open.
+      :::
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          ::: note
+          1. The empty set is open.
+          :::
+
+  - scenario: a callout with more than three colons is one opaque block
+    file: |
+      :::: note
+      Every open cover has a finite subcover.
+      ::::
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          :::: note
+          Every open cover has a finite subcover.
+          ::::
+
+  - scenario: a fence that a host names is a block of that host
+    own: [schema]
+    file: |
+      ```schema
+      Section compactness
+      ```
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: schema
+        value: |-
+          ```schema
+          Section compactness
+          ```
+
+  - scenario: a colon block that a host names is a block of that host
+    own: [plan]
+    file: |
+      ::: plan
+      1. [ ] Prove that the circle is compact
+      :::
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: plan
+        value: |-
+          ::: plan
+          1. [ ] Prove that the circle is compact
+          :::
+
+  - scenario: a callout that holds a block of a host is one opaque block
+    own: [schema]
+    file: |
+      ::: note
+      ```schema
+      Section compactness
+      ```
+      :::
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          ::: note
+          ```schema
+          Section compactness
+          ```
+          :::
+
+  - scenario: double braces in a file stay text
+    file: |
+      The tab reads {{title}}, from the
+      course.
+    blocks:
+      - "The tab reads \\{{title}}, from the course."
+    edits:
+      - replace: the course
+        with: the page
+    written: |
+      The tab reads {{title}}, from the
+      page.
+
+  - scenario: double braces in a code span stay as written
+    file: |
+      Write `{{x}}` for a set.
+    blocks:
+      - "Write `{{x}}` for a set."
+
+  - scenario: a word changed in a paragraph keeps the line breaks after the same words
+    file: |
+      A space is compact when every open cover
+      has a finite subcover.
+
+      The circle is compact,
+      as a closed bounded set.
+    edits:
+      - replace: every open cover
+        with: each open cover
+    written: |
+      A space is compact when each open cover
+      has a finite subcover.
+
+      The circle is compact,
+      as a closed bounded set.
+
+  - scenario: a word that would start another block does not start a line
+    file: |
+      The set X
+      is open.
+    edits:
+      - replace: is open.
+        with: "- an open set."
+    written: |
+      The set X - an open set.
+
+  - scenario: a code span that holds a backtick keeps its fence when another word is edited
+    file: |
+      Write ``{{`x`}}`` for a set. When the
+      cover is finite, the set is compact.
+    edits:
+      - replace: When the
+        with: Each time the
+    written: |
+      Write ``{{`x`}}`` for a set. Each time the
+      cover is finite, the set is compact.
+
+  - scenario: an edited item keeps its marker and its indent
+    file: |
+      - A union of open sets
+        is open.
+      - X is open.
+    edits:
+      - replace: A union
+        with: Any union
+    written: |
+      - Any union of open sets
+        is open.
+      - X is open.
+
+  - scenario: an edited title changes its line
+    file: |
+      ### The open ball
+
+      A ball is open.
+    edits:
+      - replace: The open ball
+        with: The closed ball
+    written: |
+      ### The closed ball
+
+      A ball is open.
+
+  - scenario: a paragraph that becomes a title writes one line
+    file: |
+      Compactness in
+      metric spaces
+
+      A ball is open.
+    edits:
+      - replace: Compactness in metric spaces
+        with: "# Compactness in metric spaces"
+    written: |
+      # Compactness in metric spaces
+
+      A ball is open.
+
+  - scenario: an edit leaves the gaps of the other blocks as they were
+    file: "The empty set is open.\n\n\nX is open.\n\n\n\nA ball is open.\n"
+    edits:
+      - replace: X is open.
+        with: X itself is open.
+    written: "The empty set is open.\n\n\nX itself is open.\n\n\n\nA ball is open.\n"
+
+  - scenario: a new paragraph is written after a blank line
+    file: |
+      The empty set is open.
+
+      A ball is open.
+    edits:
+      - after: The empty set is open.
+        add: X is open.
+    written: |
+      The empty set is open.
+
+      X is open.
+
+      A ball is open.
+
+  - scenario: a new item is written directly under the item before it
+    file: |
+      - The empty set is open.
+    edits:
+      - after: The empty set is open.
+        add: "- X is open."
+    written: |
+      - The empty set is open.
+      - X is open.
+
+  - scenario: a removed block takes its lines with it
+    file: |
+      The empty set is open.
+
+      X is open.
+
+      A ball is open.
+    edits:
+      - remove: X is open.
+    written: |
+      The empty set is open.
+
+      A ball is open.
+
+  - scenario: an edited line of code changes that line only
+    file: |
+      ~~~~python
+      finite(cover)
+      closed(cover)
+      ~~~~
+    edits:
+      - replace: closed(cover)
+        with: compact(cover)
+    written: |
+      ~~~~python
+      finite(cover)
+      compact(cover)
+      ~~~~
+
+  - scenario: a new code block is written after a blank line
+    file: |
+      A program tests a cover.
+    edits:
+      - after: A program tests a cover.
+        add: |-
+          ```python
+          finite(cover)
+          ```
+    written: |
+      A program tests a cover.
+
+      ```python
+      finite(cover)
+      ```
+
+  - scenario: an edited cell changes its row only
+    file: |
+      | Space  |Compact|
+      |---|:-:|
+      | The circle   | yes |
+      | The real line | yes |
+    edits:
+      - replace: "| The real line | yes |"
+        with: "| The real line | no |"
+    written: |
+      | Space  |Compact|
+      |---|:-:|
+      | The circle   | yes |
+      | The real line | no |
+
+  - scenario: a new row is written directly under the row before it
+    file: |
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+
+      A ball is open.
+    edits:
+      - after: "| The circle | yes |"
+        add: "| The real line | no |"
+    written: |
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+
+      A ball is open.
+
+  - scenario: an edited opaque source is written in its place
+    file: |
+      The empty set is open.
+
+      1. A ball is open.
+
+      X is open.
+    edits:
+      - replace: A ball is open.
+        with: Every ball is open.
+    written: |
+      The empty set is open.
+
+      1. Every ball is open.
+
+      X is open.
+
+  - scenario: a word changed in a callout keeps the line breaks after the same words
+    file: |
+      ::: note
+      Every closed subset of a compact space
+      is compact.
+
+      - The circle is compact.
+      :::
+    edits:
+      - replace: Every closed
+        with: Each closed
+    written: |
+      ::: note
+      Each closed subset of a compact space
+      is compact.
+
+      - The circle is compact.
+      :::
+
+  - scenario: another kind changes the start line only
+    file: |
+      ::: note "Anna" 2026-11-07 #compact
+      Every open cover has a finite subcover.
+      :::
+    edits:
+      - replace: "::: note"
+        with: "::: settled"
+    written: |
+      ::: settled "Anna" 2026-11-07 #compact
+      Every open cover has a finite subcover.
+      :::
+
+  - scenario: a new callout is written with its blocks between its start and its close
+    file: |
+      The circle is compact.
+
+      A ball is open.
+    edits:
+      - after: The circle is compact.
+        add: "::: note"
+      - after: "::: note"
+        add: "> Every closed subset of a compact space is compact."
+    written: |
+      The circle is compact.
+
+      ::: note
+      Every closed subset of a compact space is compact.
+      :::
+
+      A ball is open.
+
+  - scenario: a block that leaves a callout is written after its close
+    file: |
+      ::: note
+      The circle is compact.
+
+      The real line is not.
+      :::
+
+      A ball is open.
+    edits:
+      - replace: "> The real line is not."
+        with: The real line is not.
+    written: |
+      ::: note
+      The circle is compact.
+      :::
+
+      The real line is not.
+
+      A ball is open.
+
+  - scenario: a block that enters a callout is written before its close
+    file: |
+      ::: note
+      The circle is compact.
+      :::
+
+      The real line is not.
+    edits:
+      - replace: The real line is not.
+        with: "> The real line is not."
+    written: |
+      ::: note
+      The circle is compact.
+
+      The real line is not.
+      :::

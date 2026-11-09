@@ -21,6 +21,13 @@ test("the operations page draws a card for the join fixture", () => {
   assert.match(html, /Join/)
 })
 
+test("the operations page draws a file beside its blocks", () => {
+  const html = page("index.html")
+  assert.match(html, /<p class="op__label">File<\/p><div class="op__file">/)
+  assert.match(html, /<p class="op__label">Editor blocks<\/p>/)
+  assert.match(html, /op__line--changed/)
+})
+
 test("the editor page draws its schemas and flows", () => {
   const html = page("editor.html")
   assert.match(html, /<figure class="schema">/)

@@ -202,7 +202,7 @@ let emptied = (doc: Doc.t, index, ~column) => {
     }
   } else if Doc.isRow(here) && Table.isEmpty(here.content) {
     let above = blockAt(doc, index - 1)
-    Some(cellEnd(dropped(doc, index), above.id, column))
+    Some(cellEnd(dropped(doc, index), above.id, Table.count(above.content.text) - 1))
   } else {
     None
   }

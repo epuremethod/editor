@@ -319,6 +319,12 @@ reader follows CommonMark, so a file written elsewhere reads as another
 tool shows it. A marker that pairs with nothing is text, and the writer
 escapes only a marker the reader would take as markup.
 
+A host that edits a markdown file in place uses `Page`. `Page.read` turns the
+file into one section and keeps the lines of each block. `Page.write` turns the
+section back into the file, so a block nobody edited keeps its bytes. Its reader
+knows a short list of line shapes, and other lines stay opaque, as atoms that
+hold their source. The Markdown page says how.
+
 ## The input layer
 
 The browser is an input device, not the model. A section renders into one
@@ -716,7 +722,9 @@ were. A block editor's document holds one paragraph, with no form and no
 reference. A callout is a start block and the blocks marked as in it. A
 code block is one block that holds its language and its code. A table is a
 header block and its rows, each a block whose cells a newline parts.
-Five hundred and seven scenarios pass with no browser.
+`Page` reads a markdown file into a section and writes it back, and minidoc's
+page editor uses it. Five hundred and eighty-one scenarios pass with no
+browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists

@@ -9,6 +9,7 @@ import {readFileSync} from "node:fs"
 import katex from "katex"
 import {parse} from "yaml"
 import {read} from "@epure/editor/src/domain/feature/Notation.res.mjs"
+import * as Storage from "@epure/editor/src/domain/feature/Storage.res.mjs"
 import {slugify} from "./markdown.mjs"
 
 function escape(value) {
@@ -63,6 +64,9 @@ const usesOf = (uses, id) =>
 // never the source in the line.
 function atom(id, atoms, uses, display) {
   const atom = atoms[id]
+  if (atom?.literal) {
+    return `<span class="op__opaque"><span class="tree__type">${escape(atom.format)}</span><span class="tree__source">${escape(shownValue(atom.value))}</span></span>`
+  }
   const value = atom === undefined ? "" : shownValue(atom.value).replace("|", "")
   const src = usesOf(uses, id).find(([slot]) => slot === "src")
   const inner =
@@ -246,7 +250,8 @@ function usesHtml(uses, id) {
 }
 
 function listed(atoms, uses) {
-  const rows = Object.entries(atoms ?? {}).map(([id, atom]) => {
+  const shown = Object.entries(atoms ?? {}).filter(([, atom]) => !atom.literal)
+  const rows = shown.map(([id, atom]) => {
     const value = shownValue(atom.value)
     return `<div class="tree__atom${typeof atom.value === "string" && value.includes("|") ? " tree__atom--open" : ""}"><span class="tree__id">${escape(id)}</span><span class="tree__type">${escape(atom.format)}</span><span class="tree__source">${sourceHtml(value)}${paramHtml(atom.param)}${usesHtml(uses, id)}</span></div>`
   })
@@ -418,6 +423,76 @@ function card(example, feature) {
   ].join("")
 }
 
+// A file, one row for each line, so a blank line keeps its height. A carriage
+// return shows, and so does a last line with no line break. Given the file
+// before an edit, a line that file does not hold is marked.
+function fileLines(text, before) {
+  const lines = text.split("\n")
+  const ended = lines.at(-1) === ""
+  if (ended) lines.pop()
+  if (lines.length === 0) return '<span class="tree__empty">an empty file</span>'
+  const known = before?.split("\n")
+  const rows = lines.map(line => {
+    const changed = known && !known.includes(line) ? " op__line--changed" : ""
+    const shown = line.endsWith("\r")
+      ? `${escape(line.slice(0, -1))}<span class="op__end">␍</span>`
+      : escape(line)
+    return `<span class="op__line${changed}">${shown}</span>`
+  })
+  const end = ended ? "" : '<span class="op__end">no line break at the end</span>'
+  return `<div class="op__file">${rows.join("")}${end}</div>`
+}
+
+// The blocks a scenario says the file reads into, drawn from the port's rows
+// as the editor reads them. A bar in an opaque source is text, not the caret.
+function fileBlocks(rows, atoms) {
+  const literal = Object.fromEntries(Object.entries(atoms ?? {}).map(([id, atom]) => [id, {...atom, literal: true}]))
+  const doc = Storage.read({
+    id: "page",
+    blocks: rows.map((row, index) => [String.fromCharCode(97 + index), row]),
+    atoms: Object.entries(literal).map(([id, {format, value}]) => ({id, format, value, placement: {}})),
+    uses: [],
+  })
+  return rows.length === 0 ? '<span class="tree__empty">no block</span>' : tree(doc, literal, {})
+}
+
+const side = (label, body, place) =>
+  `<section class="op__side op__side--${place}"><p class="op__label">${label}</p>${body}</section>`
+
+const plate = (left, key, right) =>
+  `<div class="op__grid">${side("File", left, "before")}<div class="op__act"><span class="op__key" aria-hidden="true">${key}</span></div>${right}</div>`
+
+const argument = (name, shown) =>
+  `<div class="op__argument"><kbd class="op__act-name">${name}</kbd><span class="op__argument-text">${escape(shown)}</span></div>`
+
+function editRow(edit) {
+  if (edit.replace !== undefined) return argument("replace", `${edit.replace}  →  ${edit.with}`)
+  if (edit.after !== undefined) return argument("add", `${edit.add}\nafter ${edit.after}`)
+  if (edit.remove !== undefined) return argument("remove", edit.remove)
+  throw new Error(`An edit is replace, after or remove: ${JSON.stringify(edit)}`)
+}
+
+// A file scenario: the file beside the editor's blocks, the file beside the
+// file an edit writes, or, with neither, the file that writes back as it was.
+function fileCard(example, feature) {
+  const {scenario, file, blocks, atoms, edits, written, own} = example
+  const left = fileLines(file)
+  const same = '<p class="op__same">The same bytes</p>'
+  const plates = [
+    blocks !== undefined ? plate(left, "⇄", side("Editor blocks", fileBlocks(blocks, atoms), "after")) : "",
+    edits !== undefined ? plate(left, "✎", side("Written", fileLines(written, file), "after")) : "",
+    blocks === undefined && edits === undefined ? plate(left, "⇄", side("Written", same, "after")) : "",
+  ]
+  const rows = [...(own ? [argument("host", own.join(", "))] : []), ...(edits ?? []).map(editRow)]
+  return [
+    `<figure class="op" id="${slugify(scenario)}">`,
+    `<figcaption class="op__head"><span class="op__title">${escape(scenario)}</span><span class="op__feature">${escape(feature)}</span></figcaption>`,
+    ...plates,
+    rows.length ? `<div class="op__arguments">${rows.join("")}</div>` : "",
+    "</figure>",
+  ].join("")
+}
+
 const fixtures = new URL("../../packages/editor/src/design/operations/", import.meta.url)
 
 export function operations(name) {
@@ -426,5 +501,9 @@ export function operations(name) {
   if (!fixture || typeof fixture.feature !== "string" || !Array.isArray(fixture.examples)) {
     throw new Error("An operations fixture holds a feature and its examples")
   }
-  return fixture.examples.map(example => card(example, fixture.feature)).join("\n")
+  // A blank line would end the HTML block in the page's markdown.
+  return fixture.examples
+    .map(example => (example.file === undefined ? card : fileCard)(example, fixture.feature))
+    .map(html => html.replaceAll("\n", "&#10;"))
+    .join("\n")
 }
