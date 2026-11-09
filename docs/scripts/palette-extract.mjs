@@ -250,8 +250,8 @@ const leastOfLabs = labs => least(labs.map(lab => ({lab})))
 
 // Same order in both themes, so a stroke that remembers its cell follows the theme.
 const TEACHER = {
-  light: {paper: [0xfb, 0xfa, 0xf7], colors: ["#ff4807", "#882303", "#02a1af", "#272589", "#2e011a"]},
-  dark: {paper: [0x17, 0x17, 0x1a], colors: ["#ee846d", "#9e4d0e", "#73ffff", "#565ea3", "#ffe203"]},
+  light: {paper: [0xfb, 0xfa, 0xf7], colors: ["#121212", "#0e7896", "#b75d00", "#d01fb8", "#a341f2"]},
+  dark: {paper: [0x17, 0x17, 0x1a], colors: ["#e8e8e8", "#0e7896", "#b75d00", "#d01fb8", "#a341f2"]},
 }
 
 function teacherRing({paper, colors: hexes}) {

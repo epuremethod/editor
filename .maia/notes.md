@@ -1,33 +1,24 @@
-::: plan Markdown, then tasks
-1. [x] **Move the file flow into the editor**
-   - [x] Read a file into a section
-   - [x] Keep every other block opaque
-   - [x] Write the file back, with the same bytes when nobody edited it
-   - [x] Make minidoc use the core's page and draw tables
-   - [x] Update the Markdown page and the Editor page
-2. [ ] **Tasks in the core**
-   - [ ] Read and write a task as a GitHub task
-   - [ ] Add the act that ticks a task, and its shortcut
-   - [ ] Draw the box that a click ticks
-3. [ ] **Edit the frontmatter**
-   - [ ] Add the small helper in the editor that reads and writes it
-   - [ ] Let a person edit it in minidoc's page editor
-4. [ ] **maia uses the core**
-   - [ ] Read maia's notes with the core's page
-   - [ ] Read the plan through minidoc's blocks
-5. [/] **Fix the pen freeze** waiting for a report
-   - [x] Check the gestures, the timers and the save
-   - [x] Add the Frozen word to the board in lea
-   - [ ] Measure a freeze on the iPad
-   - [ ] Remove the cause
-   - [ ] Remove the Frozen word
-6. [ ] **Update the lea app**
-   - [ ] Convert the tries written since the migration
-   - [ ] Make Wire carry the new file
-   - [ ] Save and load the new file in lea
-   - [ ] Give the theme of lea to the pen
-   - [ ] Remove the path that refits raw points
-   - [ ] Test the blend over a PDF on the iPad
+::: plan Pen: width, lanes, Teacher, selection
+1. [x] **Width and lanes**
+   - [x] Remove the scope setting and the Global switch
+   - [x] Draw each stroke with its own color and width
+   - [x] Make lanes 0 and 1 free
+2. [x] **Teacher palette**
+   - [x] Change the Teacher list in the script
+   - [x] Write the Teacher row in palettes.js and Palette.res
+3. [x] **Selection**
+   - [x] Paint a filled area during the loop
+   - [x] Select only at the lift
+4. [x] **Pen page**
+   - [x] Remove the mode from lanes.js
+   - [x] Update PEN.md
+5. [x] **Checks**
+   - [x] Pen scenarios pass
+   - [x] Docs build
+6. [/] **Merge to main** waiting
+   - [ ] Commit pen-scrub and pen-compass
+   - [ ] Merge both into main
+   - [ ] Remove the editor-pen worktree
 :::
 
 # Todo

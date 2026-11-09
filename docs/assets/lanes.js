@@ -80,7 +80,7 @@ const TINT_LIGHT = 0.55 // the least lightness a hue gives to a grey
 
 const LABELS = {
   rings: "Ring", turns: "Fan", compass: "Compass", smooth: "smooth", hexagons: "hexagons", gaps: "gaps", light: "light", dark: "dark",
-  right: "right hand", left: "left hand", global: "global", local: "local",
+  right: "right hand", left: "left hand",
 }
 const PARAMS = ["h", "c", "l"]
 const NAMES = {h: "hue", l: "lightness", c: "strength"}
@@ -106,11 +106,10 @@ const unit = a => scale(a, 1 / (Math.hypot(a.x, a.y) || 1))
 const right = u => ({x: -u.y, y: u.x})
 const turned = (u, a) => ({x: u.x * Math.cos(a) - u.y * Math.sin(a), y: u.x * Math.sin(a) + u.y * Math.cos(a)})
 
-// The six slots, in OKLCH. In global mode, 0 and 1 follow the theme: they
-// have no selector.
+// The six slots, in OKLCH.
 const start = () => [
-  {l: 0.18, c: 0, h: 0, fixed: true, name: "text"},
-  {l: 0.534, c: 0.097, h: 224, fixed: true, name: "accent"},
+  {l: 0.18, c: 0, h: 0, name: "text"},
+  {l: 0.534, c: 0.097, h: 224, name: "accent"},
   {l: 0.608, c: 0.204, h: 24, name: "red"},
   {l: 0.623, c: 0.182, h: 258, name: "blue"},
   {l: 0.624, c: 0.128, h: 158, name: "green"},
@@ -128,11 +127,11 @@ const start = () => [
 // finger when it flips.
 const LANES = 8
 const color = slot => ({slot})
-const isSwitch = item => item === "global" || item === "hand" || item === "gaps" || item === "form" || item === "theme"
+const isSwitch = item => item === "hand" || item === "gaps" || item === "form" || item === "theme"
 const RINGS = [
   [color(3), color(4), "width", "more", color(5), color(2), color(0), color(1)],
   ["undo", "redo", "more", "paint", "pen", "eraser"],
-  ["hand", null, null, "theme", "color", "global"],
+  ["hand", null, null, "theme", "color", null],
   ["form", "gaps", null, {selector: "compass"}, {selector: "rings"}, {selector: "turns"}],
   [{hue: 0}, "palette", "width", "more", {hue: 1}, {hue: 2}, {hue: 3}, {hue: 4}],
 ]
@@ -308,7 +307,6 @@ function compassCell(node, p) {
 
 function mount(root) {
   let design = prefs.design || "rings"
-  let mode = prefs.mode || "global"
   let form = prefs.form || "smooth"
   let gaps = !!prefs.gaps
   let theme = prefs.theme === "dark" ? "dark" : "light"
@@ -356,7 +354,7 @@ function mount(root) {
     draw()
   }
 
-  // A few lines of a proof, in several slots, so a global change shows.
+  // A few lines of a proof, in several slots.
   function sample() {
     const line = (x0, y0, len, slot, w, wave) => {
       const points = []
@@ -375,13 +373,12 @@ function mount(root) {
 
   const colorOf = s => {
     if (s.cell) return colorsOf(s.cell.pair)[s.cell.choice]
-    return mode === "global" && !s.own ? slots[s.slot] : s.color
+    return s.color
   }
   const inkColor = () => {
     if (design !== "compass" || !picked) return slots[current]
     return pickedCell ? colorsOf(pickedCell.pair)[pickedCell.choice] : picked
   }
-  const widthOf = s => (mode === "global" ? width : s.width)
 
   function resize() {
     const ratio = devicePixelRatio || 1
@@ -467,7 +464,7 @@ function mount(root) {
     draw()
   }
 
-  const newStroke = points => ({points, slot: current, color: copy(inkColor()), own: design === "compass" && !!picked, cell: design === "compass" ? pickedCell : null, wash: design === "compass" && pickedWash, width, paint: tool === "paint", cuts: []})
+  const newStroke = points => ({points, slot: current, color: copy(inkColor()), cell: design === "compass" ? pickedCell : null, wash: design === "compass" && pickedWash, width, paint: tool === "paint", cuts: []})
 
   // A tap, or a touch that never moved: a dot needs two points apart to draw.
   const mark = points => (points.some(q => dist(q, points[0]) > 0) ? points : [points[0], {x: points[0].x + 0.01, y: points[0].y}])
@@ -633,7 +630,7 @@ function mount(root) {
 
   function cut(s, a, b) {
     if (s.paint) return [cutFill(s, a, b)]
-    const reach = (width + widthOf(s)) / 2
+    const reach = (width + s.width) / 2
     const near = s.points.some((q, i) => i > 0 && segmentsNear(s.points[i - 1], q, a, b, reach))
     if (!near) return [s]
     const pieces = []
@@ -669,7 +666,7 @@ function mount(root) {
 
   // ── The lanes ────────────────────────────────────────────────────────────
 
-  const free = item => !!item && item.slot !== undefined && (mode === "local" || !slots[item.slot].fixed)
+  const free = item => !!item && item.slot !== undefined
 
   const valueAt = (color, param, f, steps) => around(color, param, gaps ? nearestFit(color, param, f, steps) : f, steps)
 
@@ -885,10 +882,7 @@ function mount(root) {
   }
 
   function flip(item) {
-    if (item === "global") {
-      setMode(mode === "global" ? "local" : "global")
-      remember({mode})
-    } else if (item === "theme") {
+    if (item === "theme") {
       const before = theme
       theme = theme === "dark" ? "light" : "dark"
       root.dataset.theme = theme
@@ -966,7 +960,7 @@ function mount(root) {
     strokes.filter(s => s.paint).forEach(fill)
     const line = (surface, s) => {
       surface.strokeStyle = css(colorOf(s))
-      surface.lineWidth = widthOf(s)
+      surface.lineWidth = s.width
       surface.beginPath()
       s.points.forEach((p, i) => (i ? surface.lineTo(p.x, p.y) : surface.moveTo(p.x, p.y)))
       surface.stroke()
@@ -1049,7 +1043,7 @@ function mount(root) {
   // The settings in the bar, each with its icon from the rings.
   let settingsKey = ""
   function showSettings() {
-    const list = [design, ...(design === "compass" ? [] : [form, ...(gaps ? ["gaps"] : [])]), hand, mode, theme]
+    const list = [design, ...(design === "compass" ? [] : [form, ...(gaps ? ["gaps"] : [])]), hand, theme]
     const key = list.join()
     if (key === settingsKey) return
     settingsKey = key
@@ -1125,7 +1119,7 @@ function mount(root) {
     if (item === "form") return {name: form}
     if (item === "theme") return theme === "dark" ? {name: "dark", fill: "#000", ink: "#fff"} : {name: "light"}
     const name = item.selector || item
-    const chosen = item === "global" ? mode === "global" : item === "gaps" ? gaps : item.selector === design
+    const chosen = item === "gaps" ? gaps : item.selector === design
     if (chosen) return {name, fill: "#000", ink: "#fff"}
     return {
       name,
@@ -1327,13 +1321,6 @@ function mount(root) {
       g.textAlign = "center"
       g.textBaseline = "middle"
       g.fillText(name === "right" ? "R" : "L", 0, 1)
-    } else if (name === "global") {
-      g.beginPath(); g.arc(0, 0, 7, 0, 2 * Math.PI); g.stroke()
-      g.beginPath(); g.ellipse(0, 0, 3, 7, 0, 0, 2 * Math.PI); g.stroke()
-      g.beginPath(); g.moveTo(-7, 0); g.lineTo(7, 0); g.stroke()
-    } else if (name === "local") {
-      g.beginPath(); g.arc(0, -2.5, 4.5, 0, 2 * Math.PI); g.fill()
-      g.beginPath(); g.moveTo(-3.5, 0); g.lineTo(3.5, 0); g.lineTo(0, 7.5); g.closePath(); g.fill()
     } else if (name === "more") {
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4
@@ -1412,15 +1399,6 @@ function mount(root) {
     ctx.lineWidth = width
     ctx.lineCap = "round"
     ctx.beginPath(); ctx.moveTo(x + 22, y + 4); ctx.quadraticCurveTo(x + 45, y - 10, x + 74, y + 2); ctx.stroke()
-  }
-
-  function setMode(value) {
-    if (value === mode) return
-    // Into local mode, each stroke keeps the look it has now.
-    if (value === "local") strokes.forEach(s => { if (!s.own) s.color = copy(slots[s.slot]); s.width = width })
-    // Out of local mode, the text and the accent follow the theme again.
-    else slots = slots.map((s, i) => (s.fixed ? themed()[i] : s))
-    mode = value
   }
 
   // ── The bar ──────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 
 This page proposes how the pen chooses its color and its width. Each
 proposal below is a prototype: try it with the mouse, a finger or the pen.
-The inputs are built in `@epure/pen` on the branch `pen-scrub`, which is not merged.
+The inputs are built in `@epure/pen`.
 
 ## Demo
 
@@ -32,9 +32,9 @@ in each prototype is that path: a branch of the tree you drew.
 A lane keeps the last color chosen in it. So the color you made is one
 short move away the next time.
 
-In global mode, the text color and the accent follow the theme, and their
-lanes have no deeper level. The four other colors are free. In local mode,
-all six colors are free.
+All six colors are free. The text color and the accent start with the colors
+of the theme. A stroke keeps the color and the width it was drawn with. A new
+color or width serves only the strokes after it.
 
 A right hand reaches the left side of a ring best, and the right side
 worst. So the first colors take the strong side, with the first one directly
@@ -46,7 +46,7 @@ after the first is a center hexagon with up to six glued neighbors. More is
 always at the lower right, and a ring with no More leaves that place empty. The
 tools have the pen at the lower left, paint and the eraser beside it, undo at
 the top and redo at the upper right. The More of that ring opens the settings:
-Color at the lower left, the Global switch at the upper left, the Hand switch at
+Color at the lower left, the Hand switch at
 the top and the Theme switch at the bottom. The Theme switch changes the background
 between light and dark, and the text color follows it. A touch on a switch flips it at once, with no lift. Every ring mirrors
 for a left hand. The settings have no More: lift in the middle to leave them.
@@ -67,21 +67,9 @@ crosses and removes the ink under it. A color brings the pen back.
 
 The pen draws, and a finger never draws. Tap a line with a finger to select
 it and the lines near it. Drag a line to move it. Tap the red cross to delete
-the selection. Tap an empty place to clear it. A finger held still still
-opens the first ring. The mouse works as the pen.
-
-## Global and local
-
-The pen has two modes. The Global hexagon in the settings ring switches them.
-The hexagon is black when global is on, and white when it is off.
-
-- **Global.** A stroke keeps its lane, not its color. A new color in a lane
-  recolors every stroke of that lane, past and future. One width serves
-  every stroke, past and future. A drawing stays in one palette.
-- **Local.** A stroke keeps the color and the width it was drawn with. A
-  new color or width serves only the strokes after it.
-
-In both modes the lanes are the same, and each keeps its last color.
+the selection. Tap an empty place to clear it. Circle lines with a finger, from
+an empty place: the finger paints an area over the ink, and the lift selects what
+it circled and shows the box and the red cross. The mouse works as the pen.
 
 ## Try it
 
@@ -159,9 +147,6 @@ next stroke moves less, down to about one visible step at the fifth stroke. Then
 each stroke moves half as far. A path always gives the same color. Five strokes
 reach 98% of the gamut.
 
-Compass has no lanes, so a stroke drawn under Compass keeps its own color. The
-Global switch does not recolor it.
-
 Two strokes give 42 fixed colors. Further strokes reach the colors between
 them, and a path always gives the same color.
 
@@ -175,9 +160,10 @@ The colors come from `docs/scripts/palette-extract.mjs`. The script reads the re
 work of each palette and groups its pixels by color. A second pass groups only the vivid
 pixels, so a small bright area can count. The script then keeps the five groups that are
 far apart and strong in the work. All colors keeps the first ring from the search above.
-The Teacher palette is fixed: its colors stay apart under
-simulated color blindness, with a contrast of about 3:1. It has one row of colors
-for the light theme, and one for the dark theme. A Teacher stroke remembers its cell,
+The Teacher palette is fixed. It holds the text color, the theme's accent, and an
+orange, a magenta and a purple. The text color changes with the theme, and the
+other four stay the same. The orange, the magenta and the purple have the same
+brightness, with a contrast of 4.59:1 on white and on black. A Teacher stroke remembers its cell,
 so a drawing follows the theme of the person who reads it. Under Teacher, the first ring is the whole choice: a stroke past a color opens no next group. The Watercolor family draws at 45% opacity, and two
 strokes that overlap get deeper.
 
@@ -302,7 +288,7 @@ A good rule has a long bar, many colors and few repeats in few strokes.
 ## Storage
 
 This section describes how the pen saves a drawing. `@epure/pen` reads and writes this
-format on the branch `pen-scrub`. lea does not save it yet.
+format. lea does not save it yet.
 
 ### Words
 
@@ -321,7 +307,7 @@ format on the branch `pen-scrub`. lea does not save it yet.
 | Family | A group of six palettes, such as Nature |
 | Place | The position of a color in its palette, from 0 to 4 |
 | Cell | One palette and one place, such as "Teacher, place 2". In the rings above, a cell is also a shape that the finger touches. In this section, it always means the palette and the place. |
-| Lane | One of the six color positions of the first ring, with Ring and Fan. A lane keeps the last color chosen in it. A stroke that follows a lane changes when the lane gets a new color. |
+| Lane | One of the six color positions of the first ring, with Ring and Fan. A lane keeps the last color chosen in it. |
 | Theme | Light or dark, as the person who reads the drawing has chosen |
 | Channel | An optional value at each curve end: pressure, time, altitude or azimuth |
 | Tagged part | A piece of the file that starts with a tag and its byte length, so an app can skip it |
@@ -448,8 +434,7 @@ byte length.
 A cell uses the name of the palette, because the order of the palettes can change.
 
 The table of inks holds the colors, so the file alone gives the same drawing on any app and
-any version. A later change to a palette changes only new strokes. A lane can recolor its
-strokes only while the drawing is open.
+any version. A later change to a palette changes only new strokes.
 
 Each entry starts with one fallback color. Then a tag and a byte length give its kind and
 its own data, and a plain color has no more data. An app that does not know a kind draws the
