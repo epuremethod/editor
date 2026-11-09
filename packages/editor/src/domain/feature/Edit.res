@@ -67,6 +67,8 @@ let startAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(
 let inAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isIn)
 let plainAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isPlain)
 let codeAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isCode)
+let tableHolds = (doc: Doc.t, point: Doc.point) => Doc.isTable(blockOf(doc, point.block))
+let tableAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isTable)
 
 // The line of a code block's text around `offset`: where it starts and
 // where it ends.
@@ -94,6 +96,152 @@ let caretOn = (doc: Doc.t, block: Doc.id, offset) => {
   selection: caret(block, offset, []),
 }
 
+// The caret at an offset of a row, taking the marks of its place.
+let onCell = (doc: Doc.t, block: Doc.id, offset) => {
+  ...doc,
+  selection: caret(block, offset, Runs.placed(blockOf(doc, block).content, offset)),
+}
+
+let cellEnd = (doc: Doc.t, block: Doc.id, column) =>
+  onCell(doc, block, Table.nth(blockOf(doc, block).content.text, column).stop)
+
+let cellStart = (doc: Doc.t, block: Doc.id, column) =>
+  onCell(doc, block, Table.nth(blockOf(doc, block).content.text, column).start)
+
+// The header of the table the block at `index` is in.
+let rec headerOf = (doc: Doc.t, index) =>
+  index == 0 || Doc.isHeader(blockAt(doc, index)) ? index : headerOf(doc, index - 1)
+
+// The last row of the table whose header is at `header`.
+let lastRowOf = (doc: Doc.t, header) => {
+  let last = ref(header)
+  while doc.blocks->Array.get(last.contents + 1)->Option.mapOr(false, Doc.isRow) {
+    last := last.contents + 1
+  }
+  last.contents
+}
+
+let dropped = (doc: Doc.t, index) => {...doc, blocks: Table.cut(doc.blocks, ~at=index)}
+
+// Changes the header and every row of a table.
+let overTable = (doc: Doc.t, header, change: Doc.block => Doc.block) => {
+  let last = lastRowOf(doc, header)
+  {
+    ...doc,
+    blocks: doc.blocks->Array.mapWithIndex((block, index) =>
+      index < header || index > last ? block : change(block)
+    ),
+  }
+}
+
+let addColumn = (doc: Doc.t, header, ~at) =>
+  overTable(doc, header, block => {
+    let content = Table.insertCell(block.content, ~at)
+    switch block.form {
+    | Table({aligns}) => {
+        ...block,
+        content,
+        form: Table({aligns: aligns->Table.put(~at, Doc.Natural)}),
+      }
+    | _ => {...block, content}
+    }
+  })
+
+let removeColumn = (doc: Doc.t, header, ~at) =>
+  overTable(doc, header, block => {
+    let content = Table.deleteCell(block.content, ~at)
+    switch block.form {
+    | Table({aligns}) => {...block, content, form: Table({aligns: aligns->Table.cut(~at)})}
+    | _ => {...block, content}
+    }
+  })
+
+// The table as one empty paragraph, which keeps the header's id.
+let tableGone = (doc: Doc.t, header) => {
+  let last = lastRowOf(doc, header)
+  let first = blockAt(doc, header)
+  let blocks =
+    doc.blocks
+    ->Array.slice(~start=0, ~end=header)
+    ->Array.concat([{...first, form: Paragraph, content: {text: "", marks: []}}])
+    ->Array.concat(doc.blocks->Array.slice(~start=last + 1, ~end=doc.blocks->Array.length))
+  {...doc, blocks, selection: caret(first.id, 0, [])}
+}
+
+let newRow = (doc: Doc.t, header, ~id: Doc.id): Doc.block => {
+  let first = blockAt(doc, header)
+  {
+    id,
+    form: Row,
+    content: Table.empty(Table.count(first.content.text)),
+    inCallout: ?first.inCallout,
+  }
+}
+
+let rowAfter = (doc: Doc.t, index, row: Doc.block) => {
+  ...doc,
+  blocks: doc.blocks->Table.put(~at=index + 1, row),
+}
+
+// An empty cell whose column is empty takes the column with it, or else
+// its row when the row is empty. The header stays.
+let emptied = (doc: Doc.t, index, ~column) => {
+  let here = blockAt(doc, index)
+  let header = headerOf(doc, index)
+  let last = lastRowOf(doc, header)
+  let isBlank = (block: Doc.block) => {
+    let {start, stop} = Table.nth(block.content.text, column)
+    start == stop
+  }
+  if doc.blocks->Array.slice(~start=header, ~end=last + 1)->Array.every(isBlank) {
+    if Table.count(here.content.text) == 1 {
+      Some(tableGone(doc, header))
+    } else {
+      let doc = removeColumn(doc, header, ~at=column)
+      Some(column > 0 ? cellEnd(doc, here.id, column - 1) : cellStart(doc, here.id, 0))
+    }
+  } else if Doc.isRow(here) && Table.isEmpty(here.content) {
+    let above = blockAt(doc, index - 1)
+    Some(cellEnd(dropped(doc, index), above.id, column))
+  } else {
+    None
+  }
+}
+
+// Backspace at the start of a cell: nothing joins.
+let backCell = (doc: Doc.t, index, ~cell: Table.cell) => {
+  let here = blockAt(doc, index)
+  switch cell.start == cell.stop ? emptied(doc, index, ~column=cell.column) : None {
+  | Some(doc) => doc
+  | None =>
+    if cell.column > 0 {
+      onCell(doc, here.id, cell.start - 1)
+    } else if Doc.isRow(here) {
+      let above = blockAt(doc, index - 1)
+      onCell(doc, above.id, above.content.text->String.length)
+    } else {
+      doc
+    }
+  }
+}
+
+// Delete at the end of a cell: nothing joins.
+let forwardCell = (doc: Doc.t, index, ~cell: Table.cell) => {
+  let here = blockAt(doc, index)
+  switch cell.start == cell.stop ? emptied(doc, index, ~column=cell.column) : None {
+  | Some(doc) => doc
+  | None =>
+    if cell.stop < here.content.text->String.length {
+      onCell(doc, here.id, cell.stop + 1)
+    } else {
+      switch doc.blocks->Array.get(index + 1) {
+      | Some(next) if Doc.isRow(next) => onCell(doc, next.id, 0)
+      | _ => doc
+      }
+    }
+  }
+}
+
 // Selects one reference whole, the way a backspace beside an atom does.
 let selectMark = (doc: Doc.t, block: Doc.id, mark: Doc.mark): Doc.t => {
   ...doc,
@@ -114,16 +262,56 @@ let ordered = (doc: Doc.t, selection: Doc.selection) => {
 
 let collapsed = (selection: Doc.selection) => selection.anchor == selection.focus
 
+// A range with an end in a table: each row in it loses the text and keeps
+// its cells, the other end is trimmed, the blocks between go, and nothing
+// joins.
+let clearRange = (doc: Doc.t, ~start: Doc.point, ~stop: Doc.point, ~from, ~to) => {
+  let blocks = []
+  doc.blocks->Array.forEachWithIndex((block, index) =>
+    if index < from || index > to {
+      blocks->Array.push(block)
+    } else {
+      let lo = index == from ? start.offset : 0
+      let hi = index == to ? stop.offset : block.content.text->String.length
+      if Doc.isTable(block) {
+        blocks->Array.push({...block, content: Table.clear(block.content, ~from=lo, ~to=hi)})
+      } else if Doc.isPlain(block) {
+        if index == from || index == to {
+          blocks->Array.push(block)
+        }
+      } else if index == from || index == to {
+        let content = Runs.splice(block.content, ~from=lo, ~to=hi, ~inserted={text: "", marks: []})
+        blocks->Array.push({...block, content})
+      }
+    }
+  )
+  settle({...doc, blocks, selection: caret(start.block, start.offset, [])})
+}
+
+// Whether a range runs over a newline of a row: the browser cannot type over
+// it, since the cells are apart.
+let crossesCells = (doc: Doc.t, selection: Doc.selection) =>
+  !collapsed(selection) &&
+  (selection.anchor.block != selection.focus.block ||
+  (Doc.isTable(blockOf(doc, selection.focus.block)) && {
+    let text = blockOf(doc, selection.focus.block).content.text
+    Table.at(text, selection.anchor.offset).column != Table.at(text, selection.focus.offset).column
+  })) &&
+  (tableHolds(doc, selection.anchor) || tableHolds(doc, selection.focus))
+
 // Removes what a selection over a range holds. Across blocks: the first
 // block is trimmed, the last is trimmed, the blocks between go, and the two
-// ends join. The first id survives.
+// ends join. The first id survives. A range with an end in a table keeps the
+// grid.
 let deleteRange = (doc: Doc.t, selection: Doc.selection): Doc.t => {
   let (start, stop) = ordered(doc, selection)
   let from = indexOf(doc, start.block)
   let to = indexOf(doc, stop.block)
   let head = blockAt(doc, from)
   let last = blockAt(doc, to)
-  if from == to && Doc.isPlain(head) {
+  if Doc.isTable(head) || Doc.isTable(last) {
+    clearRange(doc, ~start, ~stop, ~from, ~to)
+  } else if from == to && Doc.isPlain(head) {
     // Within a start or a code block the newline after the first field
     // stays.
     let text = head.content.text
@@ -286,6 +474,8 @@ let deleteBackward = (doc: Doc.t): Doc.t =>
     let here = blockAt(doc, index)
     let afterStart = offset == 0 && startAt(doc, index - 1)
     switch Runs.refEnding(here.content, offset) {
+    | _ if Doc.isTable(here) && offset == Table.at(here.content.text, offset).start =>
+      backCell(doc, index, ~cell=Table.at(here.content.text, offset))
     | _ if Doc.isCode(here) && offset == 0 =>
       // An empty code block with no language is a paragraph again.
       if here.content.text == Code.separator {
@@ -297,9 +487,9 @@ let deleteBackward = (doc: Doc.t): Doc.t =>
       }
     | _ if Doc.isStart(here) && offset == 0 => doc
     | _ if Doc.isPlain(here) && offset == parting(here) + 1 => caretOn(doc, block, parting(here))
-    | _ if offset == 0 && here.form == Paragraph && codeAt(doc, index - 1) =>
-      // After a code block nothing joins: the caret goes to the end of the
-      // code, and an empty paragraph goes.
+    | _ if offset == 0 && here.form == Paragraph && (codeAt(doc, index - 1) || tableAt(doc, index - 1)) =>
+      // After a code block or a table nothing joins: the caret goes to its
+      // end, and an empty paragraph goes.
       let code = blockAt(doc, index - 1)
       let doc = caretOn(doc, code.id, code.content.text->String.length)
       here.content.text == ""
@@ -352,8 +542,10 @@ let deleteForward = (doc: Doc.t): Doc.t =>
     let content = here.content
     let atEnd = offset == content.text->String.length
     switch Runs.refStarting(content, offset) {
+    | _ if Doc.isTable(here) && offset == Table.at(content.text, offset).stop =>
+      forwardCell(doc, index, ~cell=Table.at(content.text, offset))
     | _ if Doc.isPlain(here) && (offset == parting(here) || atEnd) => doc
-    | _ if atEnd && plainAt(doc, index + 1) => doc
+    | _ if atEnd && (plainAt(doc, index + 1) || tableAt(doc, index + 1)) => doc
     | Some(mark) => selectMark(doc, block, mark)
     | None =>
       if offset == content.text->String.length {
@@ -394,7 +586,7 @@ let halves = (form: Doc.form, ~firstEmpty, ~secondEmpty): (Doc.form, Doc.form) =
   | Paragraph => (Paragraph, Paragraph)
   | Item => (Item, Item)
   | Heading(_) | Display => firstEmpty && !secondEmpty ? (Paragraph, form) : (form, Paragraph)
-  | Callout(_) | Code(_) => (form, Paragraph)
+  | Callout(_) | Code(_) | Table(_) | Row => (form, Paragraph)
   }
 
 // The starts of the lines of a code block's text from the line `lo` is in
@@ -501,12 +693,27 @@ let shiftTabCode = (doc: Doc.t, selection: Doc.selection) => {
   }
 }
 
+// Tab in a table: to the end of the next cell in the row, and in the last
+// cell a new column, with the caret in its cell.
+let tabCell = (doc: Doc.t, index, ~cell: Table.cell) => {
+  let here = blockAt(doc, index)
+  if cell.column + 1 < Table.count(here.content.text) {
+    cellEnd(doc, here.id, cell.column + 1)
+  } else {
+    let doc = addColumn(doc, headerOf(doc, index), ~at=cell.column + 1)
+    cellStart(doc, here.id, cell.column + 1)
+  }
+}
+
 // Tab in a callout's start: from the author to the end of the date, and
 // from the date to the start of the callout's first block, which is made,
-// under `id`, when the callout has none. In a code block it indents.
-// Anywhere else it changes nothing.
+// under `id`, when the callout has none. In a code block it indents. In a
+// table it goes along the row. Anywhere else it changes nothing.
 let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
+  | Some({focus: {block, offset}} as selection) if collapsed(selection) && tableHolds(doc, {block, offset}) =>
+    let index = indexOf(doc, block)
+    tabCell(doc, index, ~cell=Table.at(blockAt(doc, index).content.text, offset))
   | Some({anchor, focus} as selection) if anchor.block == focus.block && codeHolds(doc, focus) =>
     tabCode(doc, selection)
   | Some({focus: {block, offset}} as selection)
@@ -528,11 +735,14 @@ let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   | _ => doc
   }
 
-// Shift-Tab: from the date back to the end of the author, and from a block
-// of a callout back to the end of its date. Anywhere else it changes
-// nothing.
+// Shift-Tab: from the date back to the end of the author, from a block of
+// a callout back to the end of its date, and in a table to the cell before
+// in the row. Anywhere else it changes nothing.
 let shiftTab = (doc: Doc.t): Doc.t =>
   switch doc.selection {
+  | Some({focus: {block, offset}} as selection) if collapsed(selection) && tableHolds(doc, {block, offset}) =>
+    let {column} = Table.at(blockOf(doc, block).content.text, offset)
+    column > 0 ? cellEnd(doc, block, column - 1) : doc
   | Some({anchor, focus} as selection) if anchor.block == focus.block && codeHolds(doc, focus) =>
     shiftTabCode(doc, selection)
   | Some({focus: {block, offset}} as selection) if collapsed(selection) =>
@@ -612,28 +822,50 @@ let newline = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
   }
 }
 
-// Cmd-Enter in a code block: a paragraph under it, under `id`, from any
-// line. Anywhere else it changes nothing.
+// Cmd-Enter in a code block or a table: a paragraph under it, under `id`,
+// from any line or cell. Anywhere else it changes nothing.
 let below = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
   | Some({focus}) if codeHolds(doc, focus) => paragraphAfter(doc, indexOf(doc, focus.block), ~id)
+  | Some({focus}) if tableHolds(doc, focus) =>
+    paragraphAfter(doc, lastRowOf(doc, headerOf(doc, indexOf(doc, focus.block))), ~id)
   | _ => doc
   }
+
+// Enter in a table: to the end of the cell below. In the last row a new row,
+// with the caret in its first cell. An empty last row goes, and a paragraph
+// under the table takes `id`.
+let enterCell = (doc: Doc.t, index, ~cell: Table.cell, ~id: Doc.id) => {
+  let here = blockAt(doc, index)
+  let header = headerOf(doc, index)
+  if index < lastRowOf(doc, header) {
+    cellEnd(doc, blockAt(doc, index + 1).id, cell.column)
+  } else if Doc.isRow(here) && Table.isEmpty(here.content) {
+    paragraphAfter(dropped(doc, index), index - 1, ~id)
+  } else {
+    {...rowAfter(doc, index, newRow(doc, header, ~id)), selection: caret(id, 0, [])}
+  }
+}
 
 // Splits the block holding the caret. The first half keeps its id; the second
 // takes `id`, which the caller minted. The spaces at the seam go. Over a
 // range, the range goes first. Enter on an empty item leaves the list: the
 // item turns into prose and nothing splits. In a code block it makes a new
-// line.
+// line. In a table it goes down a column, and a range there keeps its text.
 let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
   | None => doc
+  | Some(selection) if !collapsed(selection) && tableHolds(doc, Pair.second(ordered(doc, selection))) =>
+    let (_, stop) = ordered(doc, selection)
+    split({...doc, selection: Some({anchor: stop, focus: stop, pending: []})}, ~id)
   | Some(selection) if !collapsed(selection) => split(deleteRange(doc, selection), ~id)
   | Some({focus: {block, offset}}) =>
     let index = indexOf(doc, block)
     let here = blockAt(doc, index)
     let content = here.content
-    if Doc.isCode(here) {
+    if Doc.isTable(here) {
+      enterCell(doc, index, ~cell=Table.at(content.text, offset), ~id)
+    } else if Doc.isCode(here) {
       newline(doc, index, ~offset, ~id)
     } else if Doc.isStart(here) {
       tab(doc, ~id)
@@ -947,6 +1179,114 @@ let right = (doc: Doc.t, ~enters: enters): Doc.t =>
     }
   }
 
+// The same place in a cell of another row.
+let sameSpot = (doc: Doc.t, target: Doc.block, ~cell: Table.cell, ~offset) => {
+  let other = Table.nth(target.content.text, cell.column)
+  onCell(doc, target.id, Math.Int.min(other.start + offset - cell.start, other.stop))
+}
+
+// Up in a table: the same place in the cell above, and from the header the
+// end of the block before.
+let up = (doc: Doc.t): Doc.t =>
+  switch doc.selection {
+  | Some({focus: {block, offset} as focus}) if tableHolds(doc, focus) =>
+    let index = indexOf(doc, block)
+    let here = blockAt(doc, index)
+    if Doc.isRow(here) {
+      sameSpot(doc, blockAt(doc, index - 1), ~cell=Table.at(here.content.text, offset), ~offset)
+    } else if index > 0 {
+      let above = blockAt(doc, index - 1)
+      onCell(doc, above.id, above.content.text->String.length)
+    } else {
+      doc
+    }
+  | _ => doc
+  }
+
+// Down in a table: the same place in the cell below, and from the last row
+// the start of the block after.
+let down = (doc: Doc.t): Doc.t =>
+  switch doc.selection {
+  | Some({focus: {block, offset} as focus}) if tableHolds(doc, focus) =>
+    let index = indexOf(doc, block)
+    let here = blockAt(doc, index)
+    switch doc.blocks->Array.get(index + 1) {
+    | Some(next) if Doc.isRow(next) =>
+      sameSpot(doc, next, ~cell=Table.at(here.content.text, offset), ~offset)
+    | Some(next) => onCell(doc, next.id, 0)
+    | None => doc
+    }
+  | _ => doc
+  }
+
+// The row and the column that hold the selection's focus, in a table.
+let inTable = (doc: Doc.t) =>
+  switch doc.selection {
+  | Some({focus: {block, offset} as focus}) if tableHolds(doc, focus) =>
+    let index = indexOf(doc, block)
+    Some((index, Table.at(blockAt(doc, index).content.text, offset).column))
+  | _ => None
+  }
+
+// An empty row under the caret's, with the caret in its column.
+let rowBelow = (doc: Doc.t, ~id: Doc.id): Doc.t =>
+  switch inTable(doc) {
+  | Some((index, column)) =>
+    cellStart(rowAfter(doc, index, newRow(doc, headerOf(doc, index), ~id)), id, column)
+  | None => doc
+  }
+
+// An empty row over the caret's, with the caret in its column. Nothing goes
+// over the header.
+let rowAbove = (doc: Doc.t, ~id: Doc.id): Doc.t =>
+  switch inTable(doc) {
+  | Some((index, column)) if Doc.isRow(blockAt(doc, index)) =>
+    cellStart(rowAfter(doc, index - 1, newRow(doc, headerOf(doc, index), ~id)), id, column)
+  | _ => doc
+  }
+
+// An empty column at `offset` from the caret's, with the caret in its cell.
+let columnAt = (doc: Doc.t, ~offset) =>
+  switch inTable(doc) {
+  | Some((index, column)) =>
+    let at = column + offset
+    cellStart(addColumn(doc, headerOf(doc, index), ~at), blockAt(doc, index).id, at)
+  | None => doc
+  }
+
+let columnRight = (doc: Doc.t): Doc.t => columnAt(doc, ~offset=1)
+
+let columnLeft = (doc: Doc.t): Doc.t => columnAt(doc, ~offset=0)
+
+// Removes the caret's row. The caret stays in its column, in the row that
+// takes its place, or else in the row above. The header stays.
+let deleteRow = (doc: Doc.t): Doc.t =>
+  switch inTable(doc) {
+  | Some((index, column)) if Doc.isRow(blockAt(doc, index)) =>
+    switch doc.blocks->Array.get(index + 1) {
+    | Some(next) if Doc.isRow(next) => cellEnd(dropped(doc, index), next.id, column)
+    | _ => cellEnd(dropped(doc, index), blockAt(doc, index - 1).id, column)
+    }
+  | _ => doc
+  }
+
+// Removes the caret's column. The caret stays in its row, in the column that
+// takes its place, or else in the column before. The only column takes the
+// table with it.
+let deleteColumn = (doc: Doc.t): Doc.t =>
+  switch inTable(doc) {
+  | Some((index, column)) =>
+    let here = blockAt(doc, index)
+    let header = headerOf(doc, index)
+    let count = Table.count(here.content.text)
+    if count == 1 {
+      tableGone(doc, header)
+    } else {
+      cellEnd(removeColumn(doc, header, ~at=column), here.id, column + 1 < count ? column : column - 1)
+    }
+  | None => doc
+  }
+
 // Moves the caret one character back, the mirror of `right`.
 let left = (doc: Doc.t, ~enters: enters): Doc.t =>
   switch (doc.editing, doc.selection) {
@@ -1017,14 +1357,19 @@ let covers = (doc: Doc.t, ~from, ~to, test) =>
 // selection travels with them, since ids and offsets do not change. At a
 // callout's edge a block crosses it one step at a time: the first blocks
 // of a callout go out above its start, and the blocks right after a
-// callout go into it, in place. A start does not move.
+// callout go into it, in place. A start does not move. A row moves among
+// the rows of its table, and a block jumps over a whole table.
 let moveUp = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | None => doc
   | Some(selection) =>
     let (from, to) = reach(doc, selection)
-    if from == 0 || covers(doc, ~from, ~to, Doc.isStart) {
+    if from == 0 || covers(doc, ~from, ~to, Doc.isStart) || covers(doc, ~from, ~to, Doc.isHeader) {
       doc
+    } else if covers(doc, ~from, ~to, Doc.isRow) {
+      Doc.isRow(blockAt(doc, from - 1)) ? moveBlocks(doc, ~from, ~to, ~by=-1) : doc
+    } else if tableAt(doc, from - 1) {
+      moveBlocks(doc, ~from, ~to, ~by=headerOf(doc, from - 1) - from)
     } else if startAt(doc, from - 1) {
       settle(moveBlocks(mark(doc, ~from, ~to, ~inside=false), ~from, ~to, ~by=-1))
     } else if inAt(doc, from - 1) && !covers(doc, ~from, ~to, Doc.isIn) {
@@ -1042,8 +1387,14 @@ let moveDown = (doc: Doc.t): Doc.t =>
   | None => doc
   | Some(selection) =>
     let (from, to) = reach(doc, selection)
-    if covers(doc, ~from, ~to, Doc.isStart) {
+    if covers(doc, ~from, ~to, Doc.isStart) || covers(doc, ~from, ~to, Doc.isHeader) {
       doc
+    } else if covers(doc, ~from, ~to, Doc.isRow) {
+      doc.blocks->Array.get(to + 1)->Option.mapOr(false, Doc.isRow)
+        ? moveBlocks(doc, ~from, ~to, ~by=1)
+        : doc
+    } else if doc.blocks->Array.get(to + 1)->Option.mapOr(false, Doc.isHeader) {
+      moveBlocks(doc, ~from, ~to, ~by=lastRowOf(doc, to + 1) - to)
     } else if inAt(doc, to) && !inAt(doc, to + 1) {
       mark(doc, ~from, ~to, ~inside=false)
     } else if to + 1 >= doc.blocks->Array.length {
@@ -1106,8 +1457,8 @@ let renamed = (text: Doc.text, ~take: Doc.id => option<Doc.id>): Doc.text => {
 // atoms take `atomIds`, one per adopted reference, both minted by the
 // caller. A copied atom takes the uses of the atom it copies, under its own
 // key. A reference to an atom the document does not hold stays as it is.
-// The caret lands at the end of what was pasted. A block editor takes the
-// blocks as one, parted by spaces.
+// The caret lands at the end of what was pasted. A block editor and a cell
+// take the blocks as one, parted by spaces.
 let rec paste = (
   doc: Doc.t,
   ~blocks: array<Doc.text>,
@@ -1127,7 +1478,7 @@ let rec paste = (
     (blocks->Array.length > 1 || blocks->Array.some(block => block.marks != [])) =>
     let joined = blocks->Array.map(block => block.text)->Array.join(" ")
     paste(doc, ~blocks=[{text: joined, marks: []}], ~ids=[], ~atomIds=[])
-  | Some(_) if Doc.isBlock(doc) && blocks->Array.length > 1 =>
+  | Some({focus}) if (Doc.isBlock(doc) || tableHolds(doc, focus)) && blocks->Array.length > 1 =>
     let joined =
       blocks
       ->Array.slice(~start=1)
@@ -1278,11 +1629,12 @@ let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
   | Some(_) if Doc.isBlock(doc) => doc
   | Some(selection) =>
     let (from, to) = reach(doc, selection)
+    let formless = (block: Doc.block) => Doc.isPlain(block) || Doc.isTable(block)
     let covered =
-      doc.blocks->Array.slice(~start=from, ~end=to + 1)->Array.filter(block => !Doc.isPlain(block))
+      doc.blocks->Array.slice(~start=from, ~end=to + 1)->Array.filter(block => !formless(block))
     let already = covered->Array.every(block => block.form == form)
     let blocks = doc.blocks->Array.mapWithIndex((block, index) =>
-      if index < from || index > to || Doc.isPlain(block) {
+      if index < from || index > to || formless(block) {
         block
       } else if already {
         {...block, form: Paragraph}
@@ -1323,6 +1675,7 @@ let embed = (
   | None => doc
   | Some(_) if Doc.isBlock(doc) => doc
   | Some(selection) if plainHolds(doc, selection.focus) || plainHolds(doc, selection.anchor) => doc
+  | Some(selection) if tableHolds(doc, selection.focus) || tableHolds(doc, selection.anchor) => doc
   | Some(selection) =>
     let (_, stop) = ordered(doc, selection)
     let index = indexOf(doc, stop.block)

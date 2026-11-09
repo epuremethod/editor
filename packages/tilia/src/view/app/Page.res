@@ -221,6 +221,9 @@ let style = `
   .callout { margin: 0 0 1rem; padding: 0.4rem 0.8rem 0.1rem; border-left: 2px solid var(--black); border-top: 2px solid var(--black); border-bottom: 2px solid var(--black); }
   .callout__head { display: flex; gap: 0.8rem; align-items: baseline; user-select: none; }
   .callout__label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--red); cursor: pointer; }
+  .table { border-collapse: collapse; margin: 0.8rem 0; }
+  .table th, .table td { border: 1px solid #ccc; padding: 0.25rem 0.6rem; min-width: 3rem; }
+  .table th { font-weight: 600; text-align: left; }
   .callout__kinds { display: flex; gap: 0.6rem; font-size: 0.72rem; }
   .callout__kind { cursor: pointer; color: var(--grey); }
   .callout__kind--on { color: var(--black); text-decoration: underline; }

@@ -7,7 +7,8 @@ open EpureVitest
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
 // `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
-// `place(f2, {"width": "50%"})`, `input(For every ε| there is a δ.)`. The two
+// `place(f2, {"width": "50%"})`, `rowBelow`, `up`,
+// `input(For every ε| there is a δ.)`. The two
 // arrows, `->` and `<-`, are acts too. Several acts make a list. The
 // argument of `paste` is a document in the notation, one line per pasted
 // block. The argument of `input` is one block as the browser left it:
@@ -241,7 +242,15 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
       ~mintAtom=() => mintAtoms(doc, 1)->Array.getUnsafe(0),
     )
   | ("cmdEnter", None) => Edit.below(doc, ~id=mint(doc))
-  | ("tab", None) => Edit.tab(doc, ~id=mint(doc))
+  | ("tab", None) => Shortcut.tab(doc, ~id=mint(doc))
+  | ("up", None) => Edit.up(doc)
+  | ("down", None) => Edit.down(doc)
+  | ("rowBelow", None) => Edit.rowBelow(doc, ~id=mint(doc))
+  | ("rowAbove", None) => Edit.rowAbove(doc, ~id=mint(doc))
+  | ("columnRight", None) => Edit.columnRight(doc)
+  | ("columnLeft", None) => Edit.columnLeft(doc)
+  | ("deleteRow", None) => Edit.deleteRow(doc)
+  | ("deleteColumn", None) => Edit.deleteColumn(doc)
   | ("shiftTab", None) => Edit.shiftTab(doc)
   | ("kind", Some(kind)) =>
     switch doc.selection->Option.flatMap(({focus}) =>
@@ -266,11 +275,17 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("link", Some(href)) => Edit.link(doc, ~href)
   | ("input", Some(block)) =>
     let {doc: changed} = Notation.read(block, ~plain=true)
-    // With the caret in a callout's start or a code block, the argument is
-    // the line of the text the caret is in: the author, the date, the
-    // language or one line of the code.
+    // A range over several cells goes first, as the view sends it.
+    let doc = switch doc.selection {
+    | Some(selection) if Edit.crossesCells(doc, selection) => Edit.deleteBackward(doc)
+    | _ => doc
+    }
+    // With the caret in a callout's start, a code block or a table, the
+    // argument is the line of the text the caret is in: the author, the
+    // date, the language, one line of the code or the cell.
     let (changed, from) = switch doc.selection {
-    | Some({focus}) if Doc.isPlain(Edit.blockOf(doc, focus.block)) =>
+    | Some({focus})
+      if Doc.isPlain(Edit.blockOf(doc, focus.block)) || Doc.isTable(Edit.blockOf(doc, focus.block)) =>
       let whole = Edit.blockOf(doc, focus.block).content.text
       let from = whole->String.slice(~start=0, ~end=focus.offset)->String.lastIndexOf("\n") + 1
       let to = switch whole->String.indexOfFrom("\n", focus.offset) {

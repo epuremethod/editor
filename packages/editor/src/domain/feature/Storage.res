@@ -32,6 +32,8 @@ let inside = (row: string) => {
 
 let read = (section: Section.t): Doc.t => {
   let open_ = ref(false)
+  // The open table: its number of columns, and whether it is in a callout.
+  let table = ref(None)
   {
     blocks: section.blocks->Array.map(((id, line)) => {
       let (marked, line) = switch inside(line) {
@@ -39,9 +41,22 @@ let read = (section: Section.t): Doc.t => {
       | None => (false, line)
       }
       let (form, text) = Form.read(line)
-      let content = switch form {
-      | Callout(_) | Code(_) => {Doc.text, marks: []}
-      | _ => Inline.read(text, ~notation=false).text
+      let row = switch (table.contents, form) {
+      | (Some((columns, inside)), Paragraph) if inside == marked && Table.isRow(line) => Some(columns)
+      | _ => None
+      }
+      let (form, content) = switch (form, row) {
+      | (Table({aligns}), _) =>
+        let columns = aligns->Array.length
+        table := Some((columns, marked))
+        (form, Table.content(text, ~columns))
+      | (_, Some(columns)) => (Doc.Row, Table.content(line, ~columns))
+      | (Callout(_) | Code(_), _) =>
+        table := None
+        (form, {Doc.text, marks: []})
+      | _ =>
+        table := None
+        (form, Inline.read(text, ~notation=false).text)
       }
       let inCallout = switch form {
       | Callout(_) =>
@@ -65,6 +80,7 @@ let read = (section: Section.t): Doc.t => {
 let row = (block: Doc.block) => {
   let line = switch block.form {
   | Callout(_) | Code(_) => Form.write(block.form, block.content.text)
+  | Table(_) | Row => Table.write(block.form, block.content)
   | form => Form.write(form, Inline.write(block.content, ~notation=false))
   }
   Doc.isIn(block)

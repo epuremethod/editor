@@ -7,7 +7,7 @@
 let prefix = /^(#{1,3}) |^- |^:: /
 
 let read = (line: string): (Doc.form, string) =>
-  switch Callout.read(line)->Option.orElse(Code.read(line)) {
+  switch Callout.read(line)->Option.orElse(Code.read(line))->Option.orElse(Table.read(line)) {
   | Some(read) => read
   | None =>
     switch prefix->RegExp.exec(line) {
@@ -30,6 +30,7 @@ let lead = (form: Doc.form) =>
   | Display => ":: "
   | Callout(_) => "::: "
   | Code({fence}) => fence
+  | Table(_) | Row => ""
   }
 
 // The line for a block: its prefix, then its text, with a backslash before
@@ -37,7 +38,7 @@ let lead = (form: Doc.form) =>
 // none, since a prefix ends with a space. Three colons at the start are
 // escaped whatever follows them, and so are three backticks or three
 // tildes. A callout's start writes its own line, and a code block its
-// fence.
+// fence. A paragraph that starts with a bar is no row of a table.
 let write = (form: Doc.form, text: string) =>
   switch form {
   | Callout(callout) => Callout.writeText(callout, text)
@@ -46,6 +47,7 @@ let write = (form: Doc.form, text: string) =>
     let literal =
       prefix->RegExp.test(text) ||
       text->String.startsWith(":::") ||
-      Code.opens(text) != None
+      Code.opens(text) != None ||
+      (form == Paragraph && text->String.startsWith("|"))
     lead(form) ++ (literal ? "\\" : "") ++ text
   }

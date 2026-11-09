@@ -79,6 +79,7 @@ let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> => {
     let rec back = index =>
       index > 0 && at(index - 1) == char && !code(index - 1) ? back(index - 1) : index
     let close = back(caret)
+    // A newline parts two cells of a table: no run pairs across it.
     let opens = (start, stop) =>
       char == "`" || Pair.first(Inline.flanks(~char, ~previous=at(start - 1), ~following=at(stop)))
     let closes =
@@ -86,7 +87,7 @@ let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> => {
         Pair.second(Inline.flanks(~char, ~previous=at(close - 1), ~following=at(caret)))
     // The nearest run of `char` before `stop`, as its start and its end.
     let rec opener = stop =>
-      if stop <= 0 {
+      if stop <= 0 || at(stop - 1) == Table.separator {
         None
       } else if at(stop - 1) == char && !code(stop - 1) {
         let start = back(stop)
@@ -183,7 +184,64 @@ let fence: t = typed =>
   | _ => None
   }
 
-let markdown = [heading, item, fence, bold, italic, code]
+// The paragraph at `index` made a table with these titles. `rows` come after
+// it, and the caret is the last argument's.
+let made = (doc: Doc.t, index, cells: array<Doc.text>, ~rows, ~caret) => {
+  let here = Edit.blockAt(doc, index)
+  let blocks =
+    doc.blocks
+    ->Array.slice(~start=0, ~end=index)
+    ->Array.concat([
+      {
+        ...here,
+        form: Table({aligns: cells->Array.map(_ => Doc.Natural)}),
+        content: Table.joined(cells),
+      },
+    ])
+    ->Array.concat(rows)
+    ->Array.concat(doc.blocks->Array.slice(~start=index + 1, ~end=doc.blocks->Array.length))
+  {...doc, blocks, selection: caret}
+}
+
+// The titles of the line the caret ends, when it is a whole paragraph that
+// starts with a bar.
+let unfinished = (doc: Doc.t, ~block, ~caret) =>
+  switch Doc.block(doc, block) {
+  | Some({form: Paragraph, content}) if !Doc.isBlock(doc) && caret == content.text->String.length =>
+    Table.titles(content)
+  | _ => None
+  }
+
+// Enter at the end of a line that starts with a bar makes a table and its
+// first row.
+let table: t = typed =>
+  if typed.inserted != newline {
+    None
+  } else {
+    unfinished(typed.doc, ~block=typed.block, ~caret=typed.caret)->Option.map(((titles, _)) => {
+      let index = Edit.indexOf(typed.doc, typed.block)
+      let here = Edit.blockAt(typed.doc, index)
+      let id = typed.mint()
+      let row = {
+        Doc.id,
+        form: Row,
+        content: Table.empty(titles->Array.length),
+        inCallout: ?here.inCallout,
+      }
+      made(typed.doc, index, titles, ~rows=[row], ~caret=Edit.caret(id, 0, []))
+    })
+  }
+
+// A bar and a space on an empty line make a table of one cell.
+let bar: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({form: Paragraph, content: {text: "| "}}) if !Doc.isBlock(typed.doc) && typed.caret == 2 =>
+    let index = Edit.indexOf(typed.doc, typed.block)
+    Some(made(typed.doc, index, [{text: "", marks: []}], ~rows=[], ~caret=Edit.caret(typed.block, 0, [])))
+  | _ => None
+  }
+
+let markdown = [heading, item, fence, table, bar, bold, italic, code]
 
 // A block editor's own: a block editor takes no form.
 let block = [bold, italic, code]
@@ -238,4 +296,28 @@ let enter = (doc: Doc.t, ~id: Doc.id, ~shortcuts: array<t>, ~mintAtom): Doc.t =>
     | None => Edit.split(doc, ~id)
     }
   | _ => Edit.split(doc, ~id)
+  }
+
+// Tab at the end of a line that starts with a bar makes the table, with the
+// caret at the end of its last cell, or in a new cell after a closing bar. A
+// backspace right after gives back the line. Anywhere else it is `Edit.tab`.
+let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
+  switch doc.selection {
+  | Some({focus} as selection) if Edit.collapsed(selection) =>
+    switch unfinished(doc, ~block=focus.block, ~caret=focus.offset) {
+    | Some((titles, closed)) =>
+      let cells = closed ? titles->Array.concat([none]) : titles
+      let text = Table.joined(cells).text
+      let index = Edit.indexOf(doc, focus.block)
+      let result = made(
+        doc,
+        index,
+        cells,
+        ~rows=[],
+        ~caret=Edit.caret(focus.block, text->String.length, []),
+      )
+      {...result, shortcut: {typed: {...doc, shortcut: ?None}, made: result}}
+    | None => Edit.tab(doc, ~id)
+    }
+  | _ => Edit.tab(doc, ~id)
   }

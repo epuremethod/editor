@@ -108,9 +108,10 @@ function caretHtml(content, at, pending) {
 }
 
 function text(doc, block, atoms = {}, uses = {}) {
-  const content = block.content
-  const context = {atoms, uses, display: block.form === "Display"}
-  const {caret, pending, range} = within(doc, block)
+  return painted(block.content, within(doc, block), {atoms, uses, display: block.form === "Display"})
+}
+
+function painted(content, {caret, pending, range}, context) {
   const cuts = new Set([0, content.text.length])
   content.marks.forEach(mark => cuts.add(mark.start).add(mark.stop))
   if (caret !== undefined) cuts.add(caret)
@@ -169,6 +170,41 @@ function start(doc, block) {
 
 const isCode = block => block.form?.TAG === "Code"
 
+const isRow = block => block.form === "Row" || block.form?.TAG === "Table"
+
+const alignName = align => (typeof align === "string" ? align.toLowerCase() : "natural")
+
+// A row of a table: one box for each cell, the caret and the range cut to
+// the cell they fall in.
+function cells(doc, block, atoms, uses) {
+  const whole = block.content.text
+  const held = within(doc, block)
+  const aligns = block.form?.TAG === "Table" ? block.form._0.aligns : []
+  let start = 0
+  const parts = whole.split("\n").map((part, index) => {
+    const stop = start + part.length
+    const marks = block.content.marks
+      .filter(mark => mark.start >= start && mark.stop <= stop)
+      .map(mark => ({...mark, start: mark.start - start, stop: mark.stop - start}))
+    const here = {}
+    if (held.caret !== undefined && held.caret >= start && held.caret <= stop) {
+      here.caret = held.caret - start
+      here.pending = held.pending
+    }
+    if (held.range) {
+      const lo = Math.max(held.range[0], start)
+      const hi = Math.min(held.range[1], stop)
+      if (lo < hi) here.range = [lo - start, hi - start]
+    }
+    const inner = painted({text: part, marks}, here, {atoms, uses, display: false})
+    const align = aligns[index] === undefined ? "" : ` tree__cell--${alignName(aligns[index])}`
+    start = stop + 1
+    return `<span class="tree__cell${align}">${inner || "&#8203;"}</span>`
+  })
+  const kind = block.form === "Row" ? "" : " tree__cells--header"
+  return `<span class="tree__cells${kind}" style="--columns:${parts.length}">${parts.join("")}</span>`
+}
+
 // A code block: its language as a field, then its lines in a frame. An
 // empty last line draws with a zero-width space, so the caret has a line.
 function codeRow(doc, block) {
@@ -226,7 +262,9 @@ function tree(doc, atoms, uses) {
         ? start(doc, block)
         : isCode(block)
           ? codeRow(doc, block)
-          : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
+          : isRow(block)
+            ? cells(doc, block, atoms, uses)
+            : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
       return `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${heading}${code}${frame(doc, index)}">${shown}</span></li>`
     })
     .join("")
@@ -287,6 +325,14 @@ const keys = {
   embed: "⌘V",
   place: "⤢",
   use: "⇄",
+  up: "↑",
+  down: "↓",
+  rowBelow: "⌃⌥↓",
+  rowAbove: "⌃⌥↑",
+  columnRight: "⌃⌥→",
+  columnLeft: "⌃⌥←",
+  deleteRow: "⌃⌥⌫",
+  deleteColumn: "⌃⌥⇧⌫",
 }
 
 function sign(name) {

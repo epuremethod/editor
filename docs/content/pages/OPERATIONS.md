@@ -43,7 +43,9 @@ Hello world
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
   `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
-  `cmdEnter`, `kind(proposed)` and `input(For every ε| there is a δ.)`. Several
+  `cmdEnter`, `kind(proposed)`, `rowBelow`, `rowAbove`, `columnRight`,
+  `columnLeft`, `deleteRow`, `deleteColumn`, `up`, `down` and
+  `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
   none are read in it. The argument of `paste` is a document in the notation,
@@ -82,6 +84,14 @@ Hello world
   reference is read in it, and only `\|`, `\{`, `\}`, `\\` and `\@` take a
   backslash. The caret may sit in the language, ```` ```pyth|on ````. A
   card draws a code block as one frame over its lines.
+- A line that starts with `¦` is a row of a table, since `|` is the caret.
+  `¦` closes each cell, and one space stands on each side of a cell's text:
+  `¦ The circle ¦ yes ¦`. An empty cell is two spaces, or the caret between
+  two spaces. The first row is the header, and an `=` follows each of its
+  bars: `¦= Example ¦= Compact ¦`. `¦:=` aligns its column to the left, `¦=:`
+  to the right, and `¦:=:` to the center. A cell reads marks and references
+  as a paragraph does. A literal `¦` takes a backslash. With the caret in a
+  table, the argument of `input` is the cell the caret is in.
 
 The text of every scenario comes from one course on topology. The course
 needs what the editor finds hard: inline math, LaTeX blocks, letters composed
@@ -330,3 +340,27 @@ the code, and Shift-Tab and Backspace at the start of the code go back to
 it.
 
 {{codeOps}}
+
+## Table
+
+A table compares things in rows and columns, such as spaces and whether each
+one is compact. The caret enters every cell, and a cell takes marks and inline
+formulas as a paragraph does. No edit joins two cells or changes the number of
+cells in a row. On the port a table is a GitHub table, and it keeps its column
+alignments.
+
+Tab at the end of a line that starts with a bar makes a table, with one cell
+for each title and the caret at the end of the last one. A Tab inside a table
+makes a new cell at the end of a row. A bar alone on a line, then Tab or a space, makes a table of one cell. Enter at the end of the same lines makes the same table and adds its first row,
+with the caret in its first cell.
+
+Tab goes to the next cell in the row, and in the last cell of a row it adds a
+column. Up and Down go to the cell above or below, at the same place in the text. Enter
+goes to the cell below. In the last row it adds a row and goes to
+the row's first cell, and on an empty last row it leaves the table. Cmd-Enter
+leaves it from any cell. Backspace at the start of a cell goes to the cell
+before. Backspace or Delete in an empty cell removes its column when the column
+is empty, or else its row when the row is empty. The header stays. A delete
+over a range clears the text and keeps the grid.
+
+{{tableOps}}

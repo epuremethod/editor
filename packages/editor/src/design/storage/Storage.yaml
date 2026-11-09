@@ -412,6 +412,128 @@ examples:
     text:
       - ":: A closed subset of a compact space"
 
+  - scenario: a table reads and writes back as it was
+    blocks:
+      - Some spaces are compact.
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle | yes |"
+      - "| The real line | no |"
+
+  - scenario: a header with no row is a table
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+
+  - scenario: a table keeps its column alignments
+    blocks:
+      - |-
+        | Example | Compact | Hausdorff |
+        | :--- | ---: | :---: |
+      - "| The circle | yes | yes |"
+
+  - scenario: an empty cell writes two spaces between its bars
+    blocks:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle |  |"
+
+  - scenario: a table's bars, spaces and dashes take their one form
+    blocks:
+      - |-
+        |Example|Compact|
+        |-|:-:|
+      - "|The circle|yes|"
+    canonical:
+      - |-
+        | Example | Compact |
+        | --- | :---: |
+      - "| The circle | yes |"
+
+  - scenario: every mark in a cell reads and writes back
+    blocks:
+      - |-
+        | **Compact** spaces | _Closed_ sets |
+        | --- | --- |
+      - "| `U` is open | [the line](/line) |"
+    code:
+      - U
+
+  - scenario: a reference in a cell reads and writes back
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+      - "| {{a8f1}} | its complement |"
+
+  - scenario: a bar in a cell takes a backslash
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+      - "| U \\| V | its complement |"
+
+  - scenario: a bar in a code span in a cell takes a backslash
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+      - "| `U \\| V` | its complement |"
+    code:
+      - U | V
+
+  - scenario: a short row takes empty cells up to the header's number
+    blocks:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle |"
+    canonical:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle |  |"
+
+  - scenario: a long row loses the cells past the header's number
+    blocks:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle | yes | yes |"
+    canonical:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle | yes |"
+
+  - scenario: a row with no header above it reads as a paragraph
+    blocks:
+      - "| The circle | yes |"
+    canonical:
+      - "\\| The circle | yes |"
+
+  - scenario: a paragraph that starts with a bar keeps its backslash
+    blocks:
+      - "\\| U | is the size of U."
+
+  - scenario: a table in a callout has each of its lines behind the callout's marker
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - |-
+        > | Example | Compact |
+        > | --- | --- |
+      - "> | The circle | yes |"
+
+  - scenario: a table in a block editor stays text
+    block: true
+    blocks:
+      - "| Example | Compact |"
+    text:
+      - "| Example | Compact |"
+
   - scenario: three backticks at the start of a block editor stay text
     block: true
     blocks:

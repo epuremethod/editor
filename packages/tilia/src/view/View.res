@@ -511,11 +511,37 @@ module Separator = {
   }
 }
 
+// The mark at the start of every cell but the first of a row. It draws
+// nothing and counts as the newline that parts two cells.
+module CellEdge = {
+  @react.component
+  let make = () => {
+    let tagged = ReactDOM.Ref.callbackDomRef(node => {
+      node
+      ->Nullable.toOption
+      ->Option.forEach(node => {
+        node->Browser.setAttribute("data-atom", Table.separator)
+        node->Browser.setAttribute("data-cell", "")
+      })
+      None
+    })
+    <span contentEditable=false ref=tagged />
+  }
+}
+
+let alignStyle = (align: option<Doc.align>): option<ReactDOM.Style.t> =>
+  switch align {
+  | Some(Left) => Some({textAlign: "left"})
+  | Some(Right) => Some({textAlign: "right"})
+  | Some(Center) => Some({textAlign: "center"})
+  | Some(Natural) | None => None
+  }
+
 // One block, as the element its form calls for: a paragraph, a heading at
 // its level, a list item, a display holding its atom, or the byline of a
 // callout's start, its author and its date, or a code block, its language
-// over its code. The id on the element is what the selection resolves to.
-// A bare block is a plain span.
+// over its code, or a row of a table. The id on the element is what the
+// selection resolves to. A bare block is a plain span.
 module Block = {
   @react.component
   let make = (
@@ -526,13 +552,14 @@ module Block = {
     ~version: option<Conflict.which>=?,
     ~prefix="",
     ~bare=false,
+    ~aligns: array<Doc.align>=[],
   ) => {
-    let pieces = Runs.segments(block.content)
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
     | None => "block-" ++ prefix ++ block.id
     }
-    let inner =
+    let innerOf = (content: Doc.text) => {
+      let pieces = Runs.segments(content)
       pieces->Array.length == 0
         ? <br />
         : pieces
@@ -553,8 +580,28 @@ module Block = {
             </React.Fragment>
           })
           ->React.array
+    }
+    let inner = innerOf(block.content)
     switch block.form {
     | _ if bare => <span id> {inner} </span>
+    | Table(_) | Row =>
+      // An empty cell holds a zero-width space, so it has a place for the
+      // caret, which the bindings count as nothing.
+      let cells =
+        Table.parts(block.content)
+        ->Array.mapWithIndex((cell, index) => {
+          let key = Int.toString(index)
+          let style = alignStyle(aligns->Array.get(index))
+          let body =
+            <>
+              {index > 0 ? <CellEdge /> : React.null}
+              {cell.text == "" ? React.string(Browser.zwsp) : React.null}
+              {innerOf(cell)}
+            </>
+          Doc.isHeader(block) ? <th key ?style> {body} </th> : <td key ?style> {body} </td>
+        })
+        ->React.array
+      <tr id> {cells} </tr>
     | Callout(_) =>
       let {author, date} = Callout.parts(block.content.text)
       <p id className="callout__byline">
@@ -612,12 +659,14 @@ let overAtom = (doc: Doc.t) =>
   | _ => false
   }
 
-// The blocks in order, consecutive items gathered into one list.
+// The blocks in order, consecutive items gathered into one list, and a
+// header gathered with its rows.
 let grouped = (blocks: array<Doc.block>): array<array<Doc.block>> => {
   let out: array<array<Doc.block>> = []
   blocks->Array.forEach(block => {
     switch (block.form, out->Array.get(out->Array.length - 1)) {
     | (Item, Some(group)) if (group->Array.getUnsafe(0)).form == Item => group->Array.push(block)
+    | (Row, Some(group)) if Doc.isTable(group->Array.getUnsafe(0)) => group->Array.push(block)
     | _ => out->Array.push([block])
     }
   })
@@ -654,6 +703,30 @@ let inCallout = (doc: Doc.t) =>
   doc.selection->Option.mapOr(false, ({focus}) =>
     Doc.block(doc, focus.block)->Option.mapOr(false, block => Doc.isStart(block) || Doc.isIn(block))
   )
+let inTable = (doc: Doc.t) => Edit.inTable(doc) != None
+
+// Whether Tab makes a table of the line the caret ends.
+let unfinishedLine = (doc: Doc.t) =>
+  switch doc.selection {
+  | Some({anchor, focus}) if anchor == focus =>
+    Shortcut.unfinished(doc, ~block=focus.block, ~caret=focus.offset) != None
+  | _ => false
+  }
+
+// Whether the caret stands at the edge of a cell, where nothing may join.
+let atCellEdge = (doc: Doc.t, ~atStart) =>
+  switch doc.selection {
+  | Some({anchor, focus}) if anchor == focus && inTable(doc) =>
+    Doc.block(doc, focus.block)->Option.mapOr(false, block => {
+      let cell = Table.at(block.content.text, focus.offset)
+      focus.offset == (atStart ? cell.start : cell.stop)
+    })
+  | _ => false
+  }
+
+// Whether a selection runs over two cells of one row.
+let crossing = (doc: Doc.t) =>
+  doc.selection->Option.mapOr(false, selection => Edit.crossesCells(doc, selection))
 
 // The versions of one entry, drawn above it in the flow and outside the
 // editing: Before and Your edit side by side, each as the editor draws that
@@ -998,6 +1071,8 @@ let make = (
       if Edit.undoes(doc) ||
       inStart(doc) ||
       across(doc) ||
+      crossing(doc) ||
+      atCellEdge(doc, ~atStart=true) ||
       caretAt(doc, ~atStart=true) ||
       besideAtom(doc, ~after=true) ||
       overAtom(doc) =>
@@ -1006,6 +1081,8 @@ let make = (
     | "deleteContentForward"
       if inStart(doc) ||
       across(doc) ||
+      crossing(doc) ||
+      atCellEdge(doc, ~atStart=false) ||
       caretAt(doc, ~atStart=false) ||
       besideAtom(doc, ~after=false) ||
       overAtom(doc) =>
@@ -1038,9 +1115,13 @@ let make = (
         let atomIds = Edit.adopted(doc, ~blocks)->Array.map(_ => mintAtom())
         Edit.paste(doc, ~blocks, ~ids, ~atomIds)
       })
-    | _ if across(doc) =>
-      // A text-level edit over a selection across blocks: the range goes,
-      // and what was typed lands in the joined block.
+    // A longer deletion, such as a word's, stops at the edge of a cell.
+    | deletion if deletion->String.startsWith("delete") && atCellEdge(doc, ~atStart=deletion->String.endsWith("Backward")) =>
+      prevent()
+      apply(deletion->String.endsWith("Backward") ? Edit.deleteBackward : Edit.deleteForward)
+    | _ if across(doc) || crossing(doc) =>
+      // A text-level edit over a selection across blocks or cells: the range
+      // goes, and what was typed lands in the joined block or the first cell.
       prevent()
       apply(doc => {
         let joined = Edit.deleteBackward(doc)
@@ -1078,15 +1159,50 @@ let make = (
       !(event->ReactEvent.Keyboard.metaKey) &&
       !(event->ReactEvent.Keyboard.ctrlKey)
     let command = event->ReactEvent.Keyboard.metaKey || event->ReactEvent.Keyboard.ctrlKey
+    let tableKey = event =>
+      inTable(doc(state)) &&
+      event->ReactEvent.Keyboard.ctrlKey &&
+      event->ReactEvent.Keyboard.altKey &&
+      !(event->ReactEvent.Keyboard.shiftKey)
+    let atCellLine = (~up) =>
+      root.current
+      ->Nullable.toOption
+      ->Option.flatMap(root => Browser.selectionIn(root)->Nullable.toOption)
+      ->Option.mapOr(true, selection => Browser.onCellEdgeLine(selection, up))
     switch event->ReactEvent.Keyboard.key {
-    | "Enter" if command && inCode(doc(state)) =>
+    | "Enter" if command && (inCode(doc(state)) || inTable(doc(state))) =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.below(doc, ~id=mint()))
-    | "Tab" if inCallout(doc(state)) || inCode(doc(state)) =>
+    | "Tab"
+      if inCallout(doc(state)) ||
+      inCode(doc(state)) ||
+      inTable(doc(state)) ||
+      (unfinishedLine(doc(state)) && !(event->ReactEvent.Keyboard.shiftKey)) =>
       event->ReactEvent.Keyboard.preventDefault
       event->ReactEvent.Keyboard.shiftKey
         ? apply(Edit.shiftTab)
-        : apply(doc => Edit.tab(doc, ~id=mint()))
+        : apply(doc => Shortcut.tab(doc, ~id=mint()))
+    | "ArrowUp" if plain && inTable(doc(state)) && atCellLine(~up=true) =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(Edit.up)
+    | "ArrowDown" if plain && inTable(doc(state)) && atCellLine(~up=false) =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(Edit.down)
+    | "ArrowDown" if tableKey(event) =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(doc => Edit.rowBelow(doc, ~id=mint()))
+    | "ArrowUp" if tableKey(event) =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(doc => Edit.rowAbove(doc, ~id=mint()))
+    | "ArrowRight" if tableKey(event) =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(Edit.columnRight)
+    | "ArrowLeft" if tableKey(event) =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(Edit.columnLeft)
+    | "Backspace" if inTable(doc(state)) && event->ReactEvent.Keyboard.ctrlKey && event->ReactEvent.Keyboard.altKey =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(event->ReactEvent.Keyboard.shiftKey ? Edit.deleteColumn : Edit.deleteRow)
     | "Escape" if lone->Option.isSome =>
       event->ReactEvent.Keyboard.preventDefault
       lone->Option.forEach(host => host.onLeave())
@@ -1532,7 +1648,12 @@ let make = (
           let drawn =
             grouped(blocks)
             ->Array.map(group => {
-              let list = (group->Array.getUnsafe(0)).form == Item
+              let head = group->Array.getUnsafe(0)
+              let list = head.form == Item
+              let aligns = switch head.form {
+              | Table({aligns}) => aligns
+              | _ => []
+              }
               let drawn =
                 group
                 ->Array.map(
@@ -1548,14 +1669,21 @@ let make = (
                         onOpen=open_
                         editorOf=?{editable ? Some(editorOf) : None}
                         prefix
+                        aligns
                       />
                       {lacking(Some(block.id), ~list)}
                     </React.Fragment>,
                 )
                 ->React.array
-              (group->Array.getUnsafe(0)).form == Item
-                ? <ul key={"list-" ++ (group->Array.getUnsafe(0)).id}> {drawn} </ul>
-                : drawn
+              if list {
+                <ul key={"list-" ++ head.id}> {drawn} </ul>
+              } else if Doc.isHeader(head) {
+                <table key={"table-" ++ head.id} className="table">
+                  <tbody> {drawn} </tbody>
+                </table>
+              } else {
+                drawn
+              }
             })
             ->React.array
           switch start {

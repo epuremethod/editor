@@ -87,12 +87,29 @@ let onlyBlank = (text: string, ~start, ~stop) => {
   clean.contents
 }
 
-// The normal form: no empty mark, no two marks of one kind that touch,
-// overlap or are parted by spaces alone, and marks sorted by start then by
-// nesting order. Two references never merge: each is one atom.
+// A mark cut at each newline: a newline parts two cells of a table, and no
+// mark crosses it.
+let parted = (text: string, mark: Doc.mark): array<Doc.mark> => {
+  let pieces = []
+  let start = ref(mark.start)
+  for index in mark.start to mark.stop - 1 {
+    if text->String.charAt(index) == "\n" {
+      pieces->Array.push({...mark, start: start.contents, stop: index})
+      start := index + 1
+    }
+  }
+  pieces->Array.push({...mark, start: start.contents})
+  pieces
+}
+
+// The normal form: no empty mark, no mark over a newline, no two marks of
+// one kind that touch, overlap or are parted by spaces alone, and marks
+// sorted by start then by nesting order. Two references never merge: each
+// is one atom.
 let normalize = (text: Doc.text): Doc.text => {
   let marks =
     text.marks
+    ->Array.flatMap(mark => parted(text.text, mark))
     ->Array.map(mark => trim(text.text, mark))
     ->Array.filter(mark => mark.stop > mark.start)
     ->Array.toSorted((a, b) =>
@@ -108,7 +125,9 @@ let normalize = (text: Doc.text): Doc.text => {
       if last.kind == mark.kind &&
       !isRef(mark.kind) &&
       (mark.start <= last.stop ||
-        (soft(mark.kind) && onlyBlank(text.text, ~start=last.stop, ~stop=mark.start))) =>
+        (soft(mark.kind) &&
+        onlyBlank(text.text, ~start=last.stop, ~stop=mark.start) &&
+        !(text.text->String.slice(~start=last.stop, ~end=mark.start)->String.includes("\n")))) =>
       merged->Array.set(
         merged->Array.length - 1,
         {...last, stop: Math.Int.max(last.stop, mark.stop)},
@@ -176,12 +195,13 @@ let splice = (text: Doc.text, ~from, ~to, ~inserted: Doc.text): Doc.text => {
   })
 }
 
-// Whether every unit of the span, code spans left out, carries `kind`.
+// Whether every unit of the span, code spans and newlines left out, carries
+// `kind`.
 let covered = (text: Doc.text, ~from, ~to, kind: Doc.kind) => {
   let all = ref(true)
   for offset in from to to - 1 {
     let kinds = at(text, offset)
-    if !has(kinds, Code) && !has(kinds, kind) {
+    if !has(kinds, Code) && !has(kinds, kind) && text.text->String.charAt(offset) != "\n" {
       all := false
     }
   }

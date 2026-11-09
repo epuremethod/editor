@@ -23,14 +23,30 @@ type callout = {kind: string, rest: string}
 // tildes.
 type code = {fence: string}
 
+// How a column of a table lines up.
+type align = Natural | Left | Right | Center
+
+// The header of a table: one alignment for each column.
+type table = {aligns: array<align>}
+
 // The form of a block: prose, a heading with its level, an item of a
 // list, a display, which holds one reference alone and draws it as a
-// block, the start of a callout, or a code block. On the port the form is
-// the line's prefix, `# `, `- `, `:: ` or `::: `, or the fence around the
-// code; in the model it is not text, so offsets count from the first
-// letter. The text of a callout's start is its author, a newline, and its
-// date. The text of a code block is its language, a newline, and its code.
-type form = Paragraph | Heading(int) | Item | Display | Callout(callout) | Code(code)
+// block, the start of a callout, a code block, the header of a table, or a
+// row of a table. On the port the form is the line's prefix, `# `, `- `,
+// `:: ` or `::: `, the fence around the code, or the bars of a row; in the
+// model it is not text, so offsets count from the first letter. The text of
+// a callout's start is its author, a newline, and its date. The text of a
+// code block is its language, a newline, and its code. The text of a header
+// or a row is its cells, each newline parting two of them.
+type form =
+  | Paragraph
+  | Heading(int)
+  | Item
+  | Display
+  | Callout(callout)
+  | Code(code)
+  | Table(table)
+  | Row
 
 // A block marked `inCallout` sits in the callout whose start is the
 // nearest one above it, with only marked blocks between.
@@ -101,6 +117,17 @@ let isCode = (block: block) =>
 let isPlain = (block: block) => isStart(block) || isCode(block)
 
 let isIn = (block: block) => block.inCallout == Some(true)
+
+let isHeader = (block: block) =>
+  switch block.form {
+  | Table(_) => true
+  | _ => false
+  }
+
+let isRow = (block: block) => block.form == Row
+
+// A header or a row. A row belongs to the nearest header above it.
+let isTable = (block: block) => isHeader(block) || isRow(block)
 
 let find = (doc: t, id: id) => doc.blocks->Array.findIndexOpt(block => block.id == id)
 

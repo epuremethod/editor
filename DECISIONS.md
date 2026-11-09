@@ -788,3 +788,31 @@ paragraphs, which needed ids that a delete has no way to mint.
 
 Costs highlighting, which minidoc draws on its static page, and undo
 inside the code, which waits for undo.
+
+## 2026-11-09 — A table is a header and rows, each one block
+
+A course compares things in tables, and a person needs a caret and a formula
+in a cell. So a table is flat, as a callout is: a header block of form
+`Table({aligns})` and blocks of form `Row`. The text of a row is its cells
+joined by a newline, so a caret in a cell is an ordinary offset and the
+arrows need no rule. On the port it is a GitHub table: the header is one row
+of two lines, so no port row lacks a block.
+
+Refused: one block for the whole table, where one changed cell conflicts with
+any other change and a row has no id. One block for each cell, where two rows
+added at one gap interleave their cells and break the grid. An atom with a
+block editor in each cell, as maia's plan is, where a cell holds no formula
+and a selection stops at each cell. A point with a cell of its own, which
+every edit and every comparison of points would have to learn.
+
+A table belongs to the editor, and not to minidoc's blocks: the editor exposes
+the mechanics, minidoc's blocks a specific use of them, and a GitHub table is
+plain markdown.
+
+Tab reads an unfinished line that starts with a bar, and Enter reads the same
+line, so the two keys agree on what a table is. Enter therefore makes a table
+of a paragraph such as `|X| = 3`, and Backspace gives it back.
+
+Costs: a new column rewrites every row, so it can conflict with an edit of a
+row on the other side, and two columns added on two sides leave rows of other
+lengths, which a read pads or cuts. Undo across a table waits for undo.

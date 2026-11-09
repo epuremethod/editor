@@ -7,7 +7,9 @@
 // the lines after it, and closes with `:::` alone, which is no block. A
 // code block is its fence: the opening line with the language, one line
 // for each line of the code, and the closing fence. A code line reads no
-// mark.
+// mark. A line that starts with `¦` is a row of a table: `¦` closes each
+// cell, one space stands on each side of its text, and a header's bars take
+// `=`, with a colon on the side the column aligns to.
 
 type read = {doc: Doc.t, labeled: bool}
 
@@ -72,11 +74,85 @@ let labelOf = (raw: string) =>
 // fence, and its text with the markers still in.
 type entry = Line(string) | Fenced({label: option<string>, fence: string, text: string})
 
+let cellBar = "¦"
+
+// The cells of a row, each as written, with a backslash kept off a literal
+// bar. A last empty part is what follows the closing bar.
+let rowParts = (rest: string) => {
+  let out = []
+  let cell = ref("")
+  let index = ref(cellBar->String.length)
+  let length = rest->String.length
+  while index.contents < length {
+    let c = rest->String.charAt(index.contents)
+    if c == "\\" && rest->String.charAt(index.contents + 1) == cellBar {
+      cell := cell.contents ++ cellBar
+      index := index.contents + 2
+    } else if c == cellBar {
+      out->Array.push(cell.contents)
+      cell := ""
+      index := index.contents + 1
+    } else {
+      cell := cell.contents ++ c
+      index := index.contents + 1
+    }
+  }
+  out
+}
+
+let headMark = /^(:?)=(:?)/
+
+let padded = (cell: string) => {
+  let cell = cell->String.startsWith(" ") ? cell->String.slice(~start=1) : cell
+  cell->String.endsWith(" ") ? cell->String.slice(~start=0, ~end=-1) : cell
+}
+
+// A row read into its form, its text and its markers, the markers counted
+// over the row's whole text.
+let readRow = (rest: string): (Doc.form, Doc.text, array<Inline.found>) => {
+  let parts = rowParts(rest)
+  let header = parts->Array.get(0)->Option.mapOr(false, part => headMark->RegExp.test(part))
+  let aligns = []
+  let bodies = parts->Array.map(part =>
+    switch header ? headMark->RegExp.exec(part) : None {
+    | Some(found) =>
+      let side = n =>
+        found->RegExp.Result.matches->Array.get(n)->Option.flatMap(x => x)->Option.getOr("")
+      aligns->Array.push(
+        switch (side(0) == ":", side(1) == ":") {
+        | (true, true) => Doc.Center
+        | (true, false) => Left
+        | (false, true) => Right
+        | (false, false) => Natural
+        },
+      )
+      part->String.slice(~start=found->RegExp.Result.fullMatch->String.length)
+    | None => part
+    }
+  )
+  let out = ref(({text: "", marks: []}: Doc.text))
+  let markers = []
+  bodies->Array.forEachWithIndex((body, index) => {
+    if index > 0 {
+      out := Runs.concat(out.contents, {text: Table.separator, marks: []})
+    }
+    let {text, markers: found} = Inline.read(padded(body))
+    let by = out.contents.text->String.length
+    found->Array.forEach(one => markers->Array.push({...one, offset: one.offset + by}))
+    out := Runs.concat(out.contents, text)
+  })
+  (header ? Table({aligns: aligns}) : Row, out.contents, markers)
+}
+
 let readLine = (entry, ~plain, ~block) =>
   switch entry {
   | Fenced({label, fence, text}) =>
     let {text, markers} = fieldMarkers(text)
     (label, Doc.Code({fence: fence}), text, markers)
+  | Line(raw) if !plain && !block && labelOf(raw)->Pair.second->String.startsWith(cellBar) =>
+    let (label, rest) = labelOf(raw)
+    let (form, text, markers) = readRow(rest)
+    (label, form, text, markers)
   | Line(raw) =>
     let (label, rest) = labelOf(raw)
     let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)
@@ -291,6 +367,37 @@ let fenced = (doc: Doc.t, block: Doc.block, {fence}: Doc.code) => {
   [fence ++ language]->Array.concat(code)->Array.concat([fence])->Array.join("\n")
 }
 
+let alignMark = (align: Doc.align) =>
+  switch align {
+  | Natural => "="
+  | Left => ":="
+  | Right => "=:"
+  | Center => ":=:"
+  }
+
+// A row as its cells, each with the markers it holds.
+let written = (doc: Doc.t, block: Doc.block) => {
+  let points = points(doc, block)
+  let marks = switch block.form {
+  | Table({aligns}) => aligns->Array.map(alignMark)
+  | _ => []
+  }
+  let cells =
+    Table.cells(block.content.text)
+    ->Array.mapWithIndex(({start, stop}, index) => {
+      let held =
+        points
+        ->Array.filter(point => point.offset >= start && point.offset <= stop)
+        ->Array.map(point => {...point, offset: point.offset - start})
+      let body =
+        Inline.write(Runs.slice(block.content, ~from=start, ~to=stop), ~points=held)
+        ->String.replaceAll(cellBar, "\\" ++ cellBar)
+      `${cellBar}${marks->Array.get(index)->Option.getOr("")} ${body} `
+    })
+    ->Array.join("")
+  cells ++ cellBar
+}
+
 let write = (doc: Doc.t, ~labels=false): string => {
   let lone = Doc.isBlock(doc)
   doc.blocks
@@ -298,6 +405,7 @@ let write = (doc: Doc.t, ~labels=false): string => {
     let text = switch block.form {
     | Callout(callout) if !lone => startLine(doc, block, callout)
     | Code(code) if !lone => fenced(doc, block, code)
+    | Table(_) | Row if !lone => written(doc, block)
     | _ =>
       let inline = Inline.write(block.content, ~points=points(doc, block), ~references=!lone)
       lone ? inline : Form.write(block.form, inline)

@@ -577,6 +577,52 @@ counts as one character, and a line break after an empty last line, which
 counts as nothing. The rules at a code block's edges are the cards of the
 Code group on the Operations page.
 
+## Tables
+
+A table compares things in rows and columns, such as spaces and whether
+each one is compact. It is flat, as a callout is. A table is a header block,
+of form `Table({aligns})`, and the blocks after it of form `Row`. Each row is
+one block with one id, and belongs to the nearest header above it. `aligns`
+holds one alignment for each column.
+
+The text of a header or a row is its cells joined by a newline, as a
+callout's start is its author, a newline and its date. So the caret is an
+ordinary offset, and left and right cross a cell's edge as any character.
+Every row has the header's number of newlines. A cell holds no newline, and
+`Runs.normalize` cuts a mark at each one, so no mark crosses two cells. A
+cell takes marks and references as a paragraph does.
+
+On the port a table is a GitHub table. The header is one row of two lines,
+its titles and its delimiter, and each body row is one line. A bar in a cell
+is `\|`, in a code span too. A read pads a short row and cuts a long one, as
+GitHub draws them. A line like a row with no header above it is a paragraph,
+and a paragraph that starts with a bar takes a backslash.
+
+Tab at the end of a line that starts with a bar makes a table, with a cell
+for each title and the caret at the end of the last. After a closing bar it
+adds an empty cell. A bar alone, then Tab or a space, makes one cell. Enter
+reads the same line, makes the same table, and adds its first row. Backspace
+right after gives back the line.
+
+In a table Tab goes along the row, and adds a column at its end. Enter goes
+down the column, adds a row at the end with the caret in its first cell, and
+leaves the table from an empty last row. Up and Down keep the place in the
+cell. Backspace at the start of a cell goes to the cell before, and nothing
+joins. Backspace or Delete in an empty cell removes its column when the
+column is empty, or else its row when the row is empty. The header stays. A
+delete over a range clears the text and keeps the grid, unless the whole
+table is inside the range with both ends outside it. Ctrl-Alt and an arrow
+add a row or a column beside the caret, Ctrl-Alt-Backspace removes the row,
+and Ctrl-Alt-Shift-Backspace removes the column.
+
+The view draws a header and its rows as one `<table>` in the editable root,
+each block a `<tr>`. Every cell but the first opens with a mark that draws
+nothing and counts as the newline, and an empty cell holds a zero-width
+space. So the browser hands a row back as the model holds it. The browser
+edits inside one cell, and a break or a deletion at a cell's edge is the
+model's. Up and Down are the browser's inside a cell that wraps. The rules
+are the cards of the Table group on the Operations page.
+
 ## Undo
 
 Undo is not built yet. It will be an editor stack of model edits, one per
@@ -668,8 +714,9 @@ markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
 were. A block editor's document holds one paragraph, with no form and no
 reference. A callout is a start block and the blocks marked as in it. A
-code block is one block that holds its language and its code.
-Three hundred and sixty-two scenarios pass with no browser.
+code block is one block that holds its language and its code. A table is a
+header block and its rows, each a block whose cells a newline parts.
+Five hundred and seven scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -706,10 +753,10 @@ texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A hundred and fifteen scenarios of its
 own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. Two hundred and one
+collaborator whose rows land through the core. Three hundred and sixty-six
 runs of the cards pass in Chrome through the same fixtures. A block
 editor's run twice, on a plan of block editors the dev page mounts at
-`/?block`, and again inside a shadow root at `/?block&shadow`. Thirty-two are skipped
+`/?block`, and again inside a shadow root at `/?block&shadow`. Thirty-seven are skipped
 because no key drives them, or because they name shortcuts the dev page
 does not hold. Composition is wired
 and untested, and Safari and Firefox are untouched.
@@ -763,6 +810,7 @@ format, and keeps a conflict as three rows on the device.
 | Block forms: headings and items | done |
 | Callouts: a start and its blocks, edited in place | done; undo across one waits for undo |
 | Code blocks: the language and the code, edited in place | done; highlighting left to the host |
+| Tables: a header and its rows, edited in place | done in the core and in Chrome; a file's table still reads as an atom until minidoc hands it over |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |

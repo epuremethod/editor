@@ -1,0 +1,1223 @@
+feature: Table
+background:
+  given: an editor
+examples:
+  - scenario: a bar, a title and tab make a table of one cell
+    before: |
+      \| Example|
+    when: tab
+    after: |
+      ¦= Example| ¦
+
+  - scenario: a bar with no space, a title and tab make a table
+    before: |
+      \|Example|
+    when: tab
+    after: |
+      ¦= Example| ¦
+
+  - scenario: a bar alone and tab make a table of one cell
+    before: |
+      \||
+    when: tab
+    after: |
+      ¦= | ¦
+
+  - scenario: backspace right after a bar alone and tab make a table gives back the bar
+    before: |
+      \||
+    when: [tab, backspace]
+    after: |
+      \||
+
+  - scenario: a closing bar and tab make an empty last cell with the caret in it
+    before: |
+      \| Example \||
+    when: tab
+    after: |
+      ¦= Example ¦= | ¦
+
+  - scenario: two titles and tab make two columns
+    before: |
+      \| Example \| Compact|
+    when: tab
+    after: |
+      ¦= Example ¦= Compact| ¦
+
+  - scenario: a second tab adds a new column
+    before: |
+      \| Example|
+    when: [tab, tab]
+    after: |
+      ¦= Example ¦= | ¦
+
+  - scenario: enter after the titles adds the first row and goes to its first cell
+    before: |
+      \| Example|
+    when: [tab, tab, enter]
+    after: |
+      ¦= Example ¦=  ¦
+      ¦ | ¦  ¦
+
+  - scenario: a title made with tab keeps its marks
+    before: |
+      \| **Example**|
+    when: tab
+    after: |
+      ¦= **Example**| ¦
+
+  - scenario: the line made into a table with tab keeps its id as the header
+    before: |
+      @a \| Example|
+    when: tab
+    after: |
+      @a ¦= Example| ¦
+
+  - scenario: backspace right after tab makes a table gives back what was typed
+    before: |
+      \| Example|
+    when: [tab, backspace]
+    after: |
+      \| Example|
+
+  - scenario: tab in the middle of the line changes nothing
+    before: |
+      \| Exa|mple
+    when: tab
+    after: |
+      \| Exa|mple
+
+  - scenario: tab in a paragraph with no bar changes nothing
+    before: |
+      Some spaces are compact.|
+    when: tab
+    after: |
+      Some spaces are compact.|
+
+  - scenario: tab in a heading that starts with a bar changes nothing
+    before: |
+      # \| Example|
+    when: tab
+    after: |
+      # \| Example|
+
+  - scenario: tab in a block editor changes nothing
+    block: true
+    before: |
+      \| Example|
+    when: tab
+    after: |
+      \| Example|
+
+  - scenario: a bar, a title and tab in a callout make a table in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      \| Example|
+      :::
+    when: tab
+    after: |
+      ::: note "Anna" 2026-11-07
+      ¦= Example| ¦
+      :::
+
+  - scenario: a bar and a space make a table of one cell
+    before: |
+      \||
+    when: 'input(\| |)'
+    after: |
+      ¦= | ¦
+
+  - scenario: backspace right after a bar and a space make a table gives back what was typed
+    before: |
+      \||
+    when: ['input(\| |)', backspace]
+    after: |
+      \| |
+
+  - scenario: a bar and a space after text stay text
+    before: |
+      Compare \||
+    when: 'input(Compare \| |)'
+    after: |
+      Compare \| |
+
+  - scenario: a bar and a space in a heading stay text
+    before: |
+      # \||
+    when: 'input(\| |)'
+    after: |
+      # \| |
+
+  - scenario: a bar and a space in a cell stay text
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ \|| ¦  ¦
+    when: 'input(\| |)'
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ \| | ¦  ¦
+
+  - scenario: a bar and a space in a block editor stay text
+    block: true
+    before: |
+      \||
+    when: 'input(\| |)'
+    after: |
+      \| |
+
+  - scenario: a bar and a space in a callout make a table in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      \||
+      :::
+    when: 'input(\| |)'
+    after: |
+      ::: note "Anna" 2026-11-07
+      ¦= | ¦
+      :::
+
+  - scenario: tab goes to the end of the next cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+    when: tab
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+
+  - scenario: tab in the last cell of a row adds a column and stays in the row
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      ¦ The real line ¦ no ¦
+    when: tab
+    after: |
+      ¦= Example ¦= Compact ¦=  ¦
+      ¦ The circle ¦ yes ¦ | ¦
+      ¦ The real line ¦ no ¦  ¦
+
+  - scenario: tab in the last cell of the header adds a column
+    before: |
+      ¦= Example ¦= Compact| ¦
+      ¦ The circle ¦ yes ¦
+    when: tab
+    after: |
+      ¦= Example ¦= Compact ¦= | ¦
+      ¦ The circle ¦ yes ¦  ¦
+
+  - scenario: backspace right after tab adds a column removes it
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+    when: [tab, backspace]
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+
+  - scenario: shift-tab goes to the end of the cell before
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ y|es ¦
+    when: shiftTab
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: shift-tab in the first cell of a row changes nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real| line ¦ no ¦
+    when: shiftTab
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real| line ¦ no ¦
+
+  - scenario: shift-tab in the first cell of the table changes nothing
+    before: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: shiftTab
+    after: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: a line that starts and ends with a bar, then enter, makes a table
+    before: |
+      \| Open set \| Closed set \||
+    when: enter
+    after: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ | ¦  ¦
+
+  - scenario: one title makes one column
+    before: |
+      \| Open set \||
+    when: enter
+    after: |
+      ¦= Open set ¦
+      ¦ | ¦
+
+  - scenario: a title keeps its marks
+    before: |
+      \| **Open** set \| Closed set \||
+    when: enter
+    after: |
+      ¦= **Open** set ¦= Closed set ¦
+      ¦ | ¦  ¦
+
+  - scenario: the typed line keeps its id as the header
+    before: |
+      @a \| Open set \| Closed set \||
+    when: enter
+    after: |
+      @a ¦= Open set ¦= Closed set ¦
+      @b ¦ | ¦  ¦
+
+  - scenario: a bar with no space, a title and enter make a table
+    before: |
+      \|Example|
+    when: enter
+    after: |
+      ¦= Example ¦
+      ¦ | ¦
+
+  - scenario: a bar, a title and enter make a table and its first row
+    before: |
+      \| Open set|
+    when: enter
+    after: |
+      ¦= Open set ¦
+      ¦ | ¦
+
+  - scenario: two titles with no closing bar and enter make two columns
+    before: |
+      \| Example \| Compact|
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ | ¦  ¦
+
+  - scenario: a bar alone and enter make a table and its first row
+    before: |
+      \||
+    when: enter
+    after: |
+      ¦=  ¦
+      ¦ | ¦
+
+  - scenario: enter in the middle of the line splits it
+    before: |
+      \| Exa|mple
+    when: enter
+    after: |
+      \| Exa
+      |mple
+
+  - scenario: a line with text before its bar stays text
+    before: |
+      Compare \| Open set \||
+    when: enter
+    after: |
+      Compare \| Open set \|
+      |
+
+  - scenario: backspace right after a table is made gives back what was typed
+    before: |
+      \| Open set \| Closed set \||
+    when: [enter, backspace]
+    after: |
+      \| Open set \| Closed set \||
+
+  - scenario: the line in a heading stays text
+    before: |
+      # \| Open set \||
+    when: enter
+    after: |
+      # \| Open set \|
+      |
+
+  - scenario: the line in a code block stays text
+    before: |
+      ```python
+      \| Open set \||
+      ```
+    when: enter
+    after: |
+      ```python
+      \| Open set \|
+      |
+      ```
+
+  - scenario: the line in a block editor stays text
+    block: true
+    before: |
+      \| Open set \||
+    when: enter
+    after: |
+      \| Open set \|
+      |
+
+  - scenario: the line in a callout makes a table in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      \| Open set \| Closed set \||
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      ¦= Open set ¦= Closed set ¦
+      ¦ | ¦  ¦
+      :::
+
+  - scenario: typing in a cell changes only that cell
+    before: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ U ¦ | ¦
+    when: input(Its complement|)
+    after: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ U ¦ Its complement| ¦
+
+  - scenario: a bar typed in a cell stays text
+    before: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ U| ¦  ¦
+    when: input(U \| V|)
+    after: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ U \| V| ¦  ¦
+
+  - scenario: two closing stars in a cell make the span bold
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ \*\*circle\*| ¦  ¦
+    when: input(**circle**|)
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ **circle**| ¦  ¦
+
+  - scenario: a hash and a space at the start of a cell stay text
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ | ¦  ¦
+    when: input(# |)
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ # | ¦  ¦
+
+  - scenario: the heading key in a cell changes nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+    when: heading(2)
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: bold over a selection in a cell marks it
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The {circle} ¦ yes ¦
+    when: bold
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The {**circle**} ¦ yes ¦
+
+  - scenario: bold over a selection across two cells marks each cell apart
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The {circle ¦ ye}s ¦
+    when: bold
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The {**circle** ¦ **ye**}s ¦
+
+  - scenario: a formula inserted in a cell sits in the cell
+    atoms: {}
+    before: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ The ball | ¦  ¦
+    when: 'insert(latex, B(x, r))'
+    after: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ The ball {{e1}}| ¦  ¦
+    atomsAfter:
+      e1: {format: latex, value: 'B(x, r)'}
+
+  - scenario: an embed in a cell changes nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+    when: 'embed(image, src=r42)'
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: enter goes to the end of the cell below
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      ¦ The real line ¦ no ¦
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no| ¦
+
+  - scenario: enter in the middle of a cell does not cut it
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The |circle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line| ¦ no ¦
+
+  - scenario: enter in the header goes to the first row
+    before: |
+      ¦= Example ¦= Compact| ¦
+      ¦ The circle ¦ yes ¦
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+
+  - scenario: enter in the last row adds a row and goes to its first cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ | ¦  ¦
+
+  - scenario: enter on an empty last row removes the row and makes a paragraph under the table
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦  ¦ | ¦
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |
+
+  - scenario: enter on the only row, empty, leaves the header and a paragraph
+    before: |
+      ¦= Open set ¦= Closed set ¦
+      ¦ | ¦  ¦
+    when: enter
+    after: |
+      ¦= Open set ¦= Closed set ¦
+      |
+
+  - scenario: enter over a selection across two cells goes below its end and keeps the text
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The {circle ¦ ye}s ¦
+      ¦ The real line ¦ no ¦
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no| ¦
+
+  - scenario: cmd-enter in a cell makes a paragraph after the table
+    before: |
+      ¦= Ex|ample ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: cmdEnter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |
+
+  - scenario: right at the end of a cell goes to the start of the next cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+    when: ->
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ |yes ¦
+
+  - scenario: right at the end of a row goes to the start of the next row
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      ¦ The real line ¦ no ¦
+    when: ->
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ |The real line ¦ no ¦
+
+  - scenario: right at the end of the table goes to the next block
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      Every closed subset of a compact space is compact.
+    when: ->
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |Every closed subset of a compact space is compact.
+
+  - scenario: right at the end of the block before a table enters its first cell
+    before: |
+      Some spaces are compact.|
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: ->
+    after: |
+      Some spaces are compact.
+      ¦= |Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: left at the start of a cell goes to the end of the cell before
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ |yes ¦
+    when: <-
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: left at the start of the table goes to the block before
+    before: |
+      Some spaces are compact.
+      ¦= |Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: <-
+    after: |
+      Some spaces are compact.|
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: left at the start of the block after a table enters its last cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |Every closed subset of a compact space is compact.
+    when: <-
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      Every closed subset of a compact space is compact.
+
+  - scenario: up goes to the same place in the cell above
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ n|o ¦
+    when: up
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ y|es ¦
+      ¦ The real line ¦ no ¦
+
+  - scenario: down goes to the same place in the cell below
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+    when: down
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The rea|l line ¦ no ¦
+
+  - scenario: up to a shorter cell goes to its end
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real li|ne ¦ no ¦
+    when: up
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+      ¦ The real line ¦ no ¦
+
+  - scenario: up in the first row goes to the header
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ y|es ¦
+    when: up
+    after: |
+      ¦= Example ¦= C|ompact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: up in the header goes to the end of the block before
+    before: |
+      Some spaces are compact.
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: up
+    after: |
+      Some spaces are compact.|
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: up in the header with no block before changes nothing
+    before: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: up
+    after: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: down in the last row goes to the start of the block after
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+      Every closed subset of a compact space is compact.
+    when: down
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |Every closed subset of a compact space is compact.
+
+  - scenario: down in the last row with no block after changes nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+    when: down
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+
+  - scenario: backspace in a cell removes one letter
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ ye| ¦
+
+  - scenario: backspace at the start of a cell goes to the end of the cell before
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ |yes ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: backspace at the start of a row goes to the end of the row above
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ |The real line ¦ no ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      ¦ The real line ¦ no ¦
+
+  - scenario: backspace at the start of the table changes nothing
+    before: |
+      Some spaces are compact.
+      ¦= |Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: backspace
+    after: |
+      Some spaces are compact.
+      ¦= |Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: backspace in an empty cell of a column with text goes to the cell before
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ | ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦  ¦
+
+  - scenario: backspace in an empty column removes it and goes to the cell before
+    before: |
+      ¦= Example ¦=  ¦= Compact ¦
+      ¦ The circle ¦ | ¦ yes ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: backspace in an empty first column goes to the start of the column that takes its place
+    before: |
+      ¦= | ¦= Compact ¦
+      ¦  ¦ yes ¦
+    when: backspace
+    after: |
+      ¦= |Compact ¦
+      ¦ yes ¦
+
+  - scenario: backspace in the only column, empty, makes a paragraph
+    before: |
+      ¦= | ¦
+      ¦  ¦
+    when: backspace
+    after: |
+      |
+
+  - scenario: delete in an empty column removes it
+    before: |
+      ¦= Example ¦=  ¦= Compact ¦
+      ¦ The circle ¦ | ¦ yes ¦
+    when: delete
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: backspace in an empty row removes it and goes to the cell above
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦  ¦ | ¦
+      ¦ The real line ¦ no ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      ¦ The real line ¦ no ¦
+
+  - scenario: delete in an empty row removes it
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦  ¦ | ¦
+    when: delete
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+
+  - scenario: backspace in the only row, empty, leaves the header
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦  ¦ | ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact| ¦
+
+  - scenario: backspace in an empty row of an empty column removes the column first
+    before: |
+      ¦= Example ¦=  ¦
+      ¦ The circle ¦  ¦
+      ¦  ¦ | ¦
+    when: backspace
+    after: |
+      ¦= Example ¦
+      ¦ The circle ¦
+      ¦ | ¦
+
+  - scenario: backspace in an empty header does not remove the header
+    before: |
+      ¦= | ¦=  ¦
+      ¦ The circle ¦ yes ¦
+    when: backspace
+    after: |
+      ¦= | ¦=  ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: delete at the end of a cell goes to the start of the next cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+    when: delete
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ |yes ¦
+
+  - scenario: delete at the end of the table's last cell changes nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      Every closed subset of a compact space is compact.
+    when: delete
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      Every closed subset of a compact space is compact.
+
+  - scenario: delete at the end of the block before a table changes nothing
+    before: |
+      Some spaces are compact.|
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: delete
+    after: |
+      Some spaces are compact.|
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: backspace at the start of the paragraph after a table goes to its last cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |Every closed subset of a compact space is compact.
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      Every closed subset of a compact space is compact.
+
+  - scenario: backspace in an empty paragraph after a table removes it
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+
+  - scenario: a delete across two cells keeps both cells
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The {circle ¦ ye}s ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The | ¦ s ¦
+
+  - scenario: a delete across three rows keeps every row
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ {The circle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+      ¦ The cofinite line} ¦ yes ¦
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ | ¦  ¦
+      ¦  ¦  ¦
+      ¦  ¦ yes ¦
+
+  - scenario: text typed over a selection across two cells lands in the first cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ {The circle ¦ ye}s ¦
+    when: input(A|)
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ A| ¦ s ¦
+
+  - scenario: a delete from a paragraph into a table clears the selected text and joins nothing
+    before: |
+      Some spaces are {compact.
+      ¦= Example ¦= Compact ¦
+      ¦ The }circle ¦ yes ¦
+    when: backspace
+    after: |
+      Some spaces are |
+      ¦=  ¦=  ¦
+      ¦ circle ¦ yes ¦
+
+  - scenario: a delete from a table to the paragraph after it clears the selected text and joins nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ {yes ¦
+      Every closed} subset is compact.
+    when: backspace
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ | ¦
+       subset is compact.
+
+  - scenario: a delete over a whole table removes it and joins the ends
+    before: |
+      Some spaces are {compact.
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      Every closed} subset is compact.
+    when: backspace
+    after: |
+      Some spaces are | subset is compact.
+
+  - scenario: pasting one block in a cell puts it at the caret
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The | ¦ yes ¦
+    when: 'paste(cofinite line)'
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cofinite line| ¦ yes ¦
+
+  - scenario: pasting two blocks in a cell joins them with a space
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ | ¦ yes ¦
+    when: |-
+      paste(The cofinite
+      line)
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cofinite line| ¦ yes ¦
+
+  - scenario: a pasted bar in a cell stays text
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ | ¦ yes ¦
+    when: 'paste(U \| V)'
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ U \| V| ¦ yes ¦
+
+  - scenario: rowBelow adds an empty row under the caret and stays in the column
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+    when: rowBelow
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ | ¦  ¦
+      ¦ The real line ¦ no ¦
+
+  - scenario: rowBelow in the header adds the first row
+    before: |
+      ¦= Example ¦= Compact| ¦
+      ¦ The circle ¦ yes ¦
+    when: rowBelow
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦  ¦ | ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: a new row takes a new id and the others keep theirs
+    before: |
+      @a ¦= Example ¦= Compact ¦
+      @b ¦ The cir|cle ¦ yes ¦
+    when: rowBelow
+    after: |
+      @a ¦= Example ¦= Compact ¦
+      @b ¦ The circle ¦ yes ¦
+      @c ¦ | ¦  ¦
+
+  - scenario: rowAbove adds an empty row over the caret and stays in the column
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ n|o ¦
+    when: rowAbove
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦  ¦ | ¦
+      ¦ The real line ¦ no ¦
+
+  - scenario: rowAbove in the header changes nothing
+    before: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: rowAbove
+    after: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: columnRight adds an empty column after the caret and stays in the row
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+    when: columnRight
+    after: |
+      ¦= Example ¦=  ¦= Compact ¦
+      ¦ The circle ¦ | ¦ yes ¦
+
+  - scenario: columnLeft adds an empty column before the caret and stays in the row
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ y|es ¦
+    when: columnLeft
+    after: |
+      ¦= Example ¦=  ¦= Compact ¦
+      ¦ The circle ¦ | ¦ yes ¦
+
+  - scenario: a new column keeps the id of every row
+    before: |
+      @a ¦= Example ¦= Compact ¦
+      @b ¦ The cir|cle ¦ yes ¦
+    when: columnRight
+    after: |
+      @a ¦= Example ¦=  ¦= Compact ¦
+      @b ¦ The circle ¦ | ¦ yes ¦
+
+  - scenario: a new column has no alignment and the others keep theirs
+    before: |
+      ¦:= Example ¦=: Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+    when: columnRight
+    after: |
+      ¦:= Example ¦=  ¦=: Compact ¦
+      ¦ The circle ¦ | ¦ yes ¦
+
+  - scenario: deleteRow removes the row and keeps the column in the row that takes its place
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ y|es ¦
+      ¦ The real line ¦ no ¦
+    when: deleteRow
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The real line ¦ no| ¦
+
+  - scenario: deleteRow on the last row goes to the row above
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real| line ¦ no ¦
+    when: deleteRow
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle| ¦ yes ¦
+
+  - scenario: deleteRow on the only row leaves the header
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ y|es ¦
+    when: deleteRow
+    after: |
+      ¦= Example ¦= Compact| ¦
+
+  - scenario: deleteRow in the header changes nothing
+    before: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: deleteRow
+    after: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: deleteColumn removes the column and keeps the row in the column that takes its place
+    before: |
+      ¦= Example ¦= Compact ¦= Hausdorff ¦
+      ¦ The circle ¦ y|es ¦ no ¦
+    when: deleteColumn
+    after: |
+      ¦= Example ¦= Hausdorff ¦
+      ¦ The circle ¦ no| ¦
+
+  - scenario: deleteColumn on the last column goes to the column before
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ y|es ¦
+    when: deleteColumn
+    after: |
+      ¦= Example ¦
+      ¦ The circle| ¦
+
+  - scenario: deleteColumn removes the alignment of its column
+    before: |
+      ¦:= Example ¦=: Compact ¦:=: Hausdorff ¦
+      ¦ The circle ¦ y|es ¦ no ¦
+    when: deleteColumn
+    after: |
+      ¦:= Example ¦:=: Hausdorff ¦
+      ¦ The circle ¦ no| ¦
+
+  - scenario: deleteColumn on the only column makes a paragraph
+    before: |
+      ¦= Example ¦
+      ¦ The cir|cle ¦
+    when: deleteColumn
+    after: |
+      |
+
+  - scenario: moveUp moves a row over the row above
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real| line ¦ no ¦
+    when: moveUp
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The real| line ¦ no ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: moveUp on the first row changes nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+    when: moveUp
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+
+  - scenario: moveDown on the last row changes nothing
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+      Every closed subset of a compact space is compact.
+    when: moveDown
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+      Every closed subset of a compact space is compact.
+
+  - scenario: moveDown in the header changes nothing
+    before: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: moveDown
+    after: |
+      ¦= Exa|mple ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: moveDown on the block before a table puts it after the table
+    before: |
+      Some spaces| are compact.
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+    when: moveDown
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      Some spaces| are compact.
+
+  - scenario: moveUp on the block after a table puts it before the table
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      Some spaces| are compact.
+    when: moveUp
+    after: |
+      Some spaces| are compact.
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+
+  - scenario: enter in the last row of a table in a callout adds a row in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ | ¦  ¦
+      :::
+
+  - scenario: enter on an empty last row of a table in a callout leaves the table and stays in the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦  ¦ | ¦
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      |
+      :::

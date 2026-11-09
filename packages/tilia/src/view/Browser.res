@@ -139,6 +139,23 @@ let before = (all: array<node>, unit: node) =>
   ->Array.filter(other => Int.bitwiseAnd(unit->position(other), 2) != 0)
   ->Array.reduce(0, (sum, other) => sum + length(other))
 
+// The mark at the start of a cell of a table counts as the newline that
+// parts it from the cell before.
+let isCellEdge = (node: node) => !isText(node) && !(node->attribute("data-cell")->Nullable.isNullable)
+
+// Whether the caret stands on the first line of its cell, or on its last. A
+// cell that wraps keeps Up and Down for the browser inside it.
+let onCellEdgeLine: (selection, bool) => bool = %raw(`(selection, up) => {
+  if (selection.rangeCount === 0) return true
+  const range = selection.getRangeAt(0)
+  const rect = range.getClientRects()[0]
+  const node = range.startContainer
+  const cell = (node.nodeType === 3 ? node.parentNode : node).closest("td, th")
+  if (!rect || !cell) return true
+  const box = cell.getBoundingClientRect()
+  return up ? rect.top - box.top < rect.height : box.bottom - rect.bottom < rect.height
+}`)
+
 // The plain-text offset inside `root` of a DOM position. A position inside
 // an atom is its end, since the caret never sits inside one.
 let offsetOf = (root: node, node: node, offset: int) => {
@@ -152,6 +169,8 @@ let offsetOf = (root: node, node: node, offset: int) => {
     } else {
       let kids = node->children->listed
       switch kids->Array.get(offset) {
+      // A position before the mark that opens a cell is the start of the cell.
+      | Some(child) if isCellEdge(child) => before(all, child) + length(child)
       | Some(child) => before(all, child)
       | None =>
         all

@@ -29,6 +29,14 @@ const keys = {
   tab: "Tab",
   shiftTab: "Shift+Tab",
   cmdEnter: "ControlOrMeta+Enter",
+  up: "ArrowUp",
+  down: "ArrowDown",
+  rowBelow: "Control+Alt+ArrowDown",
+  rowAbove: "Control+Alt+ArrowUp",
+  columnRight: "Control+Alt+ArrowRight",
+  columnLeft: "Control+Alt+ArrowLeft",
+  deleteRow: "Control+Alt+Backspace",
+  deleteColumn: "Control+Alt+Shift+Backspace",
 }
 
 // The atoms of a scenario, with the box's caret: a pipe in an atom's
@@ -123,15 +131,21 @@ const focused = doc => {
 
 // `input(...)` as keys: the span that changed, bounded by the old
 // selection the way the model bounds it, selected and typed over.
-// With the caret in a callout's start or a code block, the argument is
-// the line of the text the caret is in, and the other lines stay.
+// With the caret in a callout's start, a code block or a table, the argument
+// is the line of the text the caret is in, and the other lines stay. A range
+// over several cells stays selected and is typed over.
 async function typeInput(page, argument, where) {
   const doc = await current(page, where)
   const {id, lo, hi} = focused(doc)
   const here = doc.blocks.find(block => block.id === id)
   const old = here.content.text
   const typed = read(argument, true).doc.blocks[0].content.text
-  const plain = here.form?.TAG === "Callout" || here.form?.TAG === "Code"
+  const table = here.form === "Row" || here.form?.TAG === "Table"
+  if (table && old.slice(lo, hi).includes("\n")) {
+    await page.keyboard.type(typed)
+    return
+  }
+  const plain = here.form?.TAG === "Callout" || here.form?.TAG === "Code" || table
   const lineStart = old.slice(0, lo).lastIndexOf("\n") + 1
   const end = old.indexOf("\n", lo)
   const lineEnd = end === -1 ? old.length : end
