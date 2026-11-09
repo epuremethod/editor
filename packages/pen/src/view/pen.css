@@ -1,8 +1,6 @@
 /* The pad: one sheet of paper, sober. The host gives the tokens, as maia's
  * themes do: --bg, --panel, --white, --muted, --faint, --line, --border,
- * --cyan, --red and --mono. Every rule holds inside `.scribble`. The theme's
- * text color and accent, --white and --cyan, are the colors of lanes 0 and
- * 1. */
+ * --cyan, --red and --mono. Every rule holds inside `.scribble`. */
 
 .scribble, .scribble * { box-sizing: border-box; }
 
@@ -39,7 +37,7 @@
 
 .scribble .selection { fill: none; stroke: var(--cyan); stroke-width: 1; stroke-dasharray: 4 4; }
 .scribble .eraser { fill: none; stroke: var(--white); stroke-width: 1; }
-.scribble .scrub { fill: none; stroke: var(--cyan); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; opacity: .7; }
+.scribble .scrub { fill: var(--cyan); fill-opacity: .2; stroke: none; }
 
 /* A sign is a button with no box: the drawing alone. */
 .scribble .sign {

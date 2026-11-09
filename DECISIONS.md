@@ -732,3 +732,15 @@ check the colors.
 
 Costs every host a change of `Pad.make`: lea saves the JSON beside its
 theme and voice, and the playground in `localStorage`.
+
+## 2026-11-09 — Every stroke keeps its color and its width
+
+The global mode goes, with its switch. One width for every stroke made no
+sense, and a new color in a lane no longer recolors that lane's strokes. All
+six lanes are free. The Teacher palette holds the theme's text and accent,
+and an orange, a magenta and a purple that have the same contrast on white
+and on black. Refused: a switch kept for color only.
+
+Costs the way back to a theme color in lanes 0 and 1, which is now Teacher. A
+stroke in a theme lane takes its stored color, and no longer reads `--white`
+or `--cyan` from the page.

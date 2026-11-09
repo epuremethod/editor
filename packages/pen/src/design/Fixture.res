@@ -88,14 +88,17 @@ let only = (pad: Pad.t) =>
   | strokes => JsError.throwWithMessage(`expected one stroke, the pad has ${strokes->Array.length->Int.toString}`)
   }
 
-/** One finger goes through screen points, from its first to its last. */
-let traces = (pad: Pad.t, points: array<Ink.point>) => {
+/** One finger goes through screen points, from its first to its last, and
+ * lifts unless told not to. */
+let traces = (pad: Pad.t, points: array<Ink.point>, ~lifts=true) => {
   let id = finger()
   points->Array.forEachWithIndex((point, index) => {
     let at = pointer(~id, ~kind=Touch, ~x=point.x, ~y=point.y)
     pad.takes(index == 0 ? Down(at) : Move(at))
   })
-  points->Array.at(-1)->Option.forEach(last => pad.takes(Up(pointer(~id, ~kind=Touch, ~x=last.x, ~y=last.y))))
+  if lifts {
+    points->Array.at(-1)->Option.forEach(last => pad.takes(Up(pointer(~id, ~kind=Touch, ~x=last.x, ~y=last.y))))
+  }
 }
 
 /** The pen goes down and stays still until the view's timer says it was
@@ -107,6 +110,8 @@ let penHolds = (pad: Pad.t, x, y, ~lifts) => {
     pad.takes(Up(pointer(~id=pen, ~kind=Pen, ~x, ~y)))
   }
 }
+
+let penMoves = (pad: Pad.t, x, y) => pad.takes(Move(pointer(~id=pen, ~kind=Pen, ~x, ~y)))
 
 /** The pen moves from a point to another, and the timer comes while it is
  * still down. */

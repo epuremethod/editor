@@ -40,8 +40,6 @@ type settings = {
   colors: array<string>,
   /** How a color is chosen: "rings", "turns" or "compass". */
   design: string,
-  /** "global" or "local". */
-  scope: string,
   /** The Ring and Fan shape: "smooth" or "hexagons". */
   form: string,
   /** Ring and Fan show the values that do not fit sRGB. */
@@ -50,8 +48,8 @@ type settings = {
   hand: string,
   /** The chosen palette: a family and a palette, each from 0 to 5. */
   palette: array<int>,
-  /** In local mode, the free colors of lanes 0 and 1; empty is the theme's. */
-  fixed: array<string>,
+  /** The colors chosen for lanes 0 and 1; empty is the theme's. */
+  themeLanes: array<string>,
 }
 
 let defaults = {
@@ -68,12 +66,11 @@ let defaults = {
   beta: 0.02,
   colors: ["#e5484dff", "#3e8ef7ff", "#30a46cff", "#f5a524ff"],
   design: "compass",
-  scope: "global",
   form: "smooth",
   gaps: false,
   hand: "right",
   palette: [0, 0],
-  fixed: [],
+  themeLanes: [],
 }
 
 /** What gives a stroke its color. A cell is a place of a palette, by name:
@@ -99,7 +96,7 @@ let lane = (index: int, ~settings: settings) => {
       (color, color)
     }
   }
-  let chosen = settings.fixed[index]->Option.getOr("")
+  let chosen = settings.themeLanes[index]->Option.getOr("")
   chosen == "" ? (light, dark) : (chosen, chosen)
 }
 let laneInk = (index: int, ~settings: settings) => {
@@ -130,12 +127,15 @@ let faded = (ink: ink, opacity: float) =>
   | Lane(lane) => Lane({...lane, light: fadedColor(lane.light, opacity), dark: fadedColor(lane.dark, opacity)})
   }
 
-/** The alpha an ink shows on this theme. */
-let alphaOf = (ink: ink, ~theme: string) =>
+/** The color an ink shows on this theme, as "#rrggbbaa". */
+let shown = (ink: ink, ~theme: string) =>
   switch ink {
-  | Plain(color) => alphaOfColor(color)
-  | Cell({light, dark}) | Lane({light, dark}) => alphaOfColor(theme == "dark" ? dark : light)
+  | Plain(color) => color
+  | Cell({light, dark}) | Lane({light, dark}) => theme == "dark" ? dark : light
   }
+
+/** The alpha an ink shows on this theme. */
+let alphaOf = (ink: ink, ~theme: string) => alphaOfColor(shown(ink, ~theme))
 
 /** One cut of a paint area: a stretch the eraser went along, and its width. */
 type cut = {a: point, b: point, width: float}
@@ -944,7 +944,12 @@ let pathOf = (line: line) =>
     switch curves->Array.get(0) {
     | None => ""
     | Some(first) =>
-      `M${at(first.p0)}${curves->Array.map(c => `C${at(c.c1)} ${at(c.c2)} ${at(c.p3)}`)->Array.join("")}`
+      // A pen that came back to its first point fits a curve of no length,
+      // and a canvas draws no cap for a path of no length.
+      let box = lineBox(line)
+      box.right -. box.left < 0.01 && box.bottom -. box.top < 0.01
+        ? `M${at(first.p0)}l0.01 0`
+        : `M${at(first.p0)}${curves->Array.map(c => `C${at(c.c1)} ${at(c.c2)} ${at(c.p3)}`)->Array.join("")}`
     }
   }
 

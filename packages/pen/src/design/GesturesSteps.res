@@ -39,6 +39,9 @@ given("a blank pad", ({step}) => {
   )
   step("one finger circles through {string}", text => Fixture.traces(pad, Fixture.points(text)))
   step("one finger circled through {string}", text => Fixture.traces(pad, Fixture.points(text)))
+  step("one finger circles through {string} without lifting", text =>
+    Fixture.traces(pad, Fixture.points(text), ~lifts=false)
+  )
   step("I delete the selection", () => pad.deletes())
 
   step("two fingers move together by ({number},{number})", (dx, dy) =>

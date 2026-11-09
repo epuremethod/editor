@@ -40,9 +40,14 @@ let blocksGestures: Dom.element => (unit => unit) = %raw(`element => {
   return () => { for (const kind of kinds) element.removeEventListener(kind, block) }
 }`)
 
-/** The pointer went down on a control over the surface, such as the delete
- * sign: the surface lets it be, and the control gets its click. */
-let onControl: pointerEvent => bool = %raw(`event => !!(event.target && event.target.closest && event.target.closest("button, a, input, [data-control]"))`)
+/** The pointer went down on a control over the surface: the surface lets it
+ * be, and the control gets its click. The delete sign answers to a finger or
+ * a mouse: a pen there writes. */
+let onControl: pointerEvent => bool = %raw(`event => {
+  const target = event.target
+  if (!(target && target.closest && target.closest("button, a, input, [data-control]"))) return false
+  return !(event.pointerType === "pen" && target.closest(".sign--delete"))
+}`)
 
 /** Milliseconds since the page loaded. */
 let now: unit => float = %raw(`() => performance.now()`)

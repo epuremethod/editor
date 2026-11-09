@@ -117,7 +117,7 @@ type page =
   | PalettesOf(int)
   | ColorsOf(int, int)
 
-type switchItem = Hand | ThemeSwitch | Global | Form | Gaps
+type switchItem = Hand | ThemeSwitch | Form | Gaps
 
 type toolItem = Undo | Redo | Paint | Pen | Eraser
 
@@ -141,7 +141,7 @@ let itemsOf = (page: page): array<option<item>> =>
   | Tools =>
     [Tool(Undo), Tool(Redo), More, Tool(Paint), Tool(Pen), Tool(Eraser)]->Array.map(item => Some(item))
   | SettingsRing =>
-    [Some(Switch(Hand)), None, None, Some(Switch(ThemeSwitch)), Some(ColorInput), Some(Switch(Global))]
+    [Some(Switch(Hand)), None, None, Some(Switch(ThemeSwitch)), Some(ColorInput), None]
   | ColorRing =>
     [Some(Switch(Form)), Some(Switch(Gaps)), None, Some(Input("compass")), Some(Input("rings")), Some(Input("turns"))]
   | CompassFirst =>
@@ -517,7 +517,6 @@ type entered =
 type context = {
   hand: string,
   design: string,
-  scope: string,
   form: string,
   gaps: bool,
   width: float,
@@ -539,6 +538,8 @@ type t = {
   page: page,
   /** The place of the ring under the finger. */
   lane: option<int>,
+  /** The finger entered a cell during this contact. */
+  acted: bool,
   contact: option<item>,
   entered: option<entered>,
   stack: stack,
@@ -549,18 +550,13 @@ type t = {
   opacityValue: option<float>,
 }
 
-let free = (item: option<item>, context: context) =>
-  switch item {
-  | Some(Slot(slot)) => context.scope == "local" || slot >= 2
-  | _ => false
-  }
-
 let opens = (center: spot, context: context) => {
   origin: center,
   center,
   finger: center,
   page: context.design == "compass" ? CompassFirst : Lanes,
   lane: None,
+  acted: false,
   contact: None,
   entered: None,
   stack: NoStack,
@@ -615,7 +611,7 @@ let navigate = (menu: t, p: spot, context: context, ~t: float): (t, option<switc
       let touched = lane != None && (!flower || hexOffset(v.x, v.y) < hop +. 1.)
       let contact = touched && (opensRing(item) || isSwitch(item)) ? item : None
       let fresh = contact != None && contact != menu.contact
-      let menu = {...menu, lane, contact}
+      let menu = {...menu, lane, contact, acted: menu.acted || lane != None}
       if fresh && isSwitch(contact) {
         let flipped = switch contact {
         | Some(Switch(which)) => Some(which)
@@ -676,11 +672,10 @@ let navigate = (menu: t, p: spot, context: context, ~t: float): (t, option<switc
           }
         | (Some(Slot(slot)), Some(lane)) =>
           if r >= enter {
-            let stack = free(item, context) ? firstStack(menu.center, lane, Some(p), context, slot) : NoStack
+            let stack = firstStack(menu.center, lane, Some(p), context, slot)
             ({...menu, entered: Some(InLane({lane, at: p})), stack, value: None}, None)
           } else {
-            let stack = free(item, context) ? firstStack(menu.center, lane, None, context, slot) : NoStack
-            ({...menu, stack}, None)
+            ({...menu, stack: firstStack(menu.center, lane, None, context, slot)}, None)
           }
         | _ => ({...menu, stack: NoStack}, None)
         }

@@ -86,21 +86,6 @@ let icon = (name: string, ~ink: string, ~width as lineWidth=3., ()) => {
       <text textAnchor="middle" dominantBaseline="middle" fontSize="13px" fontFamily="ui-monospace, monospace" fill=ink y="1">
         {React.string(name == "right" ? "R" : "L")}
       </text>
-    | "global" =>
-      line(
-        <>
-          <circle cx="0" cy="0" r="7" />
-          <ellipse cx="0" cy="0" rx="3" ry="7" />
-          <line x1="-7" y1="0" x2="7" y2="0" />
-        </>,
-      )
-    | "local" =>
-      solid(
-        <>
-          <circle cx="0" cy="-2.5" r="4.5" />
-          <polygon points="-3.5,0 3.5,0 0,7.5" />
-        </>,
-      )
     | "more" =>
       solid(
         Array.fromInitializer(~length=8, index => {
@@ -180,7 +165,6 @@ let lookOf = (item: Rings.item, pad: Pad.t): look => {
     pad.theme == "dark"
       ? {...chosen("dark"), idle: !pad.themeSwitch}
       : {name: "light", idle: !pad.themeSwitch}
-  | Switch(Global) => settings.scope == "global" ? chosen("global") : {name: "global"}
   | Switch(Gaps) => settings.gaps ? chosen("gaps") : {name: "gaps"}
   | Input(name) => settings.design == name ? chosen(name) : {name: name}
   | Tool(tool) => {
@@ -574,30 +558,18 @@ let make = leaf((~pad: Pad.t) => {
           | (Some(value), Some(opacity)) => gauge(value, ~opacity, ~hand, ~width=stage.width)
           | _ => React.null
           }
-        | Some(_) =>
-          switch menu.stack {
-          | NoStack => {
-              let at = switch menu.entered {
-              | Some(InLane({at})) => at
-              | _ => menu.finger
-              }
-              <text x={number(at.x)} y={number(at.y -. 28.)} textAnchor="middle" fontSize="12px" fontFamily="ui-monospace, monospace" fill="#6b6b6b">
-                {React.string("follows the theme")}
-              </text>
-            }
-          | _ => {
-              let color = menu.value->Option.getOr(
-                switch menu.entered {
-                | Some(InLane({lane})) =>
-                  switch Rings.itemOf(Lanes, lane, ~hand) {
-                  | Some(Slot(slot)) => context.slots->Array.getUnsafe(slot)
-                  | _ => inkShown
-                  }
+        | Some(_) => {
+            let color = menu.value->Option.getOr(
+              switch menu.entered {
+              | Some(InLane({lane})) =>
+                switch Rings.itemOf(Lanes, lane, ~hand) {
+                | Some(Slot(slot)) => context.slots->Array.getUnsafe(slot)
                 | _ => inkShown
-                },
-              )
-              swatch(color, ~origin=menu.origin, ~hand, ~stage, ~width=settings.width)
-            }
+                }
+              | _ => inkShown
+              },
+            )
+            swatch(color, ~origin=menu.origin, ~hand, ~stage, ~width=settings.width)
           }
         | None => React.null
         }}

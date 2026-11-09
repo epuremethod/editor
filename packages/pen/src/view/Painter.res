@@ -42,9 +42,8 @@ type t = {
   /** The curves of the live stroke the frozen canvas already holds. */
   mutable drawn: int,
   mutable liveId: string,
-  /** Colors of the theme lanes, read from the page. */
+  /** The color of a stroke with no ink, read from the page. */
   mutable text: string,
-  mutable accent: string,
   mutable looks: string,
   mutable stops: array<unit => unit>,
 }
@@ -99,43 +98,23 @@ let puts = (ctx, painter: t, place: place) => {
 
 let blend = (pad: Pad.t) => pad.theme == "dark" ? "screen" : "multiply"
 
-/** The colors of the theme lanes, read from the page when it has them. */
+/** The text color, read from the page when it has one. */
 let readsTheme = (painter: t) => {
   let (light, dark) = Ink.text
   let fallback = painter.pad.theme == "dark" ? dark : light
   let read = Canvas.cssVar(painter.host, "--white")
   painter.text = read == "" ? fallback : read
-  let read = Canvas.cssVar(painter.host, "--cyan")
-  painter.accent = read == "" ? Ink.accent : read
 }
 
-let colorOf = (painter: t, ink: option<Ink.ink>) => {
-  let pad = painter.pad
-  let theme = pad.theme
-  let settings = pad.settings
-  // A stroke's alpha is laid over the whole stroke, as a brush's opacity is.
+let colorOf = (painter: t, ink: option<Ink.ink>) =>
   switch ink {
   | None => painter.text
-  | Some(Plain(color)) => Ink.opaque(color)
-  | Some(Cell({light, dark})) => Ink.opaque(theme == "dark" ? dark : light)
-  | Some(Lane({lane, light, dark})) =>
-    if settings.scope == "global" {
-      switch lane {
-      | 0 => painter.text
-      | 1 => painter.accent
-      | _ => Ink.opaque(settings.colors[lane - 2]->Option.getOr(light))
-      }
-    } else {
-      Ink.opaque(theme == "dark" ? dark : light)
-    }
+  // A stroke's alpha is laid over the whole stroke, as a brush's opacity is.
+  | Some(ink) => Ink.opaque(Ink.shown(ink, ~theme=painter.pad.theme))
   }
-}
 
-/** The looks: what changes every stroke's color or width at once. */
-let looksOf = (pad: Pad.t) => {
-  let settings = pad.settings
-  `${pad.theme}|${settings.scope}|${settings.width->Float.toString}|${settings.colors->Array.join(",")}|${settings.fixed->Array.join(",")}`
-}
+/** The looks: what changes every stroke's color at once. */
+let looksOf = (pad: Pad.t) => pad.theme
 
 /** A stroke's effective opacity: its brush's, times its ink's alpha. An
  * unknown brush draws as pen@1. */
@@ -649,7 +628,6 @@ let make = (pad: Pad.t, ~host, ~finished, ~group, ~frozen, ~tail, ~moving): t =>
     drawn: 0,
     liveId: "",
     text: "#222",
-    accent: Ink.accent,
     looks: "",
     stops: [],
   }
@@ -698,9 +676,9 @@ let make = (pad: Pad.t, ~host, ~finished, ~group, ~frozen, ~tail, ~moving): t =>
     Canvas.resizes(host, () => resizes(painter)),
     // The app may set the page's theme after the pad heard of it.
     Canvas.themeChanges(() => {
-      let (text, accent) = (painter.text, painter.accent)
+      let text = painter.text
       readsTheme(painter)
-      if text != painter.text || accent != painter.accent {
+      if text != painter.text {
         redrawsAll(painter)
       }
     }),

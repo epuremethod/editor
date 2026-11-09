@@ -114,6 +114,10 @@ Feature: Gestures
     When one finger circles through "50,50 250,50 250,450 50,450 50,60"
     Then the selection is "a c"
 
+  Scenario: A finger circling strokes selects nothing before it lifts
+    When one finger circles through "50,50 250,50 250,450 50,450 50,60" without lifting
+    Then nothing is selected
+
   Scenario: A stroke mostly outside the loop is not selected
     Given the pen drew a stroke "e" through "200,250 300,250 400,250 500,250"
     When one finger circles through "50,50 250,50 250,450 50,450 50,60"

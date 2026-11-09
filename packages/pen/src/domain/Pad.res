@@ -63,6 +63,8 @@ type t = {
   mutable scrub: array<Ink.point>,
   /** Where the finger is now: the loop keeps a point only every few pixels. */
   mutable scrubTip: option<Ink.point>,
+  /** What the last pen contact did, for a debug view. */
+  mutable outcome: string,
   /** The host chooses the theme: the Theme switch shows only then. */
   themeSwitch: bool,
   /** The pad takes a pointer event. */
@@ -112,8 +114,7 @@ let spotOf = (point: Ink.point): Gesture.spot => {x: point.x, y: point.y}
 
 let brushOf = (stroke: stroke) => stroke.brush->Option.getOr(Brush.pen)
 
-let widthOf = (stroke: stroke, settings: Ink.settings) =>
-  settings.scope == "global" ? settings.width : stroke.width->Option.getOr(settings.width)
+let widthOf = (stroke: stroke, settings: Ink.settings) => stroke.width->Option.getOr(settings.width)
 
 /** A stroke's line: what was fitted when it was drawn, or a first fit of its
  * pen points. */
@@ -185,10 +186,8 @@ let circles = (pad: t) => {
   pad.strokes->Array.filter(stroke => circled(pad.scrub, stroke.raw, ~box))->Array.map(stroke => stroke.id)
 }
 
-/** The loop keeps a point only this far from the last one, in CSS pixels,
- * and selects again every few points it keeps. */
+/** The loop keeps a point only this far from the last one, in CSS pixels. */
 let step = 4.
-let every = 4
 
 /** The stroke under a point of the pad, if any: the nearest line, or the
  * paint area the point is in. */
@@ -322,7 +321,6 @@ let context = (pad: t): Rings.context => {
   {
     hand: settings.hand,
     design: settings.design,
-    scope: settings.scope,
     form: settings.form,
     gaps: settings.gaps,
     width: settings.width,
@@ -364,10 +362,12 @@ let make = (
   ~onSettings: JSON.t => unit=_ => (),
   ~onTheme: option<string => unit>=?,
 ): t => {
+  // A stroke read from a file takes its order number as its id: an id made
+  // here never equals one.
   let count = ref(0)
   let fresh = () => {
     count := count.contents + 1
-    count.contents->Int.toString
+    `s${count.contents->Int.toString}`
   }
   // Order numbers leave room between two strokes for the pieces a cut leaves,
   // so a piece stays below the strokes drawn after its stroke.
@@ -380,6 +380,8 @@ let make = (
   let past: ref<array<array<stroke>>> = ref([])
   let future: ref<array<array<stroke>>> = ref([])
   let freezer = ref(Ink.freezer())
+  // The stroke of a held pen: a lift that entered no cell leaves it as a dot.
+  let held: ref<option<stroke>> = ref(None)
   // What the eraser cut, since it touched: the strokes before it, to undo.
   let erased: ref<option<array<stroke>>> = ref(None)
   let tells = (pad: t) => onSettings(json(pad.settings))
@@ -433,29 +435,6 @@ let make = (
     | Form => setting(pad, {...settings, form: flipped(settings.form, "smooth", "hexagons")})
     | Gaps => setting(pad, {...settings, gaps: !settings.gaps})
     | ThemeSwitch => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
-    | Global =>
-      if settings.scope == "global" {
-        // Into local mode, each stroke keeps the look it has now.
-        pad.strokes = pad.strokes->Array.map(stroke =>
-          switch stroke.ink {
-          | Some(Lane({lane, light})) => {
-              // The stroke keeps its own alpha, whatever the lane's is.
-              let (shown, _) = Ink.lane(lane, ~settings)
-              {
-                ...stroke,
-                ink: Ink.laneInk(lane, ~settings)->Ink.faded(
-                  Ink.alphaOfColor(light) /. Math.max(Ink.alphaOfColor(shown), 0.01),
-                ),
-                width: settings.width,
-              }
-            }
-          | _ => {...stroke, width: settings.width}
-          }
-        )
-        setting(pad, {...settings, scope: "local"})
-      } else {
-        setting(pad, {...settings, scope: "global", fixed: []})
-      }
     }
   }
   let eraseIsOver = (pad: t) =>
@@ -469,10 +448,10 @@ let make = (
       let colors = settings.colors->Array.mapWithIndex((one, index) => index == slot - 2 ? hex : one)
       setting(pad, {...settings, colors})
     } else {
-      let fixed = Array.fromInitializer(~length=2, index =>
-        index == slot ? hex : settings.fixed[index]->Option.getOr("")
+      let themeLanes = Array.fromInitializer(~length=2, index =>
+        index == slot ? hex : settings.themeLanes[index]->Option.getOr("")
       )
-      setting(pad, {...settings, fixed})
+      setting(pad, {...settings, themeLanes})
     }
   }
   let picksCell = (pad: t, f, p, place) => {
@@ -523,6 +502,18 @@ let make = (
     }
     pad.menu = None
   }
+  let endsRings = (pad: t, menu: Rings.t) => {
+    switch held.contents {
+    | Some(stroke) if !menu.acted => {
+        let before = pad.strokes
+        pad.outcome = "added: a hold with no action"
+        pad.strokes = [...before, stroke]
+        remembers(pad, before)
+      }
+    | _ => ()
+    }
+    held := None
+  }
   let applies = (pad: t, action: Gesture.action) =>
     switch action {
     | Starts(point) if pad.tool == "eraser" => {
@@ -567,6 +558,11 @@ let make = (
         )
       }
     | Discards => {
+        pad.outcome = "discarded by the hold"
+        held :=
+          pad.live->Option.flatMap(live =>
+            isArea(live) ? None : live.raw[0]->Option.map(first => {...live, raw: [first], line: Single(first)})
+          )
         // The eraser cut at its first touch: a held pen leaves no change.
         erased.contents->Option.forEach(before => pad.strokes = before)
         erased := None
@@ -575,6 +571,7 @@ let make = (
         pad.tail = 0
       }
     | Ends if pad.erasing != None => {
+        pad.outcome = "no ink: eraser"
         pad.erasing = None
         erased.contents->Option.forEach(before => {
           let now = pad.strokes
@@ -601,6 +598,7 @@ let make = (
         }
         pad.live = None
         pad.tail = 0
+        pad.outcome = isArea(live) ? "added: paint area" : "added"
         pad.strokes = [...before, {...live, raw, line}]
         remembers(pad, before)
       })
@@ -631,16 +629,12 @@ let make = (
     | Drags(delta) if !pad.dragging =>
       switch pad.scrub->Array.at(-1) {
       | Some(last) => {
-          // The finger draws a loop: what it circles is selected, as it goes,
-          // every few points it keeps, and once more when it lifts.
+          // The finger draws a loop: what it circles is selected when it lifts.
           let tip = pad.scrubTip->Option.getOr(last)
           let next: Ink.point = {x: tip.x +. delta.x, y: tip.y +. delta.y, p: 1.}
           pad.scrubTip = Some(next)
           if Ink.distance(next, last) >= step /. pad.view.zoom {
             pad.scrub = [...pad.scrub, next]
-            if pad.scrub->Array.length->mod(every) == 0 {
-              pad.selection = circles(pad)
-            }
           }
         }
       | None => ()
@@ -698,8 +692,15 @@ let make = (
         pad.menu = Some(next)
         flip->Option.forEach(which => flips(pad, which))
       })
-    | Chooses => pad.menu->Option.forEach(menu => lifts(pad, menu))
-    | Closes => pad.menu = None
+    | Chooses =>
+      pad.menu->Option.forEach(menu => {
+        endsRings(pad, menu)
+        lifts(pad, menu)
+      })
+    | Closes => {
+        pad.menu->Option.forEach(menu => endsRings(pad, menu))
+        pad.menu = None
+      }
     }
   carve(({derived}) => {
     strokes: [],
@@ -716,6 +717,7 @@ let make = (
     undoable: false,
     redoable: false,
     erasing: None,
+    outcome: "",
     gesture: Idle,
     dragging: false,
     moved: {x: 0., y: 0.},
@@ -752,17 +754,6 @@ let make = (
           keepsHistory(pad)
           orders :=
             strokes->Array.reduce(0, (most, stroke) => Math.Int.max(most, stroke.order->Option.getOr(0)))
-          // A lane can recolor its strokes only while the drawing is open:
-          // the free lanes show the colors the file saved.
-          let colors = pad.settings.colors->Array.copy
-          strokes->Array.forEach(stroke =>
-            switch stroke.ink {
-            // The stroke's alpha is its own: the lane keeps its opaque color.
-            | Some(Lane({lane, light})) if lane >= 2 => colors->Array.setUnsafe(lane - 2, `${Ink.opaque(light)}ff`)
-            | _ => ()
-            }
-          )
-          pad.settings = {...pad.settings, colors}
           pad.selection = []
           pad.live = None
           pad.strokes = strokes

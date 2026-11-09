@@ -4,14 +4,25 @@ open EpureVitest
 // so screen points and pad points are the same. The host keeps the settings
 // as JSON, and records each change it hears.
 
+let teacherFamily = 0
+let teacherPalette = 1
+
 given("a blank pad", ({step}) => {
   let host = Fixture.host()
   let pad = ref(Fixture.pad(host))
-  let last = () =>
-    switch pad.contents.strokes->Array.at(-1) {
+  let at = index =>
+    switch pad.contents.strokes->Array.at(index) {
     | Some(one) => one
     | None => JsError.throwWithMessage("the pad has no stroke")
     }
+  let last = () => at(-1)
+  let first = () => at(0)
+  let widthOf = stroke => Pad.widthOf(stroke, pad.contents.settings)
+  let shown = (stroke: Pad.stroke, theme) => stroke.ink->Option.map(ink => Ink.shown(ink, ~theme))
+  let drawsIn = (lane, text) => {
+    pad.contents.lane = lane
+    Fixture.draws(pad.contents, Fixture.points(text))
+  }
   // The host gives the pad these settings: the pad is made again from
   // them, and the host has heard nothing yet.
   let gives = (json: JSON.t) => {
@@ -21,6 +32,35 @@ given("a blank pad", ({step}) => {
   }
 
   step("the pen draws through {string}", text => Fixture.draws(pad.contents, Fixture.points(text)))
+  step("the pen drew through {string}", text => Fixture.draws(pad.contents, Fixture.points(text)))
+  step("the pen draws in lane {number} through {string}", drawsIn)
+  step("the pen drew in lane {number} through {string}", drawsIn)
+  step("lane {number} takes the color {string}", (lane: int, color) =>
+    pad.contents.sets({
+      ...pad.contents.settings,
+      colors: pad.contents.settings.colors->Array.mapWithIndex((one, index) => index == lane - 2 ? color : one),
+    })
+  )
+  step("the host's color input is {string}", (design: string) => gives(Pad.json({"design": design})))
+  step("the pen chose place {number} of Teacher", (place: int) =>
+    pad.contents.picked = Some({
+      color: Color.ofHex("#121212ff"),
+      cell: Some((teacherFamily, teacherPalette, place)),
+      wash: false,
+    })
+  )
+  step("the pen goes through lane {number} and on", (slot: int) => {
+    let center = switch pad.contents.menu {
+    | Some(menu) => menu.center
+    | None => JsError.throwWithMessage("the pad shows no rings")
+    }
+    let place =
+      Array.fromInitializer(~length=Rings.lanes, index => index)
+      ->Array.find(index => Rings.itemOf(Lanes, index, ~hand="right") == Some(Slot(slot)))
+      ->Option.getOr(-1)
+    let through = Rings.add(center, Rings.scale(Rings.laneDir(place), Rings.enter +. 40.))
+    Fixture.penMoves(pad.contents, through.x, through.y)
+  })
   step("the pen holds still at ({number},{number})", (x, y) =>
     Fixture.penHolds(pad.contents, x, y, ~lifts=false)
   )
@@ -64,5 +104,27 @@ given("a blank pad", ({step}) => {
   )
   step("the free colors read {string}", text =>
     expect(pad.contents.settings.colors->Array.join(" ")).toBe(text)
+  )
+  step("the first stroke is {number} wide", width => expect(widthOf(first())).toBe(width))
+  step("the last stroke is {number} wide", width => expect(widthOf(last())).toBe(width))
+  step("the first stroke shows {string}", color =>
+    expect(shown(first(), pad.contents.theme)).toEqual(Some(color))
+  )
+  step("the last stroke shows {string}", color =>
+    expect(shown(last(), pad.contents.theme)).toEqual(Some(color))
+  )
+  step("the last stroke shows {string} on a light page", color =>
+    expect(shown(last(), "light")).toEqual(Some(color))
+  )
+  step("the last stroke shows {string} on a dark page", color =>
+    expect(shown(last(), "dark")).toEqual(Some(color))
+  )
+  step("a deeper level is open", () =>
+    expect(
+      switch pad.contents.menu {
+      | Some({stack: NoStack}) | None => false
+      | Some(_) => true
+      },
+    ).toBe(true)
   )
 })

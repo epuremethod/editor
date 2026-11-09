@@ -7,7 +7,7 @@ open TiliaReact
 
 let number = Ink.number
 
-/** The finger's loop while it circles what it selects. */
+/** The area the finger's loop paints while it circles what it selects. */
 module Scrub = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
@@ -24,7 +24,7 @@ module Scrub = {
           )
           ->Array.join(" ")
         <svg className="scribble__layer">
-          <polyline className="scrub" points />
+          <polygon className="scrub" points />
         </svg>
       }
     }
@@ -35,6 +35,8 @@ module Scrub = {
 module Selection = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
+    // A pen on the sign writes, and its click must not delete.
+    let pen = React.useRef(false)
     let selected = pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.Pad.id))
     switch selected {
     | [] => <Scrub pad />
@@ -52,7 +54,6 @@ module Selection = {
         let right = (box.right +. margin -. view.x) *. view.zoom
         let top = (box.top -. margin -. view.y) *. view.zoom
         <>
-          <Scrub pad />
           <svg className="scribble__layer">
             <rect
               className="selection"
@@ -65,8 +66,14 @@ module Selection = {
           <button
             className="sign sign--delete"
             style={{left: `${number(right)}px`, top: `${number(top)}px`}}
-            onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}
-            onClick={_ => pad.deletes()}
+            onPointerDown={event => {
+              pen.current = ReactEvent.Pointer.pointerType(event) == "pen"
+              ReactEvent.Pointer.stopPropagation(event)
+            }}
+            onClick={_ =>
+              if !pen.current {
+                pad.deletes()
+              }}
           >
             <Icon svg=Icon.delete />
           </button>
@@ -167,11 +174,11 @@ module Paper = {
   @react.component
   let make = leaf((~pad: Pad.t, ~children) => {
     let view = pad.view
-    let size = 22. *. view.zoom
+    let size = `calc(var(--paper-dots, 22px) * ${number(view.zoom)})`
     <div
       className="scribble__paper"
       style={{
-        backgroundSize: `${number(size)}px ${number(size)}px`,
+        backgroundSize: `${size} ${size}`,
         backgroundPosition: `${number(-.view.x *. view.zoom)}px ${number(-.view.y *. view.zoom)}px`,
       }}
     >
@@ -272,6 +279,7 @@ let make = leaf((
         let down = (event: Browser.pointerEvent) =>
           if Browser.onControl(event) {
             controls->Set.add(event.pointerId)
+            onEvent("control", event)
           } else {
             latest->Dict.set(event.pointerId->Int.toString, event.timeStamp)
             onEvent("down", event)
@@ -283,6 +291,9 @@ let make = leaf((
             onPoint("down", event, at)
             pad.takes(Down(at))
             if at.kind == Pen {
+              // The timer of a contact whose up never came must not fire on
+              // this one.
+              unholds(event)
               let id = event.pointerId
               holds->Dict.set(
                 id->Int.toString,

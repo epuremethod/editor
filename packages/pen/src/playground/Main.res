@@ -43,14 +43,62 @@ switch Browser.stored(drawingKey) {
 | _ => ()
 }
 
-/** A drawing saves itself a moment after each change of its strokes. */
+/** A drawing saves itself 2 s after the last change of its strokes, and never
+ * while a pen or a finger is down. */
 let () = {
   let timer = ref(None)
-  let cancel: unit => unit = Tilia.watch(() => pad.strokes, _ => {
+  let changed = ref(false)
+  let known = ref(pad.strokes)
+  let cancel: unit => unit = Tilia.watch(() => (pad.strokes, pad.gesture), ((strokes, gesture)) => {
+    if strokes !== known.contents {
+      known := strokes
+      changed := true
+    }
     timer.contents->Option.forEach(clearTimeout)
-    timer := Some(setTimeout(() => saves()->ignore, 300))
+    timer := None
+    switch gesture {
+    | Idle if changed.contents =>
+      timer := Some(setTimeout(() => {
+        timer := None
+        changed := false
+        saves()->ignore
+      }, 2000))
+    | _ => ()
+    }
   })
   ignore(cancel)
+}
+
+/** `?debug` in the address shows the diagnostic line and the events log. */
+let debug: bool = %raw(`new URLSearchParams(location.search).has("debug")`)
+
+/** The pointers that are down now, as "pen#3", and a note on the last pen
+ * contact that had no up. */
+let (downs, setsDowns) = Tilia.signal(([]: array<string>))
+let (note, setsNote) = Tilia.signal("")
+
+let hears = (name, event: Browser.pointerEvent) => {
+  Log.keeps(name, event)
+  if debug {
+    let label = `${event.pointerType}#${event.pointerId->Int.toString}`
+    switch name {
+    | "down" => {
+        setsNote(
+          event.pointerType != "touch" &&
+            switch pad.gesture {
+            | Writing(_) => true
+            | _ => false
+            }
+            ? "the contact before had no up"
+            : "",
+        )
+        setsDowns([...downs.value->Array.filter(one => one != label), label])
+      }
+    | "up" | "cancel" => setsDowns(downs.value->Array.filter(one => one != label))
+    | "control" if event.pointerType != "touch" => pad.outcome = "refused: on a control"
+    | _ => ()
+    }
+  }
 }
 
 let number = Ink.number
@@ -138,6 +186,28 @@ module Record = {
   })
 }
 
+/** The state of the pad, in one line at the corner. */
+module Debug = {
+  let phase = (gesture: Gesture.state) =>
+    switch gesture {
+    | Idle => "idle"
+    | Writing({pen, still}) => `writing #${pen->Int.toString}${still ? " still" : ""}`
+    | Pressing({finger, moved}) => `finger #${finger->Int.toString}${moved ? " dragging" : ""}`
+    | Pinching(_) => "pinch"
+    | Lingering({finger}) => `lingering #${finger->Int.toString}`
+    | Holding({holder}) => `rings #${holder->Int.toString}`
+    }
+
+  @react.component
+  let make = leaf(() =>
+    <div className="debug">
+      {React.string(
+        `${phase(pad.gesture)} | down: ${downs.value->Array.join(" ")} | live: ${pad.live != None ? "yes" : "no"} | selection: ${pad.selection->Array.length->Int.toString} | strokes: ${pad.strokes->Array.length->Int.toString} | tool: ${pad.tool} | last pen: ${pad.outcome}${note.value == "" ? "" : ` (${note.value})`}`,
+      )}
+    </div>
+  )
+}
+
 /** The recorder posts to the dev server, so the website has no use for it. */
 let dev: bool = %raw(`import.meta.env.DEV`)
 
@@ -153,18 +223,21 @@ module Page = {
     <ScribbleView
       pad
       theme=current
-      onEvent=Log.keeps
+      onEvent=hears
       onPoint=Recorder.keeps
-      tools={dev
-        ? <>
-            <Events />
-            <Record />
-            <Drawing />
-            <Shown />
-          </>
-        : <Drawing />}
+      tools={<>
+        {dev || debug ? <Events /> : React.null}
+        {dev ? <Record /> : React.null}
+        <Drawing />
+        {dev || debug ? <Shown /> : React.null}
+        {debug ? <Debug /> : React.null}
+      </>}
     />
   })
+}
+
+if debug {
+  Log.shows(true)
 }
 
 switch ReactDOM.querySelector("#root") {
