@@ -5,7 +5,7 @@ open EpureVitest
 // left corner with zoom 1, so a stroke drawn there is in pad points too.
 
 given("a blank pad", ({step}) => {
-  let pad = Pad.make(~storage=Fixture.storage())
+  let pad = Pad.make()
   let named = Dict.make()
   let stroke = name =>
     switch named->Dict.get(name)->Option.flatMap(id => pad.strokes->Array.find(one => one.Pad.id == id)) {
@@ -36,6 +36,11 @@ given("a blank pad", ({step}) => {
   step("one finger tapped ({number},{number})", (x, y) => Fixture.taps(pad, x, y))
   step("one finger drags from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) =>
     Fixture.drags(pad, (x0, y0), (x1, y1))
+  )
+  step("one finger circles through {string}", text => Fixture.traces(pad, Fixture.points(text)))
+  step("one finger circled through {string}", text => Fixture.traces(pad, Fixture.points(text)))
+  step("one finger circles through {string} without lifting", text =>
+    Fixture.traces(pad, Fixture.points(text), ~lifts=false)
   )
   step("I delete the selection", () => pad.deletes())
 

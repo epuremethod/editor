@@ -840,3 +840,35 @@ Costs: the site renders with markdown-it, so the editor can cut a rare block in
 another place than the site does. A paragraph with a line of an unknown shape
 directly under it is opaque as a whole. A file with Windows line ends keeps them
 in unedited blocks only.
+
+## 2026-11-07 — The pen's colors open on a held finger, and the host keeps the settings
+
+The six dots stayed bottom left all the time, and they were in the way.
+They are hidden now. One finger held still for half a second opens them in
+a circle around it; a tap on a dot chooses the slot and closes it, and a
+tap away, a drag or the pen closes it too. The view's timer sends the
+gestures a `Held` event, so the gestures stay free of time and the
+scenarios need no clock. Refused: a timestamp on every pointer event.
+Refused: Apple Pencil's squeeze, which Safari does not give a web page.
+
+The pad kept its settings in a storage of its own, and lea gave it one
+that wrote nothing, so a picked color was lost. Now the host gives the
+pad the settings it saved, as JSON, and `onSettings` hands it each change
+as JSON; `Pad.read` checks it, so a wrong field reads as its default.
+Refused: typed settings across the API, which would leave the host to
+check the colors.
+
+Costs every host a change of `Pad.make`: lea saves the JSON beside its
+theme and voice, and the playground in `localStorage`.
+
+## 2026-11-09 — Every stroke keeps its color and its width
+
+The global mode goes, with its switch. One width for every stroke made no
+sense, and a new color in a lane no longer recolors that lane's strokes. All
+six lanes are free. The Teacher palette holds the theme's text and accent,
+and an orange, a magenta and a purple that have the same contrast on white
+and on black. Refused: a switch kept for color only.
+
+Costs the way back to a theme color in lanes 0 and 1, which is now Teacher. A
+stroke in a theme lane takes its stored color, and no longer reads `--white`
+or `--cyan` from the page.

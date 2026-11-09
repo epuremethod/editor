@@ -22,10 +22,22 @@
 }
 .scribble__layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 
-.scribble .ink { fill: var(--white); stroke: none; }
-.scribble .ink--line { fill: none; stroke: var(--white); stroke-linecap: round; stroke-linejoin: round; }
+/* The lab's ink, in SVG. */
+.scribble .ink { fill: var(--pen-color, var(--white)); stroke: none; }
+.scribble .ink--line { fill: none; stroke: var(--pen-color, var(--white)); stroke-linecap: round; stroke-linejoin: round; }
+
+/* The ink on canvases, blended once with the page as one stack: a light page
+ * multiplies it, a dark page screens it. Inside the stack a stroke is opaque
+ * and on top, as it is after the lift. */
+.scribble__layers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; }
+.scribble__layers.scribble__ink--dark { mix-blend-mode: screen; }
+.scribble__layers canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
+.scribble__live { position: absolute; inset: 0; }
+.scribble__moving { display: none; }
 
 .scribble .selection { fill: none; stroke: var(--cyan); stroke-width: 1; stroke-dasharray: 4 4; }
+.scribble .eraser { fill: none; stroke: var(--white); stroke-width: 1; }
+.scribble .scrub { fill: var(--cyan); fill-opacity: .2; stroke: none; }
 
 /* A sign is a button with no box: the drawing alone. */
 .scribble .sign {
@@ -44,20 +56,11 @@
 .scribble .sign.on { color: var(--white); }
 .scribble .icon { display: block; width: 22px; height: 22px; }
 .scribble .icon svg { display: block; width: 100%; height: 100%; }
-.scribble .sign--settings { top: 8px; right: 8px; z-index: 2; }
 .scribble .sign--delete { color: var(--red); transform: translate(-50%, -100%); }
 
-.scribble .settings {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(22rem, 100%);
-  padding: 4rem 1.25rem 1rem;
-  border-left: 1px solid var(--line);
-  background: var(--panel);
-}
+/* The rings, in screen pixels, over the ink. */
+.scribble .scribble__rings { pointer-events: none; }
+
 .scribble .setting {
   display: grid;
   grid-template-columns: 6rem 1fr 2.5rem;

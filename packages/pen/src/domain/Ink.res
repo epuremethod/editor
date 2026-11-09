@@ -1,14 +1,16 @@
-// The ink: a stroke's raw points, and how the pad draws them. Everything
-// here is pure: the same points and settings give the same path, on the
-// pad and on a server that renders a page.
+// The ink: a stroke's raw points, and how they turn into curves. Everything
+// here is pure: the same points and settings give the same path, on the pad
+// and on a server that renders a page.
 //
-// While the pen writes, the line goes exactly where the pen goes, and a
-// drawn part never moves. When the pen lifts, the stroke is fitted to its
-// size: its corners are found and kept sharp (ShortStraw, Wolin et al.
-// 2008), and smooth cubic Béziers are fitted between them (Schneider,
-// "An Algorithm for Automatically Fitting Digitized Curves", 1990).
+// While the pen writes, each window of points behind the pen is fitted once
+// into curves, and a fitted curve never changes (`freezes`). Each stroke is
+// fitted once. `fit` is the whole-stroke fit the lab compares: its corners
+// are found and kept sharp (ShortStraw, Wolin et al. 2008), and smooth cubic
+// Béziers are fitted between them (Schneider, "An Algorithm for
+// Automatically Fitting Digitized Curves", 1990).
 
-type point = {x: float, y: float, p: float}
+/** Altitude and azimuth, in radians, exist only when a brush asks for tilt. */
+type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
 
 type settings = {
   /** The tolerance of the fit, as a part of the stroke's diagonal. */
@@ -17,6 +19,8 @@ type settings = {
   corners: float,
   /** The line's width, in pad units, at full pressure. */
   width: float,
+  /** The opacity a new stroke takes, from 0.1 to 1. */
+  opacity: float,
   /** The width follows the pressure. */
   pressure: bool,
   /** One of maia's themes. */
@@ -32,12 +36,27 @@ type settings = {
    * the speed. */
   cutoff: float,
   beta: float,
+  /** The free colors of lanes 2 to 5, as "#rrggbbaa": for every drawing. */
+  colors: array<string>,
+  /** How a color is chosen: "rings", "turns" or "compass". */
+  design: string,
+  /** The Ring and Fan shape: "smooth" or "hexagons". */
+  form: string,
+  /** Ring and Fan show the values that do not fit sRGB. */
+  gaps: bool,
+  /** The hand that holds the pen: "right" or "left". */
+  hand: string,
+  /** The chosen palette: a family and a palette, each from 0 to 5. */
+  palette: array<int>,
+  /** The colors chosen for lanes 0 and 1; empty is the theme's. */
+  themeLanes: array<string>,
 }
 
 let defaults = {
   smoothing: 0.02,
   corners: 45.,
-  width: 2.2,
+  width: 1.2,
+  opacity: 1.,
   pressure: false,
   theme: "paper",
   mode: "window",
@@ -45,12 +64,103 @@ let defaults = {
   window: 12.,
   cutoff: 1.,
   beta: 0.02,
+  colors: ["#e5484dff", "#3e8ef7ff", "#30a46cff", "#f5a524ff"],
+  design: "compass",
+  form: "smooth",
+  gaps: false,
+  hand: "right",
+  palette: [0, 0],
+  themeLanes: [],
 }
+
+/** What gives a stroke its color. A cell is a place of a palette, by name:
+ * the order of the palettes can change. Colors are "#rrggbbaa". */
+type ink =
+  | Cell({palette: string, place: int, light: string, dark: string})
+  | Plain(string)
+  | Lane({lane: int, light: string, dark: string})
+
+/** The two theme lanes in each theme, as "#rrggbbaa", and the lane a stroke
+ * takes with no color chosen. */
+let text = (
+  Color.hex({l: 0.18, c: 0., h: 0.}),
+  Color.hex({l: 0.93, c: 0., h: 0.}),
+)
+let accent = Color.hex({l: 0.534, c: 0.097, h: 224.})
+let lane = (index: int, ~settings: settings) => {
+  let (light, dark) = switch index {
+  | 0 => text
+  | 1 => (accent, accent)
+  | _ => {
+      let color = settings.colors[index - 2]->Option.getOr(accent)
+      (color, color)
+    }
+  }
+  let chosen = settings.themeLanes[index]->Option.getOr("")
+  chosen == "" ? (light, dark) : (chosen, chosen)
+}
+let laneInk = (index: int, ~settings: settings) => {
+  let (light, dark) = lane(index, ~settings)
+  Lane({lane: index, light, dark})
+}
+
+/** A color's alpha, from its "#rrggbbaa". */
+let alphaOfColor = (color: string) =>
+  color->String.length == 9 ? Int.toFloat(Color.channel(color, 7)) /. 255. : 1.
+
+/** The color with its alpha multiplied by this opacity. */
+let fadedColor = (color: string, opacity: float) =>
+  if color->String.length != 9 || opacity == 1. {
+    color
+  } else {
+    let byte = Math.round(alphaOfColor(color) *. opacity *. 255.)->Float.toInt->Int.toString(~radix=16)
+    `${color->String.slice(~start=0, ~end=7)}${byte->String.length == 1 ? "0" ++ byte : byte}`
+  }
+
+/** A color without its alpha: the ink's opacity is laid over a whole stroke. */
+let opaque = (color: string) => color->String.length == 9 ? color->String.slice(~start=0, ~end=7) : color
+
+let faded = (ink: ink, opacity: float) =>
+  switch ink {
+  | Cell(cell) => Cell({...cell, light: fadedColor(cell.light, opacity), dark: fadedColor(cell.dark, opacity)})
+  | Plain(color) => Plain(fadedColor(color, opacity))
+  | Lane(lane) => Lane({...lane, light: fadedColor(lane.light, opacity), dark: fadedColor(lane.dark, opacity)})
+  }
+
+/** The color an ink shows on this theme, as "#rrggbbaa". */
+let shown = (ink: ink, ~theme: string) =>
+  switch ink {
+  | Plain(color) => color
+  | Cell({light, dark}) | Lane({light, dark}) => theme == "dark" ? dark : light
+  }
+
+/** The alpha an ink shows on this theme. */
+let alphaOf = (ink: ink, ~theme: string) => alphaOfColor(shown(ink, ~theme))
+
+/** One cut of a paint area: a stretch the eraser went along, and its width. */
+type cut = {a: point, b: point, width: float}
 
 /** The ways to draw the ink, to compare in the lab. */
 let modes = ["exact", "window", "lift", "filter"]
 
 let themes = ["paper", "solarized", "midnight", "synthwave84"]
+
+let hex = (text: string) => RegExp.fromString("^#[0-9a-fA-F]{8}$")->RegExp.test(text)
+let rgb = (text: string) => RegExp.fromString("^#[0-9a-fA-F]{6}$")->RegExp.test(text)
+
+/** Saved free colors, of any shape: a color that is not "#rrggbbaa" reads
+ * as its default, and anything but a list as the defaults. */
+let readColors = (value: JSON.t): array<string> =>
+  switch value {
+  | JSON.Array(saved) =>
+    defaults.colors->Array.mapWithIndex((fallback, index) =>
+      switch saved[index] {
+      | Some(JSON.String(color)) if hex(color) => color
+      | _ => fallback
+      }
+    )
+  | _ => defaults.colors
+  }
 
 /** The tolerance never goes under or over these, in pad units. */
 let finest = 0.3
@@ -589,11 +699,21 @@ let cornerPoints = (fitted: fitted) =>
 // moves. Each part starts with the end tangent of the part before it, so
 // the joins are smooth and the line is one long curve.
 
-/** The frozen curves, and the raw point where the unfitted tail starts. A
- * window is fitted once the next window of points is there, so its end
- * tangent comes from points on both sides. When the pen lifted, the tail
- * is fitted too. */
-let stream = (raw: array<point>, settings: settings, ~lifted: bool) => {
+/** The frozen curves and where the unfitted tail starts. The freezer stays
+ * with the stroke while the pen writes: a new point costs no more than the
+ * last window. */
+type freezer = {
+  curves: array<cubic>,
+  mutable tail: int,
+  mutable left: option<point>,
+}
+
+let freezer = () => {curves: [], tail: 0, left: None}
+
+/** Freezes every window whose three next points exist, because they give
+ * its end tangent: the tail not yet fitted is at most a window and three
+ * points long. When the pen lifted, the tail is fitted too. */
+let freezes = (state: freezer, raw: array<point>, settings: settings, ~lifted: bool) => {
   let count = raw->Array.length
   let window = Math.Int.max(4, settings.window->Float.toInt)
   let error = Math.max(0.05, settings.tolerance)
@@ -608,27 +728,30 @@ let stream = (raw: array<point>, settings: settings, ~lifted: bool) => {
     }
     scale(sum.contents, 1. /. Int.toFloat(to - from + 1))
   }
-  let curves = []
-  let tail = ref(0)
-  let left = ref(None)
-  while tail.contents + 2 * window <= count - 1 {
-    let first = tail.contents
+  while state.tail + window + reach <= count - 1 {
+    let first = state.tail
     let last = first + window
-    let start = left.contents->Option.getOr(unit(sub(mean(first + 1, first + reach), get(first))))
+    let start = state.left->Option.getOr(unit(sub(mean(first + 1, first + reach), get(first))))
     let back = unit(sub(mean(last - reach, last - 1), mean(last + 1, last + reach)))
-    fits(raw, first, last, start, back, error, curves)
-    left := Some(scale(back, -1.))
-    tail := last
+    fits(raw, first, last, start, back, error, state.curves)
+    state.left = Some(scale(back, -1.))
+    state.tail = last
   }
-  if lifted && count - 1 - tail.contents >= 1 {
-    let first = tail.contents
+  if lifted && count - 1 - state.tail >= 1 {
+    let first = state.tail
     let start =
-      left.contents->Option.getOr(unit(sub(mean(first + 1, Math.Int.min(count - 1, first + reach)), get(first))))
+      state.left->Option.getOr(unit(sub(mean(first + 1, Math.Int.min(count - 1, first + reach)), get(first))))
     let back = unit(sub(mean(Math.Int.max(first, count - 1 - reach), count - 2), get(count - 1)))
-    fits(raw, first, count - 1, start, back, error, curves)
-    tail := count - 1
+    fits(raw, first, count - 1, start, back, error, state.curves)
+    state.tail = count - 1
   }
-  (curves, tail.contents)
+}
+
+/** The frozen curves, and the raw point where the unfitted tail starts. */
+let stream = (raw: array<point>, settings: settings, ~lifted: bool) => {
+  let state = freezer()
+  freezes(state, raw, settings, ~lifted)
+  (state.curves, state.tail)
 }
 
 /** The line drawn a window at a time: the frozen curves, then the tail as
@@ -755,4 +878,114 @@ let drawn = (raw: array<point>, settings: settings, ~lifted: bool) =>
   | "lift" => lift(raw, settings, ~lifted)
   | "filter" => raw->oneEuro(settings)->live
   | _ => live(raw)
+  }
+
+// What the file keeps of a stroke.
+
+/** A stroke as the file keeps it: one dot, curves, or straight pieces. */
+type line =
+  | Single(point)
+  | Bezier(array<cubic>)
+  | Straight(array<point>)
+
+let spread = (box: bounds, point: point) => {
+  left: Math.min(box.left, point.x),
+  top: Math.min(box.top, point.y),
+  right: Math.max(box.right, point.x),
+  bottom: Math.max(box.bottom, point.y),
+}
+
+let empty = {
+  left: Float.Constants.positiveInfinity,
+  top: Float.Constants.positiveInfinity,
+  right: Float.Constants.negativeInfinity,
+  bottom: Float.Constants.negativeInfinity,
+}
+
+/** The box of a line: its control points bound its curves. */
+let lineBox = (line: line) =>
+  switch line {
+  | Single(one) => spread(empty, one)
+  | Straight(points) => points->Array.reduce(empty, spread)
+  | Bezier(curves) =>
+    curves->Array.reduce(empty, (box, c) => box->spread(c.p0)->spread(c.c1)->spread(c.c2)->spread(c.p3))
+  }
+
+let translate = (point: point, dx, dy) => {...point, x: point.x +. dx, y: point.y +. dy}
+
+let moved = (line: line, dx, dy) =>
+  switch line {
+  | Single(one) => Single(translate(one, dx, dy))
+  | Straight(points) => Straight(points->Array.map(point => translate(point, dx, dy)))
+  | Bezier(curves) =>
+    Bezier(
+      curves->Array.map(c => {
+        ...c,
+        p0: translate(c.p0, dx, dy),
+        c1: translate(c.c1, dx, dy),
+        c2: translate(c.c2, dx, dy),
+        p3: translate(c.p3, dx, dy),
+      }),
+    )
+  }
+
+/** The line as an SVG path. A single point and a two-point straight line of
+ * one spot draw a round dot, with a tiny length. */
+let pathOf = (line: line) =>
+  switch line {
+  | Single(one) => `M${at(one)}l0.01 0`
+  | Straight(points) =>
+    switch points->Array.get(0) {
+    | None => ""
+    | Some(first) =>
+      `M${at(first)}${points->Array.slice(~start=1)->Array.map(point => `L${at(point)}`)->Array.join("")}`
+    }
+  | Bezier(curves) =>
+    switch curves->Array.get(0) {
+    | None => ""
+    | Some(first) =>
+      // A pen that came back to its first point fits a curve of no length,
+      // and a canvas draws no cap for a path of no length.
+      let box = lineBox(line)
+      box.right -. box.left < 0.01 && box.bottom -. box.top < 0.01
+        ? `M${at(first.p0)}l0.01 0`
+        : `M${at(first.p0)}${curves->Array.map(c => `C${at(c.c1)} ${at(c.c2)} ${at(c.p3)}`)->Array.join("")}`
+    }
+  }
+
+/** A number's interpolation, for the pressure and the time of the points of a
+ * cut. */
+let between = (a: option<float>, b: option<float>, k) =>
+  switch (a, b) {
+  | (Some(a), Some(b)) => Some(a +. (b -. a) *. k)
+  | _ => None
+  }
+
+/** The point at `k` between a and b, with its pressure and time. */
+let lerp = (a: point, b: point, k) => {
+  x: a.x +. (b.x -. a.x) *. k,
+  y: a.y +. (b.y -. a.y) *. k,
+  p: a.p +. (b.p -. a.p) *. k,
+  t: ?between(a.t, b.t, k),
+  altitude: ?between(a.altitude, b.altitude, k),
+  azimuth: ?between(a.azimuth, b.azimuth, k),
+}
+
+/** Points along the line, for selection and the eraser: every curve at
+ * eight places, with the pressure, time and tilt of its ends. */
+let along = (line: line) =>
+  switch line {
+  | Single(one) => [one]
+  | Straight(points) => points
+  | Bezier(curves) => {
+      let places = [0., 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]
+      let out = curves->Array.flatMap(c =>
+        places->Array.map(k => {
+          let on = bezier(c, k)
+          {...lerp(c.p0, c.p3, k), x: on.x, y: on.y}
+        })
+      )
+      curves->Array.at(-1)->Option.forEach(c => out->Array.push(c.p3))
+      out
+    }
   }

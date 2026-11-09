@@ -6,8 +6,7 @@ Feature: Ink
   keeps them sharp, then fits smooth curves between them. Every raw point
   stays near the curve: within the tolerance, which is "smoothing" times
   the stroke's diagonal, between 0.3 and 3 pad units. So a small "2" keeps
-  its detail, and a large Σ loses its tremor. The raw points stay, and a
-  new setting fits all the strokes again from them.
+  its detail, and a large Σ loses its tremor.
 
   A list of points is written "x,y x,y …", in pad units. The settings are
   sliders and words, so I need no keyboard.
@@ -51,12 +50,6 @@ Feature: Ink
   Scenario: A dot stays a dot
     When the pen taps at (5,5)
     Then the fitted line is a dot at (5,5)
-
-  Scenario: A new setting fits the strokes again
-    Given the setting "smoothing" is 0.02
-    And the pen drew a line 200 long with a bump of 2 in its middle
-    When the setting "smoothing" changes to 0
-    Then the fitted line rises at least 1 at the bump
 
   Scenario: Pressure sets the width
     Given the setting "pressure" is on

@@ -35,3 +35,12 @@ html, body, #root {
 .scribble .recorder .sign { position: static; }
 .scribble .sign--record.on { color: var(--red); }
 .recorder__said { color: var(--faint); font: 11px var(--mono); }
+
+/* The event log's words, at the bottom left: the pen has no settings. */
+.scribble .events-toggle { position: absolute; bottom: 8px; left: 8px; z-index: 2; padding: .2rem .6rem; background: var(--panel); }
+
+/* The saved drawing's size, and a blank page, at the bottom right. */
+.scribble .drawing { position: absolute; right: 8px; bottom: 8px; z-index: 2; display: flex; gap: .6rem; padding: .2rem .6rem; background: var(--panel); color: var(--muted); font: 11px var(--mono); min-height: 0; }
+
+/* The `?debug` line, at the top right: it takes no touch. */
+.scribble .debug { position: absolute; top: 8px; right: 8px; max-width: 70%; padding: .2rem .5rem; background: var(--panel); color: var(--white); font: 11px var(--mono); pointer-events: none; z-index: 3; }

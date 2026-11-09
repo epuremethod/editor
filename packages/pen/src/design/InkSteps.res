@@ -5,8 +5,8 @@ open EpureVitest
 // with a raw point at least every unit, as a pen at 240 Hz gives them.
 
 given("a blank pad", ({step}) => {
-  let storage = Fixture.storage()
-  let pad = ref(Pad.make(~storage))
+  let host = Fixture.host()
+  let pad = ref(Fixture.pad(host))
   let setting = (name, value: string) => {
     let settings = pad.contents.settings
     let number = () => value->Float.fromString->Option.getOrThrow
@@ -163,7 +163,7 @@ given("a blank pad", ({step}) => {
     },
   )
 
-  step("the pad reloads", () => pad := Pad.make(~storage))
+  step("the pad reloads", () => pad := Fixture.pad(host))
   step("the setting {string} reads {number}", (name, value: float) =>
     expect(
       switch name {
