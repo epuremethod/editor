@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@epure/editor": "workspace:^",
-    "@epure/minidoc": "0.1.1",
+    "@epure/blocks": "file:../../minidoc/packages/blocks",
+    "@epure/minidoc": "file:../../minidoc/packages/minidoc",
     "katex": "0.18.9",
     "markdown-it": "14.3.0",
     "markdown-it-anchor": "9.2.0",

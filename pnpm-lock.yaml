@@ -10,12 +10,15 @@ importers:
 
   docs:
     dependencies:
+      '@epure/blocks':
+        specifier: file:../../minidoc/packages/blocks
+        version: file:../minidoc/packages/blocks(@rescript/react@0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/markdown-it@14.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@epure/editor':
         specifier: workspace:^
         version: link:../packages/editor
       '@epure/minidoc':
-        specifier: 0.1.1
-        version: 0.1.1(rescript@12.3.1)
+        specifier: file:../../minidoc/packages/minidoc
+        version: file:../minidoc/packages/minidoc(@epure/blocks@file:../minidoc/packages/blocks(@rescript/react@0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/markdown-it@14.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@epure/editor@packages+editor)(@rescript/react@0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@tilia/react@6.0.1(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rescript@12.3.1)
       katex:
         specifier: 0.18.9
         version: 0.18.9
@@ -243,9 +246,47 @@ packages:
   '@cucumber/messages@27.2.0':
     resolution: {integrity: sha512-f2o/HqKHgsqzFLdq6fAhfG1FNOQPdBdyMGpKwhb7hZqg0yZtx9BVqkTyuoNk83Fcvk3wjMVfouFXXHNEk4nddA==}
 
-  '@epure/minidoc@0.1.1':
-    resolution: {integrity: sha512-+HdSw1RLiiQYqALkz0fMf9ABtc0hGVkmjps4dsO541KzJZFyp3yZx0byFFd2haM0wd2Cs6QDh9kMwNxw4kSOTw==}
+  '@epure/blocks@file:../minidoc/packages/blocks':
+    resolution: {directory: ../minidoc/packages/blocks, type: directory}
     engines: {node: '>=22'}
+    peerDependencies:
+      '@rescript/react': ^0.15.0
+      react: ^19.2.0
+      react-dom: ^19.2.0
+    peerDependenciesMeta:
+      '@rescript/react':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
+
+  '@epure/minidoc@file:../minidoc/packages/minidoc':
+    resolution: {directory: ../minidoc/packages/minidoc, type: directory}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@epure/blocks': workspace:^
+      '@epure/editor': ^0.1.0-beta.2
+      '@rescript/react': ^0.15.0
+      '@tilia/editor': ^0.1.0-beta.2
+      '@tilia/react': ^6.0.1
+      react: ^19.2.0
+      react-dom: ^19.2.0
+    peerDependenciesMeta:
+      '@epure/blocks':
+        optional: true
+      '@epure/editor':
+        optional: true
+      '@rescript/react':
+        optional: true
+      '@tilia/editor':
+        optional: true
+      '@tilia/react':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@epure/vitest@2.0.0':
     resolution: {integrity: sha512-qOEGIPxKEPscQh1muYPIqLOB0lHxLv+80GzH8D4WGwyIDCFdCGNMwtRKQglfOMFu6RVaTceKcjC2Rkde0uYInA==}
@@ -478,9 +519,6 @@ packages:
       '@rescript/runtime': '>=12.0.0'
       react: '>=19.2.0'
       react-dom: '>=19.2.0'
-
-  '@rescript/runtime@12.3.0':
-    resolution: {integrity: sha512-8SRM2f6+LaWach8NJjYQVCCmu6KYmJCb+437L7YpaUpJBDyUOC1x0FF75shZ/Gid9guKPF3zMHrTNHLuyQkkiQ==}
 
   '@rescript/runtime@12.3.1':
     resolution: {integrity: sha512-yTM0iTl6owyA37UEtPAZR0A3G1kFffJWb+UE6+rcG/N2kxYQnuSlNDfVvsry7l8O+o/ME6QE7Zt7efjCDGM3xg==}
@@ -942,9 +980,6 @@ packages:
       rescript:
         optional: true
 
-  tilia@5.2.0:
-    resolution: {integrity: sha512-GWJg/4Foy9ELut+CnoOMiA38fHdVnZBwtqyLbQiGXf9vWZcF/pKxRfwn0hbYVBN7pcwAHuzTojbjLzur8XmD6A==}
-
   tilia@6.0.1:
     resolution: {integrity: sha512-Wc1ivrXjZnqyY1FD2TAhL+qV57ThqeC2Q2RcjCoYhO76zGT4YwrlT4ks1wIh4AeVlMIf+3Lta3vJhPpSKjJPUQ==}
 
@@ -1198,13 +1233,33 @@ snapshots:
       reflect-metadata: 0.2.2
       uuid: 11.0.5
 
-  '@epure/minidoc@0.1.1(rescript@12.3.1)':
+  '@epure/blocks@file:../minidoc/packages/blocks(@rescript/react@0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/markdown-it@14.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@rescript/runtime': 12.3.0
+      '@rescript/runtime': 12.3.1
+      markdown-it: 14.3.0
+      markdown-it-anchor: 9.2.0(@types/markdown-it@14.2.0)(markdown-it@14.3.0)
+      yaml: 2.9.0
+    optionalDependencies:
+      '@rescript/react': 0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
+    transitivePeerDependencies:
+      - '@types/markdown-it'
+
+  '@epure/minidoc@file:../minidoc/packages/minidoc(@epure/blocks@file:../minidoc/packages/blocks(@rescript/react@0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/markdown-it@14.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@epure/editor@packages+editor)(@rescript/react@0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@tilia/react@6.0.1(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rescript@12.3.1)':
+    dependencies:
+      '@rescript/runtime': 12.3.1
       marked: 18.0.14
       sury: 11.0.0-alpha.11(rescript@12.3.1)
-      tilia: 5.2.0
+      tilia: 6.0.1
       yaml: 2.9.0
+    optionalDependencies:
+      '@epure/blocks': file:../minidoc/packages/blocks(@rescript/react@0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/markdown-it@14.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@epure/editor': link:packages/editor
+      '@rescript/react': 0.15.0(@rescript/runtime@12.3.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tilia/react': 6.0.1(react@19.3.0)
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
     transitivePeerDependencies:
       - rescript
 
@@ -1349,8 +1404,6 @@ snapshots:
       '@rescript/runtime': 12.3.1
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
-
-  '@rescript/runtime@12.3.0': {}
 
   '@rescript/runtime@12.3.1': {}
 
@@ -1774,8 +1827,6 @@ snapshots:
   sury@11.0.0-alpha.11(rescript@12.3.1):
     optionalDependencies:
       rescript: 12.3.1
-
-  tilia@5.2.0: {}
 
   tilia@6.0.1: {}
 
