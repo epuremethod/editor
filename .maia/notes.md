@@ -1,4 +1,4 @@
-::: plan Teacher colors
+::: plan Pen width and Teacher
 1. [x] **Teacher palette** built
    - [x] Picker on the Pen page
    - [x] Fixtures: contrast at place 4, orange from the page
@@ -6,6 +6,12 @@
    - [x] Contrast at 10 o'clock, counter-clockwise order
    - [x] PEN.md and DECISIONS.md
    - [x] Tell lea the names are built
+2. [ ] **Teacher order in the palette blocks** waiting
+   - [ ] Find the view that starts at 1 o'clock
+3. [x] **Width steps** built
+   - [x] Four steps in each octave, 9 px each
+   - [x] Width section on the Pen page at 100% zoom
+   - [x] Same rule in the prototype
 :::
 
 # Todo

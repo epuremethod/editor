@@ -900,3 +900,12 @@ body {
 .prose .teacher-picker__scores { margin: 0.8rem 0 0; font-size: 0.9em; }
 .prose .teacher-picker__scores small { color: var(--grey); }
 .prose .teacher-picker__legend { margin: 0.6rem 0 0; font-size: 0.85em; color: var(--grey); }
+
+/* The widths: one vertical scale, at 100% zoom, never scaled. */
+
+.prose .widths { margin: 1.5rem 0; }
+.prose .widths svg { display: block; max-width: none; font: 11px var(--mono); }
+.prose .widths text { fill: var(--grey); }
+.prose .widths rect { fill: var(--black); }
+.prose .widths line { stroke: var(--grey-light); }
+.prose .widths .widths__octave text { fill: var(--black); font-weight: 700; }

@@ -24,7 +24,17 @@ const KEEP = 16         // px around the entry where the lift keeps the color
 const SWATCH = {x: 190, y: 170} // px from the center to the color's preview
 const GAUGE = {w: 132, h: 62, margin: 14} // the width's preview, in a corner, at its smallest
 const DOUBLE = 36       // px up that double the width, and down that halve it
-const MAX_WIDTH = 200   // the widest line
+const MAX_WIDTH = 192   // the widest line
+
+// The widths of the width cell: four equal steps in each octave from 0.0625,
+// so a step grows with the width, up to MAX_WIDTH.
+const WIDTHS = Array.from({length: 12}, (_, octave) => 0.0625 * 2 ** octave)
+  .flatMap(low => [low, low * 1.25, low * 1.5, low * 1.75])
+  .filter(width => width <= MAX_WIDTH)
+function stepWidth(width, steps) {
+  const nearest = WIDTHS.reduce((best, one, i) => (Math.abs(one - width) < Math.abs(WIDTHS[best] - width) ? i : best), 0)
+  return WIDTHS[clamp(nearest + steps, 0, WIDTHS.length - 1)]
+}
 
 // Rings: each ring is a fan from an apex behind its entry. The angle picks
 // the value; leaving the ring keeps it, and the next ring opens there.
@@ -732,8 +742,7 @@ function mount(root) {
     }
     const e = menu.entered
     if (e.width) {
-      const grown = e.base * 2 ** ((e.at.y - p.y) / DOUBLE)
-      menu.value = clamp(grown < 10 ? Math.round(grown * 2) / 2 : Math.round(grown), 0.5, MAX_WIDTH)
+      menu.value = stepWidth(e.base, Math.trunc((e.at.y - p.y) / (DOUBLE / 4)))
       return
     }
     if (!menu.stack) return
@@ -1723,6 +1732,25 @@ function workPicture(work) {
   return `<figure><img src="${work.image}" alt="${work.work}, by ${work.artist}"><figcaption>${work.artist}, ${work.work}. <a href="${work.page}">Source</a> · ${work.license}</figcaption></figure>`
 }
 
+// Every width of the table on one vertical scale, the thinnest at the bottom.
+// The pen's distance from the thinnest is drawn twice its length, so a label
+// fits beside each step. Each bar is as long as its width, at 100% zoom.
+function mountWidths(root) {
+  const STEP = DOUBLE / 4, ZOOM = 2, ROW = STEP * ZOOM, BAR = 6
+  const left = 64, gap = 10, right = MAX_WIDTH + gap + 64
+  const height = WIDTHS.length * ROW + 8
+  const octave = w => Math.log2(w) % 1 === 0
+  const rows = WIDTHS.map((w, s) => {
+    const y = height - 4 - s * ROW - ROW / 2
+    const strong = octave(w) ? ' class="widths__octave"' : ""
+    return `<g${strong}><text x="${left - gap}" y="${y + 4}" text-anchor="end">${STEP * s} px</text>`
+      + `<rect x="${left}" y="${y - BAR / 2}" width="${w}" height="${BAR}"/>`
+      + `<text x="${left + Math.max(w, 1) + gap}" y="${y + 4}">${w}</text></g>`
+  }).join("")
+  const axis = `<line x1="${left - 4}" x2="${left - 4}" y1="4" y2="${height - 4}"/>`
+  root.innerHTML = `<svg width="${left + right}" height="${height}" viewBox="0 0 ${left + right} ${height}">${axis}${rows}</svg>`
+}
+
 function mountPalettes(root) {
   const card = (family, f, palette, p) => {
     const work = REFERENCES[palette.name]
@@ -1773,6 +1801,7 @@ if (typeof document !== "undefined") {
   document.querySelectorAll(".lanes").forEach(mount)
   document.querySelectorAll(".compass-rules").forEach(mountRules)
   document.querySelectorAll(".palettes").forEach(mountPalettes)
+  document.querySelectorAll(".widths").forEach(mountWidths)
 }
 
 export {RULES, compassColor, compassNext, moveAxes, reachOf, toLab, fit, FINE, HUES, SHADES, JND, fits, linear}

@@ -904,3 +904,15 @@ to a reader with deuteranopia.
 Costs 4.5:1 on a light page: the three colors have 2.7:1 to 3.5:1 on white. A
 stroke drawn at Teacher place 1 before this change keeps its stored color and
 no longer follows the contrast token. lea and maia rename their two tokens.
+
+## 2026-11-10 — The width steps through four steps in each octave
+
+The width cell rounded a smooth curve, to 0.5 under 10 and to whole pixels
+above, so the thin widths jumped and the wide ones crept. It now steps through
+a table: four equal steps in each octave from 0.0625, up to 192. The step is
+0.125 from 0.5, 0.25 from 1, and doubles with each octave. One step takes 9 px,
+so 36 px still doubles the width. Refused: one fixed step for every width,
+which is too coarse for thin lines and too slow for wide ones.
+
+Costs the widest line, now 192 and not 200. A width outside the table, such as
+3.2 from a host, moves from the nearest step.

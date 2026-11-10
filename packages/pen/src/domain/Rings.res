@@ -14,7 +14,24 @@ let strokeAt = hop *. 0.75
 let ahead = 12.
 let keep = 16.
 let double = 36.
-let widest = 200.
+let widest = 192.
+
+/** The widths the width cell steps through. Each octave from 0.0625 holds
+ * four equal steps, so a step grows with the width: 0.125 from 0.5, 0.25 from
+ * 1, 0.5 from 2, and on. */
+let thinnest = 0.0625
+let widths = Array.fromInitializer(~length=12, octave => thinnest *. Math.pow(2., ~exp=Int.toFloat(octave)))
+  ->Array.flatMap(low => [low, low *. 1.25, low *. 1.5, low *. 1.75])
+  ->Array.filter(width => width <= widest)
+
+/** The width some steps away from the step nearest to a width. */
+let stepWidth = (width: float, steps: int) => {
+  let last = widths->Array.length - 1
+  let nearest = widths->Array.reduceWithIndex(0, (best, one, index) =>
+    Math.abs(one -. width) < Math.abs(widths->Array.getUnsafe(best) -. width) ? index : best
+  )
+  widths->Array.getUnsafe(Math.Int.max(0, Math.Int.min(last, nearest + steps)))
+}
 let leastOpacity = 0.1
 /** The pixels that take the opacity from 1 to its least. */
 let opacitySpan = 150.
@@ -696,8 +713,7 @@ let navigate = (menu: t, p: spot, context: context, ~t: float): (t, option<switc
         (x, y)
       }
       let beyond = d => (d < 0. ? -1. : 1.) *. Math.max(0., Math.abs(d) -. widthDead)
-      let grown = base *. Math.pow(2., ~exp=-.beyond(y) /. double)
-      let width = grown < 10. ? Math.round(grown *. 2.) /. 2. : Math.round(grown)
+      let width = stepWidth(base, Float.toInt(-.beyond(y) /. (double /. 4.)))
       let opacity = clamp(baseOpacity +. beyond(x) *. (1. -. leastOpacity) /. opacitySpan, leastOpacity, 1.)
       (
         {
@@ -705,7 +721,7 @@ let navigate = (menu: t, p: spot, context: context, ~t: float): (t, option<switc
           entered: Some(
             InWidth({lane, at, base, baseOpacity, last: p, recent: [...kept, {place: p, at: t}], x, y}),
           ),
-          widthValue: Some(clamp(width, 0.5, widest)),
+          widthValue: Some(width),
           opacityValue: Some(Math.round(opacity *. 100.) /. 100.),
         },
         None,

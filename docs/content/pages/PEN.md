@@ -58,7 +58,7 @@ cuts the area as it cuts a line.
 The width works the same in every proposal. Touch its cell to enter it,
 then move up
 for a wider line and down for a thinner one. Each 36 px doubles or halves
-the width, up to 200. The width shows in black on
+the width, in four steps, up to 192. The width shows in black on
 white in the top corner away from the hand: top left for a right hand, top
 right for a left hand. The color preview stays on that side too.
 
@@ -86,6 +86,21 @@ one place, on the side away from the hand. Lift close to the point where you
 entered, and the lane keeps its color. The colors are in OKLCH. When a color
 does not fit the screen, its strength goes down until it fits, unless Gaps
 is on.
+
+## Width
+
+The width cell steps through a table of widths, from 0.0625 up to 192. Each
+octave holds four equal steps, so a step grows with the width: 0.125 from 0.5,
+0.25 from 1, 0.5 from 2, and on. The pen moves 9 px for one step, after 12 px
+that change nothing, and 36 px doubles the width. Up is wider and down is
+thinner.
+
+The scale shows every width, the thinnest at the bottom. On the left is the
+distance the pen moves up from the thinnest. The distance is drawn at twice its
+length, so a label fits beside each step. Each bar is as long as its width, at
+100% zoom.
+
+<div class="widths"></div>
 
 ## Ring and Fan: forking
 
