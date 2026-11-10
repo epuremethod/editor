@@ -138,6 +138,8 @@ build:
     input: { copy: ../assets/lanes.js }
   - output: "{{output}}/palettes.js"
     input: { copy: ../assets/palettes.js }
+  - output: "{{output}}/teacher.js"
+    input: { copy: ../assets/teacher.js }
   - output: "{{output}}/references.js"
     input: { copy: ../assets/references.js }
   - output: "{{output}}/riley-red-dominance.jpg"

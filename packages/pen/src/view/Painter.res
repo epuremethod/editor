@@ -42,7 +42,7 @@ type t = {
   /** The curves of the live stroke the frozen canvas already holds. */
   mutable drawn: int,
   mutable liveId: string,
-  /** The color of a stroke with no ink, read from the page. */
+  /** The color of a stroke with no ink. */
   mutable text: string,
   mutable looks: string,
   mutable stops: array<unit => unit>,
@@ -98,19 +98,30 @@ let puts = (ctx, painter: t, place: place) => {
 
 let blend = (pad: Pad.t) => pad.theme == "dark" ? "screen" : "multiply"
 
-/** The text color, read from the page when it has one. */
+/** The colors the page gives, read again when its theme changes. */
 let readsTheme = (painter: t) => {
+  let pad = painter.pad
+  let read = name => Ink.readToken(Canvas.cssVar(painter.host, `--pen-teach-${name}`))
+  let tokens: Ink.tokens = {
+    main: read("main"),
+    green: read("green"),
+    purple: read("purple"),
+    orange: read("orange"),
+    contrast: read("contrast"),
+  }
+  if tokens != pad.tokens {
+    pad.tokens = tokens
+  }
   let (light, dark) = Ink.text
-  let fallback = painter.pad.theme == "dark" ? dark : light
-  let read = Canvas.cssVar(painter.host, "--white")
-  painter.text = read == "" ? fallback : read
+  let fallback = pad.theme == "dark" ? dark : light
+  painter.text = Ink.opaque(tokens.main == "" ? fallback : tokens.main)
 }
 
 let colorOf = (painter: t, ink: option<Ink.ink>) =>
   switch ink {
   | None => painter.text
   // A stroke's alpha is laid over the whole stroke, as a brush's opacity is.
-  | Some(ink) => Ink.opaque(Ink.shown(ink, ~theme=painter.pad.theme))
+  | Some(ink) => Ink.opaque(Ink.shown(ink, ~theme=painter.pad.theme, ~tokens=painter.pad.tokens))
   }
 
 /** The looks: what changes every stroke's color at once. */
@@ -676,9 +687,9 @@ let make = (pad: Pad.t, ~host, ~finished, ~group, ~frozen, ~tail, ~moving): t =>
     Canvas.resizes(host, () => resizes(painter)),
     // The app may set the page's theme after the pad heard of it.
     Canvas.themeChanges(() => {
-      let text = painter.text
+      let tokens = pad.tokens
       readsTheme(painter)
-      if text != painter.text {
+      if tokens != pad.tokens {
         redrawsAll(painter)
       }
     }),

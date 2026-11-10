@@ -1,6 +1,8 @@
 /* The pad: one sheet of paper, sober. The host gives the tokens, as maia's
- * themes do: --bg, --panel, --white, --muted, --faint, --line, --border,
- * --cyan, --red and --mono. Every rule holds inside `.scribble`. */
+ * themes do: --bg, --panel, --muted, --faint, --line, --border, --bad and
+ * --mono. --pen-teach-main and --pen-teach-contrast are the page's text and contrast
+ * colors, and the pen has its own without them. Every rule holds inside
+ * `.scribble`. */
 
 .scribble, .scribble * { box-sizing: border-box; }
 
@@ -12,7 +14,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.scribble { position: absolute; inset: 0; }
+.scribble {
+  position: absolute;
+  inset: 0;
+  --pen-text: var(--pen-teach-main, #121212);
+  --pen-contrast: var(--pen-teach-contrast, #0e7896);
+}
+.scribble:has(.scribble__ink--dark) { --pen-text: var(--pen-teach-main, #e8e8e8); }
 .scribble__surface { position: absolute; inset: 0; touch-action: none; }
 .scribble__paper {
   position: absolute;
@@ -23,8 +31,8 @@
 .scribble__layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 
 /* The lab's ink, in SVG. */
-.scribble .ink { fill: var(--pen-color, var(--white)); stroke: none; }
-.scribble .ink--line { fill: none; stroke: var(--pen-color, var(--white)); stroke-linecap: round; stroke-linejoin: round; }
+.scribble .ink { fill: var(--pen-color, var(--pen-text)); stroke: none; }
+.scribble .ink--line { fill: none; stroke: var(--pen-color, var(--pen-text)); stroke-linecap: round; stroke-linejoin: round; }
 
 /* The ink on canvases, blended once with the page as one stack: a light page
  * multiplies it, a dark page screens it. Inside the stack a stroke is opaque
@@ -35,9 +43,9 @@
 .scribble__live { position: absolute; inset: 0; }
 .scribble__moving { display: none; }
 
-.scribble .selection { fill: none; stroke: var(--cyan); stroke-width: 1; stroke-dasharray: 4 4; }
-.scribble .eraser { fill: none; stroke: var(--white); stroke-width: 1; }
-.scribble .scrub { fill: var(--cyan); fill-opacity: .2; stroke: none; }
+.scribble .selection { fill: none; stroke: var(--pen-contrast); stroke-width: 1; stroke-dasharray: 4 4; }
+.scribble .eraser { fill: none; stroke: var(--pen-text); stroke-width: 1; }
+.scribble .scrub { fill: var(--pen-contrast); fill-opacity: .2; stroke: none; }
 
 /* A sign is a button with no box: the drawing alone. */
 .scribble .sign {
@@ -53,10 +61,10 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.scribble .sign.on { color: var(--white); }
+.scribble .sign.on { color: var(--pen-text); }
 .scribble .icon { display: block; width: 22px; height: 22px; }
 .scribble .icon svg { display: block; width: 100%; height: 100%; }
-.scribble .sign--delete { color: var(--red); transform: translate(-50%, -100%); }
+.scribble .sign--delete { color: var(--bad); transform: translate(-50%, -100%); }
 
 /* The rings, in screen pixels, over the ink. */
 .scribble .scribble__rings { pointer-events: none; }
@@ -80,7 +88,7 @@
   font: inherit;
   cursor: pointer;
 }
-.scribble .word.on { color: var(--white); text-decoration: underline 2px var(--cyan); text-underline-offset: 5px; }
+.scribble .word.on { color: var(--pen-text); text-decoration: underline 2px var(--pen-contrast); text-underline-offset: 5px; }
 
 /* A slider: a thin line and a thin mark. */
 .scribble input[type="range"] {
@@ -99,7 +107,7 @@
   margin-top: -11px;
   border: 0;
   border-radius: 0;
-  background: var(--white);
+  background: var(--pen-text);
 }
 .scribble input[type="range"]::-moz-range-track { height: 1px; background: var(--border); }
-.scribble input[type="range"]::-moz-range-thumb { width: 3px; height: 22px; border: 0; border-radius: 0; background: var(--white); }
+.scribble input[type="range"]::-moz-range-thumb { width: 3px; height: 22px; border: 0; border-radius: 0; background: var(--pen-text); }

@@ -43,6 +43,8 @@ type t = {
   mutable settings: Ink.settings,
   /** "light" or "dark", as the host gives it. */
   mutable theme: string,
+  /** The colors the page gives, read by the view. */
+  mutable tokens: Ink.tokens,
   /** The lane a new stroke takes. */
   mutable lane: int,
   /** "ink", "paint" or "eraser". */
@@ -309,11 +311,18 @@ let paletteOf = (settings: Ink.settings) => {
   (family, palette)
 }
 
-let colorsOf = (palette: Palette.palette, theme: string) =>
-  switch palette.dark {
-  | Some(dark) if theme == "dark" => dark
+let colorsOf = (palette: Palette.palette, pad: t) => {
+  let colors = switch palette.dark {
+  | Some(dark) if pad.theme == "dark" => dark
   | _ => palette.colors
   }
+  colors->Array.mapWithIndex((color, place) =>
+    switch Ink.tokenOf(palette.name, place, pad.tokens) {
+    | "" => color
+    | token => Color.ofHex(token)
+    }
+  )
+}
 
 let context = (pad: t): Rings.context => {
   let settings = pad.settings
@@ -326,7 +335,7 @@ let context = (pad: t): Rings.context => {
     width: settings.width,
     opacity: settings.opacity,
     slots: slots(settings, pad.theme),
-    colors: colorsOf(palette, pad.theme),
+    colors: colorsOf(palette, pad),
     fixedPalette: palette.dark != None,
   }
 }
@@ -457,7 +466,7 @@ let make = (
   let picksCell = (pad: t, f, p, place) => {
     let family = Palette.families->Array.getUnsafe(f)
     let palette = family.palettes->Array.getUnsafe(p)
-    let color = colorsOf(palette, pad.theme)->Array.getUnsafe(place)
+    let color = colorsOf(palette, pad)->Array.getUnsafe(place)
     pad.picked = Some({
       color,
       cell: palette.dark == None ? None : Some((f, p, place)),
@@ -711,6 +720,7 @@ let make = (
     menu: None,
     settings: settings->Option.mapOr(Ink.defaults, read),
     theme: "light",
+    tokens: Ink.noTokens,
     lane: 0,
     tool: "ink",
     picked: None,

@@ -758,12 +758,12 @@ module Croquis = {
 }
 
 let style = `
-  :root { color-scheme: light; --black: #000; --grey: #6b6b6b; --faint: #f1f1f1; --red: #e2231a; }
+  :root { color-scheme: light; --black: #000; --grey: #6b6b6b; --faint: #f1f1f1; --bad: #e2231a; }
   body { margin: 0; font-family: Jost, Helvetica, Arial, sans-serif; font-size: 1.15rem; line-height: 1.5; color: var(--black); background: #fff; }
   main { max-width: 46rem; padding: 3rem 2rem; }
   h1 { font-size: 3rem; font-weight: 700; letter-spacing: -0.04em; margin: 0 0 2rem; }
-  h1::after { content: ""; display: block; width: 5rem; height: 0.5rem; margin-top: 1rem; background: var(--red); }
-  .editor { outline: none; caret-color: var(--red); border-top: 2px solid var(--black); padding-top: 1rem; }
+  h1::after { content: ""; display: block; width: 5rem; height: 0.5rem; margin-top: 1rem; background: var(--bad); }
+  .editor { outline: none; caret-color: var(--bad); border-top: 2px solid var(--black); padding-top: 1rem; }
   .editor::after { content: ""; display: block; clear: both; }
   .editor p, .editor li { margin: 0 0 1rem; min-height: 1.5em; }
   .editor code { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; background: var(--faint); padding: 0.05em 0.3em; }
@@ -775,7 +775,7 @@ let style = `
   .image__frame { position: relative; display: block; width: fit-content; max-width: 100%; margin: 0 auto; }
   .image__upload { position: absolute; right: 0.5rem; bottom: 0.5rem; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.2rem 0.5rem; border-radius: 2px; background: rgb(255 255 255 / 0.9); color: var(--black); font-size: 0.75rem; }
   .image__bar { display: block; width: 6rem; height: 3px; background: var(--faint); }
-  .image__sent { display: block; height: 100%; background: var(--red); }
+  .image__sent { display: block; height: 100%; background: var(--bad); }
   .image__download { display: grid; place-items: center; width: 3rem; height: 3rem; }
   .image__download > * { grid-area: 1 / 1; }
   .image__ring { width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -787,20 +787,20 @@ let style = `
   .image--left { float: left; margin: 0.25rem 1.5rem 0.75rem 0; }
   .image--right { float: right; margin: 0.25rem 0 0.75rem 1.5rem; }
   .widget { z-index: 10; background: #fff; border: 1px solid var(--black); box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); padding: 0.3rem; }
-  .conflict-pill { margin: 0 0 0.75rem; padding: 0.15rem 0.7rem; border: 1px solid var(--red); border-radius: 1rem; background: #fff; color: var(--red); font: inherit; font-size: 0.8rem; cursor: pointer; }
+  .conflict-pill { margin: 0 0 0.75rem; padding: 0.15rem 0.7rem; border: 1px solid var(--bad); border-radius: 1rem; background: #fff; color: var(--bad); font: inherit; font-size: 0.8rem; cursor: pointer; }
   .conflicts { display: flex; gap: 0.5rem; align-items: center; margin: 0 0 0.75rem; font-size: 0.8rem; }
   .conflicts button { font: inherit; padding: 0.1rem 0.6rem; border: 1px solid var(--black); background: #fff; cursor: pointer; }
   .conflicts button:disabled { opacity: 0.4; cursor: default; }
-  .conflicts__done { margin-left: auto; border-color: var(--red) !important; color: var(--red); }
+  .conflicts__done { margin-left: auto; border-color: var(--bad) !important; color: var(--bad); }
   .versions { list-style: none; margin: 0 0 0.25rem; font-size: 0.8em; color: var(--grey); user-select: text; }
   .versions__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .versions__version { border-left: 2px solid var(--faint); padding-left: 0.5rem; min-width: 0; }
-  .versions__version[data-which="local"] { border-left-color: var(--red); }
+  .versions__version[data-which="local"] { border-left-color: var(--bad); }
   .versions__label, .versions__equals, .versions__current { font-size: 0.75em; letter-spacing: 0.1em; text-transform: uppercase; }
   .versions__equals { margin-left: 0.5rem; }
   .versions__content p, .versions__content h1, .versions__content h2, .versions__content h3, .versions__content li { margin: 0; font-size: 1em; }
   .versions__removed, .removed { font-style: italic; color: var(--grey); }
-  .versions__merge { margin-top: 0.2rem; font: inherit; font-size: 0.8em; padding: 0 0.5rem; border: 1px solid var(--red); background: #fff; color: var(--red); cursor: pointer; }
+  .versions__merge { margin-top: 0.2rem; font: inherit; font-size: 0.8em; padding: 0 0.5rem; border: 1px solid var(--bad); background: #fff; color: var(--bad); cursor: pointer; }
   .versions__current { margin: 0.2rem 0 0; }
   .removed { list-style: none; margin: 0 0 1rem; }
   .placement { display: flex; gap: 0.75rem; outline: none; }

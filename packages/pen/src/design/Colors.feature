@@ -87,6 +87,26 @@ Feature: Colors
     When the pen goes through lane 0 and on
     Then a deeper level is open
 
+  Scenario: A Teacher stroke takes the contrast color of the page
+    Given the page gives the contrast color "#f694ff"
+    And the pen chose place 4 of Teacher
+    When the pen draws through "0,0 10,0 20,0"
+    Then the last stroke shows "#f694ffff"
+    And the fifth color of the ring is "#f694ffff"
+    And the last stroke stores "#0e7896ff"
+
+  Scenario: A Teacher stroke takes the orange of the page
+    Given the page gives the orange "#e8590c"
+    And the pen chose place 3 of Teacher
+    When the pen draws through "0,0 10,0 20,0"
+    Then the last stroke shows "#e8590cff"
+    And the last stroke stores "#ff7438ff"
+
+  Scenario: A Teacher stroke keeps its stored color on a page with no token
+    Given the pen chose place 4 of Teacher
+    When the pen draws through "0,0 10,0 20,0"
+    Then the last stroke shows "#0e7896ff"
+
   Scenario: A stroke in the first Teacher color follows the theme
     Given the pen chose place 0 of Teacher
     When the pen draws through "0,0 10,0 20,0"

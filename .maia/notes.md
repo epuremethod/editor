@@ -1,24 +1,11 @@
-::: plan Pen: width, lanes, Teacher, selection
-1. [x] **Width and lanes**
-   - [x] Remove the scope setting and the Global switch
-   - [x] Draw each stroke with its own color and width
-   - [x] Make lanes 0 and 1 free
-2. [x] **Teacher palette**
-   - [x] Change the Teacher list in the script
-   - [x] Write the Teacher row in palettes.js and Palette.res
-3. [x] **Selection**
-   - [x] Paint a filled area during the loop
-   - [x] Select only at the lift
-4. [x] **Pen page**
-   - [x] Remove the mode from lanes.js
-   - [x] Update PEN.md
-5. [x] **Checks**
-   - [x] Pen scenarios pass
-   - [x] Docs build
-6. [/] **Merge to main** waiting
-   - [ ] Commit pen-scrub and pen-compass
-   - [ ] Merge both into main
-   - [ ] Remove the editor-pen worktree
+::: plan Teacher colors
+1. [x] **Teacher palette** built
+   - [x] Picker on the Pen page
+   - [x] Fixtures: contrast at place 4, orange from the page
+   - [x] Five Teacher tokens: main, green, purple, orange, contrast
+   - [x] Contrast at 10 o'clock, counter-clockwise order
+   - [x] PEN.md and DECISIONS.md
+   - [x] Tell lea the names are built
 :::
 
 # Todo

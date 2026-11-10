@@ -160,12 +160,20 @@ The colors come from `docs/scripts/palette-extract.mjs`. The script reads the re
 work of each palette and groups its pixels by color. A second pass groups only the vivid
 pixels, so a small bright area can count. The script then keeps the five groups that are
 far apart and strong in the work. All colors keeps the first ring from the search above.
-The Teacher palette is fixed. It holds the text color, the theme's accent, and an
-orange, a magenta and a purple. The text color changes with the theme, and the
-other four stay the same. The orange, the magenta and the purple have the same
-brightness, with a contrast of 4.59:1 on white and on black. A Teacher stroke remembers its cell,
+The Teacher palette is fixed. Counter-clockwise from 12 o'clock, it holds the text
+color, the theme's accent as a contrast color, an orange, a purple and a green. The
+contrast color sits at 10 o'clock, next to the text color. The orange stands for the
+teacher's red. The text color changes with the theme, and the other four stay the
+same. The orange, the purple and the green stay apart for a reader with protanopia,
+deuteranopia or tritanopia. They are lighter than text: on white, their contrast is
+between 2.7:1 and 3.5:1. An app can give each Teacher color with `--pen-teach-main`,
+`--pen-teach-contrast`, `--pen-teach-orange`, `--pen-teach-purple` and
+`--pen-teach-green`, and Teacher then draws with them. A stroke keeps its stored
+colors for a page that gives none. A Teacher stroke remembers its cell,
 so a drawing follows the theme of the person who reads it. Under Teacher, the first ring is the whole choice: a stroke past a color opens no next group. The Watercolor family draws at 45% opacity, and two
 strokes that overlap get deeper.
+
+<div class="teacher-picker"></div>
 
 Each palette except Teacher shows a reference: a work by a strong colorist of that
 subject. Each work links to its page. The works are in the public domain or under CC0, except
@@ -545,3 +553,4 @@ end. **A change of theme** also redraws the whole view. Each decoded stroke keep
 does not publish its file format or the design of its engine.
 
 <script type="module" src="./lanes.js"></script>
+<script type="module" src="./teacher.js"></script>

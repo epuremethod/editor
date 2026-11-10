@@ -127,12 +127,35 @@ let faded = (ink: ink, opacity: float) =>
   | Lane(lane) => Lane({...lane, light: fadedColor(lane.light, opacity), dark: fadedColor(lane.dark, opacity)})
   }
 
+/** The five Teacher colors the page gives, as "#rrggbbaa"; empty when it
+ * gives none. */
+type tokens = {main: string, green: string, purple: string, orange: string, contrast: string}
+let noTokens = {main: "", green: "", purple: "", orange: "", contrast: ""}
+
+/** The page's color for a place of a palette, or empty. */
+let tokenOf = (palette: string, place: int, tokens: tokens) =>
+  switch (palette, place) {
+  | ("Teacher", 0) => tokens.main
+  | ("Teacher", 1) => tokens.green
+  | ("Teacher", 2) => tokens.purple
+  | ("Teacher", 3) => tokens.orange
+  | ("Teacher", 4) => tokens.contrast
+  | _ => ""
+  }
+
 /** The color an ink shows on this theme, as "#rrggbbaa". */
-let shown = (ink: ink, ~theme: string) =>
+let shown = (ink: ink, ~theme: string, ~tokens=noTokens) => {
+  let stored = (light, dark) => theme == "dark" ? dark : light
   switch ink {
   | Plain(color) => color
-  | Cell({light, dark}) | Lane({light, dark}) => theme == "dark" ? dark : light
+  | Lane({light, dark}) => stored(light, dark)
+  | Cell({palette, place, light, dark}) =>
+    switch tokenOf(palette, place, tokens) {
+    | "" => stored(light, dark)
+    | token => token
+    }
   }
+}
 
 /** The alpha an ink shows on this theme. */
 let alphaOf = (ink: ink, ~theme: string) => alphaOfColor(shown(ink, ~theme))
@@ -147,6 +170,9 @@ let themes = ["paper", "solarized", "midnight", "synthwave84"]
 
 let hex = (text: string) => RegExp.fromString("^#[0-9a-fA-F]{8}$")->RegExp.test(text)
 let rgb = (text: string) => RegExp.fromString("^#[0-9a-fA-F]{6}$")->RegExp.test(text)
+
+/** A color the page gives, as "#rrggbbaa". Any other form counts as none. */
+let readToken = (text: string) => rgb(text) ? `${text}ff` : hex(text) ? text : ""
 
 /** Saved free colors, of any shape: a color that is not "#rrggbbaa" reads
  * as its default, and anything but a list as the defaults. */

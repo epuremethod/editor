@@ -3,6 +3,8 @@
 @import "../../../../../maia/app/src/view/themes.css";
 @import "../view/pen.css";
 
+:root { --pen-teach-main: var(--strong); --pen-teach-contrast: var(--accent); }
+
 
 html, body, #root {
   touch-action: none;
@@ -33,7 +35,7 @@ html, body, #root {
 /* The recorder: a sign at the top left, and the name of the last case. */
 .recorder { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: .3rem; }
 .scribble .recorder .sign { position: static; }
-.scribble .sign--record.on { color: var(--red); }
+.scribble .sign--record.on { color: var(--bad); }
 .recorder__said { color: var(--faint); font: 11px var(--mono); }
 
 /* The event log's words, at the bottom left: the pen has no settings. */
@@ -43,4 +45,4 @@ html, body, #root {
 .scribble .drawing { position: absolute; right: 8px; bottom: 8px; z-index: 2; display: flex; gap: .6rem; padding: .2rem .6rem; background: var(--panel); color: var(--muted); font: 11px var(--mono); min-height: 0; }
 
 /* The `?debug` line, at the top right: it takes no touch. */
-.scribble .debug { position: absolute; top: 8px; right: 8px; max-width: 70%; padding: .2rem .5rem; background: var(--panel); color: var(--white); font: 11px var(--mono); pointer-events: none; z-index: 3; }
+.scribble .debug { position: absolute; top: 8px; right: 8px; max-width: 70%; padding: .2rem .5rem; background: var(--panel); color: var(--strong); font: 11px var(--mono); pointer-events: none; z-index: 3; }

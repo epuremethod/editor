@@ -300,7 +300,7 @@ module View = {
 
 let style = `
   .browse { max-width: 46rem; padding: 0 2rem 3rem; color: var(--grey); font-size: 0.85rem;
-    --icon-primary: currentColor; --icon-secondary: var(--red); }
+    --icon-primary: currentColor; --icon-secondary: var(--bad); }
   .browse .icon { flex: none; }
   .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; border-top: 1px solid var(--faint); padding-top: 0.5rem; }
   .crumb { display: inline-flex; align-items: center; gap: 0.35rem; border: none; padding: 0.1rem 0.3rem; color: var(--black); }

@@ -153,7 +153,7 @@ let lookOf = (item: Rings.item, pad: Pad.t): look => {
     }
   | Choice(f, p, place) => {
       let palette = (Palette.families->Array.getUnsafe(f)).palettes->Array.getUnsafe(p)
-      cell(Pad.colorsOf(palette, pad.theme)->Array.getUnsafe(place), "")
+      cell(Pad.colorsOf(palette, pad)->Array.getUnsafe(place), "")
     }
   | Palette(f, p) => {
       let palette = (Palette.families->Array.getUnsafe(f)).palettes->Array.getUnsafe(p)
@@ -472,7 +472,7 @@ let make = leaf((~pad: Pad.t) => {
       let (family, palette) = Pad.paletteOf(settings)
       let context = Pad.context(pad)
       let current = pad.lane
-      let colors = Pad.colorsOf(palette, pad.theme)
+      let colors = Pad.colorsOf(palette, pad)
       let cells =
         items
         ->Array.mapWithIndex((_, index) => {
@@ -527,7 +527,7 @@ let make = leaf((~pad: Pad.t) => {
         switch cell {
         | Some((f, p, place)) => {
             let palette = (Palette.families->Array.getUnsafe(f)).palettes->Array.getUnsafe(p)
-            Pad.colorsOf(palette, pad.theme)->Array.getUnsafe(place)
+            Pad.colorsOf(palette, pad)->Array.getUnsafe(place)
           }
         | None => color
         }

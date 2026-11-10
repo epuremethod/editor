@@ -872,3 +872,35 @@ and on black. Refused: a switch kept for color only.
 Costs the way back to a theme color in lanes 0 and 1, which is now Teacher. A
 stroke in a theme lane takes its stored color, and no longer reads `--white`
 or `--cyan` from the page.
+
+## 2026-11-09 — The pen reads two tokens of its own, and theme tokens name a role
+
+Teacher's text and contrast colors were fixed in the pen, so a theme whose
+accent is not cyan could not change them. The pen now reads `--pen-primary` and
+`--pen-secondary`, and an app maps them to its own tokens. A stroke still
+stores its light and dark colors, so a file reads the same on a page with no
+token. The theme tokens are renamed by role in maia, lea and this repository.
+Refused: storing the page's color in the stroke, which stops it following the
+reader's theme.
+
+Costs an app one line of CSS for each token. A token must be `#rrggbb` or
+`#rrggbbaa`, and any other form counts as none.
+
+## 2026-11-10 — Teacher holds a red for teachers, and five tokens
+
+Teachers expect a reddish color and a green. The orange, the magenta and the
+purple were too close to tell apart. Teacher now holds, counter-clockwise from
+12 o'clock: the text color, the contrast color, an orange `#ff7438`, a purple
+`#9078e8` and a green `#009e77`. The contrast color sits at 10 o'clock, next
+to the text color. The three colors stay apart for protanopia, deuteranopia and
+tritanopia: the closest pair, the orange and the green under protanopia, is
+0.074 apart in OKLab. The pen reads one token for each color,
+`--pen-teach-main`, `--pen-teach-contrast`, `--pen-teach-orange`,
+`--pen-teach-purple` and `--pen-teach-green`, in place of `--pen-primary` and
+`--pen-secondary`. Refused: the same brightness for the three colors, with
+4.5:1 on white and on black. At one brightness, a red and a green look alike
+to a reader with deuteranopia.
+
+Costs 4.5:1 on a light page: the three colors have 2.7:1 to 3.5:1 on white. A
+stroke drawn at Teacher place 1 before this change keeps its stored color and
+no longer follows the contrast token. lea and maia rename their two tokens.

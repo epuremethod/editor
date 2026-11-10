@@ -18,7 +18,7 @@ given("a blank pad", ({step}) => {
   let last = () => at(-1)
   let first = () => at(0)
   let widthOf = stroke => Pad.widthOf(stroke, pad.contents.settings)
-  let shown = (stroke: Pad.stroke, theme) => stroke.ink->Option.map(ink => Ink.shown(ink, ~theme))
+  let shown = (stroke: Pad.stroke, theme) => stroke.ink->Option.map(ink => Ink.shown(ink, ~theme, ~tokens=pad.contents.tokens))
   let drawsIn = (lane, text) => {
     pad.contents.lane = lane
     Fixture.draws(pad.contents, Fixture.points(text))
@@ -42,13 +42,20 @@ given("a blank pad", ({step}) => {
     })
   )
   step("the host's color input is {string}", (design: string) => gives(Pad.json({"design": design})))
-  step("the pen chose place {number} of Teacher", (place: int) =>
+  step("the page gives the contrast color {string}", color =>
+    pad.contents.tokens = {...pad.contents.tokens, contrast: Ink.readToken(color)}
+  )
+  step("the page gives the orange {string}", color =>
+    pad.contents.tokens = {...pad.contents.tokens, orange: Ink.readToken(color)}
+  )
+  step("the pen chose place {number} of Teacher", (place: int) => {
+    pad.contents.sets({...pad.contents.settings, palette: [teacherFamily, teacherPalette]})
     pad.contents.picked = Some({
       color: Color.ofHex("#121212ff"),
       cell: Some((teacherFamily, teacherPalette, place)),
       wash: false,
     })
-  )
+  })
   step("the pen goes through lane {number} and on", (slot: int) => {
     let center = switch pad.contents.menu {
     | Some(menu) => menu.center
@@ -118,6 +125,12 @@ given("a blank pad", ({step}) => {
   )
   step("the last stroke shows {string} on a dark page", color =>
     expect(shown(last(), "dark")).toEqual(Some(color))
+  )
+  step("the last stroke stores {string}", color =>
+    expect(last().ink->Option.map(ink => Ink.shown(ink, ~theme="light"))).toEqual(Some(color))
+  )
+  step("the fifth color of the ring is {string}", color =>
+    expect(Pad.context(pad.contents).colors[4]->Option.map(Color.hex)).toEqual(Some(color))
   )
   step("a deeper level is open", () =>
     expect(
