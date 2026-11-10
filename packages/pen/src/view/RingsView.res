@@ -436,7 +436,7 @@ let gauge = (value: float, ~opacity: float, ~hand: string, ~width: float) => {
   </g>
 }
 
-let swatch = (color: Color.t, ~origin: Rings.spot, ~hand: string, ~stage: Browser.rect, ~width: float) => {
+let swatch = (color: Color.t, ~origin: Rings.spot, ~hand: string, ~stage: Browser.rect, ~width: float, ~opacity: float) => {
   let x = Rings.clamp(origin.x +. (hand == "right" ? -190. : 190.), 38., stage.width -. 90.)
   let y = Rings.clamp(origin.y +. (origin.y > stage.height /. 2. ? -170. : 170.), 30., stage.height -. 30.)
   let shown = Color.css(color)
@@ -449,6 +449,7 @@ let swatch = (color: Color.t, ~origin: Rings.spot, ~hand: string, ~stage: Browse
       stroke=shown
       strokeWidth={number(width)}
       strokeLinecap="round"
+      strokeOpacity={Float.toString(opacity)}
     />
   </g>
 }
@@ -516,7 +517,7 @@ let make = leaf((~pad: Pad.t) => {
                 {look.name == ""
                   ? React.null
                   : <g transform={`translate(${number(at.x)} ${number(at.y)})`}>
-                      {icon(look.name, ~ink=look.ink->Option.getOr("#000"), ~width=settings.width, ())}
+                      {icon(look.name, ~ink=look.ink->Option.getOr("#000"), ())}
                     </g>}
               </g>
             }
@@ -551,6 +552,19 @@ let make = leaf((~pad: Pad.t) => {
               }
             : hexagon("center", c, 18.5, Color.css(inkShown))}
         </g>
+        {switch (menu.entered, menu.widthValue, menu.opacityValue) {
+        | (Some(InWidth({trail})), Some(width), Some(opacity)) =>
+          <polyline
+            points={trail->Array.map(p => `${number(p.x)},${number(p.y)}`)->Array.join(" ")}
+            fill="none"
+            stroke={Color.css(inkShown)}
+            strokeWidth={number(width *. pad.view.zoom)}
+            strokeOpacity={Float.toString(opacity)}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        | _ => React.null
+        }}
         <Selectors menu settings entered=inked />
         {switch menu.entered {
         | Some(InWidth(_)) =>
@@ -559,17 +573,22 @@ let make = leaf((~pad: Pad.t) => {
           | _ => React.null
           }
         | Some(_) => {
+            let slot = switch menu.entered {
+            | Some(InLane({lane})) =>
+              switch Rings.itemOf(Lanes, lane, ~hand) {
+              | Some(Slot(slot)) => Some(slot)
+              | _ => None
+              }
+            | _ => None
+            }
             let color = menu.value->Option.getOr(
-              switch menu.entered {
-              | Some(InLane({lane})) =>
-                switch Rings.itemOf(Lanes, lane, ~hand) {
-                | Some(Slot(slot)) => context.slots->Array.getUnsafe(slot)
-                | _ => inkShown
-                }
-              | _ => inkShown
-              },
+              slot->Option.mapOr(inkShown, slot => context.slots->Array.getUnsafe(slot)),
             )
-            swatch(color, ~origin=menu.origin, ~hand, ~stage, ~width=settings.width)
+            let {width, opacity}: Ink.tip =
+              slot
+              ->Option.flatMap(slot => Pad.tipOf(settings, slot))
+              ->Option.getOr({width: settings.width, opacity: settings.opacity})
+            swatch(color, ~origin=menu.origin, ~hand, ~stage, ~width, ~opacity)
           }
         | None => React.null
         }}

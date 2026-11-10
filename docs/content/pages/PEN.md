@@ -29,8 +29,9 @@ A path of the hand is always the same choice, so the hand learns it, as it
 learns a letter. After a few days you choose without looking. The red line
 in each prototype is that path: a branch of the tree you drew.
 
-A lane keeps the last color chosen in it. So the color you made is one
-short move away the next time.
+A lane keeps the last color, width and opacity chosen in it. So the pen you
+made is one short move away the next time. The first time you choose a lane,
+it takes the width and the opacity you have.
 
 All six colors are free. The text color and the accent start with the colors
 of the theme. A stroke keeps the color and the width it was drawn with. A new
@@ -58,12 +59,15 @@ cuts the area as it cuts a line.
 The width works the same in every proposal. Touch its cell to enter it,
 then move up
 for a wider line and down for a thinner one. Each 36 px doubles or halves
-the width, in four steps, up to 192. The width shows in black on
+the width, in four steps, up to 192. The pen's path shows as a line in the
+current color, at the width and the opacity it is choosing, and the lift erases
+it. The width shows in black on
 white in the top corner away from the hand: top left for a right hand, top
 right for a left hand. The color preview stays on that side too.
 
-The eraser uses the width. Choose it, then drag: it cuts every line it
-crosses and removes the ink under it. A color brings the pen back.
+The eraser has a width of its own, 12 at first. Choose it, then drag: it cuts every line it
+crosses and removes the ink under it. While the eraser is chosen, the width cell sets
+its width. A color brings the pen back.
 
 The pen draws, and a finger never draws. Tap a line with a finger to select
 it and the lines near it. Drag a line to move it. Tap the red cross to delete
@@ -81,7 +85,8 @@ Fan between smooth and hexagons. The Gaps switch shows the out-of-range values.
 Both flip on contact. The chosen ones are white on dark. The bar shows
 the settings, and they stay across a reload.
 
-A swatch and a short line of ink show the color the lift gives. They stay in
+A swatch and a short line of ink show the color the lift gives, with the
+width and the opacity of its lane. They stay in
 one place, on the side away from the hand. Lift close to the point where you
 entered, and the lane keeps its color. The colors are in OKLCH. When a color
 does not fit the screen, its strength goes down until it fits, unless Gaps
@@ -137,6 +142,11 @@ Under Compass, the first ring changes. Five colors of the current palette, glued
 together, take the strong side around the center. The Palette cell is at the upper
 right, the width is directly right, and More is just below it. A left hand mirrors
 the ring. The center shows the color you have. Lift in the center to keep it.
+
+Each Teacher color keeps the width and the opacity chosen with it, as a lane
+does. A thin orange for corrections and a wide, faint green for a highlight
+stay one move apart. The other palettes change their color on every path, so
+they share the width you have.
 
 A touch on the Palette cell opens six families. A stroke into a family opens its six
 palettes, and a stroke into a palette shows its five colors. Lift on a color to choose
@@ -330,7 +340,7 @@ format. lea does not save it yet.
 | Family | A group of six palettes, such as Nature |
 | Place | The position of a color in its palette, from 0 to 4 |
 | Cell | One palette and one place, such as "Teacher, place 2". In the rings above, a cell is also a shape that the finger touches. In this section, it always means the palette and the place. |
-| Lane | One of the six color positions of the first ring, with Ring and Fan. A lane keeps the last color chosen in it. |
+| Lane | One of the six color positions of the first ring, with Ring and Fan. A lane keeps the last color, width and opacity chosen in it. |
 | Theme | Light or dark, as the person who reads the drawing has chosen |
 | Channel | An optional value at each curve end: pressure, time, altitude or azimuth |
 | Tagged part | A piece of the file that starts with a tag and its byte length, so an app can skip it |
@@ -546,7 +556,7 @@ The strokes leave the finished canvas when the move starts, and the app redraws 
 When the finger lifts, the strokes return and the app redraws the zone they land on.
 
 **A pan** moves the finished canvas with a CSS transform and paints nothing, so it shows no
-blank area. The canvas is 1.5 times the view on each axis: a quarter of the view is ready on
+blank area. The canvas is 2 times the view on each axis: half of the view is ready on
 each side. When the view passes 75% of that margin, the app shifts the pixels back and paints
 the new strips. A guard reduces the margin if the canvas would pass 16.7 million pixels, the
 limit that iOS has had.

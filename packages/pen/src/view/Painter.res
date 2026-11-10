@@ -51,7 +51,7 @@ type t = {
 let number = (value: float) => value->Float.toString
 
 /** The finished canvas is this part of the view larger on each side. */
-let margin = 0.25
+let margin = 0.5
 
 /** iOS has limited a canvas to about this many pixels. */
 let mostPixels = 16_700_000.

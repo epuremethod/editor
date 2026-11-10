@@ -916,3 +916,34 @@ which is too coarse for thin lines and too slow for wide ones.
 
 Costs the widest line, now 192 and not 200. A width outside the table, such as
 3.2 from a host, moves from the nearest step.
+
+## 2026-11-10 — Each lane and each Teacher place keeps its width and its opacity
+
+One width and one opacity served every color, so a teacher who wanted a thin
+orange and a wide, faint green set the width again at each change. Now a lane
+keeps the width and the opacity chosen in it, as it keeps its color, and so does
+each Teacher place. The settings hold them in `tips`, keyed `lane:2` or
+`Teacher:3`, by name because the order of the palettes can change. The first
+choice of a lane or a place gives it the current width and opacity, so a lane
+never takes the width another lane left. The eraser keeps its own width,
+`eraser`, 12 at first, and the width cell sets it while the eraser is chosen.
+The width icon keeps one fixed size. While the pen is in the width cell, its path
+shows as a line in the current color, at the width and the opacity it gives,
+and the lift erases it. Refused: a width on each Compass color of a palette that
+forks, which changes on every path and has no key. Refused: a lane with no tip
+that follows the current width, because its width then drifts with the other
+lanes.
+
+Costs a write of the settings the first time a lane or a place is chosen. A
+stroke's file does not change: it already stores its width and its opacity.
+
+## 2026-11-10 — The finished canvas keeps half of the view on each side
+
+A quarter of the view on each side left a blank edge after a fast pan, and
+after a pinch that zoomed out past 1.5 times. The margin is now half of the
+view, so the canvas is twice the view on each axis. The iOS guard still lowers
+it: on an iPad Pro 13" the margin is about 36% of the view.
+
+Costs memory: the finished canvas and its scratch canvas each hold up to 16.7
+million pixels, about 67 MB each, where a quarter needed about 2.25 times the
+view.

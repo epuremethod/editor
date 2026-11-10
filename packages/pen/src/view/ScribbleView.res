@@ -95,7 +95,7 @@ module Eraser = {
             className="eraser"
             cx={number((point.x -. view.x) *. view.zoom)}
             cy={number((point.y -. view.y) *. view.zoom)}
-            r={number(Math.max(pad.settings.width /. 2. *. view.zoom, 3.))}
+            r={number(Math.max(pad.settings.eraser /. 2. *. view.zoom, 3.))}
           />
         </svg>
       }

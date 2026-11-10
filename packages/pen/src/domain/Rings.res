@@ -526,6 +526,8 @@ type entered =
       recent: array<trace>,
       x: float,
       y: float,
+      /** The pen's path since it entered the width cell, in screen points. */
+      trail: array<spot>,
     })
   | InLane({lane: int, at: spot})
   | InCompass({lane: int, at: spot})
@@ -662,6 +664,7 @@ let navigate = (menu: t, p: spot, context: context, ~t: float): (t, option<switc
                   recent: [{place: p, at: t}],
                   x: 0.,
                   y: 0.,
+                  trail: [p],
                 }),
               ),
               widthValue: Some(context.width),
@@ -698,7 +701,7 @@ let navigate = (menu: t, p: spot, context: context, ~t: float): (t, option<switc
         }
       }
     }
-  | Some(InWidth({lane, at, base, baseOpacity, last, recent, x, y})) => {
+  | Some(InWidth({lane, at, base, baseOpacity, last, recent, x, y, trail})) => {
       let dx = p.x -. last.x
       let dy = p.y -. last.y
       let kept = recent->Array.filter(one => t -. one.at <= axisWindow)
@@ -719,7 +722,17 @@ let navigate = (menu: t, p: spot, context: context, ~t: float): (t, option<switc
         {
           ...menu,
           entered: Some(
-            InWidth({lane, at, base, baseOpacity, last: p, recent: [...kept, {place: p, at: t}], x, y}),
+            InWidth({
+              lane,
+              at,
+              base,
+              baseOpacity,
+              last: p,
+              recent: [...kept, {place: p, at: t}],
+              x,
+              y,
+              trail: [...trail, p],
+            }),
           ),
           widthValue: Some(width),
           opacityValue: Some(Math.round(opacity *. 100.) /. 100.),

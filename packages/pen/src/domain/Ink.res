@@ -12,6 +12,9 @@
 /** Altitude and azimuth, in radians, exist only when a brush asks for tilt. */
 type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
 
+/** The width and the opacity a lane or a Teacher place keeps. */
+type tip = {width: float, opacity: float}
+
 type settings = {
   /** The tolerance of the fit, as a part of the stroke's diagonal. */
   smoothing: float,
@@ -50,6 +53,11 @@ type settings = {
   palette: array<int>,
   /** The colors chosen for lanes 0 and 1; empty is the theme's. */
   themeLanes: array<string>,
+  /** The width and the opacity kept by each lane, as "lane:2", and by each
+   * Teacher place, as "Teacher:3". */
+  tips: dict<tip>,
+  /** The eraser's width, in pad units. */
+  eraser: float,
 }
 
 let defaults = {
@@ -71,6 +79,8 @@ let defaults = {
   hand: "right",
   palette: [0, 0],
   themeLanes: [],
+  tips: Dict.make(),
+  eraser: 12.,
 }
 
 /** What gives a stroke its color. A cell is a place of a palette, by name:
@@ -186,6 +196,35 @@ let readColors = (value: JSON.t): array<string> =>
       }
     )
   | _ => defaults.colors
+  }
+
+/** Saved tips, of any shape: a tip with a wrong width or opacity reads as
+ * none. */
+let readTips = (value: JSON.t): dict<tip> =>
+  switch value {
+  | JSON.Object(saved) =>
+    saved
+    ->Dict.toArray
+    ->Array.filterMap(((key, tip)) =>
+      switch tip {
+      | JSON.Object(fields) =>
+        switch (fields->Dict.get("width"), fields->Dict.get("opacity")) {
+        | (Some(Number(width)), Some(Number(opacity))) if width > 0. && opacity > 0. && opacity <= 1. =>
+          Some((key, {width, opacity}))
+        | _ => None
+        }
+      | _ => None
+      }
+    )
+    ->Dict.fromArray
+  | _ => Dict.make()
+  }
+
+/** A saved eraser width that is not a positive number reads as the default. */
+let readEraser = (value: JSON.t) =>
+  switch value {
+  | JSON.Number(width) if width > 0. => width
+  | _ => defaults.eraser
   }
 
 /** The tolerance never goes under or over these, in pad units. */

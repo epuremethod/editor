@@ -108,7 +108,12 @@ let read = (saved: JSON.t): Ink.settings =>
   switch saved {
   | Object(_) =>
     let settings = merged(Ink.defaults, saved->cast)
-    {...settings, colors: Ink.readColors(json(settings.colors))}
+    {
+      ...settings,
+      colors: Ink.readColors(json(settings.colors)),
+      tips: Ink.readTips(json(settings.tips)),
+      eraser: Ink.readEraser(json(settings.eraser)),
+    }
   | _ => Ink.defaults
   }
 
@@ -332,13 +337,29 @@ let context = (pad: t): Rings.context => {
     design: settings.design,
     form: settings.form,
     gaps: settings.gaps,
-    width: settings.width,
-    opacity: settings.opacity,
+    width: pad.tool == "eraser" ? settings.eraser : settings.width,
+    opacity: pad.tool == "eraser" ? 1. : settings.opacity,
     slots: slots(settings, pad.theme),
     colors: colorsOf(palette, pad),
     fixedPalette: palette.dark != None,
   }
 }
+
+/** The key of the tip that the current choice keeps: its lane, or its
+ * Teacher place. A Compass color has none. */
+let tipKey = (pad: t) =>
+  switch (pad.settings.design, pad.picked) {
+  | ("compass", Some({cell: Some((f, p, place))})) => {
+      let family = Palette.families->Array.getUnsafe(f)
+      let palette = family.palettes->Array.getUnsafe(p)
+      Some(`${palette.name}:${Int.toString(place)}`)
+    }
+  | ("compass", Some(_)) => None
+  | _ => Some(`lane:${Int.toString(pad.lane)}`)
+  }
+
+/** The tip a lane keeps, if it has one. */
+let tipOf = (settings: Ink.settings, slot: int) => settings.tips->Dict.get(`lane:${Int.toString(slot)}`)
 
 /** What a new stroke is drawn with: a Compass choice, or the current lane. */
 let inkNow = (pad: t): Ink.ink => {
@@ -435,7 +456,7 @@ let make = (
   let erases = (pad: t, a: Ink.point, b: Ink.point) => {
     let pieceId = () => fresh()
     pad.strokes =
-      pad.strokes->Array.flatMap(stroke => cuts(stroke, a, b, pad.settings.width, pad.settings, ~pieceId))
+      pad.strokes->Array.flatMap(stroke => cuts(stroke, a, b, pad.settings.eraser, pad.settings, ~pieceId))
   }
   let flips = (pad: t, which: Rings.switchItem) => {
     let settings = pad.settings
@@ -463,6 +484,27 @@ let make = (
       setting(pad, {...settings, themeLanes})
     }
   }
+  let takesTip = (pad: t) =>
+    switch tipKey(pad) {
+    | None => ()
+    | Some(key) =>
+      switch pad.settings.tips->Dict.get(key) {
+      | Some({width, opacity}) => setting(pad, {...pad.settings, width, opacity})
+      | None => {
+          let tips = pad.settings.tips->Dict.copy
+          tips->Dict.set(key, {width: pad.settings.width, opacity: pad.settings.opacity})
+          setting(pad, {...pad.settings, tips})
+        }
+      }
+    }
+  let choosesWidth = (pad: t, width, opacity) =>
+    if pad.tool == "eraser" {
+      setting(pad, {...pad.settings, eraser: width})
+    } else {
+      let tips = pad.settings.tips->Dict.copy
+      tipKey(pad)->Option.forEach(key => tips->Dict.set(key, {width, opacity}))
+      setting(pad, {...pad.settings, width, opacity, tips})
+    }
   let picksCell = (pad: t, f, p, place) => {
     let family = Palette.families->Array.getUnsafe(f)
     let palette = family.palettes->Array.getUnsafe(p)
@@ -473,16 +515,18 @@ let make = (
       wash: family.transparent,
     })
     eraseIsOver(pad)
+    takesTip(pad)
   }
   let choosesPalette = (pad: t, f, p) => setting(pad, {...pad.settings, palette: [f, p]})
   let lifts = (pad: t, menu: Rings.t) => {
     switch Rings.choose(menu, context(pad)) {
     | Nothing => ()
-    | ChoosesWidth(width, opacity) => setting(pad, {...pad.settings, width, opacity})
+    | ChoosesWidth(width, opacity) => choosesWidth(pad, width, opacity)
     | ChoosesSlot(slot, value) => {
         pad.lane = slot
         eraseIsOver(pad)
         value->Option.forEach(color => setsLaneColor(pad, slot, color))
+        takesTip(pad)
       }
     | ChoosesCompass(color) => {
         let (family, _) = paletteOf(pad.settings)
