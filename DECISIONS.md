@@ -1059,3 +1059,20 @@ it reads back as an item. A split always opens the new task, because a done
 task is done for its own text only. `::: plan` stays in minidoc's blocks:
 its stages and `[/]` are its own use, and its todos can read through the
 core later.
+
+## 2026-11-11 — While something is selected, any drag moves the selection
+
+One finger that drags while something is selected moves the selection,
+wherever it starts: on empty paper, on another stroke, or far from the
+selection's box. It never scrolls and never circles then. This replaces the
+rule that only a drag inside the selection's box moves it. The owner asked
+for it: with a selection, a finger moves it, with no scroll logic.
+
+Costs: a loop no longer selects again while something is selected, and a
+drag no longer moves another stroke's group. A tap clears the selection
+first.
+
+A finger on a stroke never selects. A drag from a stroke still moves its
+ink group, but the lift leaves nothing selected, and no box shows while it
+moves. Only a loop selects. The owner asked that a click on a curve never
+select.

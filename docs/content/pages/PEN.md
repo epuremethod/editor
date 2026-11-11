@@ -72,10 +72,12 @@ its width. A color brings the pen back.
 The pen draws, and a finger never draws. Circle lines with a finger, from an
 empty place: the finger paints an area over the ink, and the lift selects what
 it circled and shows the box and the red cross. Start the circle sideways. A
-tap selects nothing, and clears the selection. Drag a line, or a place inside
-the selection's box, to move it. Tap the red cross with a finger or the pen to
-delete the selection. From an empty place, a finger that
-starts mostly up or down scrolls the page, and a quick lift lets it glide on.
+tap selects nothing, and clears the selection. While something is selected,
+any drag moves the selection, wherever it starts; tap first to select again.
+With nothing selected, drag a line to move its group: the group moves, and
+nothing stays selected. Tap the red cross with a
+finger or the pen to delete the selection. With nothing selected, a finger that
+starts mostly up or down from an empty place scrolls the page, and a quick lift lets it glide on.
 A touch stops the glide. The prototype below scrolls this page the same way,
 with no glide. The mouse works as the pen.
 

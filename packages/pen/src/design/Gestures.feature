@@ -9,9 +9,10 @@ Feature: Gestures
   ignores it.
 
   One finger chooses when it leaves the tap zone, and keeps that choice
-  until it lifts. From empty paper, a move mostly up or down scrolls, and
-  any other move circles. A finger on a stroke or inside the selection's
-  box moves it.
+  until it lifts. While something is selected, any move moves the
+  selection. Otherwise a finger on a stroke moves its group and selects
+  nothing, and from empty paper a move mostly up or down scrolls, and any
+  other move circles.
 
   An ink group is the strokes that touch or nearly touch, such as a line
   of my proof. Screen points are written (x,y).
@@ -24,11 +25,16 @@ Feature: Gestures
     When one finger taps (150,102)
     Then nothing is selected
 
-  Scenario: A drag on a stroke selects the whole ink group
+  Scenario: A drag on a stroke moves the whole ink group
     Given the pen drew a stroke "b" through "205,100 260,100"
     And the pen drew a stroke "c" through "100,400 200,400"
     When one finger drags from (150,100) to (150,150)
-    Then the selection is "a b"
+    Then the stroke "b" goes through "205,150 260,150"
+    And the stroke "c" goes through "100,400 200,400"
+
+  Scenario: A drag on a stroke selects nothing
+    When one finger drags from (150,100) to (150,150)
+    Then nothing is selected
 
   Scenario: One finger taps empty space to clear the selection
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
@@ -43,7 +49,6 @@ Feature: Gestures
   Scenario: One finger drags a stroke that is not selected
     When one finger drags from (150,100) to (150,150)
     Then the stroke "a" goes through "100,150 200,150"
-    And the stroke "a" is selected
 
   Scenario: Delete removes the selection
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
@@ -77,6 +82,11 @@ Feature: Gestures
     Given the view is at (10,10) with zoom 2
     When two fingers pinch from 200 apart to 100 apart around (300,300)
     Then the view shows (-140,-140) at zoom 1
+
+  Scenario: Zooming out stops at 10%
+    Given the view is at (0,0) with zoom 0.2
+    When two fingers pinch from 200 apart to 50 apart around (0,0)
+    Then the view shows (0,0) at zoom 0.1
 
   Scenario: The pen writes in pad units under a zoom
     Given the view is at (100,50) with zoom 2
@@ -158,10 +168,24 @@ Feature: Gestures
     When one finger drags from (150,250) to (150,300)
     Then the stroke "a" goes through "100,150 200,150"
 
-  Scenario: A loop outside the selection selects again
+  Scenario: A drag outside the selection's box moves the selection
     Given the pen drew a stroke "c" through "100,400 200,400"
     And one finger circled through "50,50 250,50 250,150 50,150 50,60"
-    When one finger circles through "50,350 250,350 250,450 50,450 50,360"
+    When one finger drags from (400,300) to (450,300)
+    Then the stroke "a" goes through "150,100 250,100"
+
+  Scenario: A drag on another stroke moves the selection
+    Given the pen drew a stroke "c" through "100,400 200,400"
+    And one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When one finger drags from (150,400) to (150,450)
+    Then the stroke "a" goes through "100,150 200,150"
+    And the stroke "c" goes through "100,400 200,400"
+
+  Scenario: A tap then a loop selects again
+    Given the pen drew a stroke "c" through "100,400 200,400"
+    And one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When one finger taps (400,300)
+    And one finger circles through "50,350 250,350 250,450 50,450 50,360"
     Then the selection is "c"
 
   Scenario: One finger moving up from empty paper scrolls
@@ -202,15 +226,15 @@ Feature: Gestures
     When one finger circles through "50,50 50,450 250,450 250,50 60,50"
     Then nothing is selected
 
-  Scenario: A scroll from empty paper keeps the selection
+  Scenario: A drag up from empty paper with a selection does not scroll
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (400,400) to (400,300)
-    Then the stroke "a" is selected
+    Then the view shows (0,0) at zoom 1
 
-  Scenario: A scroll from empty paper does not move the selection
+  Scenario: A drag up from empty paper moves the selection
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (400,400) to (400,300)
-    Then the stroke "a" goes through "100,100 200,100"
+    Then the stroke "a" goes through "100,0 200,0"
 
   Scenario: A quick lift glides on
     When one finger flicks from (300,400) to (300,300) in 100 ms

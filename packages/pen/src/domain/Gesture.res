@@ -87,7 +87,7 @@ let rest = 80.
 
 let still: spot = {x: 0., y: 0.}
 
-let smallest = 0.25
+let smallest = 0.1
 let largest = 8.
 
 let toPad = (view: view, x, y): spot => {x: view.x +. x /. view.zoom, y: view.y +. y /. view.zoom}

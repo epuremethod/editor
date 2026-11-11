@@ -63,6 +63,9 @@ type t = {
   /** A drag moves the selection, by this much so far, in pad units. */
   mutable hand: hand,
   mutable moved: Gesture.spot,
+  /** The selection is only the group a finger took from a stroke, to move
+   * it: the lift clears it, so a finger on a stroke never selects. */
+  mutable grabbed: bool,
   /** A drag from empty paper: the finger's loop, in pad units. The strokes
    * it circles are selected. */
   mutable scrub: array<Ink.point>,
@@ -205,20 +208,6 @@ let circles = (pad: t) => {
   let box = Ink.bounds(pad.scrub)
   pad.strokes->Array.filter(stroke => circled(pad.scrub, stroke.raw, ~box))->Array.map(stroke => stroke.id)
 }
-
-/** The point is in the selection's box, grown by the tap distance. */
-let inSelection = (pad: t, at: Gesture.spot) =>
-  switch pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.id)) {
-  | [] => false
-  | chosen => {
-      let box = chosen->Array.flatMap(stroke => stroke.raw)->Ink.bounds
-      let reach = touch /. pad.view.zoom
-      at.x >= box.left -. reach &&
-      at.x <= box.right +. reach &&
-      at.y >= box.top -. reach &&
-      at.y <= box.bottom +. reach
-    }
-  }
 
 /** The loop keeps a point only this far from the last one, in CSS pixels. */
 let step = 4.
@@ -685,17 +674,19 @@ let make = (
     // A tap clears a selection, wherever it lands, and selects nothing: a
     // loop selects.
     | Taps(_) => pad.selection = []
-    // A drag inside the selection's box moves the selection. A drag from a
-    // stroke outside it moves that stroke's group. From empty paper, a drag
+    // While something is selected, any drag moves the selection. A drag
+    // from a stroke moves that stroke's group and selects nothing. From
+    // empty paper, a drag
     // mostly up or down scrolls, and any other circles what it selects.
     | Grabs(at, upright) =>
       pad.menu = None
-      pad.hand = if inSelection(pad, at) {
+      pad.hand = if pad.selection->Array.length > 0 {
         Moving
       } else {
         switch strokeAt(pad, at) {
         | Some(stroke) => {
             pad.selection = group(pad.strokes, stroke)
+            pad.grabbed = true
             Moving
           }
         | None if upright => Scrolling
@@ -761,6 +752,10 @@ let make = (
           )
           remembers(pad, before)
         }
+        if pad.grabbed {
+          pad.selection = []
+          pad.grabbed = false
+        }
       }
     | Views(view) => pad.view = view
     | Rings(at) => pad.menu = Some(Rings.opens(at, context(pad)))
@@ -801,6 +796,7 @@ let make = (
     hand: Lifted,
     glide: None,
     moved: {x: 0., y: 0.},
+    grabbed: false,
     scrub: [],
     scrubTip: None,
     themeSwitch: onTheme != None,
