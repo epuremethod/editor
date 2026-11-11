@@ -42,6 +42,24 @@ given("a blank pad", ({step}) => {
   step("one finger circles through {string} without lifting", text =>
     Fixture.traces(pad, Fixture.points(text), ~lifts=false)
   )
+  step("one finger moves through {string}", text => Fixture.traces(pad, Fixture.points(text)))
+  step("one finger flicks from ({number},{number}) to ({number},{number}) in {number} ms", (x0, y0, x1, y1, ms) =>
+    Fixture.flicks(pad, (x0, y0), (x1, y1), ~ms)
+  )
+  step("one finger flicked from ({number},{number}) to ({number},{number}) in {number} ms", (x0, y0, x1, y1, ms) =>
+    Fixture.flicks(pad, (x0, y0), (x1, y1), ~ms)
+  )
+  step(
+    "one finger flicks from ({number},{number}) to ({number},{number}) in {number} ms and rests {number} ms before the lift",
+    (x0, y0, x1, y1, ms, rest) => Fixture.flicks(pad, (x0, y0), (x1, y1), ~ms, ~rest),
+  )
+  let touched = ref(pad.view)
+  step("one finger touches ({number},{number})", (x, y) => {
+    pad.takes(Down(Fixture.pointer(~id=Fixture.finger(), ~kind=Touch, ~x, ~y)))
+    touched := pad.view
+  })
+  step("{number} second(s) passes", seconds => Fixture.waits(pad, seconds *. 1000.))
+  step("the glide ends", () => Fixture.glidesToEnd(pad))
   step("I delete the selection", () => pad.deletes())
 
   step("two fingers move together by ({number},{number})", (dx, dy) =>
@@ -109,6 +127,8 @@ given("a blank pad", ({step}) => {
       Some(Fixture.points(text)->Fixture.written),
     )
   )
+  step("the view has scrolled more than {number}", least => expect(pad.view.y).toBeGreaterThan(least))
+  step("the view has not moved since the touch", () => expect(pad.view).toEqual(touched.contents))
   step("the view shows ({number},{number}) at zoom {number}", (x, y, zoom) =>
     expect((pad.view.x, pad.view.y, pad.view.zoom)).toEqual((x, y, zoom))
   )

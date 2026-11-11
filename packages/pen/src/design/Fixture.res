@@ -38,7 +38,7 @@ let written = (points: array<Ink.point>) =>
 let pen = 1
 let fingers = ref(10)
 
-let pointer = (~id, ~kind, ~x, ~y, ~pressure=1.): Gesture.pointer => {id, kind, x, y, pressure}
+let pointer = (~id, ~kind, ~x, ~y, ~pressure=1., ~t=?): Gesture.pointer => {id, kind, x, y, pressure, ?t}
 
 /** The pen draws through screen points. */
 let draws = (pad: Pad.t, points: array<Ink.point>) =>
@@ -68,6 +68,40 @@ let drags = (pad: Pad.t, (x0, y0), (x1, y1)) => {
     pad.takes(Move(pointer(~id, ~kind=Touch, ~x=x0 +. (x1 -. x0) *. t, ~y=y0 +. (y1 -. y0) *. t)))
   )
   pad.takes(Up(pointer(~id, ~kind=Touch, ~x=x1, ~y=y1)))
+}
+
+/** One finger goes from one screen point to another in that many ms,
+ * stays still for `rest` ms, then lifts. */
+let flicks = (pad: Pad.t, (x0, y0), (x1, y1), ~ms, ~rest=0.) => {
+  let id = finger()
+  pad.takes(Down(pointer(~id, ~kind=Touch, ~x=x0, ~y=y0, ~t=0.)))
+  [0.25, 0.5, 0.75, 1.]->Array.forEach(t =>
+    pad.takes(
+      Move(pointer(~id, ~kind=Touch, ~x=x0 +. (x1 -. x0) *. t, ~y=y0 +. (y1 -. y0) *. t, ~t=ms *. t)),
+    )
+  )
+  pad.takes(Up(pointer(~id, ~kind=Touch, ~x=x1, ~y=y1, ~t=ms +. rest)))
+}
+
+/** One animation frame, in ms. */
+let frame = 16.
+
+/** The glide runs for that many ms, frame by frame. */
+let waits = (pad: Pad.t, ms) => {
+  let left = ref(ms)
+  while left.contents > 0. {
+    pad.glides(Math.min(frame, left.contents))
+    left := left.contents -. frame
+  }
+}
+
+/** The glide runs until it stops, or for one minute at most. */
+let glidesToEnd = (pad: Pad.t) => {
+  let left = ref(60000.)
+  while pad.glide->Option.isSome && left.contents > 0. {
+    pad.glides(frame)
+    left := left.contents -. frame
+  }
 }
 
 /** Two fingers go from a0 and b0 to a1 and b1, one after the other. */

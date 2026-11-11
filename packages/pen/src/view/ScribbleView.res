@@ -266,6 +266,8 @@ let make = leaf((
             }
           }
         }
+        // One animation loop runs while the view glides.
+        let gliding = ref(false)
         // A pointer that went down on a control is the control's, until it lifts.
         let controls: Set.t<int> = Set.make()
         // A pen down starts a timer: if it is still the gesture's pen then,
@@ -332,6 +334,15 @@ let make = leaf((
             let at = pointer(event)
             onPoint("up", event, at)
             pad.takes(Up(at))
+            if pad.glide != None && !gliding.contents {
+              gliding := true
+              let rec glides = last =>
+                Browser.frame(now => {
+                  pad.glides(now -. last)
+                  pad.glide == None ? gliding := false : glides(now)
+                })
+              glides(Browser.now())
+            }
           }
         let cancel = (event: Browser.pointerEvent) =>
           if controls->Set.delete(event.pointerId) {

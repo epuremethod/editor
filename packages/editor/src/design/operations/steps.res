@@ -161,6 +161,9 @@ let displayMath: Shortcut.t = typed =>
     )
   )
 
+// A client that draws a `tikz` fence as a figure of its own.
+let fenced = Shortcut.fenced(~format=line => line == "```tikz" ? Some("figure") : None)
+
 // The shortcuts a scenario names, in order. `markdown` is the core's list.
 // The kinds of callout the harness's host knows.
 let kinds = ["note", "proposed", "quote"]
@@ -180,6 +183,7 @@ let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
     | "fence" => [Shortcut.fence]
     | "section" => [section]
     | "displayMath" => [displayMath]
+    | "fenced" => [fenced]
     | other => panic(`The shortcut ${other} is not known`)
     }
   )
@@ -246,6 +250,7 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("up", None) => Edit.up(doc)
   | ("down", None) => Edit.down(doc)
   | ("rowBelow", None) => Edit.rowBelow(doc, ~id=mint(doc))
+  | ("shiftEnter", None) => Edit.lineBreak(doc, ~id=mint(doc))
   | ("rowAbove", None) => Edit.rowAbove(doc, ~id=mint(doc))
   | ("columnRight", None) => Edit.columnRight(doc)
   | ("columnLeft", None) => Edit.columnLeft(doc)

@@ -107,6 +107,18 @@ let refAround = (node: node, ~root: node) =>
 @get external keyTarget: ReactEvent.Keyboard.t => Nullable.t<node> = "target"
 @get external mouseTarget: ReactEvent.Mouse.t => Nullable.t<node> = "target"
 
+// The command key of a click: ⌘ on macOS, where a Ctrl-click opens the
+// context menu, and Ctrl on other systems. Chrome names the system "macOS"
+// in `userAgentData` and "MacIntel" in `platform`.
+let isMac: unit => bool = %raw(`() => {
+  const nav = globalThis.navigator
+  return /mac|iphone|ipad/i.test(nav?.userAgentData?.platform ?? nav?.platform ?? "")
+}`)
+let commandClick = (event: ReactEvent.Mouse.t) =>
+  isMac() ? event->ReactEvent.Mouse.metaKey : event->ReactEvent.Mouse.ctrlKey
+let linkHint = () => (isMac() ? "⌘" : "Ctrl") ++ "-click to open"
+@val @scope("window") external openTab: (string, @as("_blank") _, @as("noopener") _) => unit = "open"
+
 // Every unit of text under a node, in document order: a text node or an
 // atom, never the nodes an atom draws.
 let rec units = (node: node): array<node> =>

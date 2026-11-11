@@ -146,6 +146,9 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person may only read the section", () => editable := false)
 
   on.step("the person clicks atom {string}", (id: string) => click(id))
+  on.step("the person embeds image {string}", (id: string) =>
+    apply(doc => Edit.embed(doc, ~atom=id, ~block="embedded", ~format="image", ~value=String(""), ~uses=[]))
+  )
   on.step("the person types {string}", (text: string) => {
     let at = text->String.indexOf(caret)
     let plain = text->String.replace(caret, "")

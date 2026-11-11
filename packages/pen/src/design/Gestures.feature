@@ -3,9 +3,14 @@ Feature: Gestures
   The pad is an infinite surface to the right and down. It starts at the
   top left corner, (0,0), and the view never goes past it. The view is the
   point of the pad at the top left of the screen, with a zoom. The pen
-  writes. One finger selects an ink group, moves it, or deletes it. Two
+  writes. One finger selects an ink group, moves it, or scrolls. Two
   fingers pan and zoom. A touch while the pen writes is my palm: the pad
   ignores it.
+
+  One finger chooses when it leaves the tap zone, and keeps that choice
+  until it lifts. From empty paper, a move mostly up or down scrolls, and
+  any other move circles. A finger on a stroke or inside the selection's
+  box moves it.
 
   An ink group is the strokes that touch or nearly touch, such as a line
   of my proof. Screen points are written (x,y).
@@ -146,8 +151,84 @@ Feature: Gestures
     When one finger taps (150,102)
     Then nothing is selected
 
-  Scenario: A drag from anywhere moves the selection
-    Given one finger tapped (150,102)
-    When one finger drags from (400,400) to (400,450)
+  Scenario: A drag inside the selection's box moves the selection
+    Given the pen drew a stroke "c" through "100,400 200,400"
+    And one finger circled through "50,50 250,50 250,450 50,450 50,60"
+    When one finger drags from (150,250) to (150,300)
     Then the stroke "a" goes through "100,150 200,150"
-    And the stroke "a" is selected
+
+  Scenario: A loop outside the selection selects again
+    Given the pen drew a stroke "c" through "100,400 200,400"
+    And one finger tapped (150,102)
+    When one finger circles through "50,350 250,350 250,450 50,450 50,360"
+    Then the selection is "c"
+
+  Scenario: One finger moving up from empty paper scrolls
+    When one finger drags from (300,400) to (300,300)
+    Then the view shows (0,100) at zoom 1
+
+  Scenario: A scroll does not select
+    When one finger drags from (300,400) to (300,300)
+    Then nothing is selected
+
+  Scenario: A scroll stops at the top left corner
+    Given the view is at (0,50) with zoom 1
+    When one finger drags from (300,300) to (300,400)
+    Then the view shows (0,0) at zoom 1
+
+  Scenario: A scroll under a zoom moves in pad units
+    Given the view is at (0,0) with zoom 2
+    When one finger drags from (300,400) to (300,300)
+    Then the view shows (0,50) at zoom 2
+
+  Scenario: One finger scrolls only up and down
+    When one finger drags from (300,400) to (320,300)
+    Then the view shows (0,100) at zoom 1
+
+  Scenario: A diagonal move does not scroll
+    When one finger drags from (300,300) to (360,240)
+    Then the view shows (0,0) at zoom 1
+
+  Scenario: A move that starts sideways never scrolls
+    When one finger moves through "300,300 400,300 400,100"
+    Then the view shows (0,0) at zoom 1
+
+  Scenario: A scroll that turns sideways keeps scrolling
+    When one finger moves through "300,400 300,300 500,300"
+    Then the view shows (0,100) at zoom 1
+
+  Scenario: A loop that starts downward selects nothing
+    When one finger circles through "50,50 50,450 250,450 250,50 60,50"
+    Then nothing is selected
+
+  Scenario: A scroll from empty paper keeps the selection
+    Given one finger tapped (150,102)
+    When one finger drags from (400,400) to (400,300)
+    Then the stroke "a" is selected
+
+  Scenario: A scroll from empty paper does not move the selection
+    Given one finger tapped (150,102)
+    When one finger drags from (400,400) to (400,300)
+    Then the stroke "a" goes through "100,100 200,100"
+
+  Scenario: A quick lift glides on
+    When one finger flicks from (300,400) to (300,300) in 100 ms
+    And the glide ends
+    Then the view has scrolled more than 100
+
+  Scenario: A lift after a rest does not glide
+    When one finger flicks from (300,400) to (300,300) in 100 ms and rests 200 ms before the lift
+    And the glide ends
+    Then the view shows (0,100) at zoom 1
+
+  Scenario: A glide stops at the top left corner
+    Given the view is at (0,50) with zoom 1
+    When one finger flicks from (300,300) to (300,400) in 100 ms
+    And the glide ends
+    Then the view shows (0,0) at zoom 1
+
+  Scenario: A touch stops the glide
+    Given one finger flicked from (300,400) to (300,300) in 100 ms
+    When one finger touches (300,300)
+    And 1 second passes
+    Then the view has not moved since the touch

@@ -655,9 +655,9 @@ let make = (pad: Pad.t, ~host, ~finished, ~group, ~frozen, ~tail, ~moving): t =>
       painter.lastStrokes = pad.strokes
       redrawsAll(painter)
     } else {
-      if pad.dragging && painter.carried == [] {
+      if pad.hand == Moving && painter.carried == [] {
         startsMove(painter)
-      } else if !pad.dragging && painter.carried != [] {
+      } else if pad.hand != Moving && painter.carried != [] {
         endsMove(painter)
         syncsStrokes(painter)
         painter.lastStrokes = pad.strokes
@@ -677,7 +677,7 @@ let make = (pad: Pad.t, ~host, ~finished, ~group, ~frozen, ~tail, ~moving): t =>
   }
   painter.stops = [
     Tilia.watch(
-      () => (pad.strokes, pad.view, pad.theme, pad.settings, pad.dragging, pad.moved, pad.gesture),
+      () => (pad.strokes, pad.view, pad.theme, pad.settings, pad.hand, pad.moved, pad.gesture),
       _ => syncs(),
     ),
     Tilia.observe(() => {

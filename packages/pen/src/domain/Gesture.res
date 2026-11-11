@@ -1,6 +1,7 @@
 // The gestures, as a pure state machine: a pointer event and the view in,
 // a new state and the pad's actions out. The pen writes. One finger taps
-// or drags. The pen held still opens the rings. Two fingers pan
+// or drags, and its first move says if it goes mostly up or down. The pen
+// held still opens the rings. Two fingers pan
 // and zoom. A touch while the pen writes is a palm, and is ignored until it
 // lifts.
 
@@ -35,8 +36,10 @@ type state =
   | Idle
   /** The pen writes. `still` is true until it leaves the hold's tolerance. */
   | Writing({pen: int, start: spot, still: bool})
-  /** One finger is down: a tap until it moves farther than a few pixels. */
-  | Pressing({finger: int, start: spot, last: spot, moved: bool})
+  /** One finger is down: a tap until it moves farther than a few pixels.
+   * `at` is the time of `last`, and `speed` the finger's, in CSS pixels per
+   * ms. */
+  | Pressing({finger: int, start: spot, last: spot, moved: bool, at: option<float>, speed: spot})
   /** Two fingers: the view follows them from where they started. */
   | Pinching(pinch)
   /** A finger stays after a pinch: it does nothing until it lifts. */
@@ -51,11 +54,12 @@ type action =
   | Ends
   /** One finger taps at a point of the pad. */
   | Taps(spot)
-  /** One finger starts to drag from a point of the pad, then moves by a
-   * distance in pad units, then lifts. */
-  | Grabs(spot)
+  /** One finger starts to drag from a point of the pad, mostly up or down
+   * or not, then moves by a distance in pad units, then lifts at a speed in
+   * CSS pixels per ms. */
+  | Grabs(spot, bool)
   | Drags(spot)
-  | Drops
+  | Drops(spot)
   /** The view the fingers ask for, not yet kept to the top left corner. */
   | Views(view)
   /** The pen was held still: the stroke of that contact goes away. */
@@ -74,6 +78,14 @@ let slop = 6.
 /** A pen that stays this close to its first contact, in CSS pixels, is still
  * held: a resting Apple Pencil shakes by a pixel or two. */
 let penHold = 5.
+
+/** A move is mostly up or down when it is this many times its move sideways. */
+let upright = 2.
+
+/** A finger that rests this long, in ms, before it lifts has no speed. */
+let rest = 80.
+
+let still: spot = {x: 0., y: 0.}
 
 let smallest = 0.25
 let largest = 8.
@@ -107,6 +119,23 @@ let pinched = (view: view, a0: spot, b0: spot, a1: spot, b1: spot) => {
   {x: anchor.x -. m1.x /. zoom, y: anchor.y -. m1.y /. zoom, zoom}
 }
 
+/** The finger's speed after a move, smoothed over the moves before. */
+let sped = (speed: spot, last: spot, at, now: spot, t) =>
+  switch (at, t) {
+  | (Some(at), Some(t)) if t > at => {
+      let ms = t -. at
+      {x: 0.8 *. (now.x -. last.x) /. ms +. 0.2 *. speed.x, y: 0.8 *. (now.y -. last.y) /. ms +. 0.2 *. speed.y}
+    }
+  | _ => speed
+  }
+
+/** The speed a finger lifts at: none after a rest, or with no clock. */
+let liftSpeed = (speed, at, t) =>
+  switch (at, t) {
+  | (Some(at), Some(t)) if t -. at <= rest => speed
+  | _ => still
+  }
+
 let writes = (pen: pointer) => Writing({pen: pen.id, start: spotOf(pen), still: true})
 
 let moves = (state: state, event: event, view: view): (state, array<action>) =>
@@ -115,7 +144,7 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
   // of the pen ends the stroke before it, even when that stroke's up has
   // not come yet: Safari can send it late, or as a cancel.
   | (Writing(_), Down({kind: Pen} as pen)) => (writes(pen), [Ends, Starts(pointOf(view, pen))])
-  | (Pressing({moved: true}), Down({kind: Pen} as pen)) => (writes(pen), [Drops, Starts(pointOf(view, pen))])
+  | (Pressing({moved: true}), Down({kind: Pen} as pen)) => (writes(pen), [Drops(still), Starts(pointOf(view, pen))])
   | (Holding(_), Down({kind: Pen} as pen)) => (writes(pen), [Closes, Starts(pointOf(view, pen))])
   | (_, Down({kind: Pen} as pen)) => (writes(pen), [Starts(pointOf(view, pen))])
   | (Writing({pen, start, still}), Move(pointer)) if pointer.id == pen => {
@@ -132,17 +161,19 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
   // One finger.
   | (Idle, Down({kind: Touch} as finger)) =>
     let at = spotOf(finger)
-    (Pressing({finger: finger.id, start: at, last: at, moved: false}), [])
-  | (Pressing({finger, start, last, moved}), Move(pointer)) if pointer.id == finger => {
+    (Pressing({finger: finger.id, start: at, last: at, moved: false, at: finger.t, speed: still}), [])
+  | (Pressing({finger, start, last, moved, at, speed}), Move(pointer)) if pointer.id == finger => {
       let now = spotOf(pointer)
+      let speed = sped(speed, last, at, now, pointer.t)
       if moved {
         let delta: spot = {x: (now.x -. last.x) /. view.zoom, y: (now.y -. last.y) /. view.zoom}
-        (Pressing({finger, start, last: now, moved}), [Drags(delta)])
+        (Pressing({finger, start, last: now, moved, at: pointer.t, speed}), [Drags(delta)])
       } else if Math.hypot(now.x -. start.x, now.y -. start.y) > slop {
         let delta: spot = {x: (now.x -. start.x) /. view.zoom, y: (now.y -. start.y) /. view.zoom}
+        let up = Math.abs(now.y -. start.y) > upright *. Math.abs(now.x -. start.x)
         (
-          Pressing({finger, start, last: now, moved: true}),
-          [Grabs(toPad(view, start.x, start.y)), Drags(delta)],
+          Pressing({finger, start, last: now, moved: true, at: pointer.t, speed}),
+          [Grabs(toPad(view, start.x, start.y), up), Drags(delta)],
         )
       } else {
         (state, [])
@@ -153,14 +184,14 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
       [Navigates(spotOf(pointer), pointer.t->Option.getOr(0.))],
     )
   | (Holding({holder}), Up(pointer)) if pointer.id == holder => (Idle, [Chooses])
-  | (Pressing({finger, start, moved}), Up(pointer)) if pointer.id == finger =>
-    (Idle, moved ? [Drops] : [Taps(toPad(view, start.x, start.y))])
+  | (Pressing({finger, start, moved, at, speed}), Up(pointer)) if pointer.id == finger =>
+    (Idle, moved ? [Drops(liftSpeed(speed, at, pointer.t))] : [Taps(toPad(view, start.x, start.y))])
   | (Pressing({finger, last, moved}), Down({kind: Touch} as second)) => {
       let a0 = last
       let b0 = spotOf(second)
       (
         Pinching({a: finger, b: second.id, a0, b0, a1: a0, b1: b0, view}),
-        moved ? [Drops] : [],
+        moved ? [Drops(still)] : [],
       )
     }
 
@@ -184,7 +215,7 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
 let cancels = (state: state, pointer: pointer) =>
   switch state {
   | Writing({pen}) if pointer.id == pen => (Idle, [Ends])
-  | Pressing({finger, moved}) if pointer.id == finger => (Idle, moved ? [Drops] : [])
+  | Pressing({finger, moved}) if pointer.id == finger => (Idle, moved ? [Drops(still)] : [])
   | Pinching({a, b}) if pointer.id == a => (Lingering({finger: b}), [])
   | Pinching({a, b}) if pointer.id == b => (Lingering({finger: a}), [])
   | Lingering({finger}) if pointer.id == finger => (Idle, [])

@@ -18,6 +18,30 @@ examples:
     after: |
       \::: risk |
 
+  - scenario: three colons, a kind and enter make a callout, with the caret in its author
+    before: |
+      \::: note|
+    when: enter
+    after: |
+      ::: note "|"
+
+      :::
+
+  - scenario: three colons and a kind the host does not know, then enter, split the paragraph
+    before: |
+      \::: risk|
+    when: enter
+    after: |
+      \::: risk
+      |
+
+  - scenario: backspace right after enter makes a callout gives back what was typed
+    before: |
+      \::: note|
+    when: [enter, backspace]
+    after: |
+      \::: note|
+
   - scenario: backspace right after a callout is made gives back what was typed
     before: |
       \::: note|
@@ -170,6 +194,47 @@ examples:
       @b Every open cover has a finite subcover.
       :::
       @c |
+
+  - scenario: enter at the start of a callout's last block takes it out of the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c |So X is compact.
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      :::
+      @c |So X is compact.
+
+  - scenario: enter at the start of a callout's only block splits it inside the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b |Every open cover has a finite subcover.
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b
+      @c |Every open cover has a finite subcover.
+      :::
+
+  - scenario: enter at the start of a block in the middle of a callout splits it inside the callout
+    before: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c |So X is compact.
+      @d Hence every closed subset of X is compact.
+      :::
+    when: enter
+    after: |
+      ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c
+      @e |So X is compact.
+      @d Hence every closed subset of X is compact.
+      :::
 
   - scenario: backspace at the start of a callout's first block goes back to the end of its date
     before: |

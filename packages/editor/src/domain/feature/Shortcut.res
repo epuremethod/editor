@@ -128,14 +128,21 @@ let code: t = typed => span(typed, ~char="`", ~size=1, ~kind=Code)
 // Three colons, one of the host's `kinds` and a space, at the start of a
 // paragraph outside a callout, make the paragraph a callout's start: its
 // author and its date are empty, the caret goes into the author, and the
-// text after the caret goes into the callout's first block, minted.
+// text after the caret goes into the callout's first block, minted. Enter
+// after the kind, at the end of the paragraph, makes it too.
 let callout = (~kinds: array<string>): t =>
   typed =>
     switch Doc.block(typed.doc, typed.block) {
-    | _ if Doc.isBlock(typed.doc) || typed.inserted == newline => None
+    | _ if Doc.isBlock(typed.doc) => None
     | Some({form: Paragraph, content} as here) if !Doc.isIn(here) =>
+      let before = content.text->String.slice(~start=0, ~end=typed.caret)
+      let enter = typed.inserted == newline
       kinds
-      ->Array.find(kind => content.text->String.slice(~start=0, ~end=typed.caret) == `::: ${kind} `)
+      ->Array.find(kind =>
+        enter
+          ? before == `::: ${kind}` && typed.caret == content.text->String.length
+          : before == `::: ${kind} `
+      )
       ->Option.map(kind => {
         let index = Edit.indexOf(typed.doc, typed.block)
         let rest = Runs.slice(content, ~from=typed.caret, ~to=content.text->String.length)
@@ -156,6 +163,30 @@ let callout = (~kinds: array<string>): t =>
           )
         {...typed.doc, blocks, selection: Edit.caret(typed.block, 0, [])}
       })
+    | _ => None
+    }
+
+// Three backticks and a language the host owns, the whole text of a
+// paragraph, then Enter, make a display block of the host's format. Its
+// source is the fence, empty and closed, which the host's rule edits.
+// `format` receives the paragraph's text, as a page's `opaque` receives a
+// fence's opening line.
+let fenced = (~format: string => option<string>): t =>
+  typed =>
+    switch Doc.block(typed.doc, typed.block) {
+    | _ if Doc.isBlock(typed.doc) || typed.inserted != newline => None
+    | Some({form: Paragraph, content})
+      if typed.caret == content.text->String.length && RegExp.test(/^```[^\s`]+$/, content.text) =>
+      format(content.text)->Option.map(format =>
+        Edit.embed(
+          placed(typed, none, ~caret=0, ~pending=[]),
+          ~atom=typed.mintAtom(),
+          ~block=typed.mint(),
+          ~format,
+          ~value=String(content.text ++ "\n```"),
+          ~uses=[],
+        )
+      )
     | _ => None
     }
 

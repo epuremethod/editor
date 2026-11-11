@@ -789,8 +789,8 @@ let paragraphAfter = (doc: Doc.t, index, ~id: Doc.id) => {
 // Enter in a code block. In the language it goes to the start of the code.
 // In the code it makes a new line with the spaces of the line it leaves.
 // On a last line that holds nothing but spaces, after another line, the
-// line goes and a paragraph under the block takes `id`.
-let newline = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
+// line goes and a paragraph under the block takes `id`, unless `stays`.
+let newline = (doc: Doc.t, index, ~offset, ~id: Doc.id, ~stays=false) => {
   let here = blockAt(doc, index)
   let text = here.content.text
   let at = parting(here)
@@ -799,7 +799,7 @@ let newline = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
   } else {
     let (start, stop) = lineAround(text, offset)
     let line = text->String.slice(~start, ~end=stop)
-    if stop == text->String.length && start > at + 1 && line->String.trim == "" {
+    if !stays && stop == text->String.length && start > at + 1 && line->String.trim == "" {
       paragraphAfter(
         replace(doc, index, plain(text->String.slice(~start=0, ~end=start - 1))),
         index,
@@ -873,8 +873,13 @@ let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
       let blocks = doc.blocks->Array.copy
       blocks->Array.set(index, {...here, form: Paragraph})
       {...doc, blocks}
-    } else if Doc.isIn(here) && content.text == "" && !inAt(doc, index + 1) {
-      // An empty last block leaves its callout.
+    } else if (
+      Doc.isIn(here) &&
+      !inAt(doc, index + 1) &&
+      (content.text == "" || (offset == 0 && inAt(doc, index - 1)))
+    ) {
+      // An empty last block leaves its callout, and so does a last block
+      // from its start when another block stays in the callout.
       let blocks = doc.blocks->Array.copy
       blocks->Array.set(index, {...here, inCallout: ?None})
       {...doc, blocks}
@@ -929,10 +934,11 @@ let commonSuffix = (a: string, b: string, ~max) => {
 // left it. `text` is the block's whole plain text and `anchor` and `focus`
 // the selection inside it. The model diffs the old text against the new one
 // to find the span that changed, so marks move with it. Composition, dead
-// keys and autocorrect all land here. The diff stays inside the old
-// selection's reach, so a letter typed beside its twin lands where the caret
-// was. Inserted text takes the pending marks; text that replaces a selection
-// takes the marks of the selection's first character.
+// keys and autocorrect all land here. The diff stays inside the reach of the
+// old selection and of the new one, so a letter typed beside its twin lands
+// where the caret was, and a backspace beside its twin removes the letter
+// before the caret. Inserted text takes the pending marks; text that
+// replaces a selection takes the marks of the selection's first character.
 let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
   switch doc.selection {
   | None => doc
@@ -949,11 +955,14 @@ let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
         : (selection.focus.offset, selection.focus.offset)
     let oldLength = old.text->String.length
     let newLength = text->String.length
-    let prefix = commonPrefix(old.text, text, ~max=lo)
+    let prefix = commonPrefix(old.text, text, ~max=Math.Int.min(lo, Math.Int.min(anchor, focus)))
     let suffix = commonSuffix(
       old.text,
       text,
-      ~max=Math.Int.min(oldLength - hi, Math.Int.min(oldLength, newLength) - prefix),
+      ~max=Math.Int.min(
+        Math.Int.min(oldLength - hi, newLength - Math.Int.max(anchor, focus)),
+        Math.Int.min(oldLength, newLength) - prefix,
+      ),
     )
     let from = prefix
     let to = oldLength - suffix
@@ -1234,6 +1243,23 @@ let rowBelow = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   | Some((index, column)) =>
     cellStart(rowAfter(doc, index, newRow(doc, headerOf(doc, index), ~id)), id, column)
   | None => doc
+  }
+
+// Shift-Enter: in a table an empty row under the caret's, with the caret
+// in its first cell. In a code block a new line, and the caret stays in the
+// code. Anywhere else it changes nothing. Over a range the range goes first.
+let rec lineBreak = (doc: Doc.t, ~id: Doc.id): Doc.t =>
+  switch doc.selection {
+  | Some(selection) if !collapsed(selection) && codeHolds(doc, selection.focus) =>
+    lineBreak(deleteRange(doc, selection), ~id)
+  | Some({focus}) if codeHolds(doc, focus) =>
+    newline(doc, indexOf(doc, focus.block), ~offset=focus.offset, ~id, ~stays=true)
+  | _ =>
+    switch inTable(doc) {
+    | Some((index, _)) =>
+      cellStart(rowAfter(doc, index, newRow(doc, headerOf(doc, index), ~id)), id, 0)
+    | None => doc
+    }
   }
 
 // An empty row over the caret's, with the caret in its column. Nothing goes

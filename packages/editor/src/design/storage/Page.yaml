@@ -181,6 +181,19 @@ examples:
         finite(cover)
         ```
 
+  - scenario: a code block keeps an empty last line
+    file: |
+      ```python
+      finite(cover)
+
+      ```
+    blocks:
+      - |-
+        ```python
+        finite(cover)
+
+        ```
+
   - scenario: a fence keeps its character and its length
     file: |
       ~~~~python

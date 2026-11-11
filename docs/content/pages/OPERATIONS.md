@@ -43,7 +43,7 @@ Hello world
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
   `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
-  `cmdEnter`, `kind(proposed)`, `rowBelow`, `rowAbove`, `columnRight`,
+  `cmdEnter`, `shiftEnter`, `kind(proposed)`, `rowBelow`, `rowAbove`, `columnRight`,
   `columnLeft`, `deleteRow`, `deleteColumn`, `up`, `down` and
   `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
@@ -174,6 +174,8 @@ model.
 
 A block moves one place at a time. The blocks a selection covers move
 together. Ids and offsets do not change, so the selection travels with them.
+Cmd-Shift-Up and Alt-Up move up, and Cmd-Shift-Down and Alt-Down move down.
+In a table they move a row among the rows.
 
 {{moveOps}}
 
@@ -334,7 +336,7 @@ its length. In a callout each line of the fence is behind `> `.
 Three backticks, a language, then Enter make a code block, with the caret
 in its code. Enter in the code makes a new line with the spaces of the line
 before. Enter on an empty last line leaves the block, and Cmd-Enter leaves
-it from any line. Tab writes two spaces, and Shift-Tab removes up to two at
+it from any line. Shift-Enter makes a new line and never leaves the block. Tab writes two spaces, and Shift-Tab removes up to two at
 the start of the line. The language is a field: Tab and Enter in it go to
 the code, and Shift-Tab and Backspace at the start of the code go back to
 it.
@@ -358,7 +360,8 @@ Tab goes to the next cell in the row, and in the last cell of a row it adds a
 column. Up and Down go to the cell above or below, at the same place in the text. Enter
 goes to the cell below. In the last row it adds a row and goes to
 the row's first cell, and on an empty last row it leaves the table. Cmd-Enter
-leaves it from any cell. Backspace at the start of a cell goes to the cell
+leaves it from any cell. Shift-Enter adds an empty row under the caret's row
+and goes to its first cell. Backspace at the start of a cell goes to the cell
 before. Backspace or Delete in an empty cell removes its column when the column
 is empty, or else its row when the row is empty. The header stays. A delete
 over a range clears the text and keeps the grid.

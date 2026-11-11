@@ -1,4 +1,4 @@
-::: plan Pen width and Teacher
+::: plan Pen
 1. [x] **Teacher palette** built
    - [x] Picker on the Pen page
    - [x] Fixtures: contrast at place 4, orange from the page
@@ -12,6 +12,17 @@
    - [x] Four steps in each octave, 9 px each
    - [x] Width section on the Pen page at 100% zoom
    - [x] Same rule in the prototype
+4. [x] **One finger chooses at the tap zone** built
+   - [x] Scroll when the move is mostly up or down from empty paper
+   - [x] Move only from a stroke or inside the selection's box
+   - [x] Circle again from outside the selection
+5. [x] **Glide after a quick lift** built
+   - [x] Glide on with the finger's speed
+   - [x] No glide after a rest
+   - [x] A touch stops the glide
+6. [/] **Try it on the iPad** waiting
+   - [ ] Scroll and circle in the pen playground
+   - [x] Same rule in the Pen page prototype
 :::
 
 # Todo

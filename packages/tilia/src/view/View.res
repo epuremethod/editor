@@ -85,12 +85,30 @@ let rebuild = (state: state, ~before: Doc.t, ~after: Doc.t) =>
 
 // Applies an act through the core: an act that keeps the block list is
 // typed, and any other is saved.
+// An atom the person adds, by a shortcut or from the host's menu, shows its
+// pane when its rule has one. A selected atom that an act removes closes.
 let act = (state: state, storage: Section.storage, edit: Doc.t => Doc.t) => {
   let before = doc(state)
   let typed = Typed.act(state.live.typed, storage, edit)
   rebuild(state, ~before, ~after=typed.doc)
   state.live.typed = typed
   Live.sync(state.live)
+  let added =
+    typed.doc.atoms
+    ->Dict.toArray
+    ->Array.filter(((id, atom)) =>
+      !(before.atoms->Dict.has(id)) &&
+      state.live.rules
+      ->Dict.get(atom.format)
+      ->Option.mapOr(false, rule => rule.paned && rule.parses(atom.value))
+    )
+  switch added->Array.get(0) {
+  | Some((id, _)) => state.selected = Some(id)
+  | None =>
+    if state.selected->Option.mapOr(false, id => !(typed.doc.atoms->Dict.has(id))) {
+      state.selected = None
+    }
+  }
 }
 
 // Writes the typed text to the port. The host decides when.
@@ -408,12 +426,13 @@ let caretAt = (doc: Doc.t, ~atStart) =>
   | _ => false
   }
 
-let wrap = (kind: Doc.kind, inner: React.element) =>
+// A link the person may edit holds the hint that tells how to open it.
+let wrap = (kind: Doc.kind, inner: React.element, ~hint) =>
   switch kind {
   | Bold => <strong> {inner} </strong>
   | Italic => <em> {inner} </em>
   | Code => <code> {inner} </code>
-  | Link(href) => <a href> {inner} </a>
+  | Link(href) => <a href title=?hint> {inner} </a>
   | Ref(_) => inner
   }
 
@@ -490,6 +509,18 @@ module Atom = {
   }
 }
 
+// A field of a block's text, such as a callout's author or a code block's
+// language. An empty one holds a zero-width space, which counts as nothing,
+// so the caret stands inside it, before the placeholder its `--empty` class
+// draws.
+module Field = {
+  @react.component
+  let make = (~className, ~text) =>
+    text == ""
+      ? <span className={`${className} ${className}--empty`}> {React.string(Browser.zwsp)} </span>
+      : <span className> {React.string(text)} </span>
+}
+
 // The newline between a callout's author and its date, drawn as a dot, or
 // between a code block's language and its code, drawn as a line break. It
 // counts as the one character it stands for, as an atom counts as its
@@ -553,6 +584,7 @@ module Block = {
     ~prefix="",
     ~bare=false,
     ~aligns: array<Doc.align>=[],
+    ~linkHint: option<string>=?,
   ) => {
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
@@ -576,7 +608,7 @@ module Block = {
             | None => React.string(text)
             }
             <React.Fragment key={Int.toString(index)}>
-              {kinds->Array.toReversed->Array.reduce(core, (inner, kind) => wrap(kind, inner))}
+              {kinds->Array.toReversed->Array.reduce(core, (inner, kind) => wrap(kind, inner, ~hint=linkHint))}
             </React.Fragment>
           })
           ->React.array
@@ -605,16 +637,16 @@ module Block = {
     | Callout(_) =>
       let {author, date} = Callout.parts(block.content.text)
       <p id className="callout__byline">
-        <span className="callout__author"> {React.string(author)} </span>
+        <Field className="callout__author" text=author />
         <Separator />
-        <span className="callout__date"> {React.string(date)} </span>
+        <Field className="callout__date" text=date />
       </p>
     | Code(_) =>
       let {language, code} = Code.parts(block.content.text)
       // A last line that is empty draws only with a line break after it,
       // which counts as nothing.
       <pre id className="code">
-        <span className="code__language"> {React.string(language)} </span>
+        <Field className="code__language" text=language />
         <Separator className="code__separator" shown="\n" />
         {React.string(code)}
         {code == "" || code->String.endsWith("\n") ? <br /> : React.null}
@@ -624,7 +656,9 @@ module Block = {
     | Heading(2) => <h2 id> {inner} </h2>
     | Heading(_) => <h3 id> {inner} </h3>
     | Item => <li id> {inner} </li>
-    | Display => <p id className="display"> {inner} </p>
+    // A display block holds a drawing, which may hold a list or a callout:
+    // a paragraph cannot.
+    | Display => <div id className="display"> {inner} </div>
     }
   }
 }
@@ -1033,7 +1067,15 @@ let make = (
     | _ => ()
     }
 
-  let rec onBeforeInput = (event: Browser.event) => {
+  // During a composition the DOM holds the composed text and the model does
+  // not, so their offsets disagree: the browser's text is read back at
+  // `compositionend`. A composition event cannot be cancelled either.
+  let rec onBeforeInput = (event: Browser.event) =>
+    if !state.composing && !(event->Browser.composing) {
+      beforeInput(event)
+    }
+
+  and beforeInput = (event: Browser.event) => {
     sync()
     let doc = doc(state)
     let prevent = () => event->Browser.prevent
@@ -1063,10 +1105,10 @@ let make = (
       prevent()
       let id = mint()
       apply(doc => Shortcut.enter(doc, ~id, ~shortcuts=state.shortcuts, ~mintAtom))
-    | "insertLineBreak" if inCode(doc) =>
+    | "insertLineBreak" =>
       prevent()
-      apply(doc => Edit.split(doc, ~id=mint()))
-    | "insertLineBreak" | "historyUndo" | "historyRedo" | "insertFromDrop" => prevent()
+      apply(doc => Edit.lineBreak(doc, ~id=mint()))
+    | "historyUndo" | "historyRedo" | "insertFromDrop" => prevent()
     | "deleteContentBackward"
       if Edit.undoes(doc) ||
       inStart(doc) ||
@@ -1151,6 +1193,11 @@ let make = (
       readBack()
     }
 
+  let onCompositionStart = _ => {
+    sync()
+    state.composing = true
+  }
+
   let onTextKeyDown = (event: ReactEvent.Keyboard.t) => {
     sync()
     let plain =
@@ -1159,6 +1206,8 @@ let make = (
       !(event->ReactEvent.Keyboard.metaKey) &&
       !(event->ReactEvent.Keyboard.ctrlKey)
     let command = event->ReactEvent.Keyboard.metaKey || event->ReactEvent.Keyboard.ctrlKey
+    let altAlone =
+      event->ReactEvent.Keyboard.altKey && !command && !(event->ReactEvent.Keyboard.shiftKey)
     let tableKey = event =>
       inTable(doc(state)) &&
       event->ReactEvent.Keyboard.ctrlKey &&
@@ -1228,10 +1277,10 @@ let make = (
       apply(doc =>
         Edit.insert(doc, ~id, ~format="latex", ~value=String(""))->Edit.enter(~id, ~offset=0)
       )
-    | "ArrowUp" if command && event->ReactEvent.Keyboard.shiftKey =>
+    | "ArrowUp" if (command && event->ReactEvent.Keyboard.shiftKey) || altAlone =>
       event->ReactEvent.Keyboard.preventDefault
       apply(Edit.moveUp)
-    | "ArrowDown" if command && event->ReactEvent.Keyboard.shiftKey =>
+    | "ArrowDown" if (command && event->ReactEvent.Keyboard.shiftKey) || altAlone =>
       event->ReactEvent.Keyboard.preventDefault
       apply(Edit.moveDown)
     // The forms go by key code: with Alt held, a digit's key is a symbol.
@@ -1264,17 +1313,31 @@ let make = (
     root.current->Nullable.toOption->Option.flatMap(root => Browser.refAround(node, ~root))
 
   // A key inside an atom is its rule's.
+  // A key pressed during a composition is the composition's: macOS sends
+  // the letter after a dead key, or the dead key again, as a keydown.
   let onKeyDown = (event: ReactEvent.Keyboard.t) =>
     switch event->Browser.keyTarget->Nullable.toOption->Option.flatMap(atomAt) {
     | Some(_) => ()
+    | None if state.composing => ()
     | None => onTextKeyDown(event)
     }
 
   // A mouse down in the text hides the pane, and the browser places the
   // caret. A mouse down in an atom drawn as its editor selects it, and an
-  // atom drawn otherwise selects itself.
-  let onMouseDown = (event: ReactEvent.Mouse.t) =>
-    switch event->Browser.mouseTarget->Nullable.toOption->Option.flatMap(atomAt) {
+  // atom drawn otherwise selects itself. A click places the caret in a
+  // section the person may edit, so a command click opens a link there,
+  // and the caret stays. A mouse down gives the page the right to open a
+  // tab.
+  let linkAt = (node: Browser.node) =>
+    node
+    ->Browser.closest("a[href]")
+    ->Nullable.toOption
+    ->Option.filter(link =>
+      root.current->Nullable.toOption->Option.mapOr(false, root => root->Browser.contains(link))
+    )
+    ->Option.flatMap(link => link->Browser.attribute("href")->Nullable.toOption)
+  let onTextMouseDown = target =>
+    switch target->Option.flatMap(atomAt) {
     | None => state.selected = None
     | Some(id) =>
       switch doc(state).atoms->Dict.get(id) {
@@ -1287,6 +1350,15 @@ let make = (
       | _ => ()
       }
     }
+  let onMouseDown = (event: ReactEvent.Mouse.t) => {
+    let target = event->Browser.mouseTarget->Nullable.toOption
+    switch target->Option.flatMap(linkAt) {
+    | Some(href) if editable && Browser.commandClick(event) =>
+      event->ReactEvent.Mouse.preventDefault
+      Browser.openTab(href)
+    | _ => onTextMouseDown(target)
+    }
+  }
 
   // An event inside an atom is its rule's.
   let outsideAtoms = (handler, event) =>
@@ -1602,7 +1674,7 @@ let make = (
         onKeyDown,
         onMouseDown,
         onBlur: _ => host.onLeave(),
-        onCompositionStart: _ => state.composing = true,
+        onCompositionStart,
         onCompositionEnd: _ => {
           state.composing = false
           readBack()
@@ -1618,6 +1690,7 @@ let make = (
           onOpen=open_
           prefix
           bare=true
+          linkHint=?{editable ? Some(Browser.linkHint()) : None}
         />,
       ],
     )
@@ -1632,7 +1705,7 @@ let make = (
         suppressContentEditableWarning=true
         onKeyDown
         onMouseDown
-        onCompositionStart={_ => state.composing = true}
+        onCompositionStart
         onCompositionEnd={_ => {
           state.composing = false
           readBack()
@@ -1670,6 +1743,7 @@ let make = (
                         editorOf=?{editable ? Some(editorOf) : None}
                         prefix
                         aligns
+                        linkHint=?{editable ? Some(Browser.linkHint()) : None}
                       />
                       {lacking(Some(block.id), ~list)}
                     </React.Fragment>,

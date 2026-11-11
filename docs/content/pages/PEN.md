@@ -70,10 +70,14 @@ crosses and removes the ink under it. While the eraser is chosen, the width cell
 its width. A color brings the pen back.
 
 The pen draws, and a finger never draws. Tap a line with a finger to select
-it and the lines near it. Drag a line to move it. Tap the red cross to delete
-the selection. Tap an empty place to clear it. Circle lines with a finger, from
-an empty place: the finger paints an area over the ink, and the lift selects what
-it circled and shows the box and the red cross. The mouse works as the pen.
+it and the lines near it. Drag a line, or a place inside the selection's box,
+to move it. Tap the red cross to delete the selection. Tap an empty place to
+clear it. Circle lines with a finger, from an empty place: the finger paints an
+area over the ink, and the lift selects what it circled and shows the box and
+the red cross. Start the circle sideways. From an empty place, a finger that
+starts mostly up or down scrolls the page, and a quick lift lets it glide on.
+A touch stops the glide. The prototype below scrolls this page the same way,
+with no glide. The mouse works as the pen.
 
 ## Try it
 

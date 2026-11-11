@@ -947,3 +947,54 @@ it: on an iPad Pro 13" the margin is about 36% of the view.
 Costs memory: the finished canvas and its scratch canvas each hold up to 16.7
 million pixels, about 67 MB each, where a quarter needed about 2.25 times the
 view.
+
+## 2026-11-11 — One finger scrolls when it starts mostly up or down
+
+One finger chooses when it leaves the tap zone, and keeps that choice until it
+lifts. From empty paper, a move whose vertical part is more than twice its
+horizontal part scrolls the view up and down. Any other move circles. A finger
+on a stroke or inside the selection's box moves it. A quick lift glides on,
+and the speed falls by e every 325 ms. `Gesture` gives the direction with
+`Grabs` and the lift speed with `Drops`; `Pad` decides what they mean, because
+only the pad knows the strokes. Refused: the browser's own scroll with
+`touch-action: pan-y`, which takes the pointer before the tap zone, so the
+pad could no longer circle.
+
+Costs a loop that starts downward: it scrolls and selects nothing. A drag from
+empty paper outside the selection's box no longer moves the selection.
+
+## 2026-11-11 — A command click opens a link in a section the person may edit
+
+A click places the caret in a section the person may edit, so a plain click
+cannot follow a link. A command click opens the link's address in a new tab,
+and the caret stays where it was. The command key is ⌘ on macOS, where a
+Ctrl-click opens the context menu, and Ctrl on other systems. The editor
+opens the tab on the mouse down, which gives the page the right to open it.
+A link the person may edit holds the hint "⌘-click to open" or "Ctrl-click
+to open" as its title. A section the person may only read leaves the click to
+the browser, and its links hold no hint. Refused: a popover at the caret with
+the address and an "Open" button, which needs a pane, a place and a way to
+dismiss it, for a gesture that people already know from other editors.
+
+Costs a link's title, which the hint takes while the person may edit. A
+command click always opens a new tab, even for a page of the same site.
+
+## 2026-11-11 — Enter makes a callout or a host's block, and an added atom opens its pane
+
+`::: note` and Enter, at the end of a paragraph, makes the callout, as
+`::: note ` and a space does. People end a line with Enter, as they do
+after a fence. A kind the host does not know still splits the paragraph.
+
+`Shortcut.fenced(~format)` lets a host own a fence: three backticks, a
+language and Enter ask `format`, which receives the line as a page's
+`opaque` does. When it answers a format, the paragraph becomes a display
+block of that format, whose source is the fence, empty and closed. When it
+answers nothing, the next shortcut makes a code block.
+
+An atom the person adds, by a shortcut or from the host's menu, shows its
+pane when its rule has one, so the source the person must now write is in
+front of them. A selected atom that an act removes closes its pane.
+Refused: a flag on the shortcut that opens the pane, which a menu's embed
+would need again.
+
+Costs: a formula from `$$ ` has no pane and still opens nothing.

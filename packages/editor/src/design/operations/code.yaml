@@ -35,6 +35,35 @@ examples:
     after: |
       \```python|
 
+  - scenario: three backticks, a language the host owns and enter make a display block of the host's format, with an empty fence as its source
+    shortcuts: [fenced, markdown]
+    before: |
+      \```tikz|
+    when: enter
+    after: |
+      :: {{e1}}|
+    atomsAfter:
+      e1: {format: figure, value: "```tikz\n```"}
+
+  - scenario: three backticks, a language the host does not own and enter still make a code block
+    shortcuts: [fenced, markdown]
+    before: |
+      \```python|
+    when: enter
+    after: |
+      ```python
+      |
+      ```
+
+  - scenario: backspace right after the host's block is made gives back what was typed
+    shortcuts: [fenced, markdown]
+    before: |
+      \```tikz|
+    when: [enter, backspace]
+    after: |
+      \```tikz|
+    atomsAfter: {}
+
   - scenario: three backticks and a language typed in a code block stay text
     before: |
       ```python
@@ -102,6 +131,47 @@ examples:
         return U in tau
       ```
       |
+
+  - scenario: shiftEnter on an empty last line makes another line and stays in the code
+    before: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+      |
+      ```
+    when: shiftEnter
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+
+      |
+      ```
+
+  - scenario: shiftEnter keeps the spaces at the start of the line
+    before: |
+      ```python
+      def is_open(U, tau):
+        return U in tau|
+      ```
+    when: shiftEnter
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau
+        |
+      ```
+
+  - scenario: shiftEnter in the language goes to the code
+    before: |
+      ```pyth|on
+      finite(cover)
+      ```
+    when: shiftEnter
+    after: |
+      ```python
+      |finite(cover)
+      ```
 
   - scenario: enter on an empty line inside the code makes a new line
     before: |

@@ -30,6 +30,20 @@ examples:
     after: |
       The **interio|** of A is the largest open set inside A.
 
+  - scenario: backspace before a run removes the letter before the caret when the run starts with the same letter
+    before: |
+      A metric space is s|**separable** when it has a countable dense subset.
+    when: input(A metric space is |separable when it has a countable dense subset.)
+    after: |
+      A metric space is |**separable** when it has a countable dense subset.
+
+  - scenario: delete after a letter removes the first letter of the run when it is the same letter
+    before: |
+      A metric space is s|**separable** when it has a countable dense subset.
+    when: input(A metric space is s|eparable when it has a countable dense subset.)
+    after: |
+      A metric space is s|**eparable** when it has a countable dense subset.
+
   - scenario: text typed over a selection takes the marks of the selection's first character
     before: |
       Every {**open** set} is a union of basis members.

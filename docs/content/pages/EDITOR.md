@@ -572,7 +572,8 @@ starts with three backticks or three tildes takes a backslash.
 Enter in the code makes a new line with the spaces of the line it leaves.
 Enter on a last line of spaces alone, after another line, removes the
 line and makes a paragraph under the block, and Cmd-Enter, `Edit.below`,
-does the same from any line. Tab writes two spaces, and Shift-Tab removes
+does the same from any line. Shift-Enter, `Edit.lineBreak`, makes a new
+line and never leaves the code. Tab writes two spaces, and Shift-Tab removes
 up to two at the start of the line; over a range they change every line
 it touches. Tab and Enter in the language go to the code, and Shift-Tab
 and Backspace at the start of the code go back to it. Nothing joins a
@@ -617,8 +618,9 @@ cell. Backspace at the start of a cell goes to the cell before, and nothing
 joins. Backspace or Delete in an empty cell removes its column when the
 column is empty, or else its row when the row is empty. The header stays. A
 delete over a range clears the text and keeps the grid, unless the whole
-table is inside the range with both ends outside it. Ctrl-Alt and an arrow
-add a row or a column beside the caret, Ctrl-Alt-Backspace removes the row,
+table is inside the range with both ends outside it. Shift-Enter adds an
+empty row under the caret's row, with the caret in its first cell. Ctrl-Alt
+and an arrow add a row or a column beside the caret, Ctrl-Alt-Backspace removes the row,
 and Ctrl-Alt-Shift-Backspace removes the column.
 
 The view draws a header and its rows as one `<table>` in the editable root,
@@ -794,7 +796,7 @@ pastes reaches the other in Chrome. Nothing on the rows
 and reach pages is built.
 
 `@epure/pen` is an ink surface for the iPad, under the namespace `Pen`.
-The pen writes, one finger selects and drags, two fingers pan and zoom,
+The pen writes, one finger selects, drags or scrolls, two fingers pan and zoom,
 and a palm is ignored. `Ink` fits a window of points behind the pen,
 `Gesture` reads the pointers, `Pad` holds the strokes and the settings,
 and `Case` replays a recording. `ScribbleView` draws the pad as one SVG; a

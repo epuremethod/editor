@@ -22,6 +22,9 @@ type stroke = {
   area?: array<Ink.cut>,
 }
 
+/** What one finger does after the tap zone. */
+type hand = Lifted | Moving | Circling | Scrolling
+
 type picked = {
   color: Color.t,
   /** The family, palette and place of a color that follows the theme. */
@@ -58,19 +61,24 @@ type t = {
   mutable erasing: option<Ink.point>,
   mutable gesture: Gesture.state,
   /** A drag moves the selection, by this much so far, in pad units. */
-  mutable dragging: bool,
+  mutable hand: hand,
   mutable moved: Gesture.spot,
   /** A drag from empty paper: the finger's loop, in pad units. The strokes
    * it circles are selected. */
   mutable scrub: array<Ink.point>,
   /** Where the finger is now: the loop keeps a point only every few pixels. */
   mutable scrubTip: option<Ink.point>,
+  /** The view glides on after a quick scroll, at this speed in pad units
+   * per ms. */
+  mutable glide: option<float>,
   /** What the last pen contact did, for a debug view. */
   mutable outcome: string,
   /** The host chooses the theme: the Theme switch shows only then. */
   themeSwitch: bool,
   /** The pad takes a pointer event. */
   takes: Gesture.event => unit,
+  /** The glide runs for that many ms. */
+  glides: float => unit,
   deletes: unit => unit,
   sets: Ink.settings => unit,
   /** The drawing a file held, or a blank page: it starts a new history. */
@@ -89,6 +97,14 @@ let touch = 14.
  * away. */
 let cutStep = 1.5
 let crumb = 2.
+
+/** A glide starts above this speed, and stops below `slowest`, in CSS
+ * pixels per ms. */
+let fastest = 0.2
+let slowest = 0.02
+
+/** A glide loses speed by a factor of e in this many ms, as iOS does. */
+let friction = 325.
 
 /** The view never goes past the top left corner. */
 let kept = (view: Gesture.view): Gesture.view => {...view, x: Math.max(0., view.x), y: Math.max(0., view.y)}
@@ -192,6 +208,20 @@ let circles = (pad: t) => {
   let box = Ink.bounds(pad.scrub)
   pad.strokes->Array.filter(stroke => circled(pad.scrub, stroke.raw, ~box))->Array.map(stroke => stroke.id)
 }
+
+/** The point is in the selection's box, grown by the tap distance. */
+let inSelection = (pad: t, at: Gesture.spot) =>
+  switch pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.id)) {
+  | [] => false
+  | chosen => {
+      let box = chosen->Array.flatMap(stroke => stroke.raw)->Ink.bounds
+      let reach = touch /. pad.view.zoom
+      at.x >= box.left -. reach &&
+      at.x <= box.right +. reach &&
+      at.y >= box.top -. reach &&
+      at.y <= box.bottom +. reach
+    }
+  }
 
 /** The loop keeps a point only this far from the last one, in CSS pixels. */
 let step = 4.
@@ -662,24 +692,29 @@ let make = (
       | ([], Some(stroke)) => group(pad.strokes, stroke)
       | _ => []
       }
-    // A drag moves the selection, from wherever it starts. With nothing
-    // selected, a drag from a stroke moves its group, and a drag from empty
-    // paper circles what it selects.
-    | Grabs(at) =>
+    // A drag inside the selection's box moves the selection. A drag from a
+    // stroke outside it moves that stroke's group. From empty paper, a drag
+    // mostly up or down scrolls, and any other circles what it selects.
+    | Grabs(at, upright) =>
       pad.menu = None
-      switch (pad.selection, strokeAt(pad, at)) {
-      | ([], Some(stroke)) => {
-          pad.selection = group(pad.strokes, stroke)
-          pad.dragging = true
+      pad.hand = if inSelection(pad, at) {
+        Moving
+      } else {
+        switch strokeAt(pad, at) {
+        | Some(stroke) => {
+            pad.selection = group(pad.strokes, stroke)
+            Moving
+          }
+        | None if upright => Scrolling
+        | None => {
+            pad.scrub = [{x: at.x, y: at.y, p: 1.}]
+            pad.scrubTip = None
+            Circling
+          }
         }
-      | ([], None) => {
-          pad.dragging = false
-          pad.scrub = [{x: at.x, y: at.y, p: 1.}]
-          pad.scrubTip = None
-        }
-      | _ => pad.dragging = true
       }
-    | Drags(delta) if !pad.dragging =>
+    | Drags(delta) if pad.hand == Scrolling => pad.view = kept({...pad.view, y: pad.view.y -. delta.y})
+    | Drags(delta) if pad.hand == Circling =>
       switch pad.scrub->Array.at(-1) {
       | Some(last) => {
           // The finger draws a loop: what it circles is selected when it lifts.
@@ -692,6 +727,7 @@ let make = (
         }
       | None => ()
       }
+    | Drags(_) if pad.hand == Lifted => ()
     | Drags(delta) => {
         // The selection stops at the top left corner: nothing goes where the
         // view cannot go.
@@ -704,7 +740,14 @@ let make = (
         let y = Math.max(pad.moved.y +. delta.y, -.box.top)
         pad.moved = {x, y}
       }
-    | Drops if !pad.dragging => {
+    | Drops(speed) if pad.hand == Scrolling => {
+        pad.hand = Lifted
+        if Math.abs(speed.y) > fastest {
+          pad.glide = Some(-.speed.y /. pad.view.zoom)
+        }
+      }
+    | Drops(_) if pad.hand != Moving => {
+        pad.hand = Lifted
         if pad.scrub->Array.length > 0 {
           pad.scrubTip->Option.forEach(tip => pad.scrub = [...pad.scrub, tip])
           pad.selection = circles(pad)
@@ -712,9 +755,9 @@ let make = (
         pad.scrub = []
         pad.scrubTip = None
       }
-    | Drops => {
+    | Drops(_) => {
         let {x: dx, y: dy} = pad.moved
-        pad.dragging = false
+        pad.hand = Lifted
         pad.moved = {x: 0., y: 0.}
         if dx != 0. || dy != 0. {
           let before = pad.strokes
@@ -773,7 +816,8 @@ let make = (
     erasing: None,
     outcome: "",
     gesture: Idle,
-    dragging: false,
+    hand: Lifted,
+    glide: None,
     moved: {x: 0., y: 0.},
     scrub: [],
     scrubTip: None,
@@ -781,9 +825,23 @@ let make = (
     takes: derived(pad =>
       event =>
         batch(() => {
+          switch event {
+          | Gesture.Down(_) => pad.glide = None
+          | _ => ()
+          }
           let (next, actions) = Gesture.step(pad.gesture, event, pad.view)
           pad.gesture = next
           actions->Array.forEach(action => applies(pad, action))
+        })
+    ),
+    glides: derived(pad =>
+      ms =>
+        pad.glide->Option.forEach(speed => {
+          let view = kept({...pad.view, y: pad.view.y +. speed *. ms})
+          let slower = speed *. Math.exp(-.ms /. friction)
+          pad.glide =
+            view.y == pad.view.y || Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
+          pad.view = view
         })
     ),
     deletes: derived(pad =>

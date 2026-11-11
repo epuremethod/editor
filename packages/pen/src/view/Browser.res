@@ -51,6 +51,8 @@ let onControl: pointerEvent => bool = %raw(`event => {
 
 /** Milliseconds since the page loaded. */
 let now: unit => float = %raw(`() => performance.now()`)
+/** Calls back before the next repaint, with the time in ms. */
+@val external frame: (float => unit) => unit = "requestAnimationFrame"
 @send external capture: (Dom.element, int) => unit = "setPointerCapture"
 
 /** The events the browser merged into this one, for a smooth line: Safari

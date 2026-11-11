@@ -29,6 +29,7 @@ const keys = {
   tab: "Tab",
   shiftTab: "Shift+Tab",
   cmdEnter: "ControlOrMeta+Enter",
+  shiftEnter: "Shift+Enter",
   up: "ArrowUp",
   down: "ArrowDown",
   rowBelow: "Control+Alt+ArrowDown",
@@ -130,7 +131,8 @@ const focused = doc => {
 }
 
 // `input(...)` as keys: the span that changed, bounded by the old
-// selection the way the model bounds it, selected and typed over.
+// selection and the new one the way the model bounds it, selected and
+// typed over.
 // With the caret in a callout's start, a code block or a table, the argument
 // is the line of the text the caret is in, and the other lines stay. A range
 // over several cells stays selected and is typed over.
@@ -139,7 +141,8 @@ async function typeInput(page, argument, where) {
   const {id, lo, hi} = focused(doc)
   const here = doc.blocks.find(block => block.id === id)
   const old = here.content.text
-  const typed = read(argument, true).doc.blocks[0].content.text
+  const given = read(argument, true).doc
+  const typed = given.blocks[0].content.text
   const table = here.form === "Row" || here.form?.TAG === "Table"
   if (table && old.slice(lo, hi).includes("\n")) {
     await page.keyboard.type(typed)
@@ -150,11 +153,14 @@ async function typeInput(page, argument, where) {
   const end = old.indexOf("\n", lo)
   const lineEnd = end === -1 ? old.length : end
   const next = plain ? old.slice(0, lineStart) + typed + old.slice(lineEnd) : typed
+  const shift = plain ? lineStart : 0
+  const {anchor, focus} = given.selection
+  const [caretLo, caretHi] = [anchor.offset, focus.offset].sort((a, b) => a - b).map(at => at + shift)
   let prefix = 0
-  const limit = Math.min(lo, old.length, next.length)
+  const limit = Math.min(lo, caretLo, old.length, next.length)
   while (prefix < limit && old[prefix] === next[prefix]) prefix++
   let suffix = 0
-  const most = Math.min(old.length - hi, Math.min(old.length, next.length) - prefix)
+  const most = Math.min(old.length - hi, next.length - caretHi, Math.min(old.length, next.length) - prefix)
   while (suffix < most && old[old.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++
   const from = prefix
   const to = old.length - suffix

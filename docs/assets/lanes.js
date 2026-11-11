@@ -17,6 +17,7 @@ const ENTER = BUTTONS   // px from the center where a lane is entered
 const GAP = 12          // px between strokes that make one ink group
 const TAP = 14          // px around a stroke where a finger selects it
 const BOX = 8           // px from the selection to its dashed box
+const UPRIGHT = 2       // a finger scrolls when its first move is this many times more vertical than sideways
 const SIGN = 22         // px around the delete sign that a touch hits
 const SAMPLE = 1.5      // px between the points of a stroke the eraser cuts
 const CRUMB = 2         // px under which a piece the eraser leaves goes away
@@ -448,11 +449,13 @@ function mount(root) {
     } else if (gesture.phase === "menu") {
       navigate(gesture.menu, p)
     } else if (gesture.phase === "grab") {
-      if (gesture.holds) moves(p.x - gesture.last.x, p.y - gesture.last.y)
+      if (gesture.scrolls) window.scrollBy(0, gesture.clientY - e.clientY)
+      else if (gesture.holds) moves(p.x - gesture.last.x, p.y - gesture.last.y)
     } else if (gesture.phase === "press") {
       gesture.points.push(p)
     }
     gesture.last = p
+    gesture.clientY = e.clientY
     draw()
   })
 
@@ -552,12 +555,21 @@ function mount(root) {
     selection = hit ? group(hit) : new Set()
   }
 
+  // A finger on a stroke, or inside the selection's box, moves it. From an
+  // empty place, a first move mostly up or down scrolls the page.
   function grabs(g, p) {
+    const dx = p.x - g.start.x, dy = p.y - g.start.y
     const hit = strokeAt(g.start)
-    g.holds = !!hit
-    if (!hit) return
-    if (!selection.has(hit)) selection = group(hit)
-    moves(p.x - g.start.x, p.y - g.start.y)
+    const box = selection.size ? boundsOf(selected()) : null
+    const inBox = box && g.start.x >= box.left - TAP && g.start.x <= box.right + TAP
+      && g.start.y >= box.top - TAP && g.start.y <= box.bottom + TAP
+    g.holds = !!hit || !!inBox
+    if (hit && !selection.has(hit)) selection = group(hit)
+    if (g.holds) moves(dx, dy)
+    else if (Math.abs(dy) > UPRIGHT * Math.abs(dx)) {
+      g.scrolls = true
+      window.scrollBy(0, -dy)
+    }
   }
 
   // New stroke objects, so that undo keeps the old ones where they were.

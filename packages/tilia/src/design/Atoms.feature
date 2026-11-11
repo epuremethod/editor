@@ -41,7 +41,8 @@ Feature: Atoms
   pane, if its rule has one. In these scenarios the pane draws under its
   atom. A pane the person may only read changes nothing. The pane's own
   leave, or a mouse down in the text, hides it. An atom whose value is a
-  string and whose rule has no pane enters the box on a click.
+  string and whose rule has no pane enters the box on a click. An atom the
+  person adds, by a shortcut or from the host's menu, is selected too.
 
   The host gives the image of each row. In these scenarios it reads the
   records of the scenario. A record with its bytes on the device draws the
@@ -92,6 +93,13 @@ Feature: Atoms
     When the person clicks atom "f2"
     Then the pane of atom "f2" is shown
     And the box is closed
+
+  Scenario: An atom the person adds shows its pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+    When the person embeds image "f9"
+    Then the pane of atom "f9" is shown
 
   Scenario: An atom whose format has no rule shows as missing
     Given a section

@@ -1,4 +1,4 @@
-// What the steps of Atoms.feature, Conflict.feature and Block.feature share: the DOM and
+// What the steps of Atoms.feature, Links.feature, Conflict.feature and Block.feature share: the DOM and
 // React bindings, the notation of their tables, and the host's rules. The
 // image rule draws the image of a row from a tilia table of records, and a
 // fake host keeps a file as the record with the file's title. The exercise
@@ -34,6 +34,28 @@ open Editor
 @val @scope("Object")
 external defineFiles: (Dom.element, @as("files") _, {"value": array<Browser.file>}) => unit =
   "defineProperty"
+@new
+external commandMouseEvent: (
+  string,
+  {"bubbles": bool, "cancelable": bool, "metaKey": bool, "ctrlKey": bool},
+) => Dom.event = "MouseEvent"
+
+// The system the browser says it runs on, until the scenario ends.
+let onSystem: (string, (unit => unit) => unit) => unit = %raw(`(platform, onFinished) => {
+  Object.defineProperty(navigator, "platform", {value: platform, configurable: true})
+  onFinished(() => delete navigator.platform)
+}`)
+
+// The tabs the page opens, in place of the browser's, until the scenario
+// ends.
+let tabsOpened: ((unit => unit) => unit) => array<(string, string)> = %raw(`onFinished => {
+  const opened = []
+  const open = window.open
+  window.open = (url, target) => { opened.push([url, target]) }
+  onFinished(() => { window.open = open })
+  return opened
+}`)
+
 @new
 external cancelableMouseEvent: (string, {"bubbles": bool, "cancelable": bool}) => Dom.event =
   "MouseEvent"

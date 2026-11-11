@@ -228,12 +228,12 @@ let style = `
   .callout__kind { cursor: pointer; color: var(--grey); }
   .callout__kind--on { color: var(--black); text-decoration: underline; }
   .editor .callout__byline { font-family: "IBM Plex Mono", monospace; font-size: 0.8em; margin: 0 0 0.6rem; }
-  .callout__author:empty::before { content: "author"; color: var(--grey-light, #d9d9d9); }
-  .callout__date:empty::before { content: "date"; color: var(--grey-light, #d9d9d9); }
+  .callout__author--empty::after { content: "author"; color: var(--grey-light, #d9d9d9); }
+  .callout__date--empty::after { content: "date"; color: var(--grey-light, #d9d9d9); }
   .callout__separator { color: var(--grey, #6b6b6b); }
   .editor .code { margin: 0 0 1rem; padding: 0.4rem 0.8rem; font-family: "IBM Plex Mono", monospace; font-size: 0.85em; line-height: 1.5; white-space: pre-wrap; background: var(--faint); border-left: 2px solid var(--grey-light, #d9d9d9); }
   .code__language { color: var(--grey); font-size: 0.85em; }
-  .code__language:empty::before { content: "language"; color: var(--grey-light, #d9d9d9); }
+  .code__language--empty::after { content: "language"; color: var(--grey-light, #d9d9d9); }
   .code__separator { user-select: none; }
   .editor code { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; background: var(--faint); padding: 0.05em 0.3em; }
   .editor a { color: var(--black); text-decoration: underline; text-decoration-color: var(--bad); text-decoration-thickness: 2px; }
