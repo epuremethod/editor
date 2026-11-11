@@ -334,7 +334,10 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~single=false): array<found> 
         let end = listEnd(lines, ~from=index, ~to)
         switch items(lines, ~from=index, ~end) {
         | Some(found) =>
-          found->Array.forEach(((start, end, text)) => push(start, end, Text(Item), text))
+          found->Array.forEach(((start, end, text)) => {
+            let (form, text) = Form.read("- " ++ text)
+            push(start, end, Text(form), text)
+          })
         | None => dark(index, end)
         }
         go(end)
@@ -489,7 +492,7 @@ let matched = (a: array<string>, b: array<string>) => {
 let capture = (found, index) =>
   found->RegExp.Result.matches->Array.get(index)->Option.flatMap(x => x)->Option.getOr("")
 
-let leadMarked = /^(\s*(?:#{1,3}|-)?\s*)(.*)$/
+let leadMarked = /^(\s*(?:#{1,3}|-(?:\s+\[[ xX]\](?=\s|$))?)?\s*)(.*)$/
 let leadPlain = /^(\s*)(.*)$/
 
 /** A line's start, its indent or its marker, and its words. */
@@ -602,7 +605,7 @@ let write = (page: t, section: Section.t): string => {
       switch (previous.contents, form) {
       | _ if first => []
       | (None, _) => []
-      | (Some(Item), Item) => []
+      | (Some(was), form) if Doc.isListed(was) && Doc.isListed(form) => []
       | (Some(Table(_) | Row), Row) => []
       | _ => [""]
       }

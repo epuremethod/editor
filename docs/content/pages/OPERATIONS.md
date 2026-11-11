@@ -251,8 +251,8 @@ paragraph, and in a block editor, the brackets stay text.
 Enter splits a task, as it splits an item, and the new task is always open:
 at the end, it opens an open task under it; in the middle, the second half
 is open; at the start, an open task opens above. Enter on an empty task
-leaves the list. The cards of this group wait for the task form: they fail until
-it is built.
+leaves the list. A click on the box ticks the task, and a done task opens
+again.
 
 {{taskOps}}
 

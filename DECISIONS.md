@@ -1047,3 +1047,15 @@ there but move the caret.
 
 Refused: asking each host for a merge that undo can use. A host's merge is
 for rows from other clients, and a host may have none.
+
+## 2026-11-11 — A task is a form of its own
+
+A task is the form `Task(done)`, beside `Item`, and not an item whose text
+starts with `[x] `. The box is not text, as a heading's hashes are not, so
+offsets count from the first letter and a tick changes no text. On the port
+a task is a GitHub task, `- [ ] text` or `- [x] text`, and `- [ ]` alone is
+an empty task. An item whose text starts with a box writes `- \[ ] text`, so
+it reads back as an item. A split always opens the new task, because a done
+task is done for its own text only. `::: plan` stays in minidoc's blocks:
+its stages and `[/]` are its own use, and its todos can read through the
+core later.

@@ -577,8 +577,30 @@ let alignStyle = (align: option<Doc.align>): option<ReactDOM.Style.t> =>
   | Some(Natural) | None => None
   }
 
+// The box of a task, drawn before its text. It counts as nothing, as a
+// separator counts as its character, and a click ticks the task.
+module TaskBox = {
+  @react.component
+  let make = (~done, ~onTick: option<unit => unit>=?) => {
+    let tagged = ReactDOM.Ref.callbackDomRef(node => {
+      node->Nullable.toOption->Option.forEach(node => node->Browser.setAttribute("data-atom", ""))
+      None
+    })
+    <>
+      <span
+        className={done ? "task__box task__box--done" : "task__box"}
+        contentEditable=false
+        ref=tagged
+        onMouseDown={event => event->ReactEvent.Mouse.preventDefault}
+        onClick={_ => onTick->Option.forEach(tick => tick())}
+      />
+      {React.string(Browser.zwsp)}
+    </>
+  }
+}
+
 // One block, as the element its form calls for: a paragraph, a heading at
-// its level, a list item, a display holding its atom, or the byline of a
+// its level, a list item, a task with its box, a display holding its atom, or the byline of a
 // callout's start, its author and its date, or a code block, its language
 // over its code, or a row of a table. The id on the element is what the
 // selection resolves to. A bare block is a plain span.
@@ -594,6 +616,7 @@ module Block = {
     ~bare=false,
     ~aligns: array<Doc.align>=[],
     ~linkHint: option<string>=?,
+    ~onTick: option<Doc.id => unit>=?,
   ) => {
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
@@ -665,6 +688,11 @@ module Block = {
     | Heading(2) => <h2 id> {inner} </h2>
     | Heading(_) => <h3 id> {inner} </h3>
     | Item => <li id> {inner} </li>
+    | Task(done) =>
+      <li id className={done ? "task task--done" : "task"}>
+        <TaskBox done onTick=?{onTick->Option.map(tick => () => tick(block.id))} />
+        {inner}
+      </li>
     // A display block holds a drawing, which may hold a list or a callout:
     // a paragraph cannot.
     | Display => <div id className="display"> {inner} </div>
@@ -702,13 +730,14 @@ let overAtom = (doc: Doc.t) =>
   | _ => false
   }
 
-// The blocks in order, consecutive items gathered into one list, and a
-// header gathered with its rows.
+// The blocks in order, consecutive items and tasks gathered into one list,
+// and a header gathered with its rows.
 let grouped = (blocks: array<Doc.block>): array<array<Doc.block>> => {
   let out: array<array<Doc.block>> = []
   blocks->Array.forEach(block => {
     switch (block.form, out->Array.get(out->Array.length - 1)) {
-    | (Item, Some(group)) if (group->Array.getUnsafe(0)).form == Item => group->Array.push(block)
+    | (form, Some(group)) if Doc.isListed(form) && Doc.isListed((group->Array.getUnsafe(0)).form) =>
+      group->Array.push(block)
     | (Row, Some(group)) if Doc.isTable(group->Array.getUnsafe(0)) => group->Array.push(block)
     | _ => out->Array.push([block])
     }
@@ -1772,7 +1801,7 @@ let make = (
             grouped(blocks)
             ->Array.map(group => {
               let head = group->Array.getUnsafe(0)
-              let list = head.form == Item
+              let list = Doc.isListed(head.form)
               let aligns = switch head.form {
               | Table({aligns}) => aligns
               | _ => []
@@ -1794,6 +1823,7 @@ let make = (
                         prefix
                         aligns
                         linkHint=?{editable ? Some(Browser.linkHint()) : None}
+                        onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
                       />
                       {lacking(Some(block.id), ~list)}
                     </React.Fragment>,

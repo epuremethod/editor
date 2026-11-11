@@ -144,7 +144,8 @@ let typeAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
 }
 
 // The split falls on the space nearest before the caret, or after it, and
-// never inside the prefix. The second half of an item stays an item.
+// never inside the prefix. The second half of an item stays an item, and
+// the second half of a task is an open task.
 let splitAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
   let blocks = sim.row.blocks
   let index = blocks->Array.findIndex(((other, _)) => other == id)
@@ -165,7 +166,14 @@ let splitAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
       ~remove=1,
       ~insert=[
         (id, line->String.slice(~start=0, ~end=space)),
-        (fresh, form == Item ? "- " ++ rest : rest),
+        (
+          fresh,
+          switch form {
+          | Item => Form.lead(Item) ++ rest
+          | Task(_) => Form.lead(Task(false)) ++ rest
+          | _ => rest
+          },
+        ),
       ],
     )
     ({...sim.row, blocks: split}, `split block ${id} at the caret into block ${fresh}`)

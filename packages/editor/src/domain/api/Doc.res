@@ -30,9 +30,10 @@ type align = Natural | Left | Right | Center
 type table = {aligns: array<align>}
 
 // The form of a block: prose, a heading with its level, an item of a
-// list, a display, which holds one reference alone and draws it as a
-// block, the start of a callout, a code block, the header of a table, or a
-// row of a table. On the port the form is the line's prefix, `# `, `- `,
+// list, a task, which is an item with a box, done when true, a display,
+// which holds one reference alone and draws it as a block, the start of a
+// callout, a code block, the header of a table, or a row of a table. On
+// the port the form is the line's prefix, `# `, `- `, `- [ ] ` or `- [x] `,
 // `:: ` or `::: `, the fence around the code, or the bars of a row; in the
 // model it is not text, so offsets count from the first letter. The text of
 // a callout's start is its author, a newline, and its date. The text of a
@@ -42,6 +43,7 @@ type form =
   | Paragraph
   | Heading(int)
   | Item
+  | Task(bool)
   | Display
   | Callout(callout)
   | Code(code)
@@ -125,6 +127,13 @@ let isHeader = (block: block) =>
   }
 
 let isRow = (block: block) => block.form == Row
+
+// An item or a task: a block of a list.
+let isListed = (form: form) =>
+  switch form {
+  | Item | Task(_) => true
+  | _ => false
+  }
 
 // A header or a row. A row belongs to the nearest header above it.
 let isTable = (block: block) => isHeader(block) || isRow(block)

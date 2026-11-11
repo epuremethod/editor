@@ -580,11 +580,14 @@ let leadingBlank = (text: string, offset) => {
 // The forms of the two halves of a split. Prose splits into prose. A
 // heading follows its text: the half that holds it stays a heading, and an
 // empty half is prose. An item splits into two items, so a list goes on. A
-// display follows its atom, and the other half is prose.
+// task splits into two tasks, and the new one is open: the second half, or
+// the first when only it is empty. A display follows its atom, and the
+// other half is prose.
 let halves = (form: Doc.form, ~firstEmpty, ~secondEmpty): (Doc.form, Doc.form) =>
   switch form {
   | Paragraph => (Paragraph, Paragraph)
   | Item => (Item, Item)
+  | Task(_) => firstEmpty && !secondEmpty ? (Task(false), form) : (form, Task(false))
   | Heading(_) | Display => firstEmpty && !secondEmpty ? (Paragraph, form) : (form, Paragraph)
   | Callout(_) | Code(_) | Table(_) | Row => (form, Paragraph)
   }
@@ -849,9 +852,9 @@ let enterCell = (doc: Doc.t, index, ~cell: Table.cell, ~id: Doc.id) => {
 
 // Splits the block holding the caret. The first half keeps its id; the second
 // takes `id`, which the caller minted. The spaces at the seam go. Over a
-// range, the range goes first. Enter on an empty item leaves the list: the
-// item turns into prose and nothing splits. In a code block it makes a new
-// line. In a table it goes down a column, and a range there keeps its text.
+// range, the range goes first. Enter on an empty item or task leaves the
+// list: it turns into prose and nothing splits. In a code block it makes a
+// new line. In a table it goes down a column, and a range there keeps its text.
 let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
   | None => doc
@@ -869,7 +872,7 @@ let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
       newline(doc, index, ~offset, ~id)
     } else if Doc.isStart(here) {
       tab(doc, ~id)
-    } else if here.form == Item && content.text == "" {
+    } else if Doc.isListed(here.form) && content.text == "" {
       let blocks = doc.blocks->Array.copy
       blocks->Array.set(index, {...here, form: Paragraph})
       {...doc, blocks}
@@ -1489,7 +1492,7 @@ let loose = (content: Doc.text): Doc.block => {id: "", form: Paragraph, content}
 // code block, a table, a callout's start and a display stand alone.
 let joins = (form: Doc.form) =>
   switch form {
-  | Paragraph | Heading(_) | Item => true
+  | Paragraph | Heading(_) | Item | Task(_) => true
   | _ => false
   }
 
@@ -1746,6 +1749,18 @@ let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
     )
     {...doc, blocks}
   }
+
+// Ticks the task `id`: a done task opens, and an open one is done. Any
+// other block stays.
+let tick = (doc: Doc.t, ~id: Doc.id): Doc.t => {
+  ...doc,
+  blocks: doc.blocks->Array.map(block =>
+    switch block.form {
+    | Task(done) if block.id == id => {...block, form: Task(!done)}
+    | _ => block
+    }
+  ),
+}
 
 // Replaces the placement of an atom. No block and no text changes.
 let place = (doc: Doc.t, ~id: Doc.id, ~placement: dict<JSON.t>): Doc.t =>

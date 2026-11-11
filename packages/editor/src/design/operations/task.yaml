@@ -1,0 +1,123 @@
+feature: Task
+background:
+  given: an editor
+examples:
+  - scenario: two brackets and a space at the start of a paragraph make an open task
+    before: |
+      []|
+    when: 'input([] |)'
+    after: |
+      - [ ] |
+
+  - scenario: a box with a space in it and a space make an open task
+    before: |
+      [ ]|
+    when: 'input([ ] |)'
+    after: |
+      - [ ] |
+
+  - scenario: a ticked box and a space make a done task
+    before: |
+      [x]|
+    when: 'input([x] |)'
+    after: |
+      - [x] |
+
+  - scenario: two brackets and a space at the start of an item make it a task
+    before: |
+      - []|
+    when: 'input([] |)'
+    after: |
+      - [ ] |
+
+  - scenario: a task keeps the text after the caret
+    before: |
+      []|Prove that [0, 1] is compact.
+    when: 'input([] |Prove that [0, 1] is compact.)'
+    after: |
+      - [ ] |Prove that [0, 1] is compact.
+
+  - scenario: backspace right after a task is made gives back what was typed
+    before: |
+      []|
+    when: ['input([] |)', backspace]
+    after: |
+      [] |
+
+  - scenario: two brackets in the middle of a paragraph stay text
+    before: |
+      An open cover []|
+    when: 'input(An open cover [] |)'
+    after: |
+      An open cover [] |
+
+  - scenario: two brackets and a space in a block editor stay text
+    block: true
+    before: |
+      []|
+    when: 'input([] |)'
+    after: |
+      [] |
+
+  - scenario: two brackets and enter make an open task
+    before: |
+      []|
+    when: enter
+    after: |
+      - [ ] |
+
+  - scenario: a ticked box and enter make a done task
+    before: |
+      [x]|
+    when: enter
+    after: |
+      - [x] |
+
+  - scenario: enter at the end of a task opens a new open task
+    before: |
+      - [ ] Prove that [0, 1] is compact.|
+    when: enter
+    after: |
+      - [ ] Prove that [0, 1] is compact.
+      - [ ] |
+
+  - scenario: enter at the end of a done task opens a new open task
+    before: |
+      - [x] Prove that [0, 1] is compact.|
+    when: enter
+    after: |
+      - [x] Prove that [0, 1] is compact.
+      - [ ] |
+
+  - scenario: enter in the middle of a task splits it into two tasks, the second one open
+    before: |
+      - [x] Prove that [0, 1] is compact.| Then prove that the circle is.
+    when: enter
+    after: |
+      - [x] Prove that [0, 1] is compact.
+      - [ ] |Then prove that the circle is.
+
+  - scenario: enter at the start of a task opens an open task above it
+    before: |
+      - [x] |Prove that [0, 1] is compact.
+    when: enter
+    after: |
+      - [ ] 
+      - [x] |Prove that [0, 1] is compact.
+
+  - scenario: enter on an empty task leaves the list
+    before: |
+      - [ ] Prove that [0, 1] is compact.
+      - [ ] |
+    when: enter
+    after: |
+      - [ ] Prove that [0, 1] is compact.
+      |
+
+  - scenario: two brackets and enter in the middle of a paragraph split it
+    before: |
+      An open cover []|
+    when: enter
+    after: |
+      An open cover []
+      |

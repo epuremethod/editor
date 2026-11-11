@@ -35,10 +35,11 @@ A **block** is one element of the first field: an id and a content. It is the
 smallest thing the editor renders, and the thing the Operations page draws one
 line for. A block has a form. A **paragraph** holds prose. A **heading** holds
 a title at one of three levels. An **item** is one line of a list. A
-**display** holds one reference alone and draws it as a block: a formula on
+**task** is an item with a box, open or done. A **display** holds one reference alone and draws it as a block: a formula on
 its own line, a video, a quiz. Paragraph is the everyday word for the common
-block. The model says block. The form is the line's prefix on the port, `# `
-or `- `, and is not text in the model: offsets count from the first letter.
+block. The model says block. The form is the line's prefix on the port, `# `,
+`- `, `- [ ] ` or `- [x] `, and is not text in the model: offsets count from
+the first letter.
 
 The content of a block is **runs**: plain text and a list of **marks**. A
 mark is a kind, such as bold, italic, code or link, over a span of the plain
@@ -464,7 +465,8 @@ selection and a paste try none. The first shortcut that answers wins, and
 one fires per input.
 
 `# `, `## ` and `### ` at the start of a paragraph make a heading, and `- `
-or `* ` an item. A closing `**` or `__` makes bold, `*` or `_` italic, and
+or `* ` an item. `[] `, `[ ] ` or `[x] ` at the start of a paragraph or an
+item make a task. A closing `**` or `__` makes bold, `*` or `_` italic, and
 a backtick code, when the two runs flank as the reader's do: the shortcut
 and the reader share one test, so what typing makes, reading keeps. A dead
 key arrives with the key that ended it, so one character may follow the
@@ -741,8 +743,8 @@ the inline markdown reader, which follows CommonMark and never fails on a
 line, and the writer, which escapes only what would pair and fences a
 code span as CommonMark does, one backtick longer than the longest run of
 backticks inside it, the notation, every edit on the
-Operations page, and the port with its two crossings. Blocks have four
-forms, prose, heading, item and display, and a section holds its atoms
+Operations page, and the port with its two crossings. Blocks have five
+forms, prose, heading, item, task and display, and a section holds its atoms
 beside its blocks, each named by a reference. An atom carries a placement,
 a JSON object the view owns and the core never reads; `embed` adds an atom
 in a display block, and `place` replaces its placement. The core holds the current
@@ -850,7 +852,7 @@ format, and keeps a conflict as three rows on the device.
 | Across blocks: selection, delete, typed text | done; block-selection mode planned |
 | Copy and paste | done: markdown both ways; reading `text/html` to come |
 | Undo | done: 200 steps for each section, through the merge |
-| Block forms: headings and items | done |
+| Block forms: headings, items and tasks | done; a click on the box ticks a task |
 | Callouts: a start and its blocks, edited in place | done; undo across one waits for undo |
 | Code blocks: the language and the code, edited in place | done; highlighting left to the host |
 | Tables: a header and its rows, edited in place | done in the core and in Chrome; a file's table still reads as an atom until minidoc hands it over |

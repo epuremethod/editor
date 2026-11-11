@@ -60,6 +60,29 @@ let heading = first(
 
 let item = first([prefix(~marker="- ", ~form=Item), prefix(~marker="* ", ~form=Item)])
 
+// The boxes that make a task, and whether each makes it done.
+let boxes = [("[]", false), ("[ ]", false), ("[x]", true)]
+
+// A box and a space, the whole text before the caret in a paragraph or an
+// item, make it a task, open or done. Enter after the box, at the end of
+// the block, makes it too.
+let task: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | _ if Doc.isBlock(typed.doc) => None
+  | Some({form: Paragraph | Item, content}) =>
+    let before = content.text->String.slice(~start=0, ~end=typed.caret)
+    let enter = typed.inserted == newline
+    boxes
+    ->Array.find(((box, _)) =>
+      enter ? before == box && typed.caret == content.text->String.length : before == box ++ " "
+    )
+    ->Option.map(((_, done)) => {
+      let content = Runs.splice(content, ~from=0, ~to=typed.caret, ~inserted=none)
+      Edit.form(placed(typed, content, ~caret=0, ~pending=[]), ~form=Task(done))
+    })
+  | _ => None
+  }
+
 // A closing run of `char` that ends the insertion and an opening run
 // before it, both of `size` and both flanking as the reader's runs do, turn
 // the span between into `kind`. The nearest run that can open decides: of
@@ -282,7 +305,7 @@ let bar: t = typed =>
   | _ => None
   }
 
-let markdown = [heading, item, fence, table, bar, bold, italic, code]
+let markdown = [heading, item, task, fence, table, bar, bold, italic, code]
 
 // A block editor's own: a block editor takes no form.
 let block = [bold, italic, code]
