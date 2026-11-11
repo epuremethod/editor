@@ -128,6 +128,7 @@ given("a blank pad", ({step}) => {
     )
   )
   step("the view has scrolled more than {number}", least => expect(pad.view.y).toBeGreaterThan(least))
+  step("the view's top is above {number}", top => expect(pad.view.y).toBeLessThan(top))
   step("the view has not moved since the touch", () => expect(pad.view).toEqual(touched.contents))
   step("the view shows ({number},{number}) at zoom {number}", (x, y, zoom) =>
     expect((pad.view.x, pad.view.y, pad.view.zoom)).toEqual((x, y, zoom))

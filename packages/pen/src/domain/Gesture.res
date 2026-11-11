@@ -60,7 +60,7 @@ type action =
   | Grabs(spot, bool)
   | Drags(spot)
   | Drops(spot)
-  /** The view the fingers ask for, not yet kept to the top left corner. */
+  /** The view the fingers ask for. */
   | Views(view)
   /** The pen was held still: the stroke of that contact goes away. */
   | Discards

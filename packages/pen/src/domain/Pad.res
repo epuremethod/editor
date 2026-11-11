@@ -106,9 +106,6 @@ let slowest = 0.02
 /** A glide loses speed by a factor of e in this many ms, as iOS does. */
 let friction = 325.
 
-/** The view never goes past the top left corner. */
-let kept = (view: Gesture.view): Gesture.view => {...view, x: Math.max(0., view.x), y: Math.max(0., view.y)}
-
 let origin: Gesture.view = {x: 0., y: 0., zoom: 1.}
 
 /** The defaults, with what was saved over them: an older pad may lack a
@@ -709,7 +706,7 @@ let make = (
           }
         }
       }
-    | Drags(delta) if pad.hand == Scrolling => pad.view = kept({...pad.view, y: pad.view.y -. delta.y})
+    | Drags(delta) if pad.hand == Scrolling => pad.view = {...pad.view, y: pad.view.y -. delta.y}
     | Drags(delta) if pad.hand == Circling =>
       switch pad.scrub->Array.at(-1) {
       | Some(last) => {
@@ -724,18 +721,7 @@ let make = (
       | None => ()
       }
     | Drags(_) if pad.hand == Lifted => ()
-    | Drags(delta) => {
-        // The selection stops at the top left corner: nothing goes where the
-        // view cannot go.
-        let box =
-          pad.strokes
-          ->Array.filter(stroke => pad.selection->Array.includes(stroke.id))
-          ->Array.flatMap(stroke => stroke.raw)
-          ->Ink.bounds
-        let x = Math.max(pad.moved.x +. delta.x, -.box.left)
-        let y = Math.max(pad.moved.y +. delta.y, -.box.top)
-        pad.moved = {x, y}
-      }
+    | Drags(delta) => pad.moved = {x: pad.moved.x +. delta.x, y: pad.moved.y +. delta.y}
     | Drops(speed) if pad.hand == Scrolling => {
         pad.hand = Lifted
         if Math.abs(speed.y) > fastest {
@@ -776,7 +762,7 @@ let make = (
           remembers(pad, before)
         }
       }
-    | Views(view) => pad.view = kept(view)
+    | Views(view) => pad.view = view
     | Rings(at) => pad.menu = Some(Rings.opens(at, context(pad)))
     | Navigates(at, t) =>
       pad.menu->Option.forEach(menu => {
@@ -833,10 +819,9 @@ let make = (
     glides: derived(pad =>
       ms =>
         pad.glide->Option.forEach(speed => {
-          let view = kept({...pad.view, y: pad.view.y +. speed *. ms})
+          let view = {...pad.view, y: pad.view.y +. speed *. ms}
           let slower = speed *. Math.exp(-.ms /. friction)
-          pad.glide =
-            view.y == pad.view.y || Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
+          pad.glide = Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
           pad.view = view
         })
     ),

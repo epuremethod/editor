@@ -1,7 +1,7 @@
 Feature: Gestures
 
-  The pad is an infinite surface to the right and down. It starts at the
-  top left corner, (0,0), and the view never goes past it. The view is the
+  The pad is an infinite surface in every direction. It starts at (0,0),
+  and the view and the ink go anywhere, to the left and above too. The view is the
   point of the pad at the top left of the screen, with a zoom. The pen
   writes. One finger circles strokes to select them, moves an ink group, or
   scrolls. A tap selects nothing. Two
@@ -59,10 +59,10 @@ Feature: Gestures
     When two fingers move together by (-50,-20)
     Then the view shows (150,120) at zoom 1
 
-  Scenario: The view stops at the top left corner
+  Scenario: The view goes past (0,0)
     Given the view is at (40,30) with zoom 1
     When two fingers move together by (100,100)
-    Then the view shows (0,0) at zoom 1
+    Then the view shows (-60,-70) at zoom 1
 
   Scenario: Two fingers zoom around their middle
     When two fingers spread from 100 apart to 200 apart around (0,0)
@@ -73,10 +73,10 @@ Feature: Gestures
     When two fingers spread from 100 apart to 200 apart around (200,200)
     Then the view shows (200,200) at zoom 2
 
-  Scenario: Zooming out stops at the top left corner
+  Scenario: Zooming out keeps the point under the fingers, past (0,0)
     Given the view is at (10,10) with zoom 2
     When two fingers pinch from 200 apart to 100 apart around (300,300)
-    Then the view shows (0,0) at zoom 1
+    Then the view shows (-140,-140) at zoom 1
 
   Scenario: The pen writes in pad units under a zoom
     Given the view is at (100,50) with zoom 2
@@ -143,9 +143,9 @@ Feature: Gestures
     When one finger drags from (150,100) to (150,150)
     Then the stroke "a" goes through "100,150 200,150"
 
-  Scenario: A dragged stroke stops at the top left corner
+  Scenario: A dragged stroke goes past (0,0)
     When one finger drags from (150,100) to (0,0)
-    Then the stroke "a" goes through "0,0 100,0"
+    Then the stroke "a" goes through "-50,0 50,0"
 
   Scenario: A tap clears the selection, even on a stroke
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
@@ -172,10 +172,10 @@ Feature: Gestures
     When one finger drags from (300,400) to (300,300)
     Then nothing is selected
 
-  Scenario: A scroll stops at the top left corner
+  Scenario: A scroll goes past (0,0)
     Given the view is at (0,50) with zoom 1
     When one finger drags from (300,300) to (300,400)
-    Then the view shows (0,0) at zoom 1
+    Then the view shows (0,-50) at zoom 1
 
   Scenario: A scroll under a zoom moves in pad units
     Given the view is at (0,0) with zoom 2
@@ -222,11 +222,11 @@ Feature: Gestures
     And the glide ends
     Then the view shows (0,100) at zoom 1
 
-  Scenario: A glide stops at the top left corner
+  Scenario: A glide goes past (0,0)
     Given the view is at (0,50) with zoom 1
     When one finger flicks from (300,300) to (300,400) in 100 ms
     And the glide ends
-    Then the view shows (0,0) at zoom 1
+    Then the view's top is above -50
 
   Scenario: A touch stops the glide
     Given one finger flicked from (300,400) to (300,300) in 100 ms
