@@ -76,6 +76,7 @@ Hello world
   author, `"An|na"`, or in the date, and an empty field with the caret
   shows as `"|"` for the author and a lone `|` for the date. A card draws
   a callout as a frame over the rows of its start and its blocks.
+- A line that starts with `- [ ] ` or `- [x] ` is a task, open or done.
 - A line that starts with three backticks or three tildes, or more, opens
   a code block: ```` ```python ````. The word after the fence is the
   language. The lines after it are the code, one line of the notation for
@@ -179,15 +180,42 @@ In a table they move a row among the rows.
 
 {{moveOps}}
 
-## Paste
+## Undo
 
-One pasted block goes into the text at the caret. Several split the block:
-the first pasted block joins the text before the caret, the last joins the
-text after, both the way a join does, and the rest sit between as new
-blocks. The caret lands at the end of what was pasted. Over a selection, the
-selection goes first.
+Cmd-Z undoes the last step, and Cmd-Shift-Z redoes it. The text, the atoms
+and the caret come back as they were before the step. A step is one act:
+enter, a paste, a mark, a move, a cut. Typing in one block is one step for
+each word: a space, a punctuation mark or a move of the caret ends the word.
+A move of the caret alone is no step. A new step leaves nothing to redo. The
+history keeps 200 steps for each section, for the session. Undo applies the
+step backwards to the document as it is now, so an edit that landed from
+another client since then stays.
+
+{{undoOps}}
+
+## Copy and paste
+
+Copy writes the selection as markdown, the way the file is written: marks,
+list markers, headings, fences, GitHub tables and callouts. A selection
+inside one block writes its runs alone. Cut writes the selection, then
+removes it, as one step.
+
+Paste reads markdown the way the file is read. Each pasted block keeps its
+form, and a single line break parts two paragraphs. One pasted block goes
+into the text at the caret. Several split the block: the first pasted block
+joins the text before the caret, the last joins the text after, both the
+way a join does, and the rest sit between as new blocks. When no text stands
+before the caret, the first pasted block brings its form. A code block, a
+table and a display join nothing. The caret lands at the end of what was
+pasted. Over a selection, the selection goes first. Into a code block a
+paste is text, and into a cell its lines join with a space.
+
+`paste(…)` pastes blocks given in the notation, `pasteText(…)` pastes the
+markdown the browser hands over, and `paste` alone pastes what `copy` left.
 
 {{pasteOps}}
+
+{{clipboardOps}}
 
 ## Heading
 
@@ -207,6 +235,26 @@ An item splits into two items, so a list goes on. Enter on an empty item
 leaves the list, and backspace at the start of an item turns it into prose.
 
 {{itemOps}}
+
+## Task
+
+A task is something to do, such as a proof the course asks for. It is an
+item with a box, open or done. On the port it is a GitHub task: `- [ ] text`
+or `- [x] text`.
+
+Two brackets and a space at the start of a paragraph or of an item make an
+open task: `[] ` or `[ ] `. A ticked box, `[x] `, makes a done task. The text
+after the caret stays in the task. Enter after the box makes the task too.
+Backspace right after gives back what was typed. In the middle of a
+paragraph, and in a block editor, the brackets stay text.
+
+Enter splits a task, as it splits an item, and the new task is always open:
+at the end, it opens an open task under it; in the middle, the second half
+is open; at the start, an open task opens above. Enter on an empty task
+leaves the list. The cards of this group wait for the task form: they fail until
+it is built.
+
+{{taskOps}}
 
 ## Reference
 
@@ -315,13 +363,20 @@ delete and a paste cross a callout's edge as they cross any block's. On
 the port a start is its line, and each block in the callout is its row
 behind `> `.
 
-`::: ` and one of the host's kinds, then a space, make a callout at once,
-with the caret in its author. Tab goes to the date and then into the
+`::: ` and one of the host's kinds, then a space or Enter, make a callout at
+once, with the caret in its author. Tab goes to the date and then into the
 callout, and Shift-Tab goes back. An empty author or date writes nothing.
 At a callout's edges, Enter on its empty last block leaves it, Backspace
 at the start of its first block goes back to the date, and a block moved
 up or down enters or leaves it one step at a time. A callout never holds
 a callout. In the editor a click on the kind's label chooses another kind.
+
+Three colons start every special block, not only a callout. A host declares
+its own keys, each with its format, such as `tikz` for a figure. `::: tikz`
+and a space make the host's block at once, with `::: tikz` as its first
+line. `::: tikz Compactness` and Enter keep the rest, here a title. The
+block is a display of the host's format, and the host's pane opens on its
+source. A word that is neither a kind nor a key stays text.
 
 {{calloutOps}}
 
@@ -334,7 +389,8 @@ lines. On the port the block is its fence, which keeps its character and
 its length. In a callout each line of the fence is behind `> `.
 
 Three backticks, a language, then Enter make a code block, with the caret
-in its code. Enter in the code makes a new line with the spaces of the line
+in its code. A fence is always code, even when its language is a key the
+host declares: a host's block starts with three colons. Enter in the code makes a new line with the spaces of the line
 before. Enter on an empty last line leaves the block, and Cmd-Enter leaves
 it from any line. Shift-Enter makes a new line and never leaves the block. Tab writes two spaces, and Shift-Tab removes up to two at
 the start of the line. The language is a field: Tab and Enter in it go to
@@ -377,7 +433,9 @@ the file. The cards of this group come from
 A card shows the file beside the blocks the editor holds. A block is its row on
 the port, drawn as the editor draws it. Lines that the reader does not know are
 one opaque atom, with their exact source. A file with no edit writes back the
-same bytes.
+same bytes. A host declares its callout kinds and its own `:::` keys: a `:::`
+block of a declared key is one atom of the host's format, a `:::` block of
+another key stays whole as markdown, and a fence is always code.
 
 A card with an edit shows the file beside the file written after the edit. The
 written lines that the first file does not hold have a color.

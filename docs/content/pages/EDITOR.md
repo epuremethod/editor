@@ -423,13 +423,29 @@ into a selection of whole blocks, is planned and not built.
 
 ## Copy and paste
 
-Paste reads `text/plain` as markdown, one block per line, and parses it into
-blocks and runs. A paste that yields one block inserts text and marks at the
-caret. A paste that yields several blocks splits the current block: the first
-pasted block joins the text before the caret, the last joins the text after,
-both the way a join does, and the rest sit between as new blocks. Reading
-`text/html` first, and copy, which will write the selection as markdown in
-`text/plain` and as rendered marks in `text/html`, are still to come.
+Copy writes the selection as markdown in `text/plain`, with the writer of
+the port, and the page as drawn in `text/html`. `Clipboard.copy` cuts the
+selection into a small document and writes it with `Page.write`. A selection
+inside one block writes its runs alone, with no form. A selection over
+several blocks writes their forms: a heading's hashes, an item's dash, a
+code block's fence, a GitHub table, and a callout's start and close. A code
+block, a table or a callout's start that the selection reaches comes whole.
+A caret copies nothing. Cut is a copy, then the delete over the range, as
+one undo step.
+
+Paste reads `text/plain` with the reader of the port, `Clipboard.read`, so
+any markdown that the port reads, a paste reads too. Each line of prose is a
+paragraph of its own, as text from another app means it. `Edit.paste`
+takes whole blocks. One block of prose goes into the text at the caret.
+Several split the current block: the first pasted block joins the text
+before the caret, the last joins the text after, both the way a join does,
+and the rest sit between as new blocks. A pasted block keeps its form. The
+first takes the form of the block it joins, unless no text stands before the
+caret and it brings a form of its own. A code block, a table and a display
+join nothing. A pasted atom takes a new id. Into a code block a paste is
+its text, and into a cell or a callout's start its lines join with a space.
+The view takes the host's callout kinds and its own `:::` blocks, `opaque`,
+for the reader. Reading `text/html` from other apps is still to come.
 
 A paste inside the same section is a change to one keyed array. A paste into
 another document must clone the rows its embeds name under the new section,
@@ -548,7 +564,14 @@ the callout, Enter in a field does the same, and Shift-Tab goes back. The
 view takes the host's kinds with their labels, draws a frame around a
 start and its blocks with the label as chrome no caret enters, and a click
 on the label chooses another kind. The rules at a callout's edges are the
-cards of the Callout group on the Operations page.
+cards of the Callout group on the Operations page. Enter after the kind makes
+the callout too.
+
+`Shortcut.colon(~blocks)` makes a host's block from `::: ` and one of its
+keys. A space after the key makes it at once, with `::: key` as its first
+line; Enter after the key and a rest, such as a title, keeps the rest. The
+block is a display of the host's format, whose source closes with `:::`, and
+the view opens the host's pane on it. A fence and Enter always make code.
 
 ## Code blocks
 
@@ -633,11 +656,21 @@ are the cards of the Table group on the Operations page.
 
 ## Undo
 
-Undo is not built yet. It will be an editor stack of model edits, one per
-session, because browser undo breaks across re-renders and across rows. Each
-step will store the inverse edit and the selection before it, so undo
-restores both the text and the caret. Today the browser's undo is prevented
-and does nothing.
+Undo is the editor's own, because browser undo breaks across re-renders and
+across rows. `History` holds the person's steps for each section, 200 at
+most, for the session. A step is the document before an act and after it,
+so undo gives back the text and the caret. Typing in one block joins one
+step until a space or a punctuation mark ends the word, or the caret moves.
+An act that changes no block, atom or use records nothing. A new step
+clears what redo holds.
+
+`Typed` holds the history beside the row and the document. `Typed.undo`
+goes back through the port's merge: the document after the step is the
+base, the displayed section the local, and the document before it the
+remote. So an edit that landed from another client after the step stays.
+Cmd+Z undoes and Cmd+Shift+Z redoes, and so do the browser's own undo and
+redo inputs. The rules are the cards of the Undo group on the Operations
+page.
 
 ## Testing
 
@@ -815,8 +848,8 @@ format, and keeps a conflict as three rows on the device.
 | Block list: split, join, move, delete across, paste | done |
 | One section in React: input, rebuild, selection | done in Chrome |
 | Across blocks: selection, delete, typed text | done; block-selection mode planned |
-| Copy and paste | paste from plain text; copy and HTML to come |
-| Undo | not started |
+| Copy and paste | done: markdown both ways; reading `text/html` to come |
+| Undo | done: 200 steps for each section, through the merge |
 | Block forms: headings and items | done |
 | Callouts: a start and its blocks, edited in place | done; undo across one waits for undo |
 | Code blocks: the language and the code, edited in place | done; highlighting left to the host |

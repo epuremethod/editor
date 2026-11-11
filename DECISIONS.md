@@ -979,17 +979,11 @@ dismiss it, for a gesture that people already know from other editors.
 Costs a link's title, which the hint takes while the person may edit. A
 command click always opens a new tab, even for a page of the same site.
 
-## 2026-11-11 — Enter makes a callout or a host's block, and an added atom opens its pane
+## 2026-11-11 — Enter makes a callout, and an added atom opens its pane
 
 `::: note` and Enter, at the end of a paragraph, makes the callout, as
-`::: note ` and a space does. People end a line with Enter, as they do
-after a fence. A kind the host does not know still splits the paragraph.
-
-`Shortcut.fenced(~format)` lets a host own a fence: three backticks, a
-language and Enter ask `format`, which receives the line as a page's
-`opaque` does. When it answers a format, the paragraph becomes a display
-block of that format, whose source is the fence, empty and closed. When it
-answers nothing, the next shortcut makes a code block.
+`::: note ` and a space does. People end a line with Enter. A kind the host
+does not know still splits the paragraph.
 
 An atom the person adds, by a shortcut or from the host's menu, shows its
 pane when its rule has one, so the source the person must now write is in
@@ -998,3 +992,58 @@ Refused: a flag on the shortcut that opens the pane, which a menu's embed
 would need again.
 
 Costs: a formula from `$$ ` has no pane and still opens nothing.
+
+## 2026-11-11 — A host declares its `:::` keys, and a fence is always code
+
+`Page.read(text, ~kinds, ~blocks)` replaces `~opaque`. A host declares its
+callout kinds and its own `:::` blocks, each key with its format. `::: key`
+of a declared key is one block of the host's format, and Shortcut.colon makes
+one from `::: key` and a space, or `::: key rest` and Enter. A fence is
+always code, whatever its language. A person starts every special block the
+same way, with three colons, and keeps fences for code, as they type them
+everywhere else. This replaces `Shortcut.fenced` and `~opaque`, which let a
+host own a fence.
+
+Refused: a host's fence, `` ```states ``. A reader takes it for code, and a
+person had two ways to start a block. Refused: a `:::` key that the core
+guesses, any word that is not a callout. A host then could not tell a typo
+from its block.
+
+Costs: a page that drew a fence must be rewritten to `:::`. A `:::` block of
+a key the host does not declare stays whole as markdown, and opens nothing.
+
+## 2026-11-11 — Undo keeps documents, and goes back through the port's merge
+
+A step of the history is the document before an act and after it, and
+undo merges "after to before" into the document as it is now, with the
+merge the port supplies. So an edit that landed from another client after
+the step stays.
+
+Refused: the browser's undo, which breaks across re-renders and rows, and
+a stack of inverse edits, which would need an inverse for every edit and
+would undo a landed edit with them.
+
+Costs two documents of the section for each step, 200 steps at most, for
+the session.
+
+## 2026-11-11 — The clipboard holds markdown, written and read by the port
+
+Copy writes the selection with `Page.write`, and paste reads with
+`Page.read`, where each line of prose is a paragraph. A copy between two
+editors and a copy into another app are the same markdown.
+
+Refused for now: a private clipboard type with the exact blocks and atoms.
+It was proposed and not chosen.
+
+Costs what markdown cannot say: an inline reference pastes as its text,
+and a host's block outside its `:::` keys pastes as markdown kept whole.
+
+## 2026-11-11 — Undo calls the merge only when a row landed
+
+When the section still shows the document after the step, undo gives back
+the document before it, and calls no merge. A host with no row to land,
+such as minidoc's pages, keeps the local in its merge, and undo did nothing
+there but move the caret.
+
+Refused: asking each host for a merge that undo can use. A host's merge is
+for rows from other clients, and a host may have none.

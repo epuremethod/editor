@@ -567,21 +567,48 @@ examples:
           Every open cover has a finite subcover.
           ::::
 
-  - scenario: a fence that a host names is a block of that host
+  - scenario: a fence is code, even when its language is a key the host declares
     own: [schema]
     file: |
       ```schema
       Section compactness
       ```
     blocks:
+      - |-
+        ```schema
+        Section compactness
+        ```
+
+  - scenario: a colon block whose key the host declares is a block of that host, with its rest
+    own: [schema]
+    file: |
+      ::: schema Compactness
+      Section compactness
+      :::
+    blocks:
       - ":: {{a1}}"
     atoms:
       a1:
         format: schema
         value: |-
-          ```schema
+          ::: schema Compactness
           Section compactness
-          ```
+          :::
+
+  - scenario: a colon block whose key is neither a callout nor the host's is kept as it is written
+    file: |
+      ::: exercise
+      Prove that [0, 1] is compact.
+      :::
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          ::: exercise
+          Prove that [0, 1] is compact.
+          :::
 
   - scenario: a colon block that a host names is a block of that host
     own: [plan]
@@ -602,22 +629,22 @@ examples:
   - scenario: a callout that holds a block of a host is one opaque block
     own: [schema]
     file: |
-      ::: note
-      ```schema
+      :::: note
+      ::: schema
       Section compactness
-      ```
       :::
+      ::::
     blocks:
       - ":: {{a1}}"
     atoms:
       a1:
         format: markdown
         value: |-
-          ::: note
-          ```schema
+          :::: note
+          ::: schema
           Section compactness
-          ```
           :::
+          ::::
 
   - scenario: double braces in a file stay text
     file: |

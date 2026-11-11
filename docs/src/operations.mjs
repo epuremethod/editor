@@ -145,6 +145,36 @@ function lead(block) {
 
 const isStart = block => block.form?.TAG === "Callout"
 
+// A task, drawn as a box, open or ticked. Until the notation reads tasks, a
+// task is an item whose text starts with its box, `[ ] ` or `[x] `, and the
+// box is cut from the text it draws.
+const boxed = /^\[( |x)\] /
+function task(block) {
+  if (block.form !== "Item") return undefined
+  const found = boxed.exec(block.content.text)
+  return found ? {done: found[1] === "x", skip: found[0].length} : undefined
+}
+
+// A task's row: its box, then its text after the box, with the caret and the
+// range moved with it.
+function taskRow(doc, block, atoms, uses, {done, skip}) {
+  const {caret, pending, range} = within(doc, block)
+  const shift = at => Math.max(at - skip, 0)
+  const content = {
+    text: block.content.text.slice(skip),
+    marks: block.content.marks
+      .filter(mark => mark.stop > skip)
+      .map(mark => ({...mark, start: shift(mark.start), stop: shift(mark.stop)})),
+  }
+  const held = {
+    caret: caret === undefined ? undefined : shift(caret),
+    pending,
+    range: range && [shift(range[0]), shift(range[1])],
+  }
+  const box = `<span class="tree__box${done ? " tree__box--done" : ""}" role="img" aria-label="${done ? "done task" : "open task"}"></span>`
+  return `${box}${painted(content, held, {atoms, uses, display: false}) || '<span class="tree__empty">—</span>'}`
+}
+
 // One field of a callout's start or a code block, the text from `from` to
 // `to`, with the caret or the part of a range it holds. An empty field
 // shows its name, faint.
@@ -269,7 +299,9 @@ function tree(doc, atoms, uses) {
           ? codeRow(doc, block)
           : isRow(block)
             ? cells(doc, block, atoms, uses)
-            : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
+            : task(block)
+              ? taskRow(doc, block, atoms, uses, task(block))
+              : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
       return `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${heading}${code}${frame(doc, index)}">${shown}</span></li>`
     })
     .join("")
@@ -338,6 +370,11 @@ const keys = {
   columnLeft: "⌃⌥←",
   deleteRow: "⌃⌥⌫",
   deleteColumn: "⌃⌥⇧⌫",
+  undo: "⌘Z",
+  redo: "⇧⌘Z",
+  copy: "⌘C",
+  cut: "⌘X",
+  pasteText: "⌘V",
 }
 
 function sign(name) {
@@ -366,7 +403,9 @@ function arguments_(when, atoms, uses, names) {
     const shown =
       argument === undefined
         ? ""
-        : `<span class="op__argument-text">${name === "input" ? line(argument) : name === "paste" ? lines(argument, atoms, uses) : escape(argument)}</span>`
+        : name === "pasteText"
+          ? fileLines(argument)
+          : `<span class="op__argument-text">${name === "input" ? line(argument) : name === "paste" ? lines(argument, atoms, uses) : escape(argument)}</span>`
     return `<div class="op__argument"><kbd class="op__act-name">${escape(name)}</kbd>${shown}</div>`
   })
   return `<div class="op__arguments">${shortcuts(names)}${rows.join("")}</div>`
@@ -419,8 +458,15 @@ function card(example, feature) {
     `<section class="op__side op__side--after"><p class="op__label">After</p>${tree(after, made.atoms, made.uses)}</section>`,
     "</div>",
     arguments_(example.when, atoms, uses, example.shortcuts),
+    example.copied === undefined ? "" : copiedRow(example.copied),
     "</figure>",
   ].join("")
+}
+
+// What `copy` or `cut` writes to the clipboard, as the lines of a file.
+function copiedRow(copied) {
+  const shown = copied === "" ? '<span class="tree__empty">nothing</span>' : fileLines(copied)
+  return `<div class="op__arguments"><div class="op__argument"><kbd class="op__act-name">copied</kbd>${shown}</div></div>`
 }
 
 // A file, one row for each line, so a blank line keeps its height. A carriage

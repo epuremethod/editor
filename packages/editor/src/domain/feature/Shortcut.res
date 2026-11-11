@@ -166,24 +166,34 @@ let callout = (~kinds: array<string>): t =>
     | _ => None
     }
 
-// Three backticks and a language the host owns, the whole text of a
-// paragraph, then Enter, make a display block of the host's format. Its
-// source is the fence, empty and closed, which the host's rule edits.
-// `format` receives the paragraph's text, as a page's `opaque` receives a
-// fence's opening line.
-let fenced = (~format: string => option<string>): t =>
+// Three colons and a key the host declares in `blocks`, the whole text of
+// a paragraph outside a callout, make a display block of the host's format.
+// A space after the key makes it at once, with `::: key` as its first line.
+// Enter after the key and its rest, such as a title, keeps the rest. The
+// block's source closes with `:::`, and the host's rule edits it.
+let colon = (~blocks: dict<string>): t =>
   typed =>
     switch Doc.block(typed.doc, typed.block) {
-    | _ if Doc.isBlock(typed.doc) || typed.inserted != newline => None
-    | Some({form: Paragraph, content})
-      if typed.caret == content.text->String.length && RegExp.test(/^```[^\s`]+$/, content.text) =>
-      format(content.text)->Option.map(format =>
+    | _ if Doc.isBlock(typed.doc) => None
+    | Some({form: Paragraph, content} as here)
+      if !Doc.isIn(here) && typed.caret == content.text->String.length =>
+      let enter = typed.inserted == newline
+      let line = enter ? content.text : content.text->String.trimEnd
+      let opened = enter
+        ? /^::: ([^\s:]+)(?: .*)?$/->RegExp.exec(line)
+        : /^::: ([^\s:]+)$/->RegExp.exec(line)
+      let spaced = enter || content.text == line ++ " "
+      opened
+      ->Option.filter(_ => spaced)
+      ->Option.flatMap(found => found->RegExp.Result.matches->Array.getUnsafe(0))
+      ->Option.flatMap(key => blocks->Dict.get(key))
+      ->Option.map(format =>
         Edit.embed(
           placed(typed, none, ~caret=0, ~pending=[]),
           ~atom=typed.mintAtom(),
           ~block=typed.mint(),
           ~format,
-          ~value=String(content.text ++ "\n```"),
+          ~value=String(line ++ "\n\n:::"),
           ~uses=[],
         )
       )

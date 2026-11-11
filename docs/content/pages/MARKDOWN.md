@@ -44,10 +44,12 @@ know stay whole, as the source of an atom. A quote, a numbered or nested list, a
 `####` title, HTML, a `$$` block and a link definition are such lines. Nothing
 in a file is lost or rewritten because the editor does not know it.
 
-A host names its own blocks with `~opaque`. The function receives the opening
-line of each fence and each `:::` block, and answers the format of a block that
-the host owns. minidoc names its drawings, its plan, and each `:::` word that is
-not one of its callouts. Its rule draws the markdown type too.
+A host declares two lists. `~kinds` are its callouts, which the editor draws in
+place. `~blocks` are its own `:::` blocks, each key with the format of the
+block: `::: states` is one block of that format, with its exact source. A `:::`
+block of another key stays whole, as markdown. A fence is always code. minidoc
+declares every block it draws, its drawings included, and its plan in a format
+of its own. Its rule draws the markdown type too.
 
 An atom's id is minted when the file is read. It never goes into the file. An
 id lives as long as the page stays open.

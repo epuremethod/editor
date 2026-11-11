@@ -235,8 +235,18 @@ let items = (lines, ~from, ~end) => {
   good.contents ? Some(out->Array.map(((start, end, text)) => (start, end, joined(text)))) : None
 }
 
-/** The blocks of the lines from `from` up to `to`. `opaque` names a host's own blocks. */
-let rec cut = (lines, ~from, ~to, ~opaque): array<found> => {
+/** The key of a `:::` line: the word after its colons. */
+let colonKey = line =>
+  /^\s*:{3,}\s*([^\s:]+)/
+  ->RegExp.exec(line)
+  ->Option.flatMap(found => found->RegExp.Result.matches->Array.getUnsafe(0))
+
+/**
+ The blocks of the lines from `from` up to `to`. A `:::` line whose key the
+ host declares in `blocks` is a block of the host's format, and one whose
+ key is one of its callout `kinds` is a callout. A fence is always code.
+*/
+let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~single=false): array<found> => {
   let out = []
   let push = (start, end, kind, text) => out->Array.push({start, end, kind, text, inside: false})
   let dark = (start, end) => push(start, trimmed(lines, ~start, ~end), Opaque(format), "")
@@ -257,10 +267,9 @@ let rec cut = (lines, ~from, ~to, ~opaque): array<found> => {
           go(to)
         | Some(end) =>
           let own = lines->Array.slice(~start=index, ~end=end + 1)->Array.map(clean)
-          switch (opaque(line), Code.read(own->Array.join("\n"))) {
-          | (Some(format), _) => push(index, end + 1, Opaque(format), "")
-          | (None, Some((form, _))) => push(index, end + 1, Text(form), "")
-          | (None, None) => dark(index, end + 1)
+          switch Code.read(own->Array.join("\n")) {
+          | Some((form, _)) => push(index, end + 1, Text(form), "")
+          | None => dark(index, end + 1)
           }
           go(end + 1)
         }
@@ -270,11 +279,14 @@ let rec cut = (lines, ~from, ~to, ~opaque): array<found> => {
           dark(index, to)
           go(to)
         | Some(end) =>
-          switch opaque(line) {
+          let key = colonKey(line)
+          switch key->Option.flatMap(key => blocks->Dict.get(key)) {
           | Some(format) => push(index, end + 1, Opaque(format), "")
           | None =>
-            switch callout(lines, ~start=index, ~end, ~opaque) {
-            | Some(blocks) => blocks->Array.forEach(block => out->Array.push(block))
+            switch key->Option.filter(key => kinds->Array.includes(key))->Option.flatMap(_ =>
+              callout(lines, ~start=index, ~end, ~kinds, ~blocks, ~single)
+            ) {
+            | Some(found) => found->Array.forEach(block => out->Array.push(block))
             | None => dark(index, end + 1)
             }
           }
@@ -327,7 +339,7 @@ let rec cut = (lines, ~from, ~to, ~opaque): array<found> => {
         }
         go(end)
       | Plain | Bar =>
-        switch paragraphEnd(lines, ~from=index, ~to) {
+        switch single ? Some(index + 1) : paragraphEnd(lines, ~from=index, ~to) {
         | Some(end) =>
           let text = lines->Array.slice(~start=index, ~end)->Array.map(clean)->Array.join(" ")
           push(index, end, Text(Paragraph), joined(text))
@@ -347,9 +359,9 @@ let rec cut = (lines, ~from, ~to, ~opaque): array<found> => {
   out
 }
 /** The start and the blocks of the callout at `start`, when the reader holds every block in it. */
-and callout = (lines, ~start, ~end, ~opaque) =>
+and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~single) =>
   Callout.read(at(lines, start))->Option.flatMap(_ => {
-    let blocks = cut(lines, ~from=start + 1, ~to=end, ~opaque)
+    let blocks = cut(lines, ~from=start + 1, ~to=end, ~kinds, ~blocks, ~single)
     let held = blocks->Array.every(block =>
       switch block.kind {
       | Text(_) => true
@@ -373,17 +385,24 @@ let marks = row =>
   row->String.split("\n")->Array.map(line => line == "" ? ">" : "> " ++ line)->Array.join("\n")
 
 /**
- A file's text, read into a section. `opaque` receives the opening line of
- each fence and each `:::` block, and answers the format of a block that the
- host owns.
+ A file's text, read into a section. `kinds` are the host's callouts, and
+ `blocks` its own `:::` blocks, by key, with their format. A `:::` block of
+ another key is kept as it is written. A fence is always code. With
+ `single`, each line of prose is a paragraph of its own, as text pasted from
+ another app means it.
 */
-let read = (text: string, ~opaque: string => option<string>): t => {
+let read = (
+  text: string,
+  ~kinds: array<string>,
+  ~blocks as owned: dict<string>,
+  ~single=false,
+): t => {
   let front = switch RegExp.exec(frontmatter, text) {
   | Some(found) => RegExp.Result.fullMatch(found)
   | None => ""
   }
   let lines = text->String.slice(~start=String.length(front))->String.split("\n")
-  let found = cut(lines, ~from=0, ~to=lines->Array.length, ~opaque)
+  let found = cut(lines, ~from=0, ~to=lines->Array.length, ~kinds, ~blocks=owned, ~single)
   let blocks = Dict.make()
   let atoms = []
   let rows = []

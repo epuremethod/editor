@@ -11,7 +11,7 @@ examples:
 
       :::
 
-  - scenario: three colons and a kind the host does not know stay text
+  - scenario: three colons and a word that is neither a kind nor a key of the host stay text
     before: |
       \::: risk|
     when: 'input(::: risk |)'
@@ -27,13 +27,39 @@ examples:
 
       :::
 
-  - scenario: three colons and a kind the host does not know, then enter, split the paragraph
+  - scenario: three colons and a word that is neither a kind nor a key of the host, then enter, split the paragraph
     before: |
       \::: risk|
     when: enter
     after: |
       \::: risk
       |
+
+  - scenario: three colons, a key the host declares and a space make the host's block
+    before: |
+      \::: tikz|
+    when: 'input(::: tikz |)'
+    after: |
+      :: {{e1}}|
+    atomsAfter:
+      e1: {format: figure, value: "::: tikz\n\n:::"}
+
+  - scenario: three colons, a key the host declares, a rest and enter make the host's block with its rest
+    before: |
+      \::: tikz Compactness|
+    when: enter
+    after: |
+      :: {{e1}}|
+    atomsAfter:
+      e1: {format: figure, value: "::: tikz Compactness\n\n:::"}
+
+  - scenario: backspace right after the host's block is made gives back what was typed
+    before: |
+      \::: tikz|
+    when: ['input(::: tikz |)', backspace]
+    after: |
+      \::: tikz |
+    atomsAfter: {}
 
   - scenario: backspace right after enter makes a callout gives back what was typed
     before: |

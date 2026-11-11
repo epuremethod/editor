@@ -8,7 +8,9 @@ open EpureVitest
 // `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
 // `place(f2, {"width": "50%"})`, `rowBelow`, `up`,
-// `input(For every ε| there is a δ.)`. The two
+// `input(For every ε| there is a δ.)`, `undo`, `redo`, `copy`, `cut`,
+// `paste` alone, which pastes what `copy` wrote, and `pasteText(...)`,
+// whose argument is markdown as the browser hands it over. The two
 // arrows, `->` and `<-`, are acts too. Several acts make a list. The
 // argument of `paste` is a document in the notation, one line per pasted
 // block. The argument of `input` is one block as the browser left it:
@@ -33,6 +35,7 @@ type example = {
   usesAfter?: dict<string>,
   shortcuts?: array<string>,
   block?: bool,
+  copied?: string,
 }
 
 let actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
@@ -161,8 +164,9 @@ let displayMath: Shortcut.t = typed =>
     )
   )
 
-// A client that draws a `tikz` fence as a figure of its own.
-let fenced = Shortcut.fenced(~format=line => line == "```tikz" ? Some("figure") : None)
+// A client that draws a `::: tikz` block as a figure of its own.
+let owned = Dict.fromArray([("tikz", "figure")])
+let colon = Shortcut.colon(~blocks=owned)
 
 // The shortcuts a scenario names, in order. `markdown` is the core's list.
 // The kinds of callout the harness's host knows.
@@ -170,7 +174,7 @@ let kinds = ["note", "proposed", "quote"]
 
 let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
   names
-  ->Option.getOr(["markdown", "callout"])
+  ->Option.getOr(["colon", "markdown", "callout"])
   ->Array.flatMap(name =>
     switch name {
     | "markdown" => Shortcut.markdown
@@ -183,7 +187,7 @@ let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
     | "fence" => [Shortcut.fence]
     | "section" => [section]
     | "displayMath" => [displayMath]
-    | "fenced" => [fenced]
+    | "colon" => [colon]
     | other => panic(`The shortcut ${other} is not known`)
     }
   )
@@ -268,9 +272,21 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("moveDown", None) => Edit.moveDown(doc)
   | ("paste", Some(source)) =>
     let {doc: pasted} = Notation.read(source, ~block=lone)
-    let blocks = pasted.blocks->Array.map(block => block.content)
-    let atomIds = mintAtoms(doc, Edit.adopted(doc, ~blocks)->Array.length)
-    Edit.paste(doc, ~blocks, ~ids=mintMany(doc, blocks->Array.length - 1), ~atomIds)
+    let blocks = pasted.blocks
+    let atomIds = mintAtoms(
+      doc,
+      Edit.adopted(doc, ~blocks=blocks->Array.map(block => block.content))->Array.length,
+    )
+    Edit.paste(doc, ~blocks, ~ids=mintMany(doc, blocks->Array.length + 1), ~atomIds)
+  | ("pasteText", Some(text)) =>
+    Clipboard.paste(
+      doc,
+      text,
+      ~kinds,
+      ~blocks=owned,
+      ~mint=count => mintMany(doc, count),
+      ~mintAtoms=count => mintAtoms(doc, count),
+    )
   | ("->", None) => Edit.right(doc, ~enters)
   | ("<-", None) => Edit.left(doc, ~enters)
   | ("escape", None) => Edit.leave(doc)
@@ -331,6 +347,38 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   }
 }
 
+// The acts that need more than the document: the history for undo and
+// redo, and what the last copy wrote for a paste.
+type session = {doc: Doc.t, history: History.t, copied: string}
+
+let run = (state: session, said: string, ~shortcuts, ~block) => {
+  let changed = doc => {
+    ...state,
+    doc,
+    history: History.record(state.history, ~before=state.doc, ~after=doc),
+  }
+  switch said->String.trim {
+  | "undo" =>
+    switch History.undo(state.history) {
+    | Some(({before}, history)) => {...state, doc: before, history}
+    | None => state
+    }
+  | "redo" =>
+    switch History.redo(state.history) {
+    | Some(({after}, history)) => {...state, doc: after, history}
+    | None => state
+    }
+  | "copy" => {...state, copied: Clipboard.copy(state.doc)->Option.getOr("")}
+  | "cut" =>
+    switch Clipboard.copy(state.doc) {
+    | Some(copied) => {...changed(Edit.deleteBackward(state.doc)), copied}
+    | None => state
+    }
+  | "paste" => changed(act(state.doc, `pasteText(${state.copied})`, ~shortcuts, ~block))
+  | _ => changed(act(state.doc, said, ~shortcuts, ~block))
+  }
+}
+
 let acts = (when_: JSON.t) =>
   switch when_ {
   | String(one) => [one]
@@ -355,9 +403,17 @@ given1("an editor", (_on, example: example) => {
   | (None, true) => Shortcut.block
   | (names, _) => shortcutsOf(names)
   }
-  let result =
-    acts(example.when_)->Array.reduce(start, (doc, said) => act(doc, said, ~shortcuts, ~block=lone))
+  let session =
+    acts(example.when_)->Array.reduce({doc: start, history: History.empty, copied: ""}, (
+      state,
+      said,
+    ) => run(state, said, ~shortcuts, ~block=lone))
+  let result = session.doc
   expect(Notation.write(result, ~labels)).toBe(Notation.write(after.doc, ~labels))
+  switch example.copied {
+  | Some(copied) => expect(session.copied).toBe(copied)
+  | None => ()
+  }
 
   // A reference writes back as its characters, and a block editor writes
   // no form, so the notation alone cannot tell its text from a reference,

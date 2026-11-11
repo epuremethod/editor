@@ -2,11 +2,12 @@
 // displayed document. The typed text is what the document holds that the
 // row does not. An act that keeps the block list changes the document
 // alone; one that changes it saves. A landed row goes through the host's
-// merge, and its answer is displayed.
+// merge, and its answer is displayed. The history holds the person's own
+// acts, for undo and redo.
 
-type t = {row: Section.t, doc: Doc.t}
+type t = {row: Section.t, doc: Doc.t, history: History.t}
 
-let make = (~row: Section.t, ~doc: Doc.t): t => {row, doc}
+let make = (~row: Section.t, ~doc: Doc.t): t => {row, doc, history: History.empty}
 
 let ids = (doc: Doc.t) => doc.blocks->Array.map(block => block.id)
 
@@ -22,7 +23,8 @@ let save = (state: t, storage: Section.storage): t => {
 // order is typing, anything else is saved at once.
 let act = (state: t, storage: Section.storage, edit: Doc.t => Doc.t): t => {
   let doc = edit(state.doc)
-  let next = {...state, doc}
+  let history = History.record(state.history, ~before=state.doc, ~after=doc)
+  let next = {...state, doc, history}
   ids(doc) == ids(state.doc) ? next : save(next, storage)
 }
 
@@ -93,5 +95,39 @@ let land = (state: t, storage: Section.storage, remote: Section.t): t => {
     }
   | None => None
   }
-  {row: remote, doc: {...doc, selection, editing}}
+  {row: remote, doc: {...doc, selection, editing}, history: History.close(state.history)}
 }
+
+// Goes back to `target` from `from`. When the section still shows `from`,
+// `target` comes back as it was. Otherwise a row landed since, and the
+// port's merge takes `from` as the base, the displayed section as the local,
+// and `target` as the remote, so the edit that landed stays. A host with no
+// row to land may keep the local in its merge. The caret goes where
+// `target` had it, when its block is still there.
+let travel = (state: t, storage: Section.storage, ~from: Doc.t, ~target: Doc.t, ~history) => {
+  let base = Storage.write(from, ~id=state.row.id)
+  let local = shown(state)
+  let doc =
+    local == base
+      ? target
+      : Storage.read(
+          storage.merge(~base, ~local, ~remote=Storage.write(target, ~id=state.row.id)),
+        )
+  let held = (point: Doc.point) => Doc.block(doc, point.block)->Option.isSome
+  let selection =
+    target.selection->Option.filter(({anchor, focus}) => held(anchor) && held(focus))
+  let next = {...state, doc: {...doc, selection}, history}
+  ids(next.doc) == ids(state.doc) ? next : save(next, storage)
+}
+
+let undo = (state: t, storage: Section.storage): t =>
+  switch History.undo(state.history) {
+  | Some(({before, after}, history)) => travel(state, storage, ~from=after, ~target=before, ~history)
+  | None => state
+  }
+
+let redo = (state: t, storage: Section.storage): t =>
+  switch History.redo(state.history) {
+  | Some(({before, after}, history)) => travel(state, storage, ~from=before, ~target=after, ~history)
+  | None => state
+  }

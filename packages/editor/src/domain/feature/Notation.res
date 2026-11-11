@@ -408,7 +408,11 @@ let write = (doc: Doc.t, ~labels=false): string => {
     | Table(_) | Row if !lone => written(doc, block)
     | _ =>
       let inline = Inline.write(block.content, ~points=points(doc, block), ~references=!lone)
-      lone ? inline : Form.write(block.form, inline)
+      // A bar at the start of a paragraph is the caret: the notation
+      // escapes a bar of the text already.
+      lone || (block.form == Paragraph && inline->String.startsWith("|"))
+        ? inline
+        : Form.write(block.form, inline)
     }
     let text = text->String.startsWith("@") ? "\\" ++ text : text
     let text = labels ? `@${block.id} ${text}` : text

@@ -1,0 +1,101 @@
+feature: Undo
+background:
+  given: an editor
+examples:
+  - scenario: undo after a typed word gives the text back with the caret where it was
+    before: |
+      A space is |.
+    when: [input(A space is c|.), input(A space is co|.), input(A space is compact|.), undo]
+    after: |
+      A space is |.
+
+  - scenario: undo after two words removes the last word only
+    before: |
+      A space is |.
+    when: [input(A space is compact|.), input(A space is compact |.), input(A space is compact when|.), undo]
+    after: |
+      A space is compact |.
+
+  - scenario: a move of the caret ends the word
+    before: |
+      A space is |.
+    when: [input(A space is compact|.), ->, <-, input(A space is compactly|.), undo]
+    after: |
+      A space is compact|.
+
+  - scenario: undo after enter joins the block again under the same id
+    before: |
+      @a Every open cover has a finite subcover.| So X is compact.
+    when: [enter, undo]
+    after: |
+      @a Every open cover has a finite subcover.| So X is compact.
+
+  - scenario: undo after bold removes the mark and keeps the selection
+    before: |
+      A {compact} space has a finite subcover for every open cover.
+    when: [bold, undo]
+    after: |
+      A {compact} space has a finite subcover for every open cover.
+
+  - scenario: undo after a paste of three blocks removes them
+    before: |
+      @a A topology on X has three axioms: |and that is all.
+    when:
+      - |-
+        paste(the empty set and X are open.
+        Any union of open sets is open.
+        Any finite intersection of open sets is open,)
+      - undo
+    after: |
+      @a A topology on X has three axioms: |and that is all.
+
+  - scenario: undo after a cut gives the range back
+    before: |
+      Every open ball{ in a metric space} is open.
+    when: [cut, undo]
+    after: |
+      Every open ball{ in a metric space} is open.
+
+  - scenario: undo after a move puts the block back
+    before: |
+      @a Every open cover has a finite subcover.
+      @b So X is compa|ct.
+    when: [moveUp, undo]
+    after: |
+      @a Every open cover has a finite subcover.
+      @b So X is compa|ct.
+
+  - scenario: two undos go back two steps
+    before: |
+      @a Every open cover has a finite subcover.|
+    when: [enter, input(Compactness.|), undo, undo]
+    after: |
+      @a Every open cover has a finite subcover.|
+
+  - scenario: redo after undo gives the step back
+    before: |
+      A space is |.
+    when: [input(A space is compact|.), undo, redo]
+    after: |
+      A space is compact|.
+
+  - scenario: a new step after an undo leaves nothing to redo
+    before: |
+      A space is |.
+    when: [input(A space is compact|.), undo, input(A space is closed|.), redo]
+    after: |
+      A space is closed|.
+
+  - scenario: undo with nothing to undo changes nothing
+    before: |
+      A space is compact|.
+    when: undo
+    after: |
+      A space is compact|.
+
+  - scenario: redo with nothing to redo changes nothing
+    before: |
+      A space is compact|.
+    when: redo
+    after: |
+      A space is compact|.

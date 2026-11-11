@@ -3,7 +3,8 @@ Feature: Gestures
   The pad is an infinite surface to the right and down. It starts at the
   top left corner, (0,0), and the view never goes past it. The view is the
   point of the pad at the top left of the screen, with a zoom. The pen
-  writes. One finger selects an ink group, moves it, or scrolls. Two
+  writes. One finger circles strokes to select them, moves an ink group, or
+  scrolls. A tap selects nothing. Two
   fingers pan and zoom. A touch while the pen writes is my palm: the pad
   ignores it.
 
@@ -19,23 +20,23 @@ Feature: Gestures
     Given a blank pad
     And the pen drew a stroke "a" through "100,100 200,100"
 
-  Scenario: One finger taps a stroke to select it
+  Scenario: A tap on a stroke selects nothing
     When one finger taps (150,102)
-    Then the stroke "a" is selected
+    Then nothing is selected
 
-  Scenario: A tap selects the whole ink group
+  Scenario: A drag on a stroke selects the whole ink group
     Given the pen drew a stroke "b" through "205,100 260,100"
     And the pen drew a stroke "c" through "100,400 200,400"
-    When one finger taps (150,102)
+    When one finger drags from (150,100) to (150,150)
     Then the selection is "a b"
 
   Scenario: One finger taps empty space to clear the selection
-    Given one finger tapped (150,102)
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger taps (400,400)
     Then nothing is selected
 
   Scenario: One finger drags a selected stroke
-    Given one finger tapped (150,102)
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (150,100) to (150,150)
     Then the stroke "a" goes through "100,150 200,150"
 
@@ -45,7 +46,7 @@ Feature: Gestures
     And the stroke "a" is selected
 
   Scenario: Delete removes the selection
-    Given one finger tapped (150,102)
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When I delete the selection
     Then the pad has 0 strokes
 
@@ -147,7 +148,7 @@ Feature: Gestures
     Then the stroke "a" goes through "0,0 100,0"
 
   Scenario: A tap clears the selection, even on a stroke
-    Given one finger tapped (150,102)
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger taps (150,102)
     Then nothing is selected
 
@@ -159,7 +160,7 @@ Feature: Gestures
 
   Scenario: A loop outside the selection selects again
     Given the pen drew a stroke "c" through "100,400 200,400"
-    And one finger tapped (150,102)
+    And one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger circles through "50,350 250,350 250,450 50,450 50,360"
     Then the selection is "c"
 
@@ -202,12 +203,12 @@ Feature: Gestures
     Then nothing is selected
 
   Scenario: A scroll from empty paper keeps the selection
-    Given one finger tapped (150,102)
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (400,400) to (400,300)
     Then the stroke "a" is selected
 
   Scenario: A scroll from empty paper does not move the selection
-    Given one finger tapped (150,102)
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (400,400) to (400,300)
     Then the stroke "a" goes through "100,100 200,100"
 

@@ -23,13 +23,9 @@ type page = {
   written?: string,
 }
 
-let opening = /^(?:`{3,}|~{3,}|:{3,})\s*(\S+)/
 
-let owner = (names: array<string>, line: string) =>
-  opening
-  ->RegExp.exec(line)
-  ->Option.flatMap(found => found->RegExp.Result.matches->Array.getUnsafe(0))
-  ->Option.flatMap(word => names->Array.includes(word) ? Some(word) : None)
+// The callouts the course's host knows.
+let kinds = ["note", "settled", "proposed"]
 
 let holds = (atom: Section.atom, text) =>
   switch atom.value {
@@ -86,7 +82,11 @@ let changed = (section: Section.t, edit: edit): Section.t =>
   }
 
 given1("a file read into a section", (_on, example: page) => {
-  let page = Page.read(example.file, ~opaque=owner(example.own->Option.getOr([]), ...))
+  let page = Page.read(
+    example.file,
+    ~kinds,
+    ~blocks=example.own->Option.getOr([])->Array.map(key => (key, key))->Dict.fromArray,
+  )
   let held = Storage.write(Storage.read(page.section), ~id="page")
   example.blocks->Option.forEach(blocks => {
     expect(held.blocks->Array.map(((_, row)) => row)).toEqual(blocks)

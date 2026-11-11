@@ -507,6 +507,32 @@ body {
 
 .tree__form { font-family: var(--mono); font-size: 0.85em; color: var(--bad); }
 
+/* A task's box, in the colour of the other forms: open, or ticked. */
+.tree__box {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.45em;
+  border: 1.5px solid var(--bad);
+  border-radius: 2px;
+  vertical-align: -0.05em;
+  box-sizing: border-box;
+  position: relative;
+}
+.tree__box--done { background: var(--bad); }
+/* The tick: the corner of a box, turned. Its middle sits on the box's. */
+.tree__box--done::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.2em;
+  height: 0.42em;
+  border: solid var(--strong);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translate(-50%, -62%) rotate(45deg);
+}
+
 .tree__text--heading { font-weight: 700; }
 
 .tree__caret {

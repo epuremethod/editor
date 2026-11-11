@@ -228,22 +228,43 @@ module Received = {
 
 // The id a new block takes: the first letter no block holds, the way the
 // model's harness mints, so a scenario that names ids reads the same here.
-let mint = (state: View.state) =>
+let mint = (state: View.state) => {
+  // A paste asks for several ids before the document holds any of them.
+  let seen = ref(None)
+  let handed = []
   () => {
-    let taken = View.doc(state).blocks->Array.map(block => block.id)
+    let doc = View.doc(state)
+    if seen.contents->Option.mapOr(true, held => held !== doc) {
+      seen := Some(doc)
+      handed->Array.splice(~start=0, ~remove=handed->Array.length, ~insert=[])
+    }
+    let taken = doc.blocks->Array.map(block => block.id)->Array.concat(handed)
     let rec free = index => {
       let id = Notation.letter(index)
       taken->Array.includes(id) ? free(index + 1) : id
     }
-    free(0)
+    let id = free(0)
+    handed->Array.push(id)
+    id
   }
+}
 
 // The id a new atom takes: `e1`, `e2` and on, the way the harness mints.
-let mintAtom = (state: View.state) =>
+let mintAtom = (state: View.state) => {
+  let seen = ref(None)
+  let handed = []
   () => {
+    let doc = View.doc(state)
+    if seen.contents->Option.mapOr(true, held => held !== doc) {
+      seen := Some(doc)
+      handed->Array.splice(~start=0, ~remove=handed->Array.length, ~insert=[])
+    }
     let rec free = n => {
       let id = `e${Int.toString(n)}`
-      View.doc(state).atoms->Dict.has(id) ? free(n + 1) : id
+      doc.atoms->Dict.has(id) || handed->Array.includes(id) ? free(n + 1) : id
     }
-    free(1)
+    let id = free(1)
+    handed->Array.push(id)
+    id
   }
+}

@@ -402,3 +402,31 @@ Feature: Typed text
     And the person clicks "Both the empty set║ and X are closed."
     And the person presses enter
     Then no typed text is left
+
+  Scenario: Undo keeps an edit that landed from another client
+    Given a section
+      | block | text                              |
+      | a     | Every metric space is Hausdorff.║ |
+      | b     | Every Hausdorff space is T1.      |
+    When the person types "Every metric space is Hausdorff. So is each subspace.║"
+    And the host saves
+    And a row lands
+      | block | text                                                 |
+      | a     | Every metric space is Hausdorff. So is each subspace. |
+      | b     | Every Hausdorff space is also T1.                    |
+    And the person undoes
+    Then the section shows
+      | block | text                              |
+      | a     | Every metric space is Hausdorff.║ |
+      | b     | Every Hausdorff space is also T1. |
+
+  Scenario: Undo with no row landed since the step does not call the merge
+    Given a section
+      | block | text                              |
+      | a     | Every metric space is Hausdorff.║ |
+    When the person types "Every metric space is Hausdorff. So is each subspace.║"
+    And the person undoes
+    Then the section shows
+      | block | text                              |
+      | a     | Every metric space is Hausdorff.║ |
+    And the port's merge function is not called

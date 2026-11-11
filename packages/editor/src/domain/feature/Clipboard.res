@@ -1,0 +1,95 @@
+// Copy writes the selection as markdown with the port's writer, and paste
+// reads markdown with the port's reader. So what one editor copies, another
+// pastes with its forms, and another app reads it as markdown.
+
+// Blocks and the atoms their references name, as a paste brings them.
+type pasted = {blocks: array<Doc.block>, atoms: dict<Doc.atom>}
+
+// A page that keeps nothing of a file: every block writes fresh.
+let blank = (section: Section.t): Page.t => {
+  front: "",
+  blocks: Dict.make(),
+  tail: [],
+  section,
+  given: Dict.make(),
+}
+
+let markdown = (doc: Doc.t) => {
+  let section = Storage.write(doc, ~id="clipboard")
+  Page.write(blank(section), section)
+}
+
+// The blocks a selection covers, as a document of their own. A selection
+// inside one block of prose gives its runs, with no form. A code block, a
+// table and a callout's start come whole unless the selection stays inside
+// one of them.
+let slice = (doc: Doc.t, selection: Doc.selection): Doc.t => {
+  let (start, stop) = Edit.ordered(doc, selection)
+  let from = Edit.indexOf(doc, start.block)
+  let to = Edit.indexOf(doc, stop.block)
+  let blocks =
+    doc.blocks
+    ->Array.slice(~start=from, ~end=to + 1)
+    ->Array.mapWithIndex((block, at) => {
+      let index = from + at
+      let whole = from != to && (Doc.isPlain(block) || Doc.isTable(block))
+      let lo = index == from && !whole ? start.offset : 0
+      let hi = index == to && !whole ? stop.offset : block.content.text->String.length
+      let content = Runs.slice(block.content, ~from=lo, ~to=hi)
+      from == to ? {...block, form: Paragraph, content, inCallout: ?None} : {...block, content}
+    })
+  Edit.settle({...doc, blocks, selection: None, editing: None, shortcut: ?None})
+}
+
+// What a copy writes: the selection as markdown. A caret copies nothing.
+let copy = (doc: Doc.t): option<string> =>
+  switch doc.selection {
+  | Some(selection) if !Edit.collapsed(selection) =>
+    let (start, stop) = Edit.ordered(doc, selection)
+    let block = Edit.blockOf(doc, start.block)
+    if start.block == stop.block && (Doc.isPlain(block) || Doc.isTable(block)) {
+      Some(block.content.text->String.slice(~start=start.offset, ~end=stop.offset))
+    } else {
+      Some(markdown(slice(doc, selection)))
+    }
+  | _ => None
+  }
+
+// Markdown, read into blocks. Each line of prose is a paragraph, as text
+// from another app means it. `kinds` are the host's callouts, and `blocks`
+// its own `:::` blocks with their format.
+let read = (text: string, ~kinds: array<string>, ~blocks as owned: dict<string>): pasted => {
+  let page = Page.read(text, ~kinds, ~blocks=owned, ~single=true)
+  let doc = Storage.read(page.section)
+  {blocks: doc.blocks, atoms: doc.atoms}
+}
+
+// Pastes markdown at the caret. Into a code block it goes as text, and a
+// block editor reads each line as its inline marks only. `mint` and
+// `mintAtoms` give that many new ids of blocks and of atoms.
+let paste = (
+  doc: Doc.t,
+  text: string,
+  ~kinds: array<string>,
+  ~blocks as owned: dict<string>,
+  ~mint: int => array<Doc.id>,
+  ~mintAtoms: int => array<Doc.id>,
+): Doc.t => {
+  let text = text->String.replaceAll("\r\n", "\n")
+  let inCode = doc.selection->Option.mapOr(false, ({focus}) => Edit.codeHolds(doc, focus))
+  if inCode {
+    Edit.paste(doc, ~blocks=[Edit.loose(Edit.plain(text))], ~ids=[])
+  } else if Doc.isBlock(doc) {
+    let blocks =
+      text
+      ->String.split("\n")
+      ->Array.map(line => Edit.loose(Inline.read(line, ~notation=false, ~references=false).text))
+    Edit.paste(doc, ~blocks, ~ids=[])
+  } else {
+    let {blocks, atoms} = read(text, ~kinds, ~blocks=owned)
+    let atomIds = mintAtoms(
+      Edit.adopted(doc, ~blocks=blocks->Array.map(block => block.content), ~atoms)->Array.length,
+    )
+    Edit.paste(doc, ~blocks, ~ids=mint(blocks->Array.length + 1), ~atomIds, ~atoms)
+  }
+}

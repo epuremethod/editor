@@ -35,8 +35,6 @@ module Scrub = {
 module Selection = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
-    // A pen on the sign writes, and its click must not delete.
-    let pen = React.useRef(false)
     let selected = pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.Pad.id))
     switch selected {
     | [] => <Scrub pad />
@@ -66,14 +64,8 @@ module Selection = {
           <button
             className="sign sign--delete"
             style={{left: `${number(right)}px`, top: `${number(top)}px`}}
-            onPointerDown={event => {
-              pen.current = ReactEvent.Pointer.pointerType(event) == "pen"
-              ReactEvent.Pointer.stopPropagation(event)
-            }}
-            onClick={_ =>
-              if !pen.current {
-                pad.deletes()
-              }}
+            onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}
+            onClick={_ => pad.deletes()}
           >
             <Icon svg=Icon.delete />
           </button>

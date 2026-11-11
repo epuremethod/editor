@@ -65,6 +65,17 @@ let focusStill = (node: node) => node->focusWith({preventScroll: true})
 type transfer
 @get external transfer: event => Nullable.t<transfer> = "dataTransfer"
 @send external getData: (transfer, string) => string = "getData"
+@send external setData: (transfer, string, string) => unit = "setData"
+
+// The selection under `root` as HTML, as the page draws it.
+let selectedHtml: node => string = %raw(`root => {
+  const tree = root.getRootNode()
+  const selection = (tree.getSelection && tree.getSelection()) || document.getSelection()
+  if (!selection || selection.rangeCount === 0) return ""
+  const box = document.createElement("div")
+  box.appendChild(selection.getRangeAt(0).cloneContents())
+  return box.innerHTML
+}`)
 
 // A file the clipboard holds, as the browser hands it over.
 type file

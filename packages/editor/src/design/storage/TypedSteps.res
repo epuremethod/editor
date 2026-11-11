@@ -127,6 +127,7 @@ given1("a section", (on, table: array<array<string>>) => {
     act(`place(${id}, ${placement})`)
   )
   on.step("the host saves", () => state := Typed.save(state.contents, storage))
+  on.step("the person undoes", () => state := Typed.undo(state.contents, storage))
   on.step("a row lands", (table: array<array<string>>) =>
     state :=
       Typed.land(
@@ -177,6 +178,7 @@ given1("a section", (on, table: array<array<string>>) => {
     subject := Some(local)
     expect(local.blocks).toEqual(blocksOf(table))
   })
+  on.step("the port's merge function is not called", () => expect(merges.contents).toEqual([]))
   on.step("it receives the remote", (table: array<array<string>>) => {
     let (_, _, remote) = lastMerge()
     expect(remote.blocks).toEqual(blocksOf(table))

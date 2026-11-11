@@ -90,7 +90,7 @@ type t = {
 /** Strokes this close, in pad units, are one ink group. */
 let gap = 12.
 
-/** A tap this close to a stroke, in CSS pixels, selects it. */
+/** A finger this close to a stroke, in CSS pixels, grabs it. */
 let touch = 14.
 
 /** Pen points along a cut of the eraser, and the piece it leaves that goes
@@ -685,13 +685,9 @@ let make = (
         pad.strokes = [...before, {...live, raw, line}]
         remembers(pad, before)
       })
-    // A tap clears a selection, wherever it lands. With nothing selected, a
-    // tap on a stroke selects its ink group.
-    | Taps(at) =>
-      pad.selection = switch (pad.selection, strokeAt(pad, at)) {
-      | ([], Some(stroke)) => group(pad.strokes, stroke)
-      | _ => []
-      }
+    // A tap clears a selection, wherever it lands, and selects nothing: a
+    // loop selects.
+    | Taps(_) => pad.selection = []
     // A drag inside the selection's box moves the selection. A drag from a
     // stroke outside it moves that stroke's group. From empty paper, a drag
     // mostly up or down scrolls, and any other circles what it selects.

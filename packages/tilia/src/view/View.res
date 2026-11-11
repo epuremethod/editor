@@ -111,6 +111,15 @@ let act = (state: state, storage: Section.storage, edit: Doc.t => Doc.t) => {
   }
 }
 
+// Undo or redo through the core: the blocks it changed are rebuilt.
+let travel = (state: state, storage: Section.storage, move: (Typed.t, Section.storage) => Typed.t) => {
+  let before = doc(state)
+  let typed = move(state.live.typed, storage)
+  rebuild(state, ~before, ~after=typed.doc)
+  state.live.typed = typed
+  Live.sync(state.live)
+}
+
 // Writes the typed text to the port. The host decides when.
 let save = (state: state, storage: Section.storage) => {
   state.live.typed = Typed.save(state.live.typed, storage)
@@ -914,6 +923,7 @@ let make = (
   ~block as lone: option<block>=?,
   ~prefix="",
   ~kinds: array<(string, string)>=[],
+  ~opaque: dict<string>=Dict.make(),
 ) => {
   TiliaReact.useTilia()
   // The start whose label shows the host's kinds to choose from.
@@ -929,6 +939,22 @@ let make = (
     act(state, storage, edit)
     lone->Option.forEach(host => host.onEdit(doc(state)))
   }
+  let move = way => {
+    travel(state, storage, way)
+    lone->Option.forEach(host => host.onEdit(doc(state)))
+  }
+  let callouts = kinds->Array.map(((kind, _)) => kind)
+  let pasteText = text =>
+    apply(doc =>
+      Clipboard.paste(
+        doc,
+        text,
+        ~kinds=callouts,
+        ~blocks=opaque,
+        ~mint=count => Array.fromInitializer(~length=count, _ => mint()),
+        ~mintAtoms=count => Array.fromInitializer(~length=count, _ => mintAtom()),
+      )
+    )
   let selected = root => selected(root, ~prefix)
   let place = (root, model, selection) => place(root, model, selection, ~prefix)
   let blockId = node => blockId(node, ~prefix)
@@ -1067,6 +1093,25 @@ let make = (
     | _ => ()
     }
 
+  // A copy writes the selection as markdown, and the page as drawn for the
+  // apps that read rich text. A cut then removes the range. A caret copies
+  // nothing, and the browser does as it would.
+  let onCopy = (event: Browser.event, ~cut) => {
+    sync()
+    switch (Clipboard.copy(doc(state)), event->Browser.clipboard->Nullable.toOption) {
+    | (Some(markdown), Some(transfer)) =>
+      Browser.prevent(event)
+      transfer->Browser.setData("text/plain", markdown)
+      root.current
+      ->Nullable.toOption
+      ->Option.forEach(root => transfer->Browser.setData("text/html", Browser.selectedHtml(root)))
+      if cut && editable {
+        apply(Edit.deleteBackward)
+      }
+    | _ => ()
+    }
+  }
+
   // During a composition the DOM holds the composed text and the model does
   // not, so their offsets disagree: the browser's text is read back at
   // `compositionend`. A composition event cannot be cancelled either.
@@ -1108,7 +1153,13 @@ let make = (
     | "insertLineBreak" =>
       prevent()
       apply(doc => Edit.lineBreak(doc, ~id=mint()))
-    | "historyUndo" | "historyRedo" | "insertFromDrop" => prevent()
+    | "historyUndo" =>
+      prevent()
+      move(Typed.undo)
+    | "historyRedo" =>
+      prevent()
+      move(Typed.redo)
+    | "insertFromDrop" => prevent()
     | "deleteContentBackward"
       if Edit.undoes(doc) ||
       inStart(doc) ||
@@ -1138,25 +1189,12 @@ let make = (
       apply(doc => Edit.toggle(doc, ~mark="italic"))
     | "insertFromPaste" =>
       prevent()
-      let text =
-        event
-        ->Browser.transfer
-        ->Nullable.toOption
-        ->Option.map(t => t->Browser.getData("text/plain"))
-        ->Option.getOr("")
-      // Into a code block the text goes as it is, with no mark.
-      let blocks = inCode(doc)
-        ? [{Doc.text, marks: []}]
-        : text
-          ->String.split("\n")
-          ->Array.map(pasted =>
-            Inline.read(pasted, ~notation=false, ~references=!Doc.isBlock(doc)).text
-          )
-      let ids = blocks->Array.slice(~start=1, ~end=blocks->Array.length)->Array.map(_ => mint())
-      apply(doc => {
-        let atomIds = Edit.adopted(doc, ~blocks)->Array.map(_ => mintAtom())
-        Edit.paste(doc, ~blocks, ~ids, ~atomIds)
-      })
+      event
+      ->Browser.transfer
+      ->Nullable.toOption
+      ->Option.map(t => t->Browser.getData("text/plain"))
+      ->Option.getOr("")
+      ->pasteText
     // A longer deletion, such as a word's, stops at the edge of a cell.
     | deletion if deletion->String.startsWith("delete") && atCellEdge(doc, ~atStart=deletion->String.endsWith("Backward")) =>
       prevent()
@@ -1261,6 +1299,12 @@ let make = (
     | "ArrowLeft" if plain && !across(doc(state)) =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.left(doc, ~enters))
+    | "z" | "Z" if command =>
+      event->ReactEvent.Keyboard.preventDefault
+      move(event->ReactEvent.Keyboard.shiftKey ? Typed.redo : Typed.undo)
+    | "y" if event->ReactEvent.Keyboard.ctrlKey && !Browser.isMac() =>
+      event->ReactEvent.Keyboard.preventDefault
+      move(Typed.redo)
     | "b" if command =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.toggle(doc, ~mark="bold"))
@@ -1375,9 +1419,13 @@ let make = (
       let beforeInput = event => outsideAtoms(onBeforeInput, event)
       let input = event => outsideAtoms(onInput, event)
       let paste = event => outsideAtoms(onPaste, event)
+      let copy = event => outsideAtoms(onCopy(_, ~cut=false), event)
+      let cut = event => outsideAtoms(onCopy(_, ~cut=true), event)
       node->Browser.on("beforeinput", beforeInput)
       node->Browser.on("input", input)
       node->Browser.on("paste", paste)
+      node->Browser.on("copy", copy)
+      node->Browser.on("cut", cut)
       let onSelection = _ =>
         switch root.current->Nullable.toOption {
         | Some(root) if !state.composing =>
@@ -1397,6 +1445,8 @@ let make = (
           node->Browser.off("beforeinput", beforeInput)
           node->Browser.off("input", input)
           node->Browser.off("paste", paste)
+          node->Browser.off("copy", copy)
+          node->Browser.off("cut", cut)
           Browser.unlisten("selectionchange", onSelection)
         },
       )

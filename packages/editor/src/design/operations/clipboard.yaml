@@ -1,0 +1,226 @@
+feature: Clipboard
+background:
+  given: an editor
+examples:
+  - scenario: copy inside a block writes the selected runs as markdown
+    before: |
+      Every {**open** ball} in a metric space is open.
+    when: copy
+    after: |
+      Every {**open** ball} in a metric space is open.
+    copied: "**open** ball"
+
+  - scenario: copy over two paragraphs writes them with a blank line between
+    before: |
+      {A topology on X is a family of subsets of X.
+      The empty set and X are open.}
+    when: copy
+    after: |
+      {A topology on X is a family of subsets of X.
+      The empty set and X are open.}
+    copied: |-
+      A topology on X is a family of subsets of X.
+
+      The empty set and X are open.
+
+  - scenario: copy over part of two paragraphs writes the selected part of each
+    before: |
+      A topology on X is a {family of subsets of X.
+      The empty set} and X are open.
+    when: copy
+    after: |
+      A topology on X is a {family of subsets of X.
+      The empty set} and X are open.
+    copied: |-
+      family of subsets of X.
+
+      The empty set
+
+  - scenario: copy of a heading and its list writes their markers
+    before: |
+      ## {Compact spaces
+      - The circle is compact.
+      - The real line is not compact.}
+    when: copy
+    after: |
+      ## {Compact spaces
+      - The circle is compact.
+      - The real line is not compact.}
+    copied: |-
+      ## Compact spaces
+
+      - The circle is compact.
+      - The real line is not compact.
+
+  - scenario: copy over a code block writes its fence
+    before: |
+      A program tests a {finite cover:
+      ```python
+      finite(cover)
+      ```
+      It stops}.
+    when: copy
+    after: |
+      A program tests a {finite cover:
+      ```python
+      finite(cover)
+      ```
+      It stops}.
+    copied: |-
+      finite cover:
+
+      ```python
+      finite(cover)
+      ```
+
+      It stops
+
+  - scenario: copy over a table writes a GitHub table
+    before: |
+      ¦= {Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    when: copy
+    after: |
+      ¦= {Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    copied: |-
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+
+  - scenario: copy over a callout writes its start, its blocks and its close
+    before: |
+      ::: note "{Anna" 2026-11-07
+      Every closed subset of a compact space is compact.
+      :::
+      So the closed ball is compact.}
+    when: copy
+    after: |
+      ::: note "{Anna" 2026-11-07
+      Every closed subset of a compact space is compact.
+      :::
+      So the closed ball is compact.}
+    copied: |-
+      ::: note "Anna" 2026-11-07
+      Every closed subset of a compact space is compact.
+      :::
+
+      So the closed ball is compact.
+
+  - scenario: copy with a caret alone copies nothing
+    before: |
+      Every open ball| is open.
+    when: copy
+    after: |
+      Every open ball| is open.
+    copied: ""
+
+  - scenario: cut writes the selection and removes it
+    before: |
+      Every open ball{ in a metric space} is open.
+    when: cut
+    after: |
+      Every open ball| is open.
+    copied: " in a metric space"
+
+  - scenario: a copy pasted elsewhere gives the same blocks under new ids
+    before: |
+      @a - {The circle is compact.
+      @b - The real line is not compact.}
+      @c
+    when: [copy, ->, ->, paste]
+    after: |
+      @a - The circle is compact.
+      @b - The real line is not compact.
+      @c - The circle is compact.
+      @d - The real line is not compact.|
+
+  - scenario: a pasted list into an empty paragraph makes items
+    before: |
+      |
+    when: |-
+      pasteText(- The circle is compact.
+      - The real line is not compact.)
+    after: |
+      - The circle is compact.
+      - The real line is not compact.|
+
+  - scenario: a pasted heading, paragraph and code block keep their forms
+    before: |
+      |
+    when: |-
+      pasteText(## Finite covers
+
+      A program tests a finite cover:
+
+      ```python
+      finite(cover)
+      ```)
+    after: |
+      ## Finite covers
+      A program tests a finite cover:
+      ```python
+      finite(cover)|
+      ```
+
+  - scenario: a pasted table makes a table
+    before: |
+      |
+    when: |-
+      pasteText(| Space | Compact |
+      | --- | --- |
+      | The circle | yes |)
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+
+  - scenario: pasted lines with no blank line between them make one paragraph each
+    before: |
+      |
+    when: |-
+      pasteText(The empty set and X are open.
+      Any union of open sets is open.)
+    after: |
+      The empty set and X are open.
+      Any union of open sets is open.|
+
+  - scenario: pasted blocks into a paragraph with text join its halves
+    before: |
+      A topology on X has three axioms: |and that is all.
+    when: |-
+      pasteText(the empty set and X are open.
+
+      - Any union of open sets is open.
+      - Any finite intersection of open sets is open,)
+    after: |
+      A topology on X has three axioms: the empty set and X are open.
+      - Any union of open sets is open.
+      - Any finite intersection of open sets is open,| and that is all.
+
+  - scenario: pasted markdown into a code block stays text
+    before: |
+      ```python
+      finite(cover)|
+      ```
+    when: |-
+      pasteText(
+      # **not** a heading)
+    after: |
+      ```python
+      finite(cover)
+      # **not** a heading|
+      ```
+
+  - scenario: pasted lines into a cell join with a space and stay in the cell
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The | ¦ yes ¦
+    when: |-
+      pasteText(unit
+      circle)
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle| ¦ yes ¦
