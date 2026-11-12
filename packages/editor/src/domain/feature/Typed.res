@@ -52,8 +52,8 @@ let typed = (state: t): Section.t => {
 let mapped = (offset, ~old: string, ~new: string) => {
   let oldLength = old->String.length
   let newLength = new->String.length
-  let prefix = Edit.commonPrefix(old, new, ~max=Math.Int.min(oldLength, newLength))
-  let suffix = Edit.commonSuffix(old, new, ~max=Math.Int.min(oldLength, newLength) - prefix)
+  let prefix = Diff.commonPrefix(old, new, ~max=Math.Int.min(oldLength, newLength))
+  let suffix = Diff.commonSuffix(old, new, ~max=Math.Int.min(oldLength, newLength) - prefix)
   if offset <= prefix {
     offset
   } else if offset >= oldLength - suffix {

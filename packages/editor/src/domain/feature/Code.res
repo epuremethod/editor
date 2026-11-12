@@ -7,17 +7,12 @@ let opening = /^(`{3,}|~{3,})[ \t]*(.*)$/
 
 let closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 
-let separator = "\n"
-
 type parts = {language: string, code: string}
 
 let parts = (text: string): parts =>
-  switch text->String.indexOf(separator) {
-  | -1 => {language: text, code: ""}
-  | at => {
-      language: text->String.slice(~start=0, ~end=at),
-      code: text->String.slice(~start=at + 1),
-    }
+  switch Fields.strings(text, First) {
+  | [language, code] => {language, code}
+  | _ => {language: text, code: ""}
   }
 
 // The fence a line opens, and the language after it. A backtick fence
@@ -71,7 +66,7 @@ let read = (row: string): option<(Doc.form, string)> => {
     | Some(last) if closes(last, ~fence) => body->Array.slice(~start=0, ~end=-1)
     | _ => body
     }
-    (Doc.Code({fence: fence}), language ++ separator ++ body->Array.join("\n"))
+    (Doc.Code({fence: fence}), language ++ Fields.separator ++ body->Array.join("\n"))
   })
 }
 

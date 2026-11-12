@@ -110,7 +110,7 @@ let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> => {
         Pair.second(Inline.flanks(~char, ~previous=at(close - 1), ~following=at(caret)))
     // The nearest run of `char` before `stop`, as its start and its end.
     let rec opener = stop =>
-      if stop <= 0 || at(stop - 1) == Table.separator {
+      if stop <= 0 || at(stop - 1) == Fields.separator {
         None
       } else if at(stop - 1) == char && !code(stop - 1) {
         let start = back(stop)
@@ -170,21 +170,18 @@ let callout = (~kinds: array<string>): t =>
         let index = Edit.indexOf(typed.doc, typed.block)
         let rest = Runs.slice(content, ~from=typed.caret, ~to=content.text->String.length)
         let id = typed.mint()
-        let blocks =
-          typed.doc.blocks
-          ->Array.slice(~start=0, ~end=index)
-          ->Array.concat([
-            {
-              ...here,
-              form: Callout({kind, rest: ""}),
-              content: {text: Callout.separator, marks: []},
-            },
-            {Doc.id, form: Paragraph, content: rest, inCallout: true},
-          ])
-          ->Array.concat(
-            typed.doc.blocks->Array.slice(~start=index + 1, ~end=typed.doc.blocks->Array.length),
-          )
-        {...typed.doc, blocks, selection: Edit.caret(typed.block, 0, [])}
+        let blocks = [
+          {
+            ...here,
+            form: Callout({kind, rest: ""}),
+            content: {text: Fields.separator, marks: []},
+          },
+          {Doc.id, form: Paragraph, content: rest, inCallout: true},
+        ]
+        {
+          ...Edit.splice(typed.doc, ~from=index, ~to=index + 1, blocks),
+          selection: Edit.caret(typed.block, 0, []),
+        }
       })
     | _ => None
     }
@@ -228,20 +225,19 @@ let colon = (~blocks: dict<string>): t =>
 let fence: t = typed =>
   switch Doc.block(typed.doc, typed.block) {
   | _ if Doc.isBlock(typed.doc) || typed.inserted != newline => None
-  | Some({form: Paragraph, content} as here) if typed.caret == content.text->String.length =>
+  | Some({form: Paragraph, content}) if typed.caret == content.text->String.length =>
     /^```([^\s`]*)$/
     ->RegExp.exec(content.text)
     ->Option.map(found => {
       let language = found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr("")
       let index = Edit.indexOf(typed.doc, typed.block)
-      let blocks = typed.doc.blocks->Array.copy
-      blocks->Array.set(
-        index,
-        {...here, form: Code({fence: "```"}), content: {text: language ++ Code.separator, marks: []}},
-      )
+      let code = (here: Doc.block) => {
+        ...here,
+        form: Code({fence: "```"}),
+        content: {text: language ++ Fields.separator, marks: []},
+      }
       {
-        ...typed.doc,
-        blocks,
+        ...Edit.update(typed.doc, index, code),
         selection: Edit.caret(typed.block, language->String.length + 1, []),
       }
     })
@@ -252,19 +248,12 @@ let fence: t = typed =>
 // it, and the caret is the last argument's.
 let made = (doc: Doc.t, index, cells: array<Doc.text>, ~rows, ~caret) => {
   let here = Edit.blockAt(doc, index)
-  let blocks =
-    doc.blocks
-    ->Array.slice(~start=0, ~end=index)
-    ->Array.concat([
-      {
-        ...here,
-        form: Table({aligns: cells->Array.map(_ => Doc.Natural)}),
-        content: Table.joined(cells),
-      },
-    ])
-    ->Array.concat(rows)
-    ->Array.concat(doc.blocks->Array.slice(~start=index + 1, ~end=doc.blocks->Array.length))
-  {...doc, blocks, selection: caret}
+  let header = {
+    ...here,
+    form: Table({aligns: cells->Array.map(_ => Doc.Natural)}),
+    content: Fields.joined(cells),
+  }
+  {...Edit.splice(doc, ~from=index, ~to=index + 1, [header, ...rows]), selection: caret}
 }
 
 // The titles of the line the caret ends, when it is a whole paragraph that
@@ -371,7 +360,7 @@ let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
     switch unfinished(doc, ~block=focus.block, ~caret=focus.offset) {
     | Some((titles, closed)) =>
       let cells = closed ? titles->Array.concat([none]) : titles
-      let text = Table.joined(cells).text
+      let text = Fields.joined(cells).text
       let index = Edit.indexOf(doc, focus.block)
       let result = made(
         doc,

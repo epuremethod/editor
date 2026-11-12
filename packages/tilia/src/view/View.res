@@ -540,7 +540,7 @@ module Separator = {
     let tagged = ReactDOM.Ref.callbackDomRef(node => {
       node
       ->Nullable.toOption
-      ->Option.forEach(node => node->Browser.setAttribute("data-atom", Callout.separator))
+      ->Option.forEach(node => node->Browser.setAttribute("data-atom", Fields.separator))
       None
     })
     <>
@@ -560,7 +560,7 @@ module CellEdge = {
       node
       ->Nullable.toOption
       ->Option.forEach(node => {
-        node->Browser.setAttribute("data-atom", Table.separator)
+        node->Browser.setAttribute("data-atom", Fields.separator)
         node->Browser.setAttribute("data-cell", "")
       })
       None

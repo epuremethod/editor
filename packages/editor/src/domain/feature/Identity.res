@@ -3,9 +3,6 @@
 // takes the id of the base block it was, and a new block takes `mint()`.
 // The base is the section as the host last wrote it or read it.
 
-let words = (text: string) =>
-  text->String.splitByRegExp(/\s+/)->Array.filterMap(word => word)->Array.filter(word => word != "")
-
 // The length of the longest common subsequence of two arrays.
 let common = (a: array<string>, b: array<string>) => {
   let row = Array.make(~length=b->Array.length + 1, 0)
@@ -25,7 +22,7 @@ let common = (a: array<string>, b: array<string>) => {
 
 // The words two blocks share in order, over the words of the longer one.
 let likeness = (a: string, b: string) => {
-  let (a, b) = (words(a), words(b))
+  let (a, b) = (Diff.words(a), Diff.words(b))
   let longer = Math.Int.max(a->Array.length, b->Array.length)
   longer == 0 ? 1. : Int.toFloat(common(a, b)) /. Int.toFloat(longer)
 }
@@ -65,7 +62,9 @@ let rec equal = (base: array<string>, texts: array<string>, ~b0, ~b1, ~t0, ~t1, 
   if b0 < b1 && t0 < t1 {
     let anchors = unique(base, texts, ~b0, ~b1, ~t0, ~t1)
     switch anchors {
-    | [] => longest(base, texts, ~b0, ~b1, ~t0, ~t1, pairs)
+    | [] =>
+      Diff.longest(base->Array.slice(~start=b0, ~end=b1), texts->Array.slice(~start=t0, ~end=t1))
+      ->Array.forEach(((i, j)) => pairs->Array.push((b0 + i, t0 + j)))
     | anchors =>
       let (b, t) = increasing(anchors)->Array.reduce((b0, t0), ((b, t), (bi, ti)) => {
         equal(base, texts, ~b0=b, ~b1=bi, ~t0=t, ~t1=ti, pairs)
@@ -132,39 +131,6 @@ and increasing = (pairs: array<(int, int)>) => {
     index := previous->Array.getUnsafe(index.contents)
   }
   run->Array.toReversed
-}
-
-// A longest common subsequence of equal texts in the two ranges.
-and longest = (base, texts, ~b0, ~b1, ~t0, ~t1, pairs) => {
-  let rows = b1 - b0
-  let columns = t1 - t0
-  let table = Array.fromInitializer(~length=rows + 1, _ => Array.make(~length=columns + 1, 0))
-  let cell = (i, j) => table->Array.getUnsafe(i)->Array.getUnsafe(j)
-  for i in rows - 1 downto 0 {
-    for j in columns - 1 downto 0 {
-      table
-      ->Array.getUnsafe(i)
-      ->Array.setUnsafe(
-        j,
-        base->Array.getUnsafe(b0 + i) == texts->Array.getUnsafe(t0 + j)
-          ? cell(i + 1, j + 1) + 1
-          : Math.Int.max(cell(i + 1, j), cell(i, j + 1)),
-      )
-    }
-  }
-  let i = ref(0)
-  let j = ref(0)
-  while i.contents < rows && j.contents < columns {
-    if base->Array.getUnsafe(b0 + i.contents) == texts->Array.getUnsafe(t0 + j.contents) {
-      pairs->Array.push((b0 + i.contents, t0 + j.contents))
-      i := i.contents + 1
-      j := j.contents + 1
-    } else if cell(i.contents + 1, j.contents) >= cell(i.contents, j.contents + 1) {
-      i := i.contents + 1
-    } else {
-      j := j.contents + 1
-    }
-  }
 }
 
 // The base blocks and new blocks of one gap, paired in order so that the

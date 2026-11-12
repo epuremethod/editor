@@ -52,8 +52,8 @@ type change = {start: int, stop: int, text: string}
 
 let change = (original: string, side: string) => {
   let size = Math.Int.min(original->String.length, side->String.length)
-  let prefix = Edit.commonPrefix(original, side, ~max=size)
-  let suffix = Edit.commonSuffix(original, side, ~max=size - prefix)
+  let prefix = Diff.commonPrefix(original, side, ~max=size)
+  let suffix = Diff.commonSuffix(original, side, ~max=size - prefix)
   {
     start: prefix,
     stop: original->String.length - suffix,

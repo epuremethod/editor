@@ -316,6 +316,12 @@ let refEnding = (text: Doc.text, offset: int) =>
 let refStarting = (text: Doc.text, offset: int) =>
   text.marks->Array.find(mark => isRef(mark.kind) && mark.start == offset && mark.stop > offset)
 
+// The text of one reference to the atom `id`, under its mark.
+let reference = (id: Doc.id): Doc.text => {
+  let text = "{{" ++ id ++ "}}"
+  {text, marks: [{kind: Ref(id), start: 0, stop: text->String.length}]}
+}
+
 // Whether a text is one reference and nothing else: what a display holds.
 let soleRef = (text: Doc.text) =>
   switch text.marks {

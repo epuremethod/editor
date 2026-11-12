@@ -383,10 +383,6 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~single) =>
     }
   })
 
-/** A row in a callout: each of its lines behind `> `, or `>` alone when it is empty. */
-let marks = row =>
-  row->String.split("\n")->Array.map(line => line == "" ? ">" : "> " ++ line)->Array.join("\n")
-
 /**
  A file's text, read into a section. `kinds` are the host's callouts, and
  `blocks` its own `:::` blocks, by key, with their format. A `:::` block of
@@ -436,7 +432,7 @@ let read = (
       | Table(_) | Row => escape(source)
       | _ => Form.write(form, escape(text))
       }
-      rows->Array.push((id, inside ? marks(row) : row))
+      rows->Array.push((id, inside ? Storage.quoted(row) : row))
     | Opaque(format) =>
       let atom = `a${Int.toString(atoms->Array.length + 1)}`
       atoms->Array.push({Section.id: atom, format, value: JSON.String(source), placement: Dict.make()})
@@ -451,41 +447,10 @@ let read = (
 
 // ── Writing back ────────────────────────────────────────────────────────
 
-let words = text =>
-  text->String.trim->String.splitByRegExp(/\s+/)->Array.filterMap(word => word)->Array.filter(word => word != "")
-
 /** For each word of `a`, the word of `b` it matches in a longest common subsequence. */
 let matched = (a: array<string>, b: array<string>) => {
-  let rows = a->Array.length
-  let columns = b->Array.length
-  let table = Array.fromInitializer(~length=rows + 1, _ => Array.make(~length=columns + 1, 0))
-  let cell = (i, j) => table->Array.getUnsafe(i)->Array.getUnsafe(j)
-  for i in rows - 1 downto 0 {
-    for j in columns - 1 downto 0 {
-      table
-      ->Array.getUnsafe(i)
-      ->Array.setUnsafe(
-        j,
-        a->Array.getUnsafe(i) == b->Array.getUnsafe(j)
-          ? cell(i + 1, j + 1) + 1
-          : Math.Int.max(cell(i + 1, j), cell(i, j + 1)),
-      )
-    }
-  }
-  let found: array<option<int>> = Array.make(~length=rows, None)
-  let i = ref(0)
-  let j = ref(0)
-  while i.contents < rows && j.contents < columns {
-    if a->Array.getUnsafe(i.contents) == b->Array.getUnsafe(j.contents) {
-      found->Array.setUnsafe(i.contents, Some(j.contents))
-      i := i.contents + 1
-      j := j.contents + 1
-    } else if cell(i.contents + 1, j.contents) >= cell(i.contents, j.contents + 1) {
-      i := i.contents + 1
-    } else {
-      j := j.contents + 1
-    }
-  }
+  let found: array<option<int>> = Array.make(~length=a->Array.length, None)
+  Diff.longest(a, b)->Array.forEach(((i, j)) => found->Array.setUnsafe(i, Some(j)))
   found
 }
 
@@ -498,8 +463,8 @@ let leadPlain = /^(\s*)(.*)$/
 /** A line's start, its indent or its marker, and its words. */
 let parts = (line, ~marked) =>
   switch RegExp.exec(marked ? leadMarked : leadPlain, clean(line)) {
-  | Some(found) => (capture(found, 0), words(capture(found, 1)))
-  | None => ("", words(line))
+  | Some(found) => (capture(found, 0), Diff.words(capture(found, 1)))
+  | None => ("", Diff.words(line))
   }
 
 // A word that would start another block when it starts a line.
@@ -509,7 +474,7 @@ let opener = /^([-+*>]|\d+[.)]|#{1,6}|:{3,}|`{3,}|~{3,}|=+)$/
 let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
   let lines = before->Array.mapWithIndex((line, i) => parts(line, ~marked=i == 0 && form != Paragraph))
   let old = lines->Array.flatMap(Pair.second)
-  let fresh = words(text)
+  let fresh = Diff.words(text)
   let found = matched(old, fresh)
   // The new word each line but the last ends after.
   let breaks = []
@@ -557,12 +522,6 @@ let display = /^:: \{\{([^{}]+)\}\}$/
 /** The text of a block the editor wrote, as the lines of the file. */
 let fresh = (form: Doc.form, text) => [Form.lead(form) ++ unescape(text)]
 
-let isStart = (form: Doc.form) =>
-  switch form {
-  | Callout(_) => true
-  | _ => false
-  }
-
 /** The lines of a block whose row is its lines: nothing rebreaks them. */
 let plainLines = (form: Doc.form, row: string) =>
   switch form {
@@ -589,9 +548,10 @@ let write = (page: t, section: Section.t): string => {
       previous := Some(Doc.Display)
     })
   section.blocks->Array.forEachWithIndex(((id, row), index) => {
-    let form = (doc.blocks->Array.getUnsafe(index)).form
-    let inside = (doc.blocks->Array.getUnsafe(index)).inCallout == Some(true)
-    let start = isStart(form)
+    let block = doc.blocks->Array.getUnsafe(index)
+    let form = block.form
+    let inside = Doc.isIn(block)
+    let start = Doc.isStart(block)
     if start || !inside {
       close()
     }

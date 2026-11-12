@@ -116,16 +116,7 @@ let readRow = (rest: string): (Doc.form, Doc.text, array<Inline.found>) => {
   let bodies = parts->Array.map(part =>
     switch header ? headMark->RegExp.exec(part) : None {
     | Some(found) =>
-      let side = n =>
-        found->RegExp.Result.matches->Array.get(n)->Option.flatMap(x => x)->Option.getOr("")
-      aligns->Array.push(
-        switch (side(0) == ":", side(1) == ":") {
-        | (true, true) => Doc.Center
-        | (true, false) => Left
-        | (false, true) => Right
-        | (false, false) => Natural
-        },
-      )
+      aligns->Array.push(Table.aligned(found))
       part->String.slice(~start=found->RegExp.Result.fullMatch->String.length)
     | None => part
     }
@@ -134,7 +125,7 @@ let readRow = (rest: string): (Doc.form, Doc.text, array<Inline.found>) => {
   let markers = []
   bodies->Array.forEachWithIndex((body, index) => {
     if index > 0 {
-      out := Runs.concat(out.contents, {text: Table.separator, marks: []})
+      out := Runs.concat(out.contents, {text: Fields.separator, marks: []})
     }
     let {text, markers: found} = Inline.read(padded(body))
     let by = out.contents.text->String.length
@@ -190,7 +181,7 @@ let entries = (all: array<string>, ~fences) => {
       if !closed.contents {
         raise(line, "a code block with no closing fence")
       }
-      let text = language ++ Code.separator ++ lines->Array.join("\n")
+      let text = language ++ Fields.separator ++ lines->Array.join("\n")
       out->Array.push((Fenced({label, fence, text}), line))
     | None =>
       out->Array.push((Line(raw), line))
@@ -304,13 +295,8 @@ let points = (doc: Doc.t, block: Doc.block): array<Inline.point> =>
   | None => []
   | Some({anchor, focus, pending}) if anchor == focus =>
     anchor.block == block.id ? [{marker: Caret, offset: anchor.offset, kinds: pending}] : []
-  | Some({anchor, focus}) =>
-    let index = id => Doc.find(doc, id)->Option.getOr(-1)
-    let (start, stop) =
-      index(anchor.block) < index(focus.block) ||
-        (anchor.block == focus.block && anchor.offset <= focus.offset)
-        ? (anchor, focus)
-        : (focus, anchor)
+  | Some(selection) =>
+    let (start, stop) = Edit.ordered(doc, selection)
     let out = []
     if start.block == block.id {
       out->Array.push({Inline.marker: Open, offset: start.offset, kinds: []})

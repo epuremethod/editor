@@ -30,6 +30,10 @@ let inside = (row: string) => {
     : None
 }
 
+// The row of a block in a callout, the mirror of `inside`.
+let quoted = (row: string) =>
+  row->String.split("\n")->Array.map(line => line == "" ? ">" : "> " ++ line)->Array.join("\n")
+
 let read = (section: Section.t): Doc.t => {
   let open_ = ref(false)
   // The open table: its number of columns, and whether it is in a callout.
@@ -84,10 +88,7 @@ let row = (block: Doc.block) => {
   | form => Form.write(form, Inline.write(block.content, ~notation=false))
   }
   Doc.isIn(block)
-    ? line
-      ->String.split("\n")
-      ->Array.map(line => line == "" ? ">" : "> " ++ line)
-      ->Array.join("\n")
+    ? quoted(line)
     : line->String.startsWith(">")
     ? "\\" ++ line
     : line

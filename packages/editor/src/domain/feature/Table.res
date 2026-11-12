@@ -1,77 +1,35 @@
 // A table's cells, in the model and on the port. In the model the text of a
-// header or a row is its cells joined by a newline, so the caret is an offset
-// like any other. On the port a table is a GitHub table: the header is one
-// row of two lines, its titles and its delimiter, and each body row is one
-// line.
+// header or a row is its cells, its fields parted at every newline, so the
+// caret is an offset like any other. On the port a table is a GitHub table:
+// the header is one row of two lines, its titles and its delimiter, and each
+// body row is one line.
 
-let separator = "\n"
+type cell = Fields.field
 
-type cell = {column: int, start: int, stop: int}
+let cells = (text: string): array<cell> => Fields.all(text, Every)
 
-let cells = (text: string): array<cell> => {
-  let start = ref(0)
-  text
-  ->String.split(separator)
-  ->Array.mapWithIndex((part, column) => {
-    let from = start.contents
-    let stop = from + part->String.length
-    start := stop + 1
-    {column, start: from, stop}
-  })
-}
+let count = (text: string) => Fields.count(text, Every)
 
-let count = (text: string) => text->String.split(separator)->Array.length
+let nth = (text: string, column: int): cell => Fields.nth(text, Every, column)
 
-let nth = (text: string, column: int): cell =>
-  cells(text)->Array.get(column)->Option.getOr({column, start: 0, stop: 0})
+let at = (text: string, offset: int): cell => Fields.at(text, Every, offset)
 
-// The cell that holds an offset.
-let at = (text: string, offset: int): cell =>
-  cells(text)
-  ->Array.find(cell => offset >= cell.start && offset <= cell.stop)
-  ->Option.getOr({column: 0, start: 0, stop: 0})
-
-let parts = (content: Doc.text): array<Doc.text> =>
-  cells(content.text)->Array.map(({start, stop}) => Runs.slice(content, ~from=start, ~to=stop))
-
-let joined = (parts: array<Doc.text>): Doc.text =>
-  parts->Array.reduceWithIndex({Doc.text: "", marks: []}, (out, part, index) =>
-    index == 0 ? part : Runs.concat(Runs.concat(out, {text: separator, marks: []}), part)
-  )
+let parts = (content: Doc.text): array<Doc.text> => Fields.texts(content, Every)
 
 let empty = (columns: int): Doc.text => {
-  text: separator->String.repeat(Math.Int.max(0, columns - 1)),
+  text: Fields.separator->String.repeat(Math.Int.max(0, columns - 1)),
   marks: [],
 }
 
-let isEmpty = (content: Doc.text) =>
-  content.text->String.replaceAll(separator, "") == ""
-
-let put = (list: array<'a>, ~at, item: 'a) =>
-  list
-  ->Array.slice(~start=0, ~end=at)
-  ->Array.concat([item])
-  ->Array.concat(list->Array.slice(~start=at, ~end=list->Array.length))
-
-let cut = (list: array<'a>, ~at) =>
-  list
-  ->Array.slice(~start=0, ~end=at)
-  ->Array.concat(list->Array.slice(~start=at + 1, ~end=list->Array.length))
+let isEmpty = (content: Doc.text) => Fields.isEmpty(content.text, Every)
 
 let insertCell = (content: Doc.text, ~at): Doc.text =>
-  joined(parts(content)->put(~at, {text: "", marks: []}))
+  Fields.joined(
+    parts(content)->Array.toSpliced(~start=at, ~remove=0, ~insert=[{text: "", marks: []}]),
+  )
 
-let deleteCell = (content: Doc.text, ~at): Doc.text => joined(parts(content)->cut(~at))
-
-// Removes the text between two offsets and keeps every newline.
-let clear = (content: Doc.text, ~from, ~to): Doc.text =>
-  cells(content.text)
-  ->Array.toReversed
-  ->Array.reduce(content, (content, {start, stop}) => {
-    let lo = Math.Int.max(start, from)
-    let hi = Math.Int.min(stop, to)
-    hi > lo ? Runs.splice(content, ~from=lo, ~to=hi, ~inserted={text: "", marks: []}) : content
-  })
+let deleteCell = (content: Doc.text, ~at): Doc.text =>
+  Fields.joined(parts(content)->Array.toSpliced(~start=at, ~remove=1, ~insert=[]))
 
 // The titles of a line that starts with a bar, cut at each bar outside a
 // code span, and whether a last bar closes the line.
@@ -133,18 +91,20 @@ let split = (line: string): array<string> => {
 
 let delimiter = /^(:?)-+(:?)$/
 
-let alignOf = (cell: string): option<Doc.align> =>
-  delimiter
-  ->RegExp.exec(cell)
-  ->Option.map(found => {
-    let side = n => found->RegExp.Result.matches->Array.get(n)->Option.flatMap(x => x)->Option.getOr("")
-    switch (side(0) == ":", side(1) == ":") {
-    | (true, true) => Doc.Center
-    | (true, false) => Left
-    | (false, true) => Right
-    | (false, false) => Natural
-    }
-  })
+// The alignment of a match whose two groups hold a colon or nothing: the
+// colon on the left, then the one on the right.
+let aligned = (found: RegExp.Result.t): Doc.align => {
+  let side = n =>
+    found->RegExp.Result.matches->Array.get(n)->Option.flatMap(x => x)->Option.getOr("")
+  switch (side(0) == ":", side(1) == ":") {
+  | (true, true) => Doc.Center
+  | (true, false) => Left
+  | (false, true) => Right
+  | (false, false) => Natural
+  }
+}
+
+let alignOf = (cell: string): option<Doc.align> => delimiter->RegExp.exec(cell)->Option.map(aligned)
 
 // A row of two lines read into its form and the line of its titles.
 let read = (row: string): option<(Doc.form, string)> =>
@@ -164,7 +124,7 @@ let isRow = (line: string) => line->String.startsWith("|")
 // cells, and a long row loses what is past the header's number.
 let content = (line: string, ~columns: int): Doc.text => {
   let cells = split(line)
-  joined(
+  Fields.joined(
     Array.fromInitializer(~length=columns, index =>
       Inline.read(cells->Array.get(index)->Option.getOr(""), ~notation=false).text
     ),

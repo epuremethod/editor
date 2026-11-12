@@ -32,7 +32,7 @@ let slice = (doc: Doc.t, selection: Doc.selection): Doc.t => {
     ->Array.slice(~start=from, ~end=to + 1)
     ->Array.mapWithIndex((block, at) => {
       let index = from + at
-      let whole = from != to && (Doc.isPlain(block) || Doc.isTable(block))
+      let whole = from != to && Behavior.fields(block.form) != None
       let lo = index == from && !whole ? start.offset : 0
       let hi = index == to && !whole ? stop.offset : block.content.text->String.length
       let content = Runs.slice(block.content, ~from=lo, ~to=hi)
@@ -47,7 +47,7 @@ let copy = (doc: Doc.t): option<string> =>
   | Some(selection) if !Edit.collapsed(selection) =>
     let (start, stop) = Edit.ordered(doc, selection)
     let block = Edit.blockOf(doc, start.block)
-    if start.block == stop.block && (Doc.isPlain(block) || Doc.isTable(block)) {
+    if start.block == stop.block && Behavior.fields(block.form) != None {
       Some(block.content.text->String.slice(~start=start.offset, ~end=stop.offset))
     } else {
       Some(markdown(slice(doc, selection)))

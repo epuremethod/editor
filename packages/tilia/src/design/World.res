@@ -316,12 +316,12 @@ let typeInto = (root: Dom.element, written: string) => {
   let next = written->String.replace(caret, "")
   let old = Browser.plainText(root)
   let size = Math.Int.min(old->String.length, next->String.length)
-  let prefix = Edit.commonPrefix(old, next, ~max=size)
+  let prefix = Diff.commonPrefix(old, next, ~max=size)
   let prefix = switch written->String.indexOf(caret) {
   | -1 => prefix
   | at => Math.Int.min(prefix, at)
   }
-  let suffix = Edit.commonSuffix(old, next, ~max=size - prefix)
+  let suffix = Diff.commonSuffix(old, next, ~max=size - prefix)
   let inserted = next->String.slice(~start=prefix, ~end=next->String.length - suffix)
   let removed = old->String.length - suffix - prefix
   let (node, offset) = Browser.pointAt(root, prefix)

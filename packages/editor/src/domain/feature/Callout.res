@@ -6,17 +6,12 @@
 
 let line = /^::: ([A-Za-z][A-Za-z0-9_-]*)(?: (.*))?$/
 
-let separator = "\n"
-
 type parts = {author: string, date: string}
 
 let parts = (text: string): parts =>
-  switch text->String.indexOf(separator) {
-  | -1 => {author: text, date: ""}
-  | at => {
-      author: text->String.slice(~start=0, ~end=at),
-      date: text->String.slice(~start=at + 1),
-    }
+  switch Fields.strings(text, First) {
+  | [author, date] => {author, date}
+  | _ => {author: text, date: ""}
   }
 
 let quote = (author: string) =>
@@ -65,7 +60,7 @@ let read = (source: string): option<(Doc.form, string)> =>
     let at = restAt(tail)
     let date = tail->String.slice(~start=0, ~end=at)->String.trimEnd
     let rest = tail->String.slice(~start=at)->String.trim
-    (Doc.Callout({kind, rest}), author ++ separator ++ date)
+    (Doc.Callout({kind, rest}), author ++ Fields.separator ++ date)
   })
 
 // The start line. `author` and `date` are written as given: the notation
