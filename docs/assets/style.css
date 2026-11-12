@@ -574,6 +574,22 @@ body {
 
 .tree__atom--display { display: block; text-align: center; padding: 0.4rem 0; }
 
+/* A drawing of minidoc's blocks, such as a small state machine, drawn in
+   the card's greys. */
+
+.tree__drawing { display: inline-block; }
+.tree__drawing figure { margin: 0; }
+.tree__drawing svg { display: block; overflow: visible; font-family: var(--sans, inherit); font-size: 13px; font-weight: 600; }
+.tree__drawing rect { fill: #fff; stroke: #b9b9b9; stroke-width: 1; }
+.tree__drawing text { fill: var(--black); }
+.tree__drawing path { fill: none; stroke: #8a8f98; stroke-width: 1.5; }
+.tree__drawing marker path { fill: #8a8f98; stroke: none; }
+
+/* A display the selection holds whole: the block is outlined, and its
+   drawing is not covered by a highlight. */
+
+.tree__text--held .tree__atom--display { box-shadow: 0 0 0 2px var(--bad); }
+
 .tree__missing { font-family: var(--mono); font-size: 0.85em; color: var(--bad); }
 
 .tree__source { font-family: var(--mono); font-size: 0.85em; white-space: pre-wrap; }
@@ -888,19 +904,32 @@ body {
 
 .prose .tree__block:has(.tree__frame) + .tree__block:has(.tree__frame--in) .tree__frame { padding-top: 0.5rem; }
 
+.prose .tree__block:has(.tree__cells) + .tree__block:has(.tree__frame--in > .tree__cells) .tree__frame { padding-top: 0; }
+
 .tree__kind { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--bad); }
 
 .tree__field { font-family: var(--mono); font-size: 0.8em; }
 
 .tree__cells { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); border: 1px solid var(--grey-light); border-bottom: 0; }
 
-.tree__block:has(.tree__cells) + .tree__block:has(.tree__cells) { margin-top: 0; }
+/* The rows of a table draw as one grid: no gap and no rule between them,
+   and the id of each row stays in the gutter. */
+
+.prose .tree__block:has(.tree__cells) + .tree__block:has(.tree__cells) { margin-top: -0.5rem; }
+
+.tree__text:has(> .tree__cells):not(.tree__frame--last) { border-bottom: 0; }
+
+.tree__frame--last:has(> .tree__cells) { padding-bottom: 0.5rem; }
+
+.tree__block:has(.tree__cells) .tree__id { line-height: calc(1.5rem + 0.3rem + 1px); }
 
 .tree__block:has(.tree__cells):not(:has(+ .tree__block .tree__cells)) .tree__cells { border-bottom: 1px solid var(--grey-light); }
 
 .tree__cells--header { font-weight: 600; }
 
 .tree__cell { padding: 0.15rem 0.45rem; min-height: 1.5em; border-left: 1px solid var(--grey-light); }
+
+.tree__cells--header .tree__cell { background: var(--grey-faint); }
 
 .tree__cell:first-child { border-left: 0; }
 

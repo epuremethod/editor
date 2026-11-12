@@ -110,53 +110,33 @@ A scenario is the document before, the act, and the document after:
     Hello world. |Second one
 ```
 
-## Join
 
-Backspace at the start of a block joins it with the previous one. The first
-block keeps its id.
+## Callout
 
-{{joinOps}}
+A callout sets a few blocks of the page apart and says what they are: a
+note, a proposal, a quote. The section stays one flat list. A callout is a
+start block, which holds the kind, the author and the date, and the blocks
+after it that are marked as in it. No block holds blocks, so a selection, a
+delete and a paste cross a callout's edge as they cross any block's. On
+the port a start is its line, and each block in the callout is its row
+behind `> `.
 
-## Split
+`::: ` and one of the host's kinds, then a space or Enter, make a callout at
+once, with the caret in its author. Tab goes to the date and then into the
+callout, and Shift-Tab goes back. An empty author or date writes nothing.
+At a callout's edges, Enter on its empty last block leaves it, Backspace
+at the start of its first block goes back to the date, and a block moved
+up or down enters or leaves it one step at a time. A callout never holds
+a callout. In the editor a click on the kind's label chooses another kind.
 
-Enter splits the block at the caret. The first half keeps the id and the
-second half takes a new one. Over a selection, the selection goes first.
+Three colons start every special block, not only a callout. A host declares
+its own keys, each with its format, such as `tikz` for a figure. `::: tikz`
+and a space make the host's block at once, with `::: tikz` as its first
+line. `::: tikz Compactness` and Enter keep the rest, here a title. The
+block is a display of the host's format, and the host's pane opens on its
+source. A word that is neither a kind nor a key stays text.
 
-{{splitOps}}
-
-## Delete
-
-Delete removes the character after the caret. At the end of a block it joins
-the next block onto it, the mirror of backspace, and the caret stays where it
-was. Over a selection, delete and backspace both remove it. A selection
-across blocks trims the first block, trims the last, drops the blocks
-between and joins the two ends. The first id survives.
-
-{{deleteOps}}
-
-## Input
-
-Input is the browser's input event. The argument is the block that holds the
-focus, as the browser left it: its whole text, and the caret or selection
-inside it. The model diffs the old text against the new one to find the span
-that changed, so marks move with it. Typing, composition, dead keys and
-autocorrect all land here.
-
-{{inputOps}}
-
-## Marks
-
-A mark extends when typing reaches its end, unless it is a link. No mark
-extends at its start. A toggle over a selection adds the mark to all of it or
-removes it from all of it, keeps the selection, and skips any code span. On a
-caret a toggle stores a pending mark for the next typed character.
-Punctuation typed at the end of a run lands outside it, so a sentence that
-ends on a bold word or a code span ends plain. A space typed at the end of a
-bold run keeps the run pending, so the next word rejoins it; a space typed
-at the end of a code span lands outside, since a span is one identifier.
-The keys are Cmd+B, Cmd+I and Cmd+E.
-
-{{marksOps}}
+{{calloutOps}}
 
 ## Caret
 
@@ -171,27 +151,24 @@ model.
 
 {{caretOps}}
 
-## Move
+## Code
 
-A block moves one place at a time. The blocks a selection covers move
-together. Ids and offsets do not change, so the selection travels with them.
-Cmd-Shift-Up and Alt-Up move up, and Cmd-Shift-Down and Alt-Down move down.
-In a table they move a row among the rows.
+A code block holds a short program, such as one that tests whether a cover
+is finite. It is one block: its language, and the lines of its code. The
+code holds no mark and no reference, and it keeps its spaces and its blank
+lines. On the port the block is its fence, which keeps its character and
+its length. In a callout each line of the fence is behind `> `.
 
-{{moveOps}}
+Three backticks, a language, then Enter make a code block, with the caret
+in its code. A fence is always code, even when its language is a key the
+host declares: a host's block starts with three colons. Enter in the code makes a new line with the spaces of the line
+before. Enter on an empty last line leaves the block, and Cmd-Enter leaves
+it from any line. Shift-Enter makes a new line and never leaves the block. Tab writes two spaces, and Shift-Tab removes up to two at
+the start of the line. The language is a field: Tab and Enter in it go to
+the code, and Shift-Tab and Backspace at the start of the code go back to
+it.
 
-## Undo
-
-Cmd-Z undoes the last step, and Cmd-Shift-Z redoes it. The text, the atoms
-and the caret come back as they were before the step. A step is one act:
-enter, a paste, a mark, a move, a cut. Typing in one block is one step for
-each word: a space, a punctuation mark or a move of the caret ends the word.
-A move of the caret alone is no step. A new step leaves nothing to redo. The
-history keeps 200 steps for each section, for the session. Undo applies the
-step backwards to the document as it is now, so an edit that landed from
-another client since then stays.
-
-{{undoOps}}
+{{codeOps}}
 
 ## Copy and paste
 
@@ -217,70 +194,15 @@ markdown the browser hands over, and `paste` alone pastes what `copy` left.
 
 {{clipboardOps}}
 
-## Heading
+## Delete
 
-A block has a form: prose, a heading with its level, or an item of a list.
-The form is the line's prefix on the port and in the notation, and it is not
-text in the model. Setting a form a block already has turns it back into
-prose, so one key toggles. On a split the form follows the text: the half
-that holds the title stays a heading, and an empty half is prose. Backspace
-at the start of a heading turns it into prose and does not join; the next
-backspace joins.
+Delete removes the character after the caret. At the end of a block it joins
+the next block onto it, the mirror of backspace, and the caret stays where it
+was. Over a selection, delete and backspace both remove it. A selection
+across blocks trims the first block, trims the last, drops the blocks
+between and joins the two ends. The first id survives.
 
-{{headingOps}}
-
-## Item
-
-An item splits into two items, so a list goes on. Enter on an empty item
-leaves the list, and backspace at the start of an item turns it into prose.
-
-{{itemOps}}
-
-## Task
-
-A task is something to do, such as a proof the course asks for. It is an
-item with a box, open or done. On the port it is a GitHub task: `- [ ] text`
-or `- [x] text`.
-
-Two brackets and a space at the start of a paragraph or of an item make an
-open task: `[] ` or `[ ] `. A ticked box, `[x] `, makes a done task. The text
-after the caret stays in the task. Enter after the box makes the task too.
-Backspace right after gives back what was typed. In the middle of a
-paragraph, and in a block editor, the brackets stay text.
-
-Enter splits a task, as it splits an item, and the new task is always open:
-at the end, it opens an open task under it; in the middle, the second half
-is open; at the start, an open task opens above. Enter on an empty task
-leaves the list. A click on the box ticks the task, and a done task opens
-again.
-
-{{taskOps}}
-
-## Reference
-
-A reference holds an atom in a block: the id between double braces, under a
-mark of its own. The editor draws the atom by its format, and the browser
-may not edit it. The caret never sits inside an atom.
-What the arrows do at one is the format's to say. A format that enters,
-such as a formula, opens its box on a value that is a string: right before
-the atom opens it with the caret at the start of the source, and left after
-the atom opens it at the end. Inside the box the arrows move through the
-source, and at its edges they leave it, after the atom on the right and
-before it on the left. Escape leaves after the atom. A format with a widget
-of its own, such as a video, is skipped whole, and so is a reference to no
-atom. Typing beside an atom lands outside it,
-and a mark toggled over a range that holds one covers it whole. Backspace
-after an atom selects it, and delete before one does the same, so nothing
-invisible is ever removed; the next backspace removes it and leaves its
-atom in the section. `edit` sets the value of an atom to a string and
-changes no block, and in an open box it leaves the caret after what was
-typed. `insert` mints an atom and places its reference at the caret; in the
-editor it is Cmd+M, and the box takes the source. A pasted reference copies
-its atom under a new id, with its placement and its uses, so two references
-never share one atom by accident, and a reference to an atom the section
-does not hold stays as it is.
-
-{{referenceOps}}
+{{deleteOps}}
 
 ## Display
 
@@ -309,20 +231,59 @@ block.
 
 {{embedOps}}
 
-## Place
+## File
 
-An atom has a placement beside its value: a JSON object that the view
-owns, such as the float and the width of an image. `place` replaces the
-whole placement of an atom. It changes no block and no value. The core
-never reads a key. It stores the placement, compares it and hands it to
-the port, and a pasted reference copies it with its atom.
+A host reads a markdown file into a section, and writes the section back into
+the file. The cards of this group come from
+`packages/editor/src/design/storage/Page.yaml`.
 
-An atom holds no row id. The rows it shows are its uses, each under the
-atom's key and a slot its rule names. `use` writes the row under one key
-and leaves the other keys. It changes no block. Removing a reference keeps
-its atom and the atom's uses.
+A card shows the file beside the blocks the editor holds. A block is its row on
+the port, drawn as the editor draws it. Lines that the reader does not know are
+one opaque atom, with their exact source. A file with no edit writes back the
+same bytes. A host declares its callout kinds and its own `:::` keys: a `:::`
+block of a declared key is one atom of the host's format, a `:::` block of
+another key stays whole as markdown, and a fence is always code.
 
-{{placeOps}}
+A card with an edit shows the file beside the file written after the edit. The
+written lines that the first file does not hold have a color.
+
+{{fileOps}}
+
+## Heading
+
+A block has a form: prose, a heading with its level, or an item of a list.
+The form is the line's prefix on the port and in the notation, and it is not
+text in the model. Setting a form a block already has turns it back into
+prose, so one key toggles. On a split the form follows the text: the half
+that holds the title stays a heading, and an empty half is prose. Backspace
+at the start of a heading turns it into prose and does not join; the next
+backspace joins.
+
+{{headingOps}}
+
+## Input
+
+Input is the browser's input event. The argument is the block that holds the
+focus, as the browser left it: its whole text, and the caret or selection
+inside it. The model diffs the old text against the new one to find the span
+that changed, so marks move with it. Typing, composition, dead keys and
+autocorrect all land here.
+
+{{inputOps}}
+
+## Item
+
+An item splits into two items, so a list goes on. Enter on an empty item
+leaves the list, and backspace at the start of an item turns it into prose.
+
+{{itemOps}}
+
+## Join
+
+Backspace at the start of a block joins it with the previous one. The first
+block keeps its id.
+
+{{joinOps}}
 
 ## Markdown
 
@@ -353,51 +314,97 @@ backspace then deletes as always.
 
 {{markdownOps}}
 
-## Callout
+## Marks
 
-A callout sets a few blocks of the page apart and says what they are: a
-note, a proposal, a quote. The section stays one flat list. A callout is a
-start block, which holds the kind, the author and the date, and the blocks
-after it that are marked as in it. No block holds blocks, so a selection, a
-delete and a paste cross a callout's edge as they cross any block's. On
-the port a start is its line, and each block in the callout is its row
-behind `> `.
+A mark extends when typing reaches its end, unless it is a link. No mark
+extends at its start. A toggle over a selection adds the mark to all of it or
+removes it from all of it, keeps the selection, and skips any code span. On a
+caret a toggle stores a pending mark for the next typed character.
+Punctuation typed at the end of a run lands outside it, so a sentence that
+ends on a bold word or a code span ends plain. A space typed at the end of a
+bold run keeps the run pending, so the next word rejoins it; a space typed
+at the end of a code span lands outside, since a span is one identifier.
+The keys are Cmd+B, Cmd+I and Cmd+E.
 
-`::: ` and one of the host's kinds, then a space or Enter, make a callout at
-once, with the caret in its author. Tab goes to the date and then into the
-callout, and Shift-Tab goes back. An empty author or date writes nothing.
-At a callout's edges, Enter on its empty last block leaves it, Backspace
-at the start of its first block goes back to the date, and a block moved
-up or down enters or leaves it one step at a time. A callout never holds
-a callout. In the editor a click on the kind's label chooses another kind.
+{{marksOps}}
 
-Three colons start every special block, not only a callout. A host declares
-its own keys, each with its format, such as `tikz` for a figure. `::: tikz`
-and a space make the host's block at once, with `::: tikz` as its first
-line. `::: tikz Compactness` and Enter keep the rest, here a title. The
-block is a display of the host's format, and the host's pane opens on its
-source. A word that is neither a kind nor a key stays text.
+## Move
 
-{{calloutOps}}
+A block moves one place at a time. The blocks a selection covers move
+together. Ids and offsets do not change, so the selection travels with them.
+Cmd-Shift-Up and Alt-Up move up, and Cmd-Shift-Down and Alt-Down move down.
+In a table they move a row among the rows.
 
-## Code
+{{moveOps}}
 
-A code block holds a short program, such as one that tests whether a cover
-is finite. It is one block: its language, and the lines of its code. The
-code holds no mark and no reference, and it keeps its spaces and its blank
-lines. On the port the block is its fence, which keeps its character and
-its length. In a callout each line of the fence is behind `> `.
+## Place
 
-Three backticks, a language, then Enter make a code block, with the caret
-in its code. A fence is always code, even when its language is a key the
-host declares: a host's block starts with three colons. Enter in the code makes a new line with the spaces of the line
-before. Enter on an empty last line leaves the block, and Cmd-Enter leaves
-it from any line. Shift-Enter makes a new line and never leaves the block. Tab writes two spaces, and Shift-Tab removes up to two at
-the start of the line. The language is a field: Tab and Enter in it go to
-the code, and Shift-Tab and Backspace at the start of the code go back to
-it.
+An atom has a placement beside its value: a JSON object that the view
+owns, such as the float and the width of an image. `place` replaces the
+whole placement of an atom. It changes no block and no value. The core
+never reads a key. It stores the placement, compares it and hands it to
+the port, and a pasted reference copies it with its atom.
 
-{{codeOps}}
+An atom holds no row id. The rows it shows are its uses, each under the
+atom's key and a slot its rule names. `use` writes the row under one key
+and leaves the other keys. It changes no block. Removing a reference keeps
+its atom and the atom's uses.
+
+{{placeOps}}
+
+## Reference
+
+A reference holds an atom in a block: the id between double braces, under a
+mark of its own. The editor draws the atom by its format, and the browser
+may not edit it. The caret never sits inside an atom.
+What the arrows do at one is the format's to say. A format that enters,
+such as a formula, opens its box on a value that is a string: right before
+the atom opens it with the caret at the start of the source, and left after
+the atom opens it at the end. Inside the box the arrows move through the
+source, and at its edges they leave it, after the atom on the right and
+before it on the left. Escape leaves after the atom. A format with a widget
+of its own, such as a video, is skipped whole, and so is a reference to no
+atom. Typing beside an atom lands outside it,
+and a mark toggled over a range that holds one covers it whole. Backspace
+after an atom selects it, and delete before one does the same, so nothing
+invisible is ever removed; the next backspace removes it and leaves its
+atom in the section. `edit` sets the value of an atom to a string and
+changes no block, and in an open box it leaves the caret after what was
+typed. `insert` mints an atom and places its reference at the caret; in the
+editor it is Cmd+M, and the box takes the source. A pasted reference copies
+its atom under a new id, with its placement and its uses, so two references
+never share one atom by accident, and a reference to an atom the section
+does not hold stays as it is.
+
+{{referenceOps}}
+
+## Selection
+
+A selection is two points, the anchor and the focus, and each is a place in
+a block. A display is a whole block: it holds one reference alone, and a
+selection holds it whole or not at all. A focus that lands in a display
+moves to its far edge, away from the anchor, so a drag and a Shift-click
+take the whole display. `focus(b, 0)` moves the focus as a Shift-click
+does, and `held` names the whole blocks a selection holds.
+
+Up and Down stop on a display: from the block above or below, they select
+it whole, and from a selected display they go on to the next block.
+Delete and Backspace over a selected display leave an empty paragraph, a
+typed letter changes nothing, and copy writes the display as the file
+writes it.
+
+In the editor a first click on a display selects it whole. A second click,
+a double click or Enter opens its pane, and a third click, a click outside
+the pane or Escape closes it. The display stays selected.
+
+{{wholeOps}}
+
+## Split
+
+Enter splits the block at the caret. The first half keeps the id and the
+second half takes a new one. Over a selection, the selection goes first.
+
+{{splitOps}}
 
 ## Table
 
@@ -424,20 +431,35 @@ over a range clears the text and keeps the grid.
 
 {{tableOps}}
 
-## File
+## Task
 
-A host reads a markdown file into a section, and writes the section back into
-the file. The cards of this group come from
-`packages/editor/src/design/storage/Page.yaml`.
+A task is something to do, such as a proof the course asks for. It is an
+item with a box, open or done. On the port it is a GitHub task: `- [ ] text`
+or `- [x] text`.
 
-A card shows the file beside the blocks the editor holds. A block is its row on
-the port, drawn as the editor draws it. Lines that the reader does not know are
-one opaque atom, with their exact source. A file with no edit writes back the
-same bytes. A host declares its callout kinds and its own `:::` keys: a `:::`
-block of a declared key is one atom of the host's format, a `:::` block of
-another key stays whole as markdown, and a fence is always code.
+Two brackets and a space at the start of a paragraph or of an item make an
+open task: `[] ` or `[ ] `. A ticked box, `[x] `, makes a done task. The text
+after the caret stays in the task. Enter after the box makes the task too.
+Backspace right after gives back what was typed. In the middle of a
+paragraph, and in a block editor, the brackets stay text.
 
-A card with an edit shows the file beside the file written after the edit. The
-written lines that the first file does not hold have a color.
+Enter splits a task, as it splits an item, and the new task is always open:
+at the end, it opens an open task under it; in the middle, the second half
+is open; at the start, an open task opens above. Enter on an empty task
+leaves the list. A click on the box ticks the task, and a done task opens
+again.
 
-{{fileOps}}
+{{taskOps}}
+
+## Undo
+
+Cmd-Z undoes the last step, and Cmd-Shift-Z redoes it. The text, the atoms
+and the caret come back as they were before the step. A step is one act:
+enter, a paste, a mark, a move, a cut. Typing in one block is one step for
+each word: a space, a punctuation mark or a move of the caret ends the word.
+A move of the caret alone is no step. A new step leaves nothing to redo. The
+history keeps 200 steps for each section, for the session. Undo applies the
+step backwards to the document as it is now, so an edit that landed from
+another client since then stays.
+
+{{undoOps}}

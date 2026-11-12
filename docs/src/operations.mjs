@@ -7,6 +7,7 @@
 
 import {readFileSync} from "node:fs"
 import katex from "katex"
+import * as Blocks from "@epure/blocks"
 import {parse} from "yaml"
 import {read} from "@epure/editor/src/domain/feature/Notation.res.mjs"
 import * as Storage from "@epure/editor/src/domain/feature/Storage.res.mjs"
@@ -59,9 +60,12 @@ const usesOf = (uses, id) =>
 
 // An atom, drawn the way the editor draws it: a formula through KaTeX,
 // inline or in display mode by its block's form, an image as a frame around
-// the row its use `src` names, any other format as its value, and a
+// the row its use `src` names, a drawing of minidoc's blocks, such as
+// `states`, as minidoc draws it, any other format as its value, and a
 // reference to no atom as itself. The card shows what the person sees,
 // never the source in the line.
+const drawings = new Set(Blocks.keys({}))
+
 function atom(id, atoms, uses, display) {
   const atom = atoms[id]
   if (atom?.literal) {
@@ -76,7 +80,9 @@ function atom(id, atoms, uses, display) {
         ? katex.renderToString(value, {displayMode: display, throwOnError: false})
         : atom.format === "image"
           ? `<span class="tree__source"><span aria-hidden="true">▣ </span>${escape(src ? src[1] : value)}</span>`
-          : `<span class="tree__source">${escape(value)}</span>`
+          : drawings.has(atom.format)
+            ? `<span class="tree__drawing">${Blocks.render(Blocks.read(`::: ${atom.format}\n${value}\n:::\n`, {}), {})}</span>`
+            : `<span class="tree__source">${escape(value)}</span>`
   return `<span class="tree__atom${display ? " tree__atom--display" : ""}">${inner}</span>`
 }
 
@@ -145,34 +151,12 @@ function lead(block) {
 
 const isStart = block => block.form?.TAG === "Callout"
 
-// A task, drawn as a box, open or ticked. Until the notation reads tasks, a
-// task is an item whose text starts with its box, `[ ] ` or `[x] `, and the
-// box is cut from the text it draws.
-const boxed = /^\[( |x)\] /
-function task(block) {
-  if (block.form !== "Item") return undefined
-  const found = boxed.exec(block.content.text)
-  return found ? {done: found[1] === "x", skip: found[0].length} : undefined
-}
-
-// A task's row: its box, then its text after the box, with the caret and the
-// range moved with it.
-function taskRow(doc, block, atoms, uses, {done, skip}) {
-  const {caret, pending, range} = within(doc, block)
-  const shift = at => Math.max(at - skip, 0)
-  const content = {
-    text: block.content.text.slice(skip),
-    marks: block.content.marks
-      .filter(mark => mark.stop > skip)
-      .map(mark => ({...mark, start: shift(mark.start), stop: shift(mark.stop)})),
-  }
-  const held = {
-    caret: caret === undefined ? undefined : shift(caret),
-    pending,
-    range: range && [shift(range[0]), shift(range[1])],
-  }
-  const box = `<span class="tree__box${done ? " tree__box--done" : ""}" role="img" aria-label="${done ? "done task" : "open task"}"></span>`
-  return `${box}${painted(content, held, {atoms, uses, display: false}) || '<span class="tree__empty">—</span>'}`
+// A task, drawn as a box, open or ticked, then its text. The box is the
+// task's form, not text, as a heading's hashes are.
+function taskBox(block) {
+  if (block.form?.TAG !== "Task") return ""
+  const done = block.form._0
+  return `<span class="tree__box${done ? " tree__box--done" : ""}" role="img" aria-label="${done ? "done task" : "open task"}"></span>`
 }
 
 // One field of a callout's start or a code block, the text from `from` to
@@ -288,6 +272,14 @@ function listed(atoms, uses) {
   return rows.length ? `<div class="tree__atoms">${rows.join("")}</div>` : ""
 }
 
+// A display the selection holds whole draws as a selected block, as the
+// editor draws it, with no range over its text.
+function held(doc, block) {
+  if (block.form !== "Display") return false
+  const {range} = within(doc, block)
+  return range !== undefined && range[0] === 0 && range[1] === block.content.text.length
+}
+
 function tree(doc, atoms, uses) {
   const blocks = doc.blocks
     .map((block, index) => {
@@ -299,10 +291,11 @@ function tree(doc, atoms, uses) {
           ? codeRow(doc, block)
           : isRow(block)
             ? cells(doc, block, atoms, uses)
-            : task(block)
-              ? taskRow(doc, block, atoms, uses, task(block))
-              : `${lead(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
-      return `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${heading}${code}${frame(doc, index)}">${shown}</span></li>`
+            : held(doc, block)
+              ? `${lead(block)}${text({...doc, selection: undefined}, block, atoms, uses)}`
+              : `${lead(block)}${taskBox(block)}${text(doc, block, atoms, uses) || '<span class="tree__empty">—</span>'}`
+      const whole = held(doc, block) ? " tree__text--held" : ""
+      return `<li class="tree__block"><span class="tree__id">${escape(block.id)}</span><span class="tree__text${heading}${code}${whole}${frame(doc, index)}">${shown}</span></li>`
     })
     .join("")
   return `<ol class="tree">${blocks}</ol>${listed(atoms, uses)}`
