@@ -796,10 +796,6 @@ let atCellEdge = (doc: Doc.t, ~atStart) =>
   | _ => false
   }
 
-// Whether a selection runs over two cells of one row.
-let crossing = (doc: Doc.t) =>
-  doc.selection->Option.mapOr(false, selection => Edit.crossesCells(doc, selection))
-
 // The versions of one entry, drawn above it in the flow and outside the
 // editing: Before and Your edit side by side, each as the editor draws that
 // entry, or "removed" where a version does not hold it. A version that
@@ -1193,7 +1189,7 @@ let make = (
       if Edit.undoes(doc) ||
       inStart(doc) ||
       across(doc) ||
-      crossing(doc) ||
+      Edit.crossesCells(doc) ||
       atCellEdge(doc, ~atStart=true) ||
       caretAt(doc, ~atStart=true) ||
       besideAtom(doc, ~after=true) ||
@@ -1203,7 +1199,7 @@ let make = (
     | "deleteContentForward"
       if inStart(doc) ||
       across(doc) ||
-      crossing(doc) ||
+      Edit.crossesCells(doc) ||
       atCellEdge(doc, ~atStart=false) ||
       caretAt(doc, ~atStart=false) ||
       besideAtom(doc, ~after=false) ||
@@ -1228,29 +1224,9 @@ let make = (
     | deletion if deletion->String.startsWith("delete") && atCellEdge(doc, ~atStart=deletion->String.endsWith("Backward")) =>
       prevent()
       apply(deletion->String.endsWith("Backward") ? Edit.deleteBackward : Edit.deleteForward)
-    | _ if across(doc) || crossing(doc) =>
-      // A text-level edit over a selection across blocks or cells: the range
-      // goes, and what was typed lands in the joined block or the first cell.
+    | _ if across(doc) || Edit.crossesCells(doc) =>
       prevent()
-      apply(doc => {
-        let joined = Edit.deleteBackward(doc)
-        switch (event->Browser.data->Nullable.toOption, joined.selection) {
-        | (Some(data), Some({focus, pending})) =>
-          let block = Doc.block(joined, focus.block)->Option.getUnsafe
-          let text =
-            block.content.text->String.slice(~start=0, ~end=focus.offset) ++
-            data ++
-            block.content.text->String.slice(~start=focus.offset)
-          pending->ignore
-          Edit.input(
-            joined,
-            ~text,
-            ~anchor=focus.offset + data->String.length,
-            ~focus=focus.offset + data->String.length,
-          )
-        | _ => joined
-        }
-      })
+      apply(doc => Edit.typeOver(doc, ~data=event->Browser.data->Nullable.toOption))
     | _ => ()
     }
   }

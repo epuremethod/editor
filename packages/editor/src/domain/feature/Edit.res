@@ -84,8 +84,7 @@ let startAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(
 let inAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isIn)
 let tableAt = (doc: Doc.t, index) => doc.blocks->Array.get(index)->Option.mapOr(false, Doc.isTable)
 
-// The line of a code block's text around `offset`: where it starts and
-// where it ends.
+// The line of a text around `offset`: where it starts and where it ends.
 let lineAround = (text: string, offset) => {
   let start = text->String.slice(~start=0, ~end=offset)->String.lastIndexOf("\n") + 1
   let stop = switch text->String.indexOfFrom("\n", offset) {
@@ -325,16 +324,21 @@ let clearRange = (doc: Doc.t, ~start: Doc.point, ~stop: Doc.point, ~from, ~to) =
   settle({...doc, blocks, selection: caret(start.block, start.offset, [])})
 }
 
-// Whether a range runs over a newline of a row: the browser cannot type over
-// it, since the cells are apart.
-let crossesCells = (doc: Doc.t, selection: Doc.selection) =>
-  !collapsed(selection) &&
-  (selection.anchor.block != selection.focus.block ||
-  (Doc.isTable(blockOf(doc, selection.focus.block)) && {
-    let text = blockOf(doc, selection.focus.block).content.text
-    Table.at(text, selection.anchor.offset).index != Table.at(text, selection.focus.offset).index
-  })) &&
-  (tableHolds(doc, selection.anchor) || tableHolds(doc, selection.focus))
+// Whether the selection runs over a newline of a row: the browser cannot
+// type over it, since the cells are apart.
+let crossesCells = (doc: Doc.t) =>
+  switch doc.selection {
+  | Some(selection) =>
+    !collapsed(selection) &&
+    (selection.anchor.block != selection.focus.block ||
+      (Doc.isTable(blockOf(doc, selection.focus.block)) && {
+        let text = blockOf(doc, selection.focus.block).content.text
+        Table.at(text, selection.anchor.offset).index !=
+          Table.at(text, selection.focus.offset).index
+      })) &&
+    (tableHolds(doc, selection.anchor) || tableHolds(doc, selection.focus))
+  | None => false
+  }
 
 // A range across blocks with no end in a table. The first block keeps its
 // text before the range and the last its text after it, the blocks between
@@ -750,15 +754,21 @@ let shiftTab = (doc: Doc.t): Doc.t =>
   | _ => doc
   }
 
-// The kind of the callout whose start is `id`.
-let kind = (doc: Doc.t, ~id: Doc.id, ~kind: string): Doc.t => {
-  let index = indexOf(doc, id)
-  let here = blockAt(doc, index)
-  switch here.form {
+let kindAt = (doc: Doc.t, index, ~kind) =>
+  switch blockAt(doc, index).form {
   | Callout(callout) => update(doc, index, here => {...here, form: Callout({...callout, kind})})
   | _ => doc
   }
-}
+
+// The kind of the callout whose start is `id`.
+let kind = (doc: Doc.t, ~id: Doc.id, ~kind: string): Doc.t => kindAt(doc, indexOf(doc, id), ~kind)
+
+// The kind of the callout the caret is in.
+let kindHere = (doc: Doc.t, ~kind: string): Doc.t =>
+  switch doc.selection->Option.flatMap(({focus}) => startOf(doc, indexOf(doc, focus.block))) {
+  | Some(index) => kindAt(doc, index, ~kind)
+  | None => doc
+  }
 
 // A paragraph under the block at `index`, under `id`, in the callout the
 // block is in, with the caret.
@@ -904,22 +914,57 @@ let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
     }
   }
 
+// The span of `old` that `text` changed, and what stands there now. The
+// diff stays inside the reach of the old selection, from `lo` to `hi`, and
+// of the new one, so a letter typed beside its twin lands where the caret
+// was, and a backspace beside its twin removes the letter before the caret.
+let changedSpan = (old: string, text: string, ~lo, ~hi, ~anchor, ~focus) => {
+  let oldLength = old->String.length
+  let newLength = text->String.length
+  let prefix = Diff.commonPrefix(old, text, ~max=Math.Int.min(lo, Math.Int.min(anchor, focus)))
+  let suffix = Diff.commonSuffix(
+    old,
+    text,
+    ~max=Math.Int.min(
+      Math.Int.min(oldLength - hi, newLength - Math.Int.max(anchor, focus)),
+      Math.Int.min(oldLength, newLength) - prefix,
+    ),
+  )
+  (prefix, oldLength - suffix, text->String.slice(~start=prefix, ~end=newLength - suffix))
+}
+
+// The marks of text typed over the span from `from` to `to`. Inserted text
+// takes the pending marks; text that replaces a span takes the marks of its
+// first character. Typed text is never a reference: what replaces a
+// selected atom is text. A block that holds no mark gives none.
+let typedMarks = (here: Doc.block, ~from, ~to, ~inserted, ~pending) => {
+  let old = here.content
+  let kinds = Behavior.marks(here.form)
+    ? (to > from ? Runs.at(old, from) : pending)->Array.filter(k => !Runs.isRef(k))
+    : []
+  // Punctuation typed at the end of a run lands outside it, and so does
+  // a space typed at the end of a code span: what is typed then drops the
+  // marks that end at the caret, and the caret keeps what it took.
+  let ending =
+    old.marks
+    ->Array.filter(mark => mark.stop == from && mark.start < from)
+    ->Array.map(mark => mark.kind)
+  let outside = to == from && Runs.punctuation(inserted, ~spaces=Runs.has(ending, Code)) > 0
+  outside ? kinds->Array.filter(kind => !Runs.has(ending, kind)) : kinds
+}
+
 // The browser's input event: the block holding the focus, as the browser
 // left it. `text` is the block's whole plain text and `anchor` and `focus`
 // the selection inside it. The model diffs the old text against the new one
 // to find the span that changed, so marks move with it. Composition, dead
-// keys and autocorrect all land here. The diff stays inside the reach of the
-// old selection and of the new one, so a letter typed beside its twin lands
-// where the caret was, and a backspace beside its twin removes the letter
-// before the caret. Inserted text takes the pending marks; text that
-// replaces a selection takes the marks of the selection's first character.
+// keys and autocorrect all land here.
 let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
   switch doc.selection {
   | None => doc
   | Some(selection) =>
     let id = selection.focus.block
     let index = indexOf(doc, id)
-    let old = blockAt(doc, index).content
+    let here = blockAt(doc, index)
     let (lo, hi) =
       selection.anchor.block == id
         ? (
@@ -927,39 +972,10 @@ let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
             Math.Int.max(selection.anchor.offset, selection.focus.offset),
           )
         : (selection.focus.offset, selection.focus.offset)
-    let oldLength = old.text->String.length
-    let newLength = text->String.length
-    let prefix = Diff.commonPrefix(
-      old.text,
-      text,
-      ~max=Math.Int.min(lo, Math.Int.min(anchor, focus)),
-    )
-    let suffix = Diff.commonSuffix(
-      old.text,
-      text,
-      ~max=Math.Int.min(
-        Math.Int.min(oldLength - hi, newLength - Math.Int.max(anchor, focus)),
-        Math.Int.min(oldLength, newLength) - prefix,
-      ),
-    )
-    let from = prefix
-    let to = oldLength - suffix
-    let inserted = text->String.slice(~start=prefix, ~end=newLength - suffix)
-    // Typed text is never a reference: what replaces a selected atom is text.
-    let kinds = Behavior.marks(blockAt(doc, index).form)
-      ? (to > from ? Runs.at(old, from) : selection.pending)->Array.filter(k => !Runs.isRef(k))
-      : []
-    // Punctuation typed at the end of a run lands outside it, and so does
-    // a space typed at the end of a code span: what is typed then drops the
-    // marks that end at the caret, and the caret keeps what it took.
-    let ending =
-      old.marks
-      ->Array.filter(mark => mark.stop == from && mark.start < from)
-      ->Array.map(mark => mark.kind)
-    let outside = to == from && Runs.punctuation(inserted, ~spaces=Runs.has(ending, Code)) > 0
-    let kinds = outside ? kinds->Array.filter(kind => !Runs.has(ending, kind)) : kinds
+    let (from, to, inserted) = changedSpan(here.content.text, text, ~lo, ~hi, ~anchor, ~focus)
+    let kinds = typedMarks(here, ~from, ~to, ~inserted, ~pending=selection.pending)
     let content = Runs.splice(
-      old,
+      here.content,
       ~from,
       ~to,
       ~inserted={text: inserted, marks: Runs.over(kinds, ~start=0, ~stop=inserted->String.length)},
@@ -973,6 +989,37 @@ let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
         pending,
       }),
     })
+  }
+
+// Text typed over a range the browser cannot type over, across blocks or
+// cells: the range goes as Backspace takes it, and `data` lands at the
+// caret it leaves.
+let typeOver = (doc: Doc.t, ~data: option<string>): Doc.t => {
+  let joined = deleteBackward(doc)
+  switch (data, joined.selection) {
+  | (Some(data), Some({focus})) =>
+    let text = blockOf(joined, focus.block).content.text
+    let typed =
+      text->String.slice(~start=0, ~end=focus.offset) ++
+      data ++
+      text->String.slice(~start=focus.offset)
+    let offset = focus.offset + data->String.length
+    input(joined, ~text=typed, ~anchor=offset, ~focus=offset)
+  | _ => joined
+  }
+}
+
+// The text of a block with `line` in place of the line around `offset`,
+// and where that line starts. The fields of a callout's start, a code
+// block's lines and a row's cells are lines of its text, and a block of
+// prose is one line.
+let lineInto = (block: Doc.block, ~offset, ~line) =>
+  switch fieldsOf(block) {
+  | Some(_) =>
+    let text = block.content.text
+    let (start, stop) = lineAround(text, offset)
+    (text->String.slice(~start=0, ~end=start) ++ line ++ text->String.slice(~start=stop), start)
+  | None => (line, 0)
   }
 
 // The span a selection covers in one block, by index.
@@ -1400,6 +1447,17 @@ let moveDown = (doc: Doc.t): Doc.t =>
     }
   }
 
+// The references of a text that name an atom of `source`, in order.
+let refsIn = (text: Doc.text, ~source: dict<Doc.atom>) =>
+  text.marks
+  ->Array.toSorted((a, b) => Int.compare(a.start, b.start))
+  ->Array.filter(mark =>
+    switch mark.kind {
+    | Ref(id) => source->Dict.has(id)
+    | _ => false
+    }
+  )
+
 // The references in pasted blocks that name an atom of `atoms`, one per
 // reference in order. `atoms` is the document's own, or the atoms a paste
 // brings along. Each is copied under an id the caller mints, so two
@@ -1411,190 +1469,220 @@ let adopted = (
 ): array<Doc.id> => {
   let source = atoms->Option.getOr(doc.atoms)
   blocks->Array.flatMap(text =>
-    text.marks
-    ->Array.toSorted((a, b) => Int.compare(a.start, b.start))
-    ->Array.filterMap(mark =>
+    refsIn(text, ~source)->Array.filterMap(mark =>
       switch mark.kind {
-      | Ref(id) if source->Dict.has(id) => Some(id)
+      | Ref(id) => Some(id)
       | _ => None
       }
     )
   )
 }
 
-// Rewrites each adopted reference to its copy, last first so offsets hold.
-let renamed = (text: Doc.text, ~take: Doc.id => option<Doc.id>): Doc.text => {
-  let refs =
-    text.marks
-    ->Array.filter(mark => Runs.isRef(mark.kind))
-    ->Array.toSorted((a, b) => Int.compare(a.start, b.start))
-  let renames = refs->Array.filterMap(mark =>
-    switch mark.kind {
-    | Ref(id) => take(id)->Option.map(fresh => (mark, fresh))
-    | _ => None
-    }
-  )
-  renames
+// Each adopted reference of a text rewritten to its copy, `fresh` in order,
+// last first so offsets hold.
+let renamed = (text: Doc.text, ~source, ~fresh: array<Doc.id>): Doc.text =>
+  refsIn(text, ~source)
+  ->Array.mapWithIndex((mark, at) => (mark, fresh->Array.getUnsafe(at)))
   ->Array.toReversed
   ->Array.reduce(text, (text, (mark, fresh)) =>
     Runs.splice(text, ~from=mark.start, ~to=mark.stop, ~inserted=Runs.reference(fresh))
   )
+
+// The uses of the atom `old`, under the key of its copy `fresh`.
+let usesCopied = (doc: Doc.t, ~old: Doc.id, ~fresh: Doc.id) =>
+  doc.uses->Array.filterMap(((key, row)) =>
+    key->String.startsWith(old ++ ".")
+      ? Some((fresh ++ key->String.slice(~start=old->String.length), row))
+      : None
+  )
+
+// Copies each atom of `source` that the pasted blocks name, one copy per
+// reference under `atomIds`, with the uses of the atom it copies. The
+// blocks name the copies. A reference to an atom `source` does not hold
+// stays as it is.
+let adopt = (doc: Doc.t, ~blocks: array<Doc.block>, ~source, ~atomIds: array<Doc.id>) => {
+  let olds = adopted(doc, ~blocks=blocks->Array.map(block => block.content), ~atoms=source)
+  if atomIds->Array.length != olds->Array.length {
+    panic("paste takes one atom id for every reference it copies")
+  }
+  let copies = olds->Array.mapWithIndex((old, at) => (old, atomIds->Array.getUnsafe(at)))
+  let atoms = doc.atoms->Dict.copy
+  copies->Array.forEach(((old, fresh)) => atoms->Dict.set(fresh, source->Dict.getUnsafe(old)))
+  let uses =
+    doc.uses->Array.concat(copies->Array.flatMap(((old, fresh)) => usesCopied(doc, ~old, ~fresh)))
+  let (blocks, _) = blocks->Array.reduce(([], 0), ((out, taken), block) => {
+    let count = refsIn(block.content, ~source)->Array.length
+    let fresh = atomIds->Array.slice(~start=taken, ~end=taken + count)
+    let content = renamed(block.content, ~source, ~fresh)
+    (out->Array.concat([{...block, content}]), taken + count)
+  })
+  ({...doc, atoms, uses}, blocks)
 }
 
 // A pasted block of prose, with no form of its own.
 let loose = (content: Doc.text): Doc.block => {id: "", form: Paragraph, content}
 
+// What parts the pasted blocks when a block takes them as one text: a
+// newline in a code block, a space elsewhere. A code block and a callout's
+// start, at a caret, take them so when they bring a form or a mark. A cell
+// and a block editor take them so when they bring a form. Any other block
+// takes the blocks as they are.
+let parting = (
+  doc: Doc.t,
+  selection: Doc.selection,
+  ~into: Doc.block,
+  blocks: array<Doc.block>,
+) => {
+  let formed = blocks->Array.length > 1 || blocks->Array.some(block => block.form != Paragraph)
+  let marked = blocks->Array.some(block => block.content.marks != [])
+  let loses = formed || (marked && !Behavior.marks(into.form))
+  if Doc.isCode(into) && loses {
+    Some("\n")
+  } else if Doc.isStart(into) && collapsed(selection) && loses {
+    Some(" ")
+  } else if (Doc.isBlock(doc) || Doc.isTable(into)) && formed {
+    Some(" ")
+  } else {
+    None
+  }
+}
+
+// The texts of the pasted blocks as one block of prose, parted by
+// `separator`. A block that holds no mark takes it as plain text.
+let flatten = (blocks: array<Doc.block>, ~separator, ~into: Doc.form) => {
+  let joined =
+    blocks
+    ->Array.slice(~start=1)
+    ->Array.reduce((blocks->Array.getUnsafe(0)).content, (joined, block) =>
+      Runs.concat(Runs.concat(joined, plain(separator)), block.content)
+    )
+  loose(Behavior.marks(into) ? joined : plain(joined.text))
+}
+
+// One block of prose pasted at a caret: its text goes in there. An empty
+// paragraph takes the form the block brings.
+let pasteText = (doc: Doc.t, index, ~offset, pasted: Doc.block) => {
+  let here = blockAt(doc, index)
+  let content = Runs.splice(here.content, ~from=offset, ~to=offset, ~inserted=pasted.content)
+  let doc = replace(doc, index, content)
+  let doc =
+    here.content.text == "" && here.form == Paragraph && pasted.form != Paragraph
+      ? update(doc, index, block => {...block, form: pasted.form})
+      : doc
+  let offset = offset + pasted.content.text->String.length
+  {...doc, selection: caret(here.id, offset, Runs.before(content, offset))}
+}
+
+// A pasted block among the blocks of the document, under `id`, in the
+// callout of the block it lands in unless it brings its own.
+let placed = (pasted: Doc.block, ~id, ~among: Doc.block): Doc.block => {
+  id,
+  form: pasted.form,
+  content: pasted.content,
+  inCallout: ?(Doc.isIn(pasted) ? Some(true) : among.inCallout),
+}
+
+// The first block of a split paste and the pasted blocks after it. The
+// first pasted block joins the text before the caret, with its form when
+// that text is empty and it brings one. Before an empty text a block that
+// joins nothing takes the place. Otherwise the text stays alone.
+let leading = (here: Doc.block, ~head: Doc.text, blocks: array<Doc.block>) => {
+  let first = blocks->Array.getUnsafe(0)
+  if Behavior.joins(first.form) {
+    let form = head.text == "" && first.form != Paragraph ? first.form : here.form
+    let (content, _) = seamed(head, first.content)
+    ({...here, form, content}, blocks->Array.slice(~start=1))
+  } else if head.text == "" {
+    (placed(first, ~id=here.id, ~among=here), blocks->Array.slice(~start=1))
+  } else {
+    ({...here, content: head}, blocks)
+  }
+}
+
+// Several blocks pasted at a caret, or one that joins no text: the block
+// splits there. Its id stays with the first block. The last pasted block
+// joins the text after the caret, or that text stays in a paragraph of its
+// own. The other new blocks take `ids` in order, that paragraph last. The
+// caret lands at the end of the last pasted block.
+let pasteBlocks = (doc: Doc.t, index, ~offset, ~blocks, ~ids) => {
+  let here = blockAt(doc, index)
+  let length = here.content.text->String.length
+  let head = Runs.slice(here.content, ~from=0, ~to=offset)
+  let tail = Runs.slice(here.content, ~from=offset, ~to=length)
+  let (lead, rest) = leading(here, ~head, blocks)
+  let fresh = at =>
+    switch ids->Array.get(at) {
+    | Some(id) => id
+    | None => panic("paste takes one id for every pasted block, and one more")
+    }
+  let middle = rest->Array.mapWithIndex((pasted, at) => placed(pasted, ~id=fresh(at), ~among=here))
+  let (out, last, offset) = switch middle->Array.at(-1) {
+  | Some(block) if Behavior.joins(block.form) =>
+    let (content, _) = seamed(block.content, tail)
+    let joined = {...block, content}
+    let between = middle->Array.slice(~start=0, ~end=-1)
+    ([lead, ...between, joined], joined, block.content.text->String.length)
+  | ending =>
+    let (last, offset) = switch ending {
+    | Some(block) => (block, block.content.text->String.length)
+    | None => (lead, (blocks->Array.getUnsafe(0)).content.text->String.length)
+    }
+    let after =
+      tail.text == ""
+        ? []
+        : [
+            {
+              Doc.id: fresh(rest->Array.length),
+              form: Paragraph,
+              content: tail,
+              inCallout: ?here.inCallout,
+            },
+          ]
+    ([lead, ...middle, ...after], last, offset)
+  }
+  {
+    ...splice(doc, ~from=index, ~to=index + 1, out),
+    selection: caret(last.id, offset, Runs.before(last.content, offset)),
+  }
+}
+
 // Pastes blocks at the caret, over the selection when there is one. One
-// block of prose goes into the text at the caret. Several split the block:
-// the first pasted block joins the text before the caret, the last joins
-// the text after, both the way a join does, and the rest sit between as new
-// blocks. A pasted block keeps its form. The first takes the form of the
-// block it joins, unless no text stands before the caret and it brings a
-// form of its own. A code block, a table and a display join nothing: the
-// text around them stays in blocks of its own. New blocks take `ids`, one
-// per pasted block and one more, and the copied atoms take `atomIds`, one
-// per adopted reference, both minted by the caller. `atoms` holds the atoms
-// a paste brings; without it, the references name the document's own. A
-// copied atom takes the uses of the atom it copies, under its own key. A
-// reference to an atom neither holds stays as it is. The caret lands at the
-// end of what was pasted. A block editor, a cell and a callout's start take
-// the blocks as one text, parted by spaces, and a code block by newlines.
+// block of prose goes into the text at the caret, and several split the
+// block. A code block, a cell, a callout's start and a block editor may take
+// the blocks as one text. New blocks take `ids`, one per pasted block and
+// one more, and the copied atoms take `atomIds`, one per adopted reference,
+// both minted by the caller. `atoms` holds the atoms a paste brings;
+// without it, the references name the document's own.
 let rec paste = (
   doc: Doc.t,
   ~blocks: array<Doc.block>,
   ~ids: array<Doc.id>,
   ~atomIds: array<Doc.id>=[],
   ~atoms: option<dict<Doc.atom>>=?,
-): Doc.t => {
-  let count = blocks->Array.length
-  let texts = blocks->Array.map(block => block.content)
-  let formed =
-    count > 1 || blocks->Array.some(block => block.form != Paragraph)
-  let flat = (separator, ~marked) => {
-    let joined =
-      texts
-      ->Array.slice(~start=1)
-      ->Array.reduce(texts->Array.getUnsafe(0), (joined, text) =>
-        Runs.concat(Runs.concat(joined, plain(separator)), text)
-      )
-    [loose(marked ? joined : plain(joined.text))]
-  }
+): Doc.t =>
   switch doc.selection {
   | None => doc
-  | _ if count == 0 => doc
-  | Some({focus}) if codeHolds(doc, focus) && (formed || texts->Array.some(text => text.marks != [])) =>
-    paste(doc, ~blocks=flat("\n", ~marked=false), ~ids=[], ~atomIds=[])
-  | Some({focus} as selection)
-    if collapsed(selection) &&
-    startHolds(doc, focus) &&
-    (formed || texts->Array.some(text => text.marks != [])) =>
-    paste(doc, ~blocks=flat(" ", ~marked=false), ~ids=[], ~atomIds=[])
-  | Some({focus}) if (Doc.isBlock(doc) || tableHolds(doc, focus)) && formed =>
-    paste(doc, ~blocks=flat(" ", ~marked=true), ~ids=[], ~atomIds, ~atoms?)
-  | Some(selection) if !collapsed(selection) =>
-    paste(deleteRange(doc, selection), ~blocks, ~ids, ~atomIds, ~atoms?)
-  | Some({focus: {block, offset}}) =>
-    let source = atoms->Option.getOr(doc.atoms)
-    let olds = adopted(doc, ~blocks=texts, ~atoms=source)
-    if atomIds->Array.length != olds->Array.length {
-      panic("paste takes one atom id for every reference it copies")
-    }
-    let kept = doc.atoms->Dict.copy
-    let uses = doc.uses->Array.copy
-    let next = ref(0)
-    let take = old =>
-      switch source->Dict.get(old) {
-      | Some(atom) =>
-        let fresh = atomIds->Array.getUnsafe(next.contents)
-        next := next.contents + 1
-        kept->Dict.set(fresh, atom)
-        let prefix = old ++ "."
-        doc.uses->Array.forEach(((key, row)) =>
-          if key->String.startsWith(prefix) {
-            uses->Array.push((fresh ++ key->String.slice(~start=old->String.length), row))
-          }
-        )
-        Some(fresh)
-      | None => None
-      }
-    let blocks =
-      blocks->Array.map(pasted => {...pasted, content: renamed(pasted.content, ~take)})
-    let doc = {...doc, atoms: kept, uses}
-    let index = indexOf(doc, block)
-    let here = blockAt(doc, index)
-    let content = here.content
-    let first = blocks->Array.getUnsafe(0)
-    if count == 1 && Behavior.joins(first.form) {
-      let takes = content.text == "" && here.form == Paragraph && first.form != Paragraph
-      let content = Runs.splice(content, ~from=offset, ~to=offset, ~inserted=first.content)
-      let offset = offset + first.content.text->String.length
-      let doc = replace(doc, index, content)
-      let doc = takes ? update(doc, index, block => {...block, form: first.form}) : doc
-      {...doc, selection: caret(block, offset, Runs.before(content, offset))}
-    } else {
-      let minted = ref(0)
-      let fresh = () =>
-        switch ids->Array.get(minted.contents) {
-        | Some(id) =>
-          minted := minted.contents + 1
-          id
-        | None => panic("paste takes one id for every pasted block, and one more")
-        }
-      let head = Runs.slice(content, ~from=0, ~to=offset)
-      let tail = Runs.slice(content, ~from=offset, ~to=content.text->String.length)
-      let placed = (pasted: Doc.block, ~id, ~content): Doc.block => {
-        id,
-        form: pasted.form,
-        content,
-        inCallout: ?(Doc.isIn(pasted) ? Some(true) : here.inCallout),
-      }
-      let out = []
-      // The block that keeps the id of the one the caret was in.
-      let rest = if Behavior.joins(first.form) {
-        let form = head.text == "" && first.form != Paragraph ? first.form : here.form
-        let (joined, _) = seamed(head, first.content)
-        out->Array.push({...here, form, content: joined})
-        blocks->Array.slice(~start=1)
-      } else if head.text == "" {
-        out->Array.push(placed(first, ~id=here.id, ~content=first.content))
-        blocks->Array.slice(~start=1)
-      } else {
-        out->Array.push({...here, content: head})
-        blocks
-      }
-      let last = rest->Array.length - 1
-      let end = ref((here.id, (out->Array.getUnsafe(0)).content, first.content.text->String.length))
-      rest->Array.forEachWithIndex((pasted, at) => {
-        let id = fresh()
-        if at == last && Behavior.joins(pasted.form) {
-          let (joined, _) = seamed(pasted.content, tail)
-          out->Array.push(placed(pasted, ~id, ~content=joined))
-          end := (id, joined, pasted.content.text->String.length)
-        } else {
-          out->Array.push(placed(pasted, ~id, ~content=pasted.content))
-          end := (id, pasted.content, pasted.content.text->String.length)
-        }
-      })
-      let lastJoins = switch rest->Array.at(-1) {
-      | Some(pasted) => Behavior.joins(pasted.form)
-      | None => false
-      }
-      if !lastJoins && tail.text != "" {
-        out->Array.push({
-          id: fresh(),
-          form: Paragraph,
-          content: tail,
-          inCallout: ?here.inCallout,
-        })
-      }
-      let (lastId, lastContent, offset) = end.contents
-      {
-        ...splice(doc, ~from=index, ~to=index + 1, out),
-        selection: caret(lastId, offset, Runs.before(lastContent, offset)),
+  | Some(_) if blocks->Array.length == 0 => doc
+  | Some(selection) =>
+    let into = blockOf(doc, selection.focus.block)
+    switch parting(doc, selection, ~into, blocks) {
+    | Some(separator) =>
+      // A block that holds no mark keeps no reference to copy.
+      let atomIds = Behavior.marks(into.form) ? atomIds : []
+      paste(doc, ~blocks=[flatten(blocks, ~separator, ~into=into.form)], ~ids=[], ~atomIds, ~atoms?)
+    | None if !collapsed(selection) =>
+      paste(deleteRange(doc, selection), ~blocks, ~ids, ~atomIds, ~atoms?)
+    | None =>
+      let source = atoms->Option.getOr(doc.atoms)
+      let (doc, blocks) = adopt(doc, ~blocks, ~source, ~atomIds)
+      let index = indexOf(doc, selection.focus.block)
+      let offset = selection.focus.offset
+      switch blocks {
+      | [pasted] if Behavior.joins(pasted.form) => pasteText(doc, index, ~offset, pasted)
+      | _ => pasteBlocks(doc, index, ~offset, ~blocks, ~ids)
       }
     }
   }
-}
 
 // Sets the value of an atom. No block changes: the blocks hold references.
 // The box closes when the atom it edits takes a value that is not a string.

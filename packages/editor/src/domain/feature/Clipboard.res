@@ -64,6 +64,20 @@ let read = (text: string, ~kinds: array<string>, ~blocks as owned: dict<string>)
   {blocks: doc.blocks, atoms: doc.atoms}
 }
 
+// Pastes blocks and the atoms their references name at the caret. `mint`
+// and `mintAtoms` give that many new ids of blocks and of atoms.
+let pasteBlocks = (
+  doc: Doc.t,
+  {blocks, atoms}: pasted,
+  ~mint: int => array<Doc.id>,
+  ~mintAtoms: int => array<Doc.id>,
+): Doc.t => {
+  let atomIds = mintAtoms(
+    Edit.adopted(doc, ~blocks=blocks->Array.map(block => block.content), ~atoms)->Array.length,
+  )
+  Edit.paste(doc, ~blocks, ~ids=mint(blocks->Array.length + 1), ~atomIds, ~atoms)
+}
+
 // Pastes markdown at the caret. Into a code block it goes as text, and a
 // block editor reads each line as its inline marks only. `mint` and
 // `mintAtoms` give that many new ids of blocks and of atoms.
@@ -86,10 +100,6 @@ let paste = (
       ->Array.map(line => Edit.loose(Inline.read(line, ~notation=false, ~references=false).text))
     Edit.paste(doc, ~blocks, ~ids=[])
   } else {
-    let {blocks, atoms} = read(text, ~kinds, ~blocks=owned)
-    let atomIds = mintAtoms(
-      Edit.adopted(doc, ~blocks=blocks->Array.map(block => block.content), ~atoms)->Array.length,
-    )
-    Edit.paste(doc, ~blocks, ~ids=mint(blocks->Array.length + 1), ~atomIds, ~atoms)
+    pasteBlocks(doc, read(text, ~kinds, ~blocks=owned), ~mint, ~mintAtoms)
   }
 }

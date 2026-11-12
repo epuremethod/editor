@@ -13,7 +13,8 @@ open EpureVitest
 // whose argument is markdown as the browser hands it over. The two
 // arrows, `->` and `<-`, are acts too. Several acts make a list. The
 // argument of `paste` is a document in the notation, one line per pasted
-// block. The argument of `input` is one block as the browser left it:
+// block. The argument of `input` is the line the caret is in as the
+// browser left it, a block of prose or one line of a block with fields:
 // plain text and the selection, with no marks, since the browser knows
 // none. `embed` takes the format and the atom's uses by slot; the atom's
 // value is the empty string.
@@ -261,23 +262,17 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("deleteRow", None) => Edit.deleteRow(doc)
   | ("deleteColumn", None) => Edit.deleteColumn(doc)
   | ("shiftTab", None) => Edit.shiftTab(doc)
-  | ("kind", Some(kind)) =>
-    switch doc.selection->Option.flatMap(({focus}) =>
-      Edit.startOf(doc, Edit.indexOf(doc, focus.block))
-    ) {
-    | Some(at) => Edit.kind(doc, ~id=Edit.blockAt(doc, at).id, ~kind)
-    | None => panic("kind takes a caret in a callout")
-    }
+  | ("kind", Some(kind)) => Edit.kindHere(doc, ~kind)
   | ("moveUp", None) => Edit.moveUp(doc)
   | ("moveDown", None) => Edit.moveDown(doc)
   | ("paste", Some(source)) =>
     let {doc: pasted} = Notation.read(source, ~block=lone)
-    let blocks = pasted.blocks
-    let atomIds = mintAtoms(
+    Clipboard.pasteBlocks(
       doc,
-      Edit.adopted(doc, ~blocks=blocks->Array.map(block => block.content))->Array.length,
+      {blocks: pasted.blocks, atoms: doc.atoms},
+      ~mint=count => mintMany(doc, count),
+      ~mintAtoms=count => mintAtoms(doc, count),
     )
-    Edit.paste(doc, ~blocks, ~ids=mintMany(doc, blocks->Array.length + 1), ~atomIds)
   | ("pasteText", Some(text)) =>
     Clipboard.paste(
       doc,
@@ -295,50 +290,18 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("code", None) => Edit.toggle(doc, ~mark="code")
   | ("link", Some(href)) => Edit.link(doc, ~href)
   | ("input", Some(block)) =>
-    let {doc: changed} = Notation.read(block, ~plain=true)
-    // A range over several cells goes first, as the view sends it.
-    let doc = switch doc.selection {
-    | Some(selection) if Edit.crossesCells(doc, selection) => Edit.deleteBackward(doc)
-    | _ => doc
-    }
-    // With the caret in a callout's start, a code block or a table, the
-    // argument is the line of the text the caret is in: the author, the
-    // date, the language, one line of the code or the cell.
-    let (changed, from) = switch doc.selection {
-    | Some({focus})
-      if Doc.isPlain(Edit.blockOf(doc, focus.block)) || Doc.isTable(Edit.blockOf(doc, focus.block)) =>
-      let whole = Edit.blockOf(doc, focus.block).content.text
-      let from = whole->String.slice(~start=0, ~end=focus.offset)->String.lastIndexOf("\n") + 1
-      let to = switch whole->String.indexOfFrom("\n", focus.offset) {
-      | -1 => whole->String.length
-      | at => at
-      }
-      let typed = changed.blocks->Array.get(0)->Option.mapOr("", block => block.content.text)
-      let text =
-        whole->String.slice(~start=0, ~end=from) ++ typed ++ whole->String.slice(~start=to)
-      (
-        {
-          ...changed,
-          blocks: changed.blocks->Array.map(block => {...block, content: {text, marks: []}}),
-        },
-        from,
-      )
-    | _ => (changed, 0)
-    }
-    switch (changed.blocks, changed.selection) {
-    | ([{content: {text}}], Some({anchor, focus})) =>
-      let anchor = {...anchor, offset: from + anchor.offset}
-      let focus = {...focus, offset: from + focus.offset}
-      Shortcut.input(
+    switch Notation.read(block, ~plain=true).doc {
+    | {blocks: [{content: {text}}], selection: Some({anchor, focus})} =>
+      Shortcut.typed(
         doc,
-        ~text,
+        ~line=text,
         ~anchor=anchor.offset,
         ~focus=focus.offset,
         ~shortcuts,
         ~mint=() => mint(doc),
         ~mintAtom=() => mintAtoms(doc, 1)->Array.getUnsafe(0),
       )
-    | ([_], None) => panic("The argument of input holds a caret or a selection")
+    | {blocks: [_], selection: None} => panic("The argument of input holds a caret or a selection")
     | _ => panic("The argument of input is one block")
     }
   | ("input", None) =>

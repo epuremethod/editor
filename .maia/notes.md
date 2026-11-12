@@ -10,25 +10,32 @@
    - [x] Paste keeps the forms of pasted blocks
    - [x] Paste in code and in cells stays text
    - [x] Copy, cut and paste in the view
-3. [x] **Pen: tilia costs** 103 green
+3. [x] **Pen: tilia costs** committed
    - [x] Selection box as a derived on Pad
    - [x] Strokes held frozen
    - [x] Live points and curves outside the tree, with a counter
    - [x] Live layer through watch
    - [x] Batch deletes, clears and glides
-4. [x] **Core: shared helpers** all green
+4. [x] **Core: shared helpers** committed
    - [x] One splice and update that always settle
    - [x] Runs.reference, Diff module, one isStart, one isLink
-5. [/] **Core: forms as capabilities** building
-   - [ ] A Fields module for text split by newline
-   - [ ] A capability record for each form
-   - [ ] Delete, split, tab and move on one path
-6. [ ] **Core: paste and input**
-   - [ ] Split paste into adopt, flatten and insert
-   - [ ] Move the input rules from the steps into Edit
+5. [x] **Core: forms as capabilities** committed
+   - [x] A Fields module for text split by newline
+   - [x] A Behavior description for each form
+   - [x] Delete, split, tab and move on one path
+6. [x] **Core: paste and input** all green, not committed
+   - [x] Split paste into adopt, flatten and insert
+   - [x] Move the input rules from the steps into Edit
 7. [ ] **Block selection**
    - [ ] Core: a whole block is selected whole, and the core names the blocks a selection holds whole
-   - [ ] View: a whole block draws a block selection, with no text highlight
+   - [ ] A first click selects a display, and a second click, a double click or Enter opens the pane
+   - [ ] A third click on the block, or a click outside the pane, closes the pane
+   - [ ] Escape in the pane leaves the block selected
+   - [ ] Up and Down stop on a display as a block selection
+   - [ ] Backspace and Delete remove a selected block, and Cmd+C copies it
+   - [ ] Shift+click extends the selection up to and including the block
+   - [ ] On the iPad, a tap selects, and a second tap opens the pane
+   - [ ] View: a block selection with no text highlight
    - [ ] minidoc: the look of a selected block
 :::
 

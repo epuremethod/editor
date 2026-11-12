@@ -328,6 +328,19 @@ let input = (doc: Doc.t, ~text, ~anchor, ~focus, ~shortcuts: array<t>, ~mint, ~m
   }
 }
 
+// The line the caret is in, as the browser left it, with the selection
+// inside the line: the whole block of prose, or one line of a block with
+// fields, whose other lines stay. A range across cells goes first, as the
+// view takes it before the browser types.
+let typed = (doc: Doc.t, ~line, ~anchor, ~focus, ~shortcuts, ~mint, ~mintAtom): Doc.t => {
+  let doc = Edit.crossesCells(doc) ? Edit.deleteBackward(doc) : doc
+  let (text, start) = switch doc.selection {
+  | Some({focus}) => Edit.lineInto(Edit.blockOf(doc, focus.block), ~offset=focus.offset, ~line)
+  | None => (line, 0)
+  }
+  input(doc, ~text, ~anchor=start + anchor, ~focus=start + focus, ~shortcuts, ~mint, ~mintAtom)
+}
+
 // Enter, as a shortcut sees it: a newline typed at a caret outside a start
 // and a code block. The first shortcut that answers wins, and a backspace
 // right after gives back the document before the Enter. When none answers,
