@@ -1,0 +1,159 @@
+feature: Whole blocks
+background:
+  given: an editor
+examples:
+  - scenario: a focus at the start of a display below holds the display whole
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:|
+      :: {{f1}}
+    when: focus(b, 0)
+    after: |
+      A map f from X to Y is continuous when:{
+      :: {{f1}}}
+
+  - scenario: a focus at the end of a display above holds the display whole
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      :: {{f1}}
+      |The preimage of every open set is open.
+    when: focus(a, 1)
+    after: |
+      :: {{{f1}}
+      }The preimage of every open set is open.
+
+  - scenario: a selection over a paragraph and a display holds the display whole
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is {continuous when:
+      :: {{f1}}}
+    when: []
+    after: |
+      A map f from X to Y is {continuous when:
+      :: {{f1}}}
+    held: [b]
+
+  - scenario: a focus below a selected display holds the display and runs to the focus
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+    when: focus(c, 15)
+    after: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}
+      The preimage of} every open set is open.
+    held: [b]
+
+  - scenario: a focus above a selected display holds the display and runs to the focus
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+    when: focus(a, 23)
+    after: |
+      A map f from X to Y is {continuous when:
+      :: {{f1}}}
+      The preimage of every open set is open.
+    held: [b]
+
+  - scenario: a focus back on the display a selection runs from holds the display alone
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+    when: ['focus(c, 15)', 'focus(b, 0)']
+    after: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+    held: [b]
+
+  - scenario: down from the block above a display selects the display
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:|
+      :: {{f1}}
+      The preimage of every open set is open.
+    when: down
+    after: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+
+  - scenario: down from a selected display puts the caret at the start of the block below
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+    when: down
+    after: |
+      A map f from X to Y is continuous when:
+      :: {{f1}}
+      |The preimage of every open set is open.
+
+  - scenario: up from the block below a display selects the display
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:
+      :: {{f1}}
+      The preimage of |every open set is open.
+    when: up
+    after: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+
+  - scenario: up from a selected display puts the caret at the end of the block above
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      A map f from X to Y is continuous when:
+      :: {{{f1}}}
+      The preimage of every open set is open.
+    when: up
+    after: |
+      A map f from X to Y is continuous when:|
+      :: {{f1}}
+      The preimage of every open set is open.
+
+  - scenario: delete over a selected display leaves an empty paragraph
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      :: {{{f1}}}
+    when: delete
+    after: |
+      |
+
+  - scenario: a letter typed over a selected display changes nothing
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      :: {{{f1}}}
+    when: input(X|)
+    after: |
+      :: {{{f1}}}
+
+  - scenario: copy of a selected display writes it as a display
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      :: {{{f1}}}
+    when: copy
+    after: |
+      :: {{{f1}}}
+    copied: "a b\n\na -> b"

@@ -283,6 +283,52 @@ let ordered = (doc: Doc.t, selection: Doc.selection) => {
 
 let collapsed = (selection: Doc.selection) => selection.anchor == selection.focus
 
+// The first and last block a selection covers, by index.
+let reach = (doc: Doc.t, selection: Doc.selection) => {
+  let (start, stop) = ordered(doc, selection)
+  (indexOf(doc, start.block), indexOf(doc, stop.block))
+}
+
+// Moves an end of a range that lands in a whole block to that block's far
+// edge, away from the other end. A caret stays where it is.
+let holdWhole = (doc: Doc.t, selection: Doc.selection): Doc.selection =>
+  if collapsed(selection) {
+    selection
+  } else {
+    let (start, _) = ordered(doc, selection)
+    let edge = (point: Doc.point) => {
+      let block = blockOf(doc, point.block)
+      Behavior.whole(block.form)
+        ? {...point, offset: point == start ? 0 : block.content.text->String.length}
+        : point
+    }
+    {...selection, anchor: edge(selection.anchor), focus: edge(selection.focus)}
+  }
+
+// The ids of the whole blocks the selection covers from edge to edge.
+let held = (doc: Doc.t): array<Doc.id> =>
+  switch doc.selection {
+  | Some(selection) if !collapsed(selection) =>
+    let (start, stop) = ordered(doc, selection)
+    let (from, to) = reach(doc, selection)
+    doc.blocks
+    ->Array.slice(~start=from, ~end=to + 1)
+    ->Array.filter(block =>
+      Behavior.whole(block.form) &&
+      (block.id != start.block || start.offset == 0) &&
+      (block.id != stop.block || stop.offset == block.content.text->String.length)
+    )
+    ->Array.map(block => block.id)
+  | _ => []
+  }
+
+// The whole block the selection holds alone, when it covers nothing else.
+let heldAlone = (doc: Doc.t): option<Doc.id> =>
+  switch (doc.selection, held(doc)) {
+  | (Some({anchor, focus}), [id]) if anchor.block == id && focus.block == id => Some(id)
+  | _ => None
+  }
+
 // The text of a block without the span between two offsets. The newlines
 // between its fields stay.
 let cleared = (block: Doc.block, ~from, ~to) =>
@@ -957,10 +1003,12 @@ let typedMarks = (here: Doc.block, ~from, ~to, ~inserted, ~pending) => {
 // left it. `text` is the block's whole plain text and `anchor` and `focus`
 // the selection inside it. The model diffs the old text against the new one
 // to find the span that changed, so marks move with it. Composition, dead
-// keys and autocorrect all land here.
+// keys and autocorrect all land here. Text typed over a whole block held
+// alone changes nothing: no letter replaces its reference.
 let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
   switch doc.selection {
   | None => doc
+  | Some(_) if heldAlone(doc) != None => doc
   | Some(selection) =>
     let id = selection.focus.block
     let index = indexOf(doc, id)
@@ -993,21 +1041,24 @@ let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
 
 // Text typed over a range the browser cannot type over, across blocks or
 // cells: the range goes as Backspace takes it, and `data` lands at the
-// caret it leaves.
-let typeOver = (doc: Doc.t, ~data: option<string>): Doc.t => {
-  let joined = deleteBackward(doc)
-  switch (data, joined.selection) {
-  | (Some(data), Some({focus})) =>
-    let text = blockOf(joined, focus.block).content.text
-    let typed =
-      text->String.slice(~start=0, ~end=focus.offset) ++
-      data ++
-      text->String.slice(~start=focus.offset)
-    let offset = focus.offset + data->String.length
-    input(joined, ~text=typed, ~anchor=offset, ~focus=offset)
-  | _ => joined
+// caret it leaves. Over a whole block held alone, it changes nothing.
+let typeOver = (doc: Doc.t, ~data: option<string>): Doc.t =>
+  if heldAlone(doc) != None {
+    doc
+  } else {
+    let joined = deleteBackward(doc)
+    switch (data, joined.selection) {
+    | (Some(data), Some({focus})) =>
+      let text = blockOf(joined, focus.block).content.text
+      let typed =
+        text->String.slice(~start=0, ~end=focus.offset) ++
+        data ++
+        text->String.slice(~start=focus.offset)
+      let offset = focus.offset + data->String.length
+      input(joined, ~text=typed, ~anchor=offset, ~focus=offset)
+    | _ => joined
+    }
   }
-}
 
 // The text of a block with `line` in place of the line around `offset`,
 // and where that line starts. The fields of a callout's start, a code
@@ -1113,8 +1164,9 @@ let link = (doc: Doc.t, ~href: string): Doc.t =>
 
 // Places the selection where a click or a drag put it. A caret takes the
 // marks of its place, and never sits inside an atom: it steps out of a
-// reference, forward unless told otherwise. A range holds no pending marks.
-// A selection placed in the blocks closes the box.
+// reference, forward unless told otherwise. A range holds no pending marks,
+// and holds whole blocks whole. A selection placed in the blocks closes the
+// box.
 let select = (doc: Doc.t, ~anchor: Doc.point, ~focus: Doc.point, ~forward=true): Doc.t => {
   let content = blockAt(doc, indexOf(doc, focus.block)).content
   let (anchor, focus) =
@@ -1125,11 +1177,27 @@ let select = (doc: Doc.t, ~anchor: Doc.point, ~focus: Doc.point, ~forward=true):
         }
       : (anchor, focus)
   let pending = anchor == focus ? Runs.placed(content, focus.offset) : []
-  {...doc, selection: Some({anchor, focus, pending}), editing: None}
+  {...doc, selection: Some(holdWhole(doc, {anchor, focus, pending})), editing: None}
+}
+
+// The block `id` selected whole, from its start to its end.
+let selectWhole = (doc: Doc.t, id: Doc.id) => {
+  let stop = blockOf(doc, id).content.text->String.length
+  select(doc, ~anchor={block: id, offset: 0}, ~focus={block: id, offset: stop})
 }
 
 let placeAt = (doc: Doc.t, point: Doc.point, ~forward=true) =>
   select(doc, ~anchor=point, ~focus=point, ~forward)
+
+// Moves the focus of the selection to a point, as a Shift+click does. The
+// anchor stays; with no selection, the point is the anchor too. A focus in
+// the whole block that holds the anchor selects that block whole.
+let focus = (doc: Doc.t, point: Doc.point): Doc.t => {
+  let anchor = doc.selection->Option.mapOr(point, selection => selection.anchor)
+  anchor.block == point.block && Behavior.whole(blockOf(doc, point.block).form)
+    ? selectWhole(doc, point.block)
+    : select(doc, ~anchor, ~focus=point)
+}
 
 // Whether an atom enters: the host says by its format. A reference to no
 // atom never enters.
@@ -1213,8 +1281,22 @@ let sameSpot = (doc: Doc.t, target: Doc.block, ~cell: Table.cell, ~offset) => {
   caretAt(doc, target.id, Math.Int.min(other.start + offset - cell.start, other.stop))
 }
 
+// Up or Down beside a whole block, `by` -1 or 1. A caret next to a whole
+// block selects it whole. A whole block held alone selects the next block
+// whole when it is whole too, and puts the caret at its near edge when it
+// is not.
+let pastWhole = (doc: Doc.t, selection: Doc.selection, ~by) => {
+  let index = indexOf(doc, selection.focus.block)
+  switch (heldAlone(doc), doc.blocks->Array.get(index + by)) {
+  | (held, Some(next)) if Behavior.whole(next.form) && (held != None || collapsed(selection)) =>
+    selectWhole(doc, next.id)
+  | (Some(_), Some(next)) => caretAt(doc, next.id, by > 0 ? 0 : next.content.text->String.length)
+  | _ => doc
+  }
+}
+
 // Up in a table: the same place in the cell above, and from the header the
-// end of the block before.
+// end of the block before. In prose, Up beside a whole block.
 let up = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | Some({focus: {block, offset} as focus}) if tableHolds(doc, focus) =>
@@ -1228,11 +1310,12 @@ let up = (doc: Doc.t): Doc.t =>
     } else {
       doc
     }
-  | _ => doc
+  | Some(selection) => pastWhole(doc, selection, ~by=-1)
+  | None => doc
   }
 
 // Down in a table: the same place in the cell below, and from the last row
-// the start of the block after.
+// the start of the block after. In prose, Down beside a whole block.
 let down = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | Some({focus: {block, offset} as focus}) if tableHolds(doc, focus) =>
@@ -1244,7 +1327,8 @@ let down = (doc: Doc.t): Doc.t =>
     | Some(next) => caretAt(doc, next.id, 0)
     | None => doc
     }
-  | _ => doc
+  | Some(selection) => pastWhole(doc, selection, ~by=1)
+  | None => doc
   }
 
 // The row and the column that hold the selection's focus, in a table.
@@ -1365,12 +1449,6 @@ let left = (doc: Doc.t, ~enters: enters): Doc.t =>
       }
     }
   }
-
-// The first and last block a selection covers, by index.
-let reach = (doc: Doc.t, selection: Doc.selection) => {
-  let (start, stop) = ordered(doc, selection)
-  (indexOf(doc, start.block), indexOf(doc, stop.block))
-}
 
 let moveBlocks = (doc: Doc.t, ~from, ~to, ~by): Doc.t => {
   let moved = doc.blocks->Array.slice(~start=from, ~end=to + 1)

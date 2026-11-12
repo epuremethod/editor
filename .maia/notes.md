@@ -26,28 +26,35 @@
 6. [x] **Core: paste and input** committed
    - [x] Split paste into adopt, flatten and insert
    - [x] Move the input rules from the steps into Edit
-7. [/] **Block selection** building
+7. [x] **Block selection** all green, not committed
    - [x] Fixture: core whole.yaml and the view's Whole blocks
    - [x] Steps bound: core 8 and view 8 fail as expected
    - [x] Operations page: alphabetical, a Selection section, drawings, tables as grids
-   - [ ] Core: a whole block is selected whole, and the core names the blocks a selection holds whole
-   - [ ] A first click selects a display, and a second click, a double click or Enter opens the pane
-   - [ ] A third click on the block, or a click outside the pane, closes the pane
-   - [ ] Escape in the pane leaves the block selected
-   - [ ] Up and Down stop on a display as a block selection
-   - [ ] Backspace and Delete remove a selected block, and Cmd+C copies it
-   - [ ] Shift+click extends the selection up to and including the block
-   - [ ] On the iPad, a tap selects, and a second tap opens the pane
-   - [ ] View: a block selection with no text highlight
-   - [ ] minidoc: the look of a selected block
-8. [ ] **Cell selection and grid paste**
+   - [x] Core: a whole block is selected whole, and the core names the blocks a selection holds whole
+   - [x] A first click selects a display, and a second click, a double click or Enter opens the pane
+   - [x] A third click on the block, or a click outside the pane, closes the pane
+   - [x] Escape in the pane leaves the block selected
+   - [x] Up and Down stop on a display as a block selection
+   - [x] Backspace and Delete remove a selected block, and Cmd+C copies it
+   - [x] Shift+click extends the selection up to and including the block
+   - [x] A drag from a display continues the selection above or below
+   - [x] View: a block selection with no text highlight
+   - [x] minidoc: the look of a selected block
+8. [x] **Comments** all green, not committed
+   - [x] Fixture in operations: a few cases
+   - [x] Core: Edit.removeCallout removes a callout and its body as one act
+   - [x] View: a removable prop, and a × at the end of a removable callout's head
+   - [x] A click, Enter or Space on the × resolves the comment
+   - [x] The kind comment, with its author and date in the head
+   - [x] A comment floats into the margin on wide screens
+9. [ ] **Cell selection and grid paste**
    - [ ] Alt+drag over cells selects cells
    - [ ] Clear the selected cells
    - [ ] Copy the selected cells as a GitHub table
    - [ ] A pasted table fills the cells from the caret's cell, and rows grow
    - [ ] A paste over a cell selection fills the selected cells
    - [ ] A header row in the paste is written as a plain row
-9. [ ] **Host block with no space**
+10. [ ] **Host block with no space**
    - [ ] :::model and Enter make the host's block
    - [ ] :::model and a space make the host's block
 :::

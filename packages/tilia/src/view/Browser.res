@@ -48,6 +48,7 @@ let textContent = (node: node) => node->rawText->String.replaceAll("\u00a0", " "
 @send external matches: (node, string) => bool = "matches"
 @send external attribute: (node, string) => Nullable.t<string> = "getAttribute"
 @send external setAttribute: (node, string, string) => unit = "setAttribute"
+@send external removeAttribute: (node, string) => unit = "removeAttribute"
 @send external contains: (node, node) => bool = "contains"
 @send external position: (node, node) => int = "compareDocumentPosition"
 @send external on: (node, string, event => unit) => unit = "addEventListener"
@@ -117,6 +118,32 @@ let refAround = (node: node, ~root: node) =>
 @get external target: event => Nullable.t<node> = "target"
 @get external keyTarget: ReactEvent.Keyboard.t => Nullable.t<node> = "target"
 @get external mouseTarget: ReactEvent.Mouse.t => Nullable.t<node> = "target"
+@get external buttons: event => int = "buttons"
+
+// Whether the main button is down while the pointer moves.
+let pressed = (event: event) => Int.bitwiseAnd(event->buttons, 1) != 0
+
+// The element under the pointer. A listener on the document sees an
+// element inside a shadow root as its host.
+let pointed: event => Nullable.t<node> = %raw(`event => event.composedPath()[0] ?? event.target`)
+
+// The DOM position where a caret would land under the pointer. Firefox and
+// Chrome answer `caretPositionFromPoint`, and look inside a shadow root
+// only when told to. Older Safari answers `caretRangeFromPoint` alone, and
+// jsdom answers neither.
+let caretUnder: (node, event) => Nullable.t<(node, int)> = %raw(`(root, event) => {
+  const tree = root.getRootNode()
+  const shadowRoots = tree instanceof ShadowRoot ? [tree] : []
+  if (document.caretPositionFromPoint) {
+    const at = document.caretPositionFromPoint(event.clientX, event.clientY, { shadowRoots })
+    return at ? [at.offsetNode, at.offset] : null
+  }
+  if (document.caretRangeFromPoint) {
+    const at = document.caretRangeFromPoint(event.clientX, event.clientY)
+    return at ? [at.startContainer, at.startOffset] : null
+  }
+  return null
+}`)
 
 // The command key of a click: ⌘ on macOS, where a Ctrl-click opens the
 // context menu, and Ctrl on other systems. Chrome names the system "macOS"
@@ -166,14 +193,15 @@ let before = (all: array<node>, unit: node) =>
 // parts it from the cell before.
 let isCellEdge = (node: node) => !isText(node) && !(node->attribute("data-cell")->Nullable.isNullable)
 
-// Whether the caret stands on the first line of its cell, or on its last. A
-// cell that wraps keeps Up and Down for the browser inside it.
-let onCellEdgeLine: (selection, bool) => bool = %raw(`(selection, up) => {
+// Whether the caret stands on the first line of its cell, or of its block
+// outside a table, or on its last. A cell or a block that wraps keeps Up and
+// Down for the browser inside it. jsdom measures no line.
+let onEdgeLine: (selection, bool) => bool = %raw(`(selection, up) => {
   if (selection.rangeCount === 0) return true
   const range = selection.getRangeAt(0)
-  const rect = range.getClientRects()[0]
+  const rect = range.getClientRects?.()[0]
   const node = range.startContainer
-  const cell = (node.nodeType === 3 ? node.parentNode : node).closest("td, th")
+  const cell = (node.nodeType === 3 ? node.parentNode : node).closest('td, th, [id^="block-"]')
   if (!rect || !cell) return true
   const box = cell.getBoundingClientRect()
   return up ? rect.top - box.top < rect.height : box.bottom - rect.bottom < rect.height

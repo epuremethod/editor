@@ -384,8 +384,9 @@ A selection is two points, the anchor and the focus, and each is a place in
 a block. A display is a whole block: it holds one reference alone, and a
 selection holds it whole or not at all. A focus that lands in a display
 moves to its far edge, away from the anchor, so a drag and a Shift-click
-take the whole display. `focus(b, 0)` moves the focus as a Shift-click
-does, and `held` names the whole blocks a selection holds.
+take the whole display. A focus back in the display that holds the anchor
+selects the display alone. `focus(b, 0)` moves the focus as a Shift-click
+or a drag does, and `held` names the whole blocks a selection holds.
 
 Up and Down stop on a display: from the block above or below, they select
 it whole, and from a selected display they go on to the next block.

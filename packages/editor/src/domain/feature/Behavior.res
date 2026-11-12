@@ -91,6 +91,9 @@ type prose = {
   halves: halves,
   // Whether a pasted block of this form joins the text around the caret.
   joins: bool,
+  // Whether a selection holds it whole: an end that lands in it goes to its
+  // far edge, and a caret beside it selects it with Up or Down.
+  whole: bool,
 }
 
 type t = Prose(prose) | Fields(fields)
@@ -109,11 +112,11 @@ let header = {
 
 let ofForm = (form: Doc.form): t =>
   switch form {
-  | Paragraph => Prose({unforms: false, halves: Both, joins: true})
-  | Heading(_) => Prose({unforms: true, halves: Follows, joins: true})
-  | Item => Prose({unforms: true, halves: Both, joins: true})
-  | Task(_) => Prose({unforms: true, halves: Open, joins: true})
-  | Display => Prose({unforms: false, halves: Follows, joins: false})
+  | Paragraph => Prose({unforms: false, halves: Both, joins: true, whole: false})
+  | Heading(_) => Prose({unforms: true, halves: Follows, joins: true, whole: false})
+  | Item => Prose({unforms: true, halves: Both, joins: true, whole: false})
+  | Task(_) => Prose({unforms: true, halves: Open, joins: true, whole: false})
+  | Display => Prose({unforms: false, halves: Follows, joins: false, whole: true})
   | Callout(_) =>
     Fields({
       parting: First,
@@ -155,6 +158,12 @@ let formless = (form: Doc.form) => fields(form) != None
 let joins = (form: Doc.form) =>
   switch ofForm(form) {
   | Prose({joins}) => joins
+  | Fields(_) => false
+  }
+
+let whole = (form: Doc.form) =>
+  switch ofForm(form) {
+  | Prose({whole}) => whole
   | Fields(_) => false
   }
 

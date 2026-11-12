@@ -87,15 +87,51 @@ given1("a section", (on, table: array<array<string>>) => {
     | None => panic(`No atom ${id} is drawn`)
     }
   }
-  let click = (id: string) => {
+  let pointed = (id: string, kind: string, ~detail=1, ~shiftKey=false) => {
     let atom = drawn(id)
-    act(() => atom->dispatchEvent(mouseEvent("mousedown", {"bubbles": true})))
+    act(() =>
+      atom->dispatchEvent(
+        clickEvent(
+          kind,
+          {"bubbles": true, "cancelable": true, "detail": detail, "shiftKey": shiftKey},
+        ),
+      )
+    )
+  }
+  let click = (id: string) => {
+    pointed(id, "mousedown")
+    pointed(id, "mouseup")
+  }
+  let editorRoot = () => {
+    let (_, container) = settled()
+    switch container->querySelector(".editor")->Nullable.toOption {
+    | Some(root) => root
+    | None => panic("No section editor is drawn")
+    }
+  }
+  let blockOf = (id: string) =>
+    switch Doc.block(doc(), id) {
+    | Some(block) => block
+    | None => panic(`No block ${id}`)
+    }
+  let endOf = (id: string) => {Doc.block: id, offset: blockOf(id).content.text->String.length}
+  let ends = () => doc().selection->Option.map(selection => (selection.anchor, selection.focus))
+  // The edge of block `second` away from block `first`.
+  let farEdge = (first: string, second: string) => {
+    let index = id => doc().blocks->Array.findIndex(block => block.id == id)
+    index(second) > index(first) ? endOf(second) : {Doc.block: second, offset: 0}
   }
   // The callbacks of the atom's pane, selecting the atom first when it is
-  // not.
+  // not. A display shows its pane on the second click.
   let paneOf = (id: string) => {
-    let (state, _) = settled()
-    if state.selected != Some(id) {
+    let shown = () => {
+      let (state, _) = settled()
+      state.selected == Some(id)
+    }
+    if !shown() {
+      click(id)
+    }
+    if !shown() {
       click(id)
     }
     switch paned.contents {
@@ -146,6 +182,76 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person may only read the section", () => editable := false)
 
   on.step("the person clicks atom {string}", (id: string) => click(id))
+  on.step("the person clicks atom {string} twice", (id: string) => {
+    click(id)
+    click(id)
+  })
+  on.step("the person clicks atom {string} three times", (id: string) => {
+    click(id)
+    click(id)
+    click(id)
+  })
+  // A browser sends both mouse downs of a double click before the
+  // `dblclick`.
+  on.step("the person double-clicks atom {string}", (id: string) => {
+    pointed(id, "mousedown", ~detail=1)
+    pointed(id, "mouseup", ~detail=1)
+    pointed(id, "mousedown", ~detail=2)
+    pointed(id, "mouseup", ~detail=2)
+    pointed(id, "dblclick", ~detail=2)
+  })
+  on.step("the person clicks atom {string} with Shift", (id: string) => {
+    pointed(id, "mousedown", ~shiftKey=true)
+    pointed(id, "mouseup", ~shiftKey=true)
+  })
+  // jsdom lays nothing out, so the view finds the point under the pointer
+  // from the element the move lands on.
+  on.step("the person drags from atom {string} to block {string}", (id: string, block: string) => {
+    let (_, container) = settled()
+    switch container->querySelector(`#block-${block}`)->Nullable.toOption {
+    | Some(element) =>
+      pointed(id, "mousedown")
+      act(() => element->dispatchEvent(moveEvent("mousemove", {"bubbles": true, "buttons": 1})))
+      act(() => element->dispatchEvent(moveEvent("mouseup", {"bubbles": true, "buttons": 0})))
+    | None => panic(`No block ${block} is drawn`)
+    }
+  })
+  // A browser splits the block on an Enter whose keydown the editor lets
+  // pass.
+  on.step("the person presses Enter", () => {
+    let root = editorRoot()
+    let down = keyboardEvent("keydown", {"key": "Enter", "bubbles": true, "cancelable": true})
+    act(() => root->dispatchEvent(down))
+    if !defaultPrevented(down) {
+      act(
+        () =>
+          root->dispatchEvent(
+            inputEvent(
+              "beforeinput",
+              {
+                "inputType": "insertParagraph",
+                "data": Nullable.null,
+                "bubbles": true,
+                "cancelable": true,
+              },
+            ),
+          ),
+      )
+    }
+  })
+  on.step("the person presses Escape in the pane of atom {string}", (id: string) => {
+    let (state, container) = settled()
+    switch (state.selected, container->querySelector(".pane")->Nullable.toOption) {
+    | (Some(selected), Some(pane)) if selected == id =>
+      act(
+        () =>
+          pane->dispatchEvent(
+            keyboardEvent("keydown", {"key": "Escape", "bubbles": true, "cancelable": true}),
+          ),
+      )
+    | _ => panic(`The pane of atom ${id} is not shown`)
+    }
+  })
   on.step("the person embeds image {string}", (id: string) =>
     apply(doc => Edit.embed(doc, ~atom=id, ~block="embedded", ~format="image", ~value=String(""), ~uses=[]))
   )
@@ -446,6 +552,26 @@ given1("a section", (on, table: array<array<string>>) => {
     expect(state.selected).toEqual(Some(id))
     expect(container->querySelector(".pane")->Nullable.toOption->Option.isSome).toBe(true)
   })
+  on.step("block {string} is selected whole", (id: string) => {
+    expect(ends()).toEqual(Some(({Doc.block: id, offset: 0}, endOf(id))))
+    expect(Edit.held(doc())).toEqual([id])
+  })
+  on.step("block {string} draws as selected", (id: string) => {
+    let (_, container) = settled()
+    switch container->querySelector(`#block-${id}`)->Nullable.toOption {
+    | Some(element) =>
+      expect(element->getAttribute("data-selected")->Nullable.toOption->Option.isSome).toBe(true)
+    | None => panic(`No block ${id} is drawn`)
+    }
+  })
+  on.step("the selection runs from the end of block {string} through block {string}", (
+    first: string,
+    second: string,
+  ) => expect(ends()).toEqual(Some((endOf(first), farEdge(first, second)))))
+  on.step("the selection runs from the start of block {string} through block {string}", (
+    first: string,
+    second: string,
+  ) => expect(ends()).toEqual(Some(({Doc.block: first, offset: 0}, farEdge(first, second)))))
   on.step("the pane of atom {string} is read-only", (id: string) =>
     switch paneOf(id) {
     | (onChange, _) => expect(onChange->Option.isNone).toBe(true)

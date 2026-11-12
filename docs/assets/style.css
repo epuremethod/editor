@@ -801,6 +801,8 @@ body {
 .prose .editor .atom:hover { background: var(--faint); }
 .prose .editor .atom:empty, .prose .editor .atom .math:empty { min-width: 1em; min-height: 1em; }
 .prose .editor .atom--display { display: block; text-align: center; padding: 0.5rem 0; }
+.prose .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
+.prose .editor [data-selected]::selection, .prose .editor [data-selected] ::selection { background: transparent; }
 .prose .editor .atom__missing, .prose .editor .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }
 .prose .editor .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
 

@@ -37,9 +37,16 @@ Feature: Atoms
   leaves the caret after the atom. A row that lands gives the editor the
   atom's new value, and the editor stays where it is.
 
-  A click on an atom selects it, and the editor shows the selected atom's
-  pane, if its rule has one. In these scenarios the pane draws under its
-  atom. A pane the person may only read changes nothing. The pane's own
+  A click on an atom in a sentence selects it, and the editor shows the
+  selected atom's pane, if its rule has one. A display is a whole block: a
+  first click selects it whole and shows no pane. A second click, a double
+  click or Enter shows its pane, or opens its box when its rule has no
+  pane. A third click, or a click outside the pane, hides the pane, and
+  Escape in the pane hides it too. The display stays selected. A selected
+  display draws as a selected block, with no highlight of text. A click
+  with Shift on a display extends the selection up to and including it. A
+  person who may only read the section sees a display's pane on one click.
+  In these scenarios the pane draws under its atom. A pane the person may only read changes nothing. The pane's own
   leave, or a mouse down in the text, hides it. An atom whose value is a
   string and whose rule has no pane enters the box on a click. An atom the
   person adds, by a shortcut or from the host's menu, is selected too.
@@ -79,11 +86,10 @@ Feature: Atoms
     Then the box holds atom "a8f1"
     And no pane is shown
 
-  Scenario: An atom whose rule has a pane shows it on a click
+  Scenario: An inline atom whose rule has a pane shows it on a click
     Given a section
-      | block | text                                 |
-      | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                            |
+      | block | text                                           |
+      | a     | The open cover {{f2}} has three intervals.║ |
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
@@ -669,6 +675,180 @@ Feature: Atoms
     When the person presses "Escape" in the block editor of atom "t1"
     Then the caret is after atom "t1"
 
+  # ── Whole blocks ───────────────────────────────────────────────────────
+
+  Scenario: A first click on a display selects it whole
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    Then block "b" is selected whole
+
+  Scenario: A first click on a display shows no pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    Then no pane is shown
+
+  Scenario: A second click on a display shows its pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2" twice
+    Then the pane of atom "f2" is shown
+
+  Scenario: A double click on a display shows its pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person double-clicks atom "f2"
+    Then the pane of atom "f2" is shown
+
+  Scenario: Enter on a selected display shows its pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    And the person presses Enter
+    Then the pane of atom "f2" is shown
+
+  Scenario: A second click on a display formula opens its box
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1" twice
+    Then the box holds atom "a8f1"
+
+  Scenario: A third click on a display hides its pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2" three times
+    Then no pane is shown
+
+  Scenario: A display stays selected after a third click
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2" three times
+    Then block "b" is selected whole
+
+  Scenario: Escape in the pane of a display hides it
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2" twice
+    And the person presses Escape in the pane of atom "f2"
+    Then no pane is shown
+
+  Scenario: A display stays selected after Escape in its pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2" twice
+    And the person presses Escape in the pane of atom "f2"
+    Then block "b" is selected whole
+
+  Scenario: A selected display draws as a selected block
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    Then block "b" draws as selected
+
+  Scenario: A click with Shift on a display extends the selection through it
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2" with Shift
+    Then the selection runs from the end of block "a" through block "b"
+
+  Scenario: A drag from a display to the paragraph below selects through the paragraph
+    Given a section
+      | block | text                                              |
+      | a     | An open cover of the unit interval:║              |
+      | b     | :: {{f2}}                                         |
+      | c     | Every open cover of [0, 1] has a finite subcover. |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person drags from atom "f2" to block "c"
+    Then the selection runs from the start of block "b" through block "c"
+
+  Scenario: A drag from a display to the paragraph above selects through the paragraph
+    Given a section
+      | block | text                                               |
+      | a     | An open cover of the unit interval:                |
+      | b     | :: {{f2}}                                          |
+      | c     | Every open cover of [0, 1] has a finite subcover.║ |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person drags from atom "f2" to block "a"
+    Then the selection runs from the end of block "b" through block "a"
+
+  Scenario: A drag from a display opens no pane
+    Given a section
+      | block | text                                              |
+      | a     | An open cover of the unit interval:║              |
+      | b     | :: {{f2}}                                         |
+      | c     | Every open cover of [0, 1] has a finite subcover. |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    And the person drags from atom "f2" to block "c"
+    Then no pane is shown
+
   # ── The pane ───────────────────────────────────────────────────────────
 
   Scenario: A pane draws under its atom
@@ -678,7 +858,7 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2"
+    When the person clicks atom "f2" twice
     Then the floater holds the pane of atom "f2"
 
   Scenario: Leaving the pane hides it
@@ -689,7 +869,7 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2"
+    When the person clicks atom "f2" twice
     And the pane of atom "f2" leaves
     Then no pane is shown
 
@@ -701,7 +881,7 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2"
+    When the person clicks atom "f2" twice
     And the pane of atom "f2" leaves
     Then the caret is after atom "f2"
 
@@ -713,7 +893,7 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2"
+    When the person clicks atom "f2" twice
     And the person presses the mouse in block "a"
     Then no pane is shown
 
@@ -802,7 +982,7 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    | placement                          |
       | f2   | image  |       | src=r42 | {"float": "right", "width": "75%"} |
-    When the person clicks atom "f2"
+    When the person clicks atom "f2" twice
     Then the pane of atom "f2" presses "right, 75%"
 
   Scenario: Replacing the image writes its use and keeps its placement

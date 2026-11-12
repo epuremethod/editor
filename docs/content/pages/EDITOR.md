@@ -417,9 +417,28 @@ such a selection does the same and then lands in the joined block. Arrow left
 and right are the model's, one character at a time, and cross to the next or
 the previous block at the edges. Arrow up and down are the browser's, since
 they depend on line layout, and the model only places the caret where they
-put it.
+put it. The model takes them in a table and beside a whole block.
 
-Block-selection mode, where a selection that leaves a single block turns
+A display is a whole block. Its text is one reference, and a selection
+holds it whole: an end that lands in a display moves to its far edge, away
+from the other end. So a drag and a click with Shift take the display
+whole. A first click on a display selects it whole, and shows no pane. A
+second click, a double click or Enter shows its pane. Down from the block
+above a display selects it, and so does Up from the block below. Up or
+Down from a selected display puts the caret in the block past it. A letter
+typed over a selected display changes nothing. Delete removes it and leaves
+an empty paragraph. The view outlines a selected display and draws no text
+highlight in it. `Behavior` says which forms are whole, and `Edit.held`
+names the whole blocks a selection holds.
+
+The browser starts no selection from an atom, so a drag that starts on a
+display is the view's. The view follows the pointer and moves the focus to
+the point under it, where the browser would put a caret. The selection
+holds the display whole and runs above or below it. Back over the display,
+it holds the display alone. A drag shows no pane, so a second click shows
+the pane when the button comes up.
+
+Block-selection mode, where any selection that leaves a single block turns
 into a selection of whole blocks, is planned and not built.
 
 ## Copy and paste
@@ -427,7 +446,8 @@ into a selection of whole blocks, is planned and not built.
 Copy writes the selection as markdown in `text/plain`, with the writer of
 the port, and the page as drawn in `text/html`. `Clipboard.copy` cuts the
 selection into a small document and writes it with `Page.write`. A selection
-inside one block writes its runs alone, with no form. A selection over
+inside one block writes its runs alone, with no form. A display selected
+whole writes as a display. A selection over
 several blocks writes their forms: a heading's hashes, an item's dash, a
 code block's fence, a GitHub table, and a callout's start and close. A code
 block, a table or a callout's start that the selection reaches comes whole.
@@ -760,8 +780,8 @@ reference. A callout is a start block and the blocks marked as in it. A
 code block is one block that holds its language and its code. A table is a
 header block and its rows, each a block whose cells a newline parts.
 `Page` reads a markdown file into a section and writes it back, and minidoc's
-page editor uses it. Five hundred and eighty-one scenarios pass with no
-browser.
+page editor uses it. A display is a whole block, which a selection holds
+whole. Six hundred and sixty-four scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -778,8 +798,10 @@ so a landed row hands an editor its new value and the editor keeps its
 focus. A section the person may only read cannot be typed in and draws
 every atom. Where the person may edit, an editor stays drawn in place of
 the drawing, and an input, a paste, a key or a mouse down inside it is the
-rule's. A click selects an atom and shows its pane, in the host's slot or
-under the atom. The image rule's pane is a placement widget: it floats the
+rule's. A click selects an atom in a sentence and shows its pane, in the
+host's slot or under the atom. A first click on a display selects it
+whole, and a second click, a double click or Enter shows its pane. A person
+who may only read sees the pane on one click. The image rule's pane is a placement widget: it floats the
 image left or right, sets its width from four sizes or its own, and
 replaces it with a file through the host. The host gives the image of each
 row. It acts through the core's typed text: an act that keeps the block
@@ -795,8 +817,8 @@ data may merge its value. `Conflict.atom` merges an atom as radif merges
 its compound, over the rules, and `Merge` holds the placement merge and a
 span merge for a text. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
-may sit inside an atom's editor. A hundred and fifteen scenarios of its
-own pass in jsdom. The Demo page of this site is that editor over the
+may sit inside an atom's editor. A hundred and thirty-six scenarios of
+its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. Three hundred and sixty-six
 runs of the cards pass in Chrome through the same fixtures. A block
@@ -849,7 +871,7 @@ format, and keeps a conflict as three rows on the device.
 | Inline model, edits, round-trip corpus | done; property tests to write |
 | Block list: split, join, move, delete across, paste | done |
 | One section in React: input, rebuild, selection | done in Chrome |
-| Across blocks: selection, delete, typed text | done; block-selection mode planned |
+| Across blocks: selection, delete, typed text | done; a display is selected whole; block-selection mode planned |
 | Copy and paste | done: markdown both ways; reading `text/html` to come |
 | Undo | done: 200 steps for each section, through the merge |
 | Block forms: headings, items and tasks | done; a click on the box ticks a task |

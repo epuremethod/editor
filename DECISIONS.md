@@ -1076,3 +1076,33 @@ A finger on a stroke never selects. A drag from a stroke still moves its
 ink group, but the lift leaves nothing selected, and no box shows while it
 moves. Only a loop selects. The owner asked that a click on a curve never
 select.
+
+## 2026-11-12 — A display is a whole block, selected whole
+
+A display holds one reference alone, so a selection holds it whole or not
+at all. `Behavior.whole` says which forms are whole, and only `Display` is
+today. A selected display is the atom selection the notation already has,
+from the start of the reference to its end, so `Doc.selection` stays two
+points. `Edit.select` moves an end that lands in a whole block to its far
+edge, and `Edit.held` names the whole blocks a selection holds. The view
+draws them with `data-selected`, and a host such as minidoc styles it.
+
+In a section the person may edit, a first click on a display selects it, a
+second click, a double click or Enter opens its pane, and a third click
+closes it. Escape in the pane closes it and keeps the display selected. A
+click in a sentence and a click by a reader still open the pane at once.
+The owner asked for this because a click that opened the pane made a
+display hard to select.
+
+A drag that starts on a display runs the selection from it, as a drag from
+text does. The browser starts no selection from an atom, so the view
+follows the pointer and asks the browser where a caret would land. A second
+click shows the pane when the button comes up, so that a drag shows none.
+The owner asked for this: a drag from a display left the selection on it.
+
+Rejected: a selection of blocks as a new kind in `Doc.selection`, since
+every edit reads offsets; the rule in the view alone, since copy and delete
+would disagree with the screen; and a grip in the margin, one more control
+on every block and a small target on the iPad.
+
+Costs: a person who edits needs two clicks to reach a display's pane.

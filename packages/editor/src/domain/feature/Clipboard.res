@@ -20,9 +20,9 @@ let markdown = (doc: Doc.t) => {
 }
 
 // The blocks a selection covers, as a document of their own. A selection
-// inside one block of prose gives its runs, with no form. A code block, a
-// table and a callout's start come whole unless the selection stays inside
-// one of them.
+// inside one block of prose gives its runs, with no form, unless the block
+// is whole. A code block, a table and a callout's start come whole unless
+// the selection stays inside one of them.
 let slice = (doc: Doc.t, selection: Doc.selection): Doc.t => {
   let (start, stop) = Edit.ordered(doc, selection)
   let from = Edit.indexOf(doc, start.block)
@@ -36,7 +36,9 @@ let slice = (doc: Doc.t, selection: Doc.selection): Doc.t => {
       let lo = index == from && !whole ? start.offset : 0
       let hi = index == to && !whole ? stop.offset : block.content.text->String.length
       let content = Runs.slice(block.content, ~from=lo, ~to=hi)
-      from == to ? {...block, form: Paragraph, content, inCallout: ?None} : {...block, content}
+      from == to && !Behavior.whole(block.form)
+        ? {...block, form: Paragraph, content, inCallout: ?None}
+        : {...block, content}
     })
   Edit.settle({...doc, blocks, selection: None, editing: None, shortcut: ?None})
 }

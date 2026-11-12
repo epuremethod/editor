@@ -59,6 +59,15 @@ let tabsOpened: ((unit => unit) => unit) => array<(string, string)> = %raw(`onFi
 @new
 external cancelableMouseEvent: (string, {"bubbles": bool, "cancelable": bool}) => Dom.event =
   "MouseEvent"
+// `detail` counts the clicks of one quick series: 1, then 2 on a double
+// click.
+@new
+external clickEvent: (
+  string,
+  {"bubbles": bool, "cancelable": bool, "detail": int, "shiftKey": bool},
+) => Dom.event = "MouseEvent"
+@new
+external moveEvent: (string, {"bubbles": bool, "buttons": int}) => Dom.event = "MouseEvent"
 @new
 external keyboardEvent: (
   string,

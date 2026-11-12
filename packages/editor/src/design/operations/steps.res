@@ -7,7 +7,7 @@ open EpureVitest
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
 // `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
-// `place(f2, {"width": "50%"})`, `rowBelow`, `up`,
+// `place(f2, {"width": "50%"})`, `focus(b, 0)`, `rowBelow`, `up`,
 // `input(For every ε| there is a δ.)`, `undo`, `redo`, `copy`, `cut`,
 // `paste` alone, which pastes what `copy` wrote, and `pasteText(...)`,
 // whose argument is markdown as the browser hands it over. The two
@@ -26,6 +26,8 @@ type given = {format: string, value: JSON.t, placement?: dict<JSON.t>}
 // `atoms` is the dictionary the document starts with, and `atomsAfter`
 // what it holds after the acts; when absent, atoms are not compared.
 // `uses` and `usesAfter` are the same for the uses, each a key and a row.
+// `held` names the whole blocks the selection covers after the acts; when
+// absent, they are not compared.
 type example = {
   before: string,
   @as("when") when_: JSON.t,
@@ -37,6 +39,7 @@ type example = {
   shortcuts?: array<string>,
   block?: bool,
   copied?: string,
+  held?: array<Doc.id>,
 }
 
 let actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
@@ -233,6 +236,12 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("place", Some(argument)) =>
     let (id, placement) = twoParts(argument, ~act="place")
     Edit.place(doc, ~id, ~placement=placementOf(placement))
+  | ("focus", Some(argument)) =>
+    let (block, offset) = twoParts(argument, ~act="focus")
+    switch Int.fromString(offset) {
+    | Some(offset) => Edit.focus(doc, {block, offset})
+    | None => panic("focus takes a block and an offset: focus(b, 0)")
+    }
   | ("click", Some(block)) =>
     let {doc: placed} = Notation.read(block, ~plain=true)
     switch (doc.selection, placed.selection) {
@@ -375,6 +384,10 @@ given1("an editor", (_on, example: example) => {
   expect(Notation.write(result, ~labels)).toBe(Notation.write(after.doc, ~labels))
   switch example.copied {
   | Some(copied) => expect(session.copied).toBe(copied)
+  | None => ()
+  }
+  switch example.held {
+  | Some(held) => expect(Edit.held(result)).toEqual(held)
   | None => ()
   }
 

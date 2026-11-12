@@ -241,6 +241,8 @@ let style = `
   .atom:hover { background: var(--faint); }
   .atom:empty, .atom .math:empty { min-width: 1em; min-height: 1em; }
   .atom--display { display: block; text-align: center; padding: 0.5rem 0; }
+  .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
+  .editor [data-selected]::selection, .editor [data-selected] ::selection { background: transparent; }
   .atom__missing, .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }
   .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
   .box { z-index: 10; background: #fff; border: 2px solid var(--black); box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 0.4rem; }
