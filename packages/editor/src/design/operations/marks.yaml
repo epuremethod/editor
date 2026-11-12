@@ -65,6 +65,20 @@ examples:
     after: |
       A {compact} space has a finite subcover for every open cover.
 
+  - scenario: bold over a bold word and the space before it removes the mark
+    before: |
+      A{ **compact**} space has a finite subcover for every open cover.
+    when: bold
+    after: |
+      A{ compact} space has a finite subcover for every open cover.
+
+  - scenario: italic over an italic word and the space after it removes the mark
+    before: |
+      A {_compact_ }space has a finite subcover for every open cover.
+    when: italic
+    after: |
+      A {compact }space has a finite subcover for every open cover.
+
   - scenario: bold over a partly bold selection makes all of it bold
     before: |
       A {**com**pact} space has a finite subcover for every open cover.

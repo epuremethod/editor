@@ -198,6 +198,7 @@ let splice = (text: Doc.text, ~from, ~to, ~inserted: Doc.text): Doc.text => {
 // Whether every unit of the span, code spans and newlines left out, carries
 // `kind`.
 let covered = (text: Doc.text, ~from, ~to, kind: Doc.kind) => {
+  let {start: from, stop: to} = trim(text.text, {kind, start: from, stop: to})
   let all = ref(true)
   for offset in from to to - 1 {
     let kinds = at(text, offset)
