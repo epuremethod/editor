@@ -35,13 +35,11 @@ module Scrub = {
  * group a finger moves from a stroke is not selected and shows none. */
 module Selection = {
   @react.component
-  let make = leaf((~pad: Pad.t) => {
-    let selected = pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.Pad.id))
-    switch selected {
-    | [] => <Scrub pad />
-    | _ if pad.grabbed => React.null
-    | _ => {
-        let bare = selected->Array.flatMap(stroke => stroke.raw)->Ink.bounds
+  let make = leaf((~pad: Pad.t) =>
+    switch pad.selectionBox {
+    | None => <Scrub pad />
+    | Some(_) if pad.grabbed => React.null
+    | Some(bare) => {
         let moved = pad.moved
         let box: Ink.bounds = {
           left: bare.left +. moved.x,
@@ -74,7 +72,7 @@ module Selection = {
         </>
       }
     }
-  })
+  )
 }
 
 /** The eraser's circle, while it touches. */

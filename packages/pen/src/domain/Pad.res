@@ -38,8 +38,13 @@ type t = {
   mutable live: option<stroke>,
   /** The raw point where the unfrozen tail of the live stroke starts. */
   mutable tail: int,
+  /** The pen points of the live stroke: tilia does not track the points, so
+   * a view that draws them watches this count. */
+  mutable points: int,
   /** The ids of the selected strokes: one ink group. */
   mutable selection: array<string>,
+  /** The box around the selected strokes, before a move. */
+  selectionBox: option<Ink.bounds>,
   mutable view: Gesture.view,
   /** The rings a held pen opened, or none. */
   mutable menu: option<Rings.t>,
@@ -149,6 +154,17 @@ let lineOf = (stroke: stroke, settings: Ink.settings) =>
 
 let isArea = (stroke: stroke) => stroke.area != None
 
+@val external freeze: 'a => 'a = "Object.freeze"
+
+/** A stroke is only ever replaced whole. The pad keeps its strokes in a
+ * frozen array, so tilia tracks the array and gives the strokes back as they
+ * are, with no proxy over their points. */
+let stores = (pad: t, strokes: array<stroke>) => pad.strokes = freeze(strokes->Array.copy)
+
+/** The live stroke is frozen for the same reason: the pen pushes its points
+ * and its curves grow, and `points` tells of each new point. */
+let living = (stroke: stroke) => freeze(stroke)
+
 /** The strokes near `first`, and near those, and so on: one ink group. */
 let group = (strokes: array<stroke>, first: stroke) => {
   let boxes = strokes->Array.map(stroke => (stroke.id, Ink.bounds(stroke.raw)))
@@ -202,6 +218,12 @@ let circled = (loop: array<Ink.point>, raw: array<Ink.point>, ~box=Ink.bounds(lo
       Int.toFloat(sample->Array.filter(point => inside(loop, point))->Array.length) >=
         Int.toFloat(sample->Array.length) /. 2.
     }
+
+let selectionBoxOf = (pad: t) =>
+  switch pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.id)) {
+  | [] => None
+  | selected => Some(selected->Array.flatMap(stroke => stroke.raw)->Ink.bounds)
+  }
 
 /** The strokes the loop circles, in their order. */
 let circles = (pad: t) => {
@@ -449,7 +471,7 @@ let make = (
     | Some(before) => {
         future := [...future.contents, pad.strokes]
         past := past.contents->Array.slice(~start=0, ~end=past.contents->Array.length - 1)
-        pad.strokes = before
+        stores(pad, before)
         pad.selection = []
         keepsHistory(pad)
       }
@@ -460,7 +482,7 @@ let make = (
     | Some(after) => {
         past := [...past.contents, pad.strokes]
         future := future.contents->Array.slice(~start=0, ~end=future.contents->Array.length - 1)
-        pad.strokes = after
+        stores(pad, after)
         pad.selection = []
         keepsHistory(pad)
       }
@@ -471,8 +493,7 @@ let make = (
   }
   let erases = (pad: t, a: Ink.point, b: Ink.point) => {
     let pieceId = () => fresh()
-    pad.strokes =
-      pad.strokes->Array.flatMap(stroke => cuts(stroke, a, b, pad.settings.eraser, pad.settings, ~pieceId))
+    stores(pad, pad.strokes->Array.flatMap(stroke => cuts(stroke, a, b, pad.settings.eraser, pad.settings, ~pieceId)))
   }
   let flips = (pad: t, which: Rings.switchItem) => {
     let settings = pad.settings
@@ -576,7 +597,7 @@ let make = (
     | Some(stroke) if !menu.acted => {
         let before = pad.strokes
         pad.outcome = "added: a hold with no action"
-        pad.strokes = [...before, stroke]
+        stores(pad, [...before, stroke])
         remembers(pad, before)
       }
     | _ => ()
@@ -595,7 +616,8 @@ let make = (
         pad.menu = None
         freezer := Ink.freezer()
         pad.tail = 0
-        pad.live = Some({
+        pad.points = 1
+        pad.live = Some(living({
           id: fresh(),
           order: nextOrder(),
           raw: [point],
@@ -604,7 +626,7 @@ let make = (
           width: pad.settings.width,
           line: Bezier(freezer.contents.curves),
           area: ?(pad.tool == "paint" ? Some([]) : None),
-        })
+        }))
       }
     | Extends(point) =>
       switch pad.erasing {
@@ -618,6 +640,7 @@ let make = (
           | Some(last) if last.x == point.x && last.y == point.y => ()
           | _ => {
               live.raw->Array.push(point)
+              pad.points = live.raw->Array.length
               if !isArea(live) {
                 Brush.freezes(brushOf(live), freezer.contents, live.raw, pad.settings, ~lifted=false)
                 pad.tail = freezer.contents.tail
@@ -633,11 +656,12 @@ let make = (
             isArea(live) ? None : live.raw[0]->Option.map(first => {...live, raw: [first], line: Single(first)})
           )
         // The eraser cut at its first touch: a held pen leaves no change.
-        erased.contents->Option.forEach(before => pad.strokes = before)
+        erased.contents->Option.forEach(before => stores(pad, before))
         erased := None
         pad.erasing = None
         pad.live = None
         pad.tail = 0
+        pad.points = 0
       }
     | Ends if pad.erasing != None => {
         pad.outcome = "no ink: eraser"
@@ -667,8 +691,9 @@ let make = (
         }
         pad.live = None
         pad.tail = 0
+        pad.points = 0
         pad.outcome = isArea(live) ? "added: paint area" : "added"
-        pad.strokes = [...before, {...live, raw, line}]
+        stores(pad, [...before, {...live, raw, line}])
         remembers(pad, before)
       })
     // A tap clears a selection, wherever it lands, and selects nothing: a
@@ -734,7 +759,7 @@ let make = (
         pad.moved = {x: 0., y: 0.}
         if dx != 0. || dy != 0. {
           let before = pad.strokes
-          pad.strokes = pad.strokes->Array.map(stroke =>
+          stores(pad, pad.strokes->Array.map(stroke =>
             pad.selection->Array.includes(stroke.id)
               ? {
                   ...stroke,
@@ -749,7 +774,7 @@ let make = (
                   ),
                 }
               : stroke
-          )
+          ))
           remembers(pad, before)
         }
         if pad.grabbed {
@@ -776,10 +801,12 @@ let make = (
       }
     }
   carve(({derived}) => {
-    strokes: [],
+    strokes: freeze([]),
     live: None,
     tail: 0,
+    points: 0,
     selection: [],
+    selectionBox: derived(selectionBoxOf),
     view: origin,
     menu: None,
     settings: settings->Option.mapOr(Ink.defaults, read),
@@ -814,20 +841,23 @@ let make = (
     ),
     glides: derived(pad =>
       ms =>
-        pad.glide->Option.forEach(speed => {
-          let view = {...pad.view, y: pad.view.y +. speed *. ms}
-          let slower = speed *. Math.exp(-.ms /. friction)
-          pad.glide = Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
-          pad.view = view
-        })
+        batch(() =>
+          pad.glide->Option.forEach(speed => {
+            let view = {...pad.view, y: pad.view.y +. speed *. ms}
+            let slower = speed *. Math.exp(-.ms /. friction)
+            pad.glide = Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
+            pad.view = view
+          })
+        )
     ),
     deletes: derived(pad =>
-      () => {
-        let before = pad.strokes
-        pad.strokes = pad.strokes->Array.filter(stroke => !(pad.selection->Array.includes(stroke.id)))
-        pad.selection = []
-        remembers(pad, before)
-      }
+      () =>
+        batch(() => {
+          let before = pad.strokes
+          stores(pad, pad.strokes->Array.filter(stroke => !(pad.selection->Array.includes(stroke.id))))
+          pad.selection = []
+          remembers(pad, before)
+        })
     ),
     sets: derived(pad =>
       settings => {
@@ -845,24 +875,27 @@ let make = (
             strokes->Array.reduce(0, (most, stroke) => Math.Int.max(most, stroke.order->Option.getOr(0)))
           pad.selection = []
           pad.live = None
-          pad.strokes = strokes
+          pad.points = 0
+          stores(pad, strokes)
         })
     ),
     clears: derived(pad =>
-      () => {
-        pad.strokes = []
-        pad.live = None
-        pad.tail = 0
-        pad.selection = []
-        pad.scrub = []
-        pad.scrubTip = None
-        pad.gesture = Idle
-        pad.menu = None
-        pad.erasing = None
-        past := []
-        future := []
-        keepsHistory(pad)
-      }
+      () =>
+        batch(() => {
+          stores(pad, [])
+          pad.live = None
+          pad.tail = 0
+          pad.points = 0
+          pad.selection = []
+          pad.scrub = []
+          pad.scrubTip = None
+          pad.gesture = Idle
+          pad.menu = None
+          pad.erasing = None
+          past := []
+          future := []
+          keepsHistory(pad)
+        })
     ),
   })
 }

@@ -680,10 +680,10 @@ let make = (pad: Pad.t, ~host, ~finished, ~group, ~frozen, ~tail, ~moving): t =>
       () => (pad.strokes, pad.view, pad.theme, pad.settings, pad.hand, pad.moved, pad.gesture),
       _ => syncs(),
     ),
-    Tilia.observe(() => {
-      pad.live->Option.forEach(live => ignore(live.raw->Array.length))
-      syncsLive(painter)
-    }),
+    Tilia.watch(
+      () => (pad.live, pad.points, pad.tail, pad.view, pad.settings, pad.theme, pad.tokens),
+      _ => syncsLive(painter),
+    ),
     Canvas.resizes(host, () => resizes(painter)),
     // The app may set the page's theme after the pad heard of it.
     Canvas.themeChanges(() => {
