@@ -7,7 +7,7 @@ open EpureVitest
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
 // `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
-// `place(f2, {"width": "50%"})`, `focus(b, 0)`, `rowBelow`, `up`,
+// `place(f2, {"width": "50%"})`, `focus(b, 0)`, `resolve(c)`, `rowBelow`, `up`,
 // `input(For every ε| there is a δ.)`, `undo`, `redo`, `copy`, `cut`,
 // `paste` alone, which pastes what `copy` wrote, and `pasteText(...)`,
 // whose argument is markdown as the browser hands it over. The two
@@ -272,6 +272,7 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
   | ("deleteColumn", None) => Edit.deleteColumn(doc)
   | ("shiftTab", None) => Edit.shiftTab(doc)
   | ("kind", Some(kind)) => Edit.kindHere(doc, ~kind)
+  | ("resolve", Some(id)) => Edit.removeCallout(doc, ~id)
   | ("moveUp", None) => Edit.moveUp(doc)
   | ("moveDown", None) => Edit.moveDown(doc)
   | ("paste", Some(source)) =>

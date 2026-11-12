@@ -973,6 +973,7 @@ let make = (
   ~block as lone: option<block>=?,
   ~prefix="",
   ~kinds: array<(string, string)>=[],
+  ~removable: array<string>=[],
   ~opaque: dict<string>=Dict.make(),
 ) => {
   TiliaReact.useTilia()
@@ -2006,8 +2007,9 @@ let make = (
               kinds
               ->Array.find(((word, _)) => word == kind)
               ->Option.mapOr(kind, ((_, label)) => label)
-            // The label is chrome: no caret enters it, and a click on it
-            // shows the host's kinds.
+            // The head is chrome: no caret enters it. A click on the label
+            // shows the host's kinds, and the × of a kind the host names
+            // removable removes the callout.
             <div key={"callout-" ++ start.id} className={"callout callout--" ++ kind}>
               <div className="callout__head" contentEditable=false>
                 <span
@@ -2039,6 +2041,25 @@ let make = (
                       )
                       ->React.array}
                     </span>
+                  : React.null}
+                {editable && removable->Array.includes(kind)
+                  ? <button
+                      type_="button"
+                      className="callout__remove"
+                      ariaLabel="Remove"
+                      onMouseDown=ReactEvent.Mouse.preventDefault
+                      onClick={_ => apply(doc => Edit.removeCallout(doc, ~id=start.id))}
+                      onKeyDown={event =>
+                        switch ReactEvent.Keyboard.key(event) {
+                        | "Enter" | " " =>
+                          ReactEvent.Keyboard.preventDefault(event)
+                          ReactEvent.Keyboard.stopPropagation(event)
+                          apply(doc => Edit.removeCallout(doc, ~id=start.id))
+                        | _ => ()
+                        }}
+                    >
+                      {React.string("×")}
+                    </button>
                   : React.null}
               </div>
               {drawn}

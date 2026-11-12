@@ -352,6 +352,7 @@ const keys = {
   shiftTab: "⇧⇥",
   cmdEnter: "⌘↵",
   kind: "▾",
+  resolve: "×",
   embed: "⌘V",
   place: "⤢",
   use: "⇄",

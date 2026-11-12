@@ -1,0 +1,102 @@
+feature: Comment
+background:
+  given: an editor
+examples:
+  - scenario: resolving a comment removes its start and its body
+    before: |
+      A space is compact when every cover has a finite subcover.|
+      ::: comment "Claude" 2026-11-12
+      Say that the cover is open: the points of [0, 1] cover it with no finite subcover.
+      :::
+      So [0, 1] is compact, by the Heine–Borel theorem.
+    when: resolve(b)
+    after: |
+      A space is compact when every cover has a finite subcover.
+      |So [0, 1] is compact, by the Heine–Borel theorem.
+
+  - scenario: resolving a comment removes every block in it
+    before: |
+      A space is compact when every open cover has a finite subcover.|
+      ::: comment "Claude" 2026-11-12
+      Give an example before the theorem.
+      The open intervals (1/n, 1) cover (0, 1) with no finite subcover.
+      :::
+      Every closed subset of a compact space is compact.
+    when: resolve(b)
+    after: |
+      A space is compact when every open cover has a finite subcover.
+      |Every closed subset of a compact space is compact.
+
+  - scenario: the blocks around a resolved comment keep their ids
+    before: |
+      @a A space is compact when every open cover has a finite subcover.|
+      @b ::: comment "Claude" 2026-11-12
+      @c Name the cover.
+      :::
+      @d Every closed subset of a compact space is compact.
+    when: resolve(b)
+    after: |
+      @a A space is compact when every open cover has a finite subcover.
+      @d |Every closed subset of a compact space is compact.
+
+  - scenario: the caret in a resolved comment lands at the start of the block after it
+    before: |
+      A space is compact when every open cover has a finite subcover.
+      ::: comment "Claude" 2026-11-12
+      Name the cover|.
+      :::
+      Every closed subset of a compact space is compact.
+    when: resolve(b)
+    after: |
+      A space is compact when every open cover has a finite subcover.
+      |Every closed subset of a compact space is compact.
+
+  - scenario: resolving the last comment puts the caret at the end of the block before it
+    before: |
+      |Every closed subset of a compact space is compact.
+      ::: comment "Claude" 2026-11-12
+      Prove it with a cover of the subset and its complement.
+      :::
+    when: resolve(b)
+    after: |
+      Every closed subset of a compact space is compact.|
+
+  - scenario: resolving a comment right after a note leaves the note
+    before: |
+      ::: note "Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+      ::: comment "Claude" 2026-11-12
+      Say "of the space" after "cover".
+      :::
+      So [0, 1] is compact.|
+    when: resolve(c)
+    after: |
+      ::: note "Anna" 2026-11-07
+      Every open cover has a finite subcover.
+      :::
+      |So [0, 1] is compact.
+
+  - scenario: resolving the only comment of a document leaves one empty paragraph
+    before: |
+      ::: comment "Claude" 2026-11-12
+      Start the chapter with the definition of a compact space.|
+      :::
+    when: resolve(a)
+    after: |
+      |
+
+  - scenario: undo after resolving a comment brings it back
+    before: |
+      A space is compact when every open cover has a finite subcover.|
+      ::: comment "Claude" 2026-11-12
+      Name the cover.
+      :::
+      Every closed subset of a compact space is compact.
+    when: [resolve(b), undo]
+    after: |
+      A space is compact when every open cover has a finite subcover.|
+      ::: comment "Claude" 2026-11-12
+      Name the cover.
+      :::
+      Every closed subset of a compact space is compact.

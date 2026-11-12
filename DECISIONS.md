@@ -1106,3 +1106,19 @@ would disagree with the screen; and a grip in the margin, one more control
 on every block and a small target on the iPad.
 
 Costs: a person who edits needs two clicks to reach a display's pane.
+
+## 2026-11-12 — A comment is a removable callout
+
+A comment is a callout of the kind `comment`, with its author and its date
+on the start, as any callout's. A host names the kinds that are removable,
+and the view draws a × on each: a click removes the start and every block
+in it as one edit. The core knows no kind by name, so the edit is
+`Edit.removeCallout`, and the kind and its look are the host's. The owner
+asked for it: an agent that proposes a change needs a note in the text
+that goes away once it is handled.
+
+Rejected: a `fixme` kind, too narrow for a remark or a proposal; and a
+separate layer of comments beside the text, saved for later.
+
+Costs: a comment is in the file, and in every copy of it, until someone
+resolves it.

@@ -108,6 +108,7 @@ build:
       markdownOps: { value: markdown, transform: operations }
       calloutOps: { value: callout, transform: operations }
       codeOps: { value: code, transform: operations }
+      commentOps: { value: comment, transform: operations }
       tableOps: { value: table, transform: operations }
       wholeOps: { value: whole, transform: operations }
       fileOps: { value: ../storage/Page, transform: operations }

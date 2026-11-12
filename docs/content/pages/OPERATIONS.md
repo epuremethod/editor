@@ -43,7 +43,7 @@ Hello world
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
   `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
-  `cmdEnter`, `shiftEnter`, `kind(proposed)`, `rowBelow`, `rowAbove`, `columnRight`,
+  `cmdEnter`, `shiftEnter`, `kind(proposed)`, `resolve(b)`, `rowBelow`, `rowAbove`, `columnRight`,
   `columnLeft`, `deleteRow`, `deleteColumn`, `up`, `down` and
   `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
@@ -169,6 +169,24 @@ the code, and Shift-Tab and Backspace at the start of the code go back to
 it.
 
 {{codeOps}}
+
+## Comment
+
+A comment is a callout of the kind `comment`: a remark on the text or a
+change it proposes, often left by an agent. Its start holds the author and
+the date, as any callout's does: `::: comment "Claude" 2026-11-12`. The
+host declares the kind and says that it is removable.
+
+A removable callout draws a × at the end of its head. A click on it, or
+Enter or Space on it, resolves the comment: the start and every block in it go, as one edit and
+one step of undo. The caret lands at the start of the block after the
+comment, or at the end of the block before when nothing follows. A
+document that held only the comment keeps one empty paragraph. A person
+who may only read sees no ×.
+
+`resolve(b)` resolves the callout whose start is `b`.
+
+{{commentOps}}
 
 ## Copy and paste
 

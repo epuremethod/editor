@@ -589,6 +589,17 @@ on the label chooses another kind. The rules at a callout's edges are the
 cards of the Callout group on the Operations page. Enter after the kind makes
 the callout too.
 
+A comment is a callout of the kind `comment`: a remark on the text or a
+change it proposes, often left by an agent, as
+`::: comment "Claude" 2026-11-12`. It goes once it is handled. The core
+knows no kind by name: `Edit.removeCallout(doc, ~id)` removes the start
+`id` and every block in it, and the caret lands at the start of the block
+after it, or at the end of the block before. The host names its removable
+kinds with `removable`, and the view draws a × at the end of the head of
+each such callout. A click on it, or Enter or Space, removes the callout
+through the usual act, so undo and the port see one step. A person who may
+only read sees no ×.
+
 `Shortcut.colon(~blocks)` makes a host's block from `::: ` and one of its
 keys. A space after the key makes it at once, with `::: key` as its first
 line; Enter after the key and a rest, such as a title, keeps the rest. The
@@ -776,12 +787,13 @@ the answer is displayed. Shortcuts turn typed markdown, or a host's own
 markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
 were. A block editor's document holds one paragraph, with no form and no
-reference. A callout is a start block and the blocks marked as in it. A
+reference. A callout is a start block and the blocks marked as in it, and
+a removable one, such as a comment, goes whole in one edit. A
 code block is one block that holds its language and its code. A table is a
 header block and its rows, each a block whose cells a newline parts.
 `Page` reads a markdown file into a section and writes it back, and minidoc's
 page editor uses it. A display is a whole block, which a selection holds
-whole. Six hundred and sixty-four scenarios pass with no browser.
+whole. Six hundred and sixty-nine scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -817,7 +829,8 @@ data may merge its value. `Conflict.atom` merges an atom as radif merges
 its compound, over the rules, and `Merge` holds the placement merge and a
 span merge for a text. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
-may sit inside an atom's editor. A hundred and thirty-six scenarios of
+may sit inside an atom's editor. A callout of a kind the host names
+removable draws a × that removes it. A hundred and forty-two scenarios of
 its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. Three hundred and sixty-six
@@ -875,7 +888,7 @@ format, and keeps a conflict as three rows on the device.
 | Copy and paste | done: markdown both ways; reading `text/html` to come |
 | Undo | done: 200 steps for each section, through the merge |
 | Block forms: headings, items and tasks | done; a click on the box ticks a task |
-| Callouts: a start and its blocks, edited in place | done; undo across one waits for undo |
+| Callouts: a start and its blocks, edited in place | done; a removable kind, such as a comment, goes on a click of its × |
 | Code blocks: the language and the code, edited in place | done; highlighting left to the host |
 | Tables: a header and its rows, edited in place | done in the core and in Chrome; a file's table still reads as an atom until minidoc hands it over |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |

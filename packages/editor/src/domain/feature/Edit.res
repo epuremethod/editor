@@ -127,14 +127,13 @@ let cellStart = (doc: Doc.t, block: Doc.id, column) =>
 let rec headerOf = (doc: Doc.t, index) =>
   index == 0 || Doc.isHeader(blockAt(doc, index)) ? index : headerOf(doc, index - 1)
 
+// The last block of the run that `test` keeps after the block at `index`,
+// or `index` when the next block fails it.
+let rec lastOf = (doc: Doc.t, index, test) =>
+  doc.blocks->Array.get(index + 1)->Option.mapOr(false, test) ? lastOf(doc, index + 1, test) : index
+
 // The last row of the table whose header is at `header`.
-let lastRowOf = (doc: Doc.t, header) => {
-  let last = ref(header)
-  while doc.blocks->Array.get(last.contents + 1)->Option.mapOr(false, Doc.isRow) {
-    last := last.contents + 1
-  }
-  last.contents
-}
+let lastRowOf = (doc: Doc.t, header) => lastOf(doc, header, Doc.isRow)
 
 let dropped = (doc: Doc.t, index) => splice(doc, ~from=index, ~to=index + 1, [])
 
@@ -815,6 +814,25 @@ let kindHere = (doc: Doc.t, ~kind: string): Doc.t =>
   | Some(index) => kindAt(doc, index, ~kind)
   | None => doc
   }
+
+// Removes the callout whose start is `id`, with every block in it, as one
+// edit. The caret goes to the start of the block after it, or else to the
+// end of the block before. A callout alone in the document leaves an empty
+// paragraph, which keeps the start's id. Any other block changes nothing.
+let removeCallout = (doc: Doc.t, ~id: Doc.id): Doc.t => {
+  let start = indexOf(doc, id)
+  let stop = lastOf(doc, start, Doc.isIn) + 1
+  let removed = splice(doc, ~from=start, ~to=stop, [])
+  switch (doc.blocks->Array.get(stop), doc.blocks->Array.get(start - 1)) {
+  | _ if !startAt(doc, start) => doc
+  | (Some(after), _) => caretAt(removed, after.id, 0)
+  | (None, Some(before)) => caretAt(removed, before.id, before.content.text->String.length)
+  | (None, None) => {
+      ...splice(doc, ~from=start, ~to=stop, [{id, form: Paragraph, content: none}]),
+      selection: caret(id, 0, []),
+    }
+  }
+}
 
 // A paragraph under the block at `index`, under `id`, in the callout the
 // block is in, with the caret.

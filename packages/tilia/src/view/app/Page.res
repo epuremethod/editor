@@ -7,7 +7,10 @@ open Editor
 open Course
 
 // The kinds of callout the dev page knows, each with its label.
-let kinds = [("note", "Note"), ("proposed", "Proposed"), ("quote", "Quote")]
+let kinds = [("note", "Note"), ("proposed", "Proposed"), ("quote", "Quote"), ("comment", "Comment")]
+
+// The kinds a click on their × removes.
+let removable = ["comment"]
 
 let state = View.prepare(
   section,
@@ -62,7 +65,7 @@ module App = {
   let make = () =>
     <main>
       <h1> {React.string("open sets")} </h1>
-      <View state storage mint mintAtom kinds />
+      <View state storage mint mintAtom kinds removable />
       <Collaborator.Toggle sim=collaborator state storage />
       <p className="label"> {React.string("what the port received")} </p>
       <pre className="port" id="port">
@@ -231,6 +234,9 @@ let style = `
   .callout__author--empty::after { content: "author"; color: var(--grey-light, #d9d9d9); }
   .callout__date--empty::after { content: "date"; color: var(--grey-light, #d9d9d9); }
   .callout__separator { color: var(--grey, #6b6b6b); }
+  .callout__remove { margin-left: auto; padding: 0 0.2rem; border: 0; background: none; font: inherit; font-size: 1rem; line-height: 1; color: var(--grey); cursor: pointer; }
+  .callout__remove:hover, .callout__remove:focus-visible { color: var(--bad); }
+  @media (min-width: 72rem) { .callout--comment { float: right; clear: right; width: 14rem; margin-right: -17rem; font-size: 0.85rem; } }
   .editor .code { margin: 0 0 1rem; padding: 0.4rem 0.8rem; font-family: "IBM Plex Mono", monospace; font-size: 0.85em; line-height: 1.5; white-space: pre-wrap; background: var(--faint); border-left: 2px solid var(--grey-light, #d9d9d9); }
   .code__language { color: var(--grey); font-size: 0.85em; }
   .code__language--empty::after { content: "language"; color: var(--grey-light, #d9d9d9); }
