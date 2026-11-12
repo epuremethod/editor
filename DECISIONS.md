@@ -1122,3 +1122,32 @@ separate layer of comments beside the text, saved for later.
 
 Costs: a comment is in the file, and in every copy of it, until someone
 resolves it.
+
+## 2026-11-12 — Selected cells are the selection's two points, marked as cells
+
+A drag with Alt over a table selects a rectangle of cells, so a person can
+clear, copy or fill a column of the course's tables. The selection stays
+two points, with an optional `cells` on `Doc.selection`: the anchor's cell
+and the focus's cell are opposite corners. `Edit.cellsOf` names the rows
+and the columns once, and clear, copy, paste, the notation, the view and
+the cards read it. A selection of cells is never a caret, so every edit
+over a range goes through `deleteRange`, which clears the cells and keeps
+the grid. The notation writes `«` after the bar of the first cell and `»`
+before the bar of the last. The owner asked for it.
+
+A table pasted in a cell fills the cells to the right and down, with its
+header as a plain row. It adds rows past the last row and columns past the
+last column, so nothing pasted is lost. A paste over selected cells clears
+them first, as a paste over any selection does. Copy writes the cells alone
+as a GitHub table whose header is their first row.
+
+Rejected: reading cells from two points in different cells of one table,
+since that is already a selection of text across cells, which bold and
+delete use; a selection of cells as a new variant beside the two points,
+which every edit that reads offsets would have to learn; and a list of the
+selected cells, which can hold a shape that is not a rectangle.
+
+Costs: two markers in the notation. A pasted table wider than the table
+rewrites every row, as a new column does. A mark toggled over selected
+cells still covers the text between the two points. A copy of cells writes
+no `text/html`, since the page draws the text between the two points.

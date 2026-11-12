@@ -371,16 +371,68 @@ let pointOf = (root: Browser.node, node: Browser.node, offset, ~prefix) =>
   ->Option.flatMap(node => blockId(node, ~prefix))
   ->Option.map(((block, id)) => {Doc.block: id, offset: Browser.offsetOf(block, node, offset)})
 
+// This editor's block elements at or under a node, in document order.
+let blocksUnder = (root: Browser.node, node: Browser.node, ~prefix) => {
+  let lead = `[id^='block-${prefix}']`
+  Browser.nodeType(node) != 1
+    ? []
+    : [node]
+      ->Array.filter(node => node->Browser.matches(lead))
+      ->Array.concat(node->Browser.queryAll(lead)->Browser.listed)
+      ->Array.filter(block => owns(root, block))
+}
+
+// The end of a block element and its id.
+let endIn = ((block, id)) => {Doc.block: id, offset: Browser.plainText(block)->String.length}
+
+// A DOM position between blocks, where Chrome puts an end of a selection
+// beside a table or in the gap above it. The earlier end of a selection
+// is the start of the block after it, and the later end is the end of the
+// block before it, so the selection holds the blocks the browser shows. A
+// caret is the end of the block before it, as a click beside the last row
+// of a table means.
+let between = (root: Browser.node, node: Browser.node, offset, ~start, ~prefix) => {
+  let kids = node->Browser.children->Browser.listed
+  let blocks = kids => kids->Array.flatMap(kid => blocksUnder(root, kid, ~prefix))
+  let after =
+    blocks(kids->Array.slice(~start=offset))
+    ->Array.get(0)
+    ->Option.flatMap(block => blockId(block, ~prefix))
+    ->Option.map(((_, id)) => {Doc.block: id, offset: 0})
+  let before =
+    blocks(kids->Array.slice(~start=0, ~end=offset))
+    ->Array.at(-1)
+    ->Option.flatMap(block => blockId(block, ~prefix))
+    ->Option.map(endIn)
+  start ? after->Option.orElse(before) : before->Option.orElse(after)
+}
+
+// The model point of an end of the DOM selection. `start` says whether it
+// is the earlier end.
+let endOf = (root: Browser.node, node: Browser.node, offset, ~start, ~prefix) =>
+  switch pointOf(root, node, offset, ~prefix) {
+  | Some(point) => Some(point)
+  | None if owns(root, node) => between(root, node, offset, ~start, ~prefix)
+  | None => None
+  }
+
 // The DOM selection as two model points, when it sits inside the editor.
 let selected = (root: Browser.node, ~prefix): option<(Doc.point, Doc.point)> =>
   switch Browser.selectionIn(root)->Nullable.toOption {
   | None => None
   | Some(selection) =>
-    let point = (node, offset) =>
-      node->Nullable.toOption->Option.flatMap(node => pointOf(root, node, offset, ~prefix))
+    let first = Browser.anchorFirst(selection)
+    let point = (node, offset, ~start) =>
+      node
+      ->Nullable.toOption
+      ->Option.flatMap(node => endOf(root, node, offset, ~start, ~prefix))
     switch (
-      point(selection->Browser.anchorNode, selection->Browser.anchorOffset),
-      point(selection->Browser.focusNode, selection->Browser.focusOffset),
+      point(
+        selection->Browser.anchorNode,
+        selection->Browser.anchorOffset,
+        ~start=first && !Browser.collapsed(selection),
+      ),
+      point(selection->Browser.focusNode, selection->Browser.focusOffset, ~start=!first),
     ) {
     | (Some(anchor), Some(focus)) => Some((anchor, focus))
     | _ => None
@@ -615,7 +667,8 @@ module TaskBox = {
 // callout's start, its author and its date, or a code block, its language
 // over its code, or a row of a table. The id on the element is what the
 // selection resolves to. A bare block is a plain span. A whole block the
-// selection holds carries `data-selected`.
+// selection holds carries `data-selected`, and so does each selected cell
+// of a row: `cells` holds their first and last column.
 module Block = {
   @react.component
   let make = (
@@ -628,6 +681,7 @@ module Block = {
     ~prefix="",
     ~bare=false,
     ~aligns: array<Doc.align>=[],
+    ~cells: option<(int, int)>=?,
     ~linkHint: option<string>=?,
     ~onTick: option<Doc.id => unit>=?,
   ) => {
@@ -661,16 +715,19 @@ module Block = {
           ->React.array
     }
     let inner = innerOf(block.content)
-    let selected = ReactDOM.Ref.callbackDomRef(node => {
-      node
-      ->Nullable.toOption
-      ->Option.forEach(node =>
-        held
-          ? node->Browser.setAttribute("data-selected", "")
-          : node->Browser.removeAttribute("data-selected")
-      )
-      None
-    })
+    let selected = held =>
+      ReactDOM.Ref.callbackDomRef(node => {
+        node
+        ->Nullable.toOption
+        ->Option.forEach(node =>
+          held
+            ? node->Browser.setAttribute("data-selected", "")
+            : node->Browser.removeAttribute("data-selected")
+        )
+        None
+      })
+    let picked = index =>
+      cells->Option.mapOr(false, ((left, right)) => index >= left && index <= right)
     switch block.form {
     | _ if bare => <span id> {inner} </span>
     | Table(_) | Row =>
@@ -687,7 +744,8 @@ module Block = {
               {cell.text == "" ? React.string(Browser.zwsp) : React.null}
               {innerOf(cell)}
             </>
-          Doc.isHeader(block) ? <th key ?style> {body} </th> : <td key ?style> {body} </td>
+          let ref = selected(picked(index))
+          Doc.isHeader(block) ? <th key ?style ref> {body} </th> : <td key ?style ref> {body} </td>
         })
         ->React.array
       <tr id> {cells} </tr>
@@ -720,7 +778,7 @@ module Block = {
       </li>
     // A display block holds a drawing, which may hold a list or a callout:
     // a paragraph cannot.
-    | Display => <div id className="display" ref=selected> {inner} </div>
+    | Display => <div id className="display" ref={selected(held)}> {inner} </div>
     }
   }
 }
@@ -1075,7 +1133,8 @@ let make = (
   }
 
   // The point under the pointer: where the browser would put a caret, or
-  // the far edge of the block under it when the browser tells no caret.
+  // when the browser tells no caret, the start of the cell under it, or
+  // else the far edge of the block under it.
   let pointUnder = (event: Browser.event) =>
     root.current
     ->Nullable.toOption
@@ -1090,21 +1149,25 @@ let make = (
         event
         ->Browser.pointed
         ->Nullable.toOption
-        ->Option.flatMap(node => pointOf(root, node, 0, ~prefix))
-        ->Option.map(point => farEdge(point.block))
+        ->Option.flatMap(node =>
+          switch Browser.cellAround(node) {
+          | Some(cell) => pointOf(root, cell, 0, ~prefix)
+          | None => pointOf(root, node, 0, ~prefix)->Option.map(point => farEdge(point.block))
+          }
+        )
       }
     })
 
-  // A press on a whole block follows the pointer until the button is up.
-  // Once the pointer leaves the block, the press is a drag, and the
-  // selection runs from the block to the point under the pointer. A press
-  // that never leaves the block is a click.
-  let follow = (block: Doc.id, ~onClick) => {
+  // A press that the view drags follows the pointer until the button is
+  // up. Once the pointer leaves what `holds` keeps, the press is a drag,
+  // and the focus of the selection follows the point under the pointer. A
+  // press that never leaves is a click.
+  let follow = (~holds: Doc.point => bool, ~onClick) => {
     let left = ref(false)
     let rec move = (event: Browser.event) =>
       if Browser.pressed(event) {
         pointUnder(event)->Option.forEach(point => {
-          left := left.contents || point.block != block
+          left := left.contents || !holds(point)
           let next = Edit.focus(doc(state), point)
           if left.contents && next.selection != doc(state).selection {
             apply(_ => next)
@@ -1144,11 +1207,24 @@ let make = (
       let shows = !extend && heldAtom() == Some(id) && state.selected != Some(id)
       state.selected = None
       hold(block.id, ~extend)
-      follow(block.id, ~onClick=() => shows ? show(id) : ())
+      follow(~holds=point => point.block == block.id, ~onClick=() => shows ? show(id) : ())
     | None =>
       after(id)
       show(id)
     }
+
+  // A press with Alt in a cell selects that cell, and a drag selects the
+  // cells from it to the cell under the pointer.
+  let pickCells = (cell: Browser.node) =>
+    root.current
+    ->Nullable.toOption
+    ->Option.flatMap(root => pointOf(root, cell, 0, ~prefix))
+    ->Option.forEach(point => {
+      state.selected = None
+      apply(doc => Edit.selectCells(doc, ~anchor=point, ~focus=point))
+      focusRoot()
+      follow(~holds=_ => false, ~onClick=() => ())
+    })
 
   // Hides the pane and gives the text back its caret, after the atom.
   let leave = (id: Doc.id) => {
@@ -1191,15 +1267,15 @@ let make = (
     root.current
     ->Nullable.toOption
     ->Option.forEach(root =>
-      selected(root)->Option.forEach(((anchor, focus)) =>
-        if anchor.block == focus.block {
-          let text =
-            Browser.selectionIn(root)
-            ->Nullable.toOption
-            ->Option.flatMap(s => s->Browser.focusNode->Nullable.toOption)
-            ->Option.flatMap(blockId)
-            ->Option.map(((block, _)) => Browser.plainText(block))
-            ->Option.getOr("")
+      selected(root)->Option.forEach(((anchor, focus)) => {
+        let text =
+          Browser.selectionIn(root)
+          ->Nullable.toOption
+          ->Option.flatMap(s => s->Browser.focusNode->Nullable.toOption)
+          ->Option.flatMap(blockId)
+          ->Option.map(((block, _)) => Browser.plainText(block))
+        switch text {
+        | Some(text) if anchor.block == focus.block =>
           // The model keeps the caret from before the edit: it bounds the
           // diff, and the marks a typed letter takes hang on it. The DOM's
           // caret is where the edit leaves it.
@@ -1215,8 +1291,9 @@ let make = (
                 ~mintAtom,
               ),
           )
+        | _ => ()
         }
-      )
+      })
     )
 
   // The model's selection, brought level with the DOM's. A key can arrive
@@ -1258,9 +1335,14 @@ let make = (
     | (Some(markdown), Some(transfer)) =>
       Browser.prevent(event)
       transfer->Browser.setData("text/plain", markdown)
-      root.current
-      ->Nullable.toOption
-      ->Option.forEach(root => transfer->Browser.setData("text/html", Browser.selectedHtml(root)))
+
+      // The page draws the text between the corners of selected cells, and
+      // not the cells: they go as markdown alone.
+      if Edit.selectedCells(doc(state)) == None {
+        root.current
+        ->Nullable.toOption
+        ->Option.forEach(root => transfer->Browser.setData("text/html", Browser.selectedHtml(root)))
+      }
       if cut && editable {
         apply(Edit.deleteBackward)
       }
@@ -1413,12 +1495,15 @@ let make = (
         ->Option.flatMap(root => Browser.selectionIn(root)->Nullable.toOption)
         ->Option.mapOr(true, selection => Browser.onEdgeLine(selection, up))
     // An arrow is the core's when it moves the selection, and the browser's
-    // otherwise.
+    // otherwise. In a table the browser would take the caret out of the
+    // rows to no block, so an arrow the core leaves there does nothing.
     let arrow = (edit: Doc.t => Doc.t) => {
       let before = doc(state)
       let after = edit(before)
-      if after !== before {
+      if after !== before || inTable(before) {
         event->ReactEvent.Keyboard.preventDefault
+      }
+      if after !== before {
         apply(_ => after)
       }
     }
@@ -1569,12 +1654,48 @@ let make = (
       | _ => ()
       }
     }
+  let cellAt = (node: Browser.node) =>
+    Browser.cellAround(node)->Option.filter(cell =>
+      root.current->Nullable.toOption->Option.mapOr(false, root => owns(root, cell))
+    )
+  // Chrome puts a click beside a row of a table after the table, on no
+  // block. The caret goes to the end of the row level with the click, and
+  // the DOM caret into it, so a letter or Enter lands in the row.
+  let onMouseUp = (event: ReactEvent.Mouse.t) =>
+    root.current
+    ->Nullable.toOption
+    ->Option.forEach(root =>
+      switch Browser.selectionIn(root)->Nullable.toOption {
+      | Some(selection)
+        if Browser.collapsed(selection) &&
+        selection
+        ->Browser.focusNode
+        ->Nullable.toOption
+        ->Option.flatMap(node => pointOf(root, node, selection->Browser.focusOffset, ~prefix))
+        ->Option.isNone =>
+        Browser.rowLevel(root, event)
+        ->Nullable.toOption
+        ->Option.filter(row => owns(root, row))
+        ->Option.flatMap(blockId)
+        ->Option.map(endIn)
+        ->Option.orElse(selected(root)->Option.map(((_, focus)) => focus))
+        ->Option.forEach(point => {
+          apply(doc => Edit.select(doc, ~anchor=point, ~focus=point))
+          doc(state).selection->Option.forEach(model => place(root, model, selection))
+        })
+      | _ => ()
+      }
+    )
+
   let onMouseDown = (event: ReactEvent.Mouse.t) => {
     let target = event->Browser.mouseTarget->Nullable.toOption
-    switch target->Option.flatMap(linkAt) {
-    | Some(href) if editable && Browser.commandClick(event) =>
+    switch (target->Option.flatMap(linkAt), target->Option.flatMap(cellAt)) {
+    | (Some(href), _) if editable && Browser.commandClick(event) =>
       event->ReactEvent.Mouse.preventDefault
       Browser.openTab(href)
+    | (_, Some(cell)) if editable && event->ReactEvent.Mouse.altKey =>
+      event->ReactEvent.Mouse.preventDefault
+      pickCells(cell)
     | _ => onTextMouseDown(target)
     }
   }
@@ -1895,6 +2016,13 @@ let make = (
   // The box comes after the editor: React attaches refs in tree order, and
   // the box finds its atom by one.
   let held = Edit.held(doc(state))
+  // The first and last selected column of a row the selected cells cross.
+  let chosen = Edit.selectedCells(doc(state))
+  let cellsOf = (block: Doc.block) =>
+    chosen->Option.flatMap(({top, bottom, left, right}) => {
+      let index = Edit.indexOf(doc(state), block.id)
+      index >= top && index <= bottom ? Some((left, right)) : None
+    })
   switch (lone, doc(state).blocks) {
   | (Some(host), [block]) =>
     ReactDOM.createElement(
@@ -1938,6 +2066,7 @@ let make = (
         suppressContentEditableWarning=true
         onKeyDown
         onMouseDown
+        onMouseUp
         onDoubleClick
         onCompositionStart
         onCompositionEnd={_ => {
@@ -1978,6 +2107,7 @@ let make = (
                         editorOf=?{editable ? Some(editorOf) : None}
                         prefix
                         aligns
+                        cells=?{cellsOf(block)}
                         linkHint=?{editable ? Some(Browser.linkHint()) : None}
                         onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
                       />
@@ -1988,7 +2118,8 @@ let make = (
               if list {
                 <ul key={"list-" ++ head.id}> {drawn} </ul>
               } else if Doc.isHeader(head) {
-                <table key={"table-" ++ head.id} className="table">
+                let holds = group->Array.some(block => cellsOf(block) != None)
+                <table key={"table-" ++ head.id} className={holds ? "table table--cells" : "table"}>
                   <tbody> {drawn} </tbody>
                 </table>
               } else {

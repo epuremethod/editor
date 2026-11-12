@@ -59,8 +59,10 @@ type point = {block: id, offset: int}
 
 // A caret is a selection whose two ends are one point. `pending` holds the
 // marks the next typed character takes; at a mark boundary the same offset
-// has one state per side, and `pending` says which.
-type selection = {anchor: point, focus: point, pending: array<kind>}
+// has one state per side, and `pending` says which. A selection of `cells`
+// holds the cells of one table between the anchor's cell and the focus's,
+// as two opposite corners, and not the text between the two points.
+type selection = {anchor: point, focus: point, pending: array<kind>, cells?: bool}
 
 // An atom: the name of a format the host knows, a value of the format's
 // shape, and a placement, a JSON object the view owns. A formula is an atom

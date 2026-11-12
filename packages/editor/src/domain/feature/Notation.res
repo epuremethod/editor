@@ -9,7 +9,9 @@
 // for each line of the code, and the closing fence. A code line reads no
 // mark. A line that starts with `¦` is a row of a table: `¦` closes each
 // cell, one space stands on each side of its text, and a header's bars take
-// `=`, with a colon on the side the column aligns to.
+// `=`, with a colon on the side the column aligns to. Selected cells hold
+// `«` right after the bar of their first cell and `»` right before the bar
+// that closes their last.
 
 type read = {doc: Doc.t, labeled: bool}
 
@@ -102,14 +104,19 @@ let rowParts = (rest: string) => {
 
 let headMark = /^(:?)=(:?)/
 
+let cellOpen = "«"
+let cellClose = "»"
+
 let padded = (cell: string) => {
   let cell = cell->String.startsWith(" ") ? cell->String.slice(~start=1) : cell
   cell->String.endsWith(" ") ? cell->String.slice(~start=0, ~end=-1) : cell
 }
 
 // A row read into its form, its text and its markers, the markers counted
-// over the row's whole text.
-let readRow = (rest: string): (Doc.form, Doc.text, array<Inline.found>) => {
+// over the row's whole text, and whether it holds a corner of selected
+// cells. A first corner opens at the start of its cell and a last one
+// closes at its end.
+let readRow = (rest: string): (Doc.form, Doc.text, array<Inline.found>, bool) => {
   let parts = rowParts(rest)
   let header = parts->Array.get(0)->Option.mapOr(false, part => headMark->RegExp.test(part))
   let aligns = []
@@ -122,28 +129,43 @@ let readRow = (rest: string): (Doc.form, Doc.text, array<Inline.found>) => {
     }
   )
   let out = ref(({text: "", marks: []}: Doc.text))
-  let markers = []
+  let markers: array<Inline.found> = []
+  let cornered = ref(false)
+  let corner = (marker: Inline.marker) => {
+    cornered := true
+    markers->Array.push({marker, offset: out.contents.text->String.length, kinds: []})
+  }
   bodies->Array.forEachWithIndex((body, index) => {
     if index > 0 {
       out := Runs.concat(out.contents, {text: Fields.separator, marks: []})
+    }
+    let opens = body->String.startsWith(cellOpen)
+    let body = opens ? body->String.slice(~start=1) : body
+    let closes = body->String.endsWith(cellClose)
+    let body = closes ? body->String.slice(~start=0, ~end=-1) : body
+    if opens {
+      corner(Open)
     }
     let {text, markers: found} = Inline.read(padded(body))
     let by = out.contents.text->String.length
     found->Array.forEach(one => markers->Array.push({...one, offset: one.offset + by}))
     out := Runs.concat(out.contents, text)
+    if closes {
+      corner(Close)
+    }
   })
-  (header ? Table({aligns: aligns}) : Row, out.contents, markers)
+  (header ? Table({aligns: aligns}) : Row, out.contents, markers, cornered.contents)
 }
 
 let readLine = (entry, ~plain, ~block) =>
   switch entry {
   | Fenced({label, fence, text}) =>
     let {text, markers} = fieldMarkers(text)
-    (label, Doc.Code({fence: fence}), text, markers)
+    (label, Doc.Code({fence: fence}), text, markers, false)
   | Line(raw) if !plain && !block && labelOf(raw)->Pair.second->String.startsWith(cellBar) =>
     let (label, rest) = labelOf(raw)
-    let (form, text, markers) = readRow(rest)
-    (label, form, text, markers)
+    let (form, text, markers, cornered) = readRow(rest)
+    (label, form, text, markers, cornered)
   | Line(raw) =>
     let (label, rest) = labelOf(raw)
     let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)
@@ -151,7 +173,7 @@ let readLine = (entry, ~plain, ~block) =>
     | Callout(_) => fieldMarkers(text)
     | _ => Inline.read(plain ? quote(text) : text, ~references=!block)
     }
-    (label, form, text, markers)
+    (label, form, text, markers, false)
   }
 
 // The source's lines, with the lines of each code block gathered into one
@@ -199,13 +221,15 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
   let anchor = ref(None)
   let focus = ref(None)
   let pending = ref([])
+  let cells = ref(false)
   let labeled = ref(false)
   let open_ = ref(false)
   let count = ref(0)
   let callouts = !plain && !oneBlock
   let all = lines->String.split("\n")
   let blockOf = (entry, line) => {
-    let (label, form, content, markers) = readLine(entry, ~plain, ~block=oneBlock)
+    let (label, form, content, markers, cornered) = readLine(entry, ~plain, ~block=oneBlock)
+    cells := cells.contents || cornered
     let inCallout = switch form {
     | Callout(_) =>
       if open_.contents {
@@ -264,7 +288,8 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
     raise(all->Array.length, "a callout with no :::")
   }
   let selection = switch (anchor.contents, focus.contents) {
-  | (Some(anchor), Some(focus)) => Some({Doc.anchor, focus, pending: pending.contents})
+  | (Some(anchor), Some(focus)) =>
+    Some({Doc.anchor, focus, pending: pending.contents, cells: ?(cells.contents ? Some(true) : None)})
   | (Some(_), None) => raise(lines->String.split("\n")->Array.length, "a { without its }")
   | _ => None
   }
@@ -361,9 +386,19 @@ let alignMark = (align: Doc.align) =>
   | Center => ":=:"
   }
 
-// A row as its cells, each with the markers it holds.
+// The two ends of selected cells in document order.
+let corners = (doc: Doc.t) =>
+  doc.selection->Option.flatMap(selection =>
+    Edit.cellsOf(doc, selection)->Option.map(_ => Edit.ordered(doc, selection))
+  )
+
+// A row as its cells, each with the markers it holds. Selected cells write
+// their corners and no other marker.
 let written = (doc: Doc.t, block: Doc.block) => {
-  let points = points(doc, block)
+  let corners = corners(doc)
+  let points = corners == None ? points(doc, block) : []
+  let corner = (point: Doc.point, index) =>
+    point.block == block.id && Table.at(block.content.text, point.offset).index == index
   let marks = switch block.form {
   | Table({aligns}) => aligns->Array.map(alignMark)
   | _ => []
@@ -378,7 +413,12 @@ let written = (doc: Doc.t, block: Doc.block) => {
       let body =
         Inline.write(Runs.slice(block.content, ~from=start, ~to=stop), ~points=held)
         ->String.replaceAll(cellBar, "\\" ++ cellBar)
-      `${cellBar}${marks->Array.get(index)->Option.getOr("")} ${body} `
+      let (opens, closes) = switch corners {
+      | Some((start, stop)) => (corner(start, index), corner(stop, index))
+      | None => (false, false)
+      }
+      let mark = marks->Array.get(index)->Option.getOr("")
+      `${cellBar}${mark}${opens ? cellOpen : ""} ${body} ${closes ? cellClose : ""}`
     })
     ->Array.join("")
   cells ++ cellBar

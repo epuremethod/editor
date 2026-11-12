@@ -19,11 +19,30 @@ let markdown = (doc: Doc.t) => {
   Page.write(blank(section), section)
 }
 
-// The blocks a selection covers, as a document of their own. A selection
-// inside one block of prose gives its runs, with no form, unless the block
-// is whole. A code block, a table and a callout's start come whole unless
-// the selection stays inside one of them.
-let slice = (doc: Doc.t, selection: Doc.selection): Doc.t => {
+// Selected cells as a table of their own: the first of their rows is its
+// header, with the alignments of their columns.
+let cellsSlice = (doc: Doc.t, {top, bottom, left, right}: Edit.cells): Doc.t => {
+  let aligns = switch Edit.blockAt(doc, Edit.headerOf(doc, top)).form {
+  | Table({aligns}) => aligns->Array.slice(~start=left, ~end=right + 1)
+  | _ => []
+  }
+  let blocks =
+    doc.blocks
+    ->Array.slice(~start=top, ~end=bottom + 1)
+    ->Array.mapWithIndex((block, at): Doc.block => {
+      id: block.id,
+      form: at == 0 ? Table({aligns: aligns}) : Row,
+      content: Table.span(block.content, ~left, ~right),
+    })
+  {...doc, blocks, selection: None, editing: None, shortcut: ?None}
+}
+
+// The blocks a selection covers from end to end. A selection inside one
+// block of prose gives its runs, with no form, unless the block is whole. A
+// code block, a table and a callout's start come whole unless the
+// selection stays inside one of them. Rows that start the selection take
+// their table's header first, so they write as one table.
+let blocksSlice = (doc: Doc.t, selection: Doc.selection): Doc.t => {
   let (start, stop) = Edit.ordered(doc, selection)
   let from = Edit.indexOf(doc, start.block)
   let to = Edit.indexOf(doc, stop.block)
@@ -40,8 +59,26 @@ let slice = (doc: Doc.t, selection: Doc.selection): Doc.t => {
         ? {...block, form: Paragraph, content, inCallout: ?None}
         : {...block, content}
     })
-  Edit.settle({...doc, blocks, selection: None, editing: None, shortcut: ?None})
+  let header =
+    from != to && Doc.isRow(Edit.blockAt(doc, from))
+      ? [Edit.blockAt(doc, Edit.headerOf(doc, from))]
+      : []
+  Edit.settle({
+    ...doc,
+    blocks: header->Array.concat(blocks),
+    selection: None,
+    editing: None,
+    shortcut: ?None,
+  })
 }
+
+// The blocks a selection covers, as a document of their own. Selected cells
+// give a table of their own.
+let slice = (doc: Doc.t, selection: Doc.selection): Doc.t =>
+  switch Edit.cellsOf(doc, selection) {
+  | Some(cells) => cellsSlice(doc, cells)
+  | None => blocksSlice(doc, selection)
+  }
 
 // What a copy writes: the selection as markdown. A caret copies nothing.
 let copy = (doc: Doc.t): option<string> =>
@@ -49,7 +86,8 @@ let copy = (doc: Doc.t): option<string> =>
   | Some(selection) if !Edit.collapsed(selection) =>
     let (start, stop) = Edit.ordered(doc, selection)
     let block = Edit.blockOf(doc, start.block)
-    if start.block == stop.block && Behavior.fields(block.form) != None {
+    let cells = Edit.cellsOf(doc, selection) != None
+    if !cells && start.block == stop.block && Behavior.fields(block.form) != None {
       Some(block.content.text->String.slice(~start=start.offset, ~end=stop.offset))
     } else {
       Some(markdown(slice(doc, selection)))

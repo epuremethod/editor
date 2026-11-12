@@ -11,6 +11,7 @@ import * as Blocks from "@epure/blocks"
 import {parse} from "yaml"
 import {read} from "@epure/editor/src/domain/feature/Notation.res.mjs"
 import * as Storage from "@epure/editor/src/domain/feature/Storage.res.mjs"
+import {selectedCells} from "@epure/editor/src/domain/feature/Edit.res.mjs"
 import {slugify} from "./markdown.mjs"
 
 function escape(value) {
@@ -193,10 +194,19 @@ const isRow = block => block.form === "Row" || block.form?.TAG === "Table"
 const alignName = align => (typeof align === "string" ? align.toLowerCase() : "natural")
 
 // A row of a table: one box for each cell, the caret and the range cut to
-// the cell they fall in.
+// the cell they fall in. Selected cells draw as selected boxes, with no
+// caret and no range.
 function cells(doc, block, atoms, uses) {
   const whole = block.content.text
-  const held = within(doc, block)
+  const chosen = selectedCells(doc)
+  const held = chosen ? {} : within(doc, block)
+  const row = doc.blocks.indexOf(block)
+  const picked = index =>
+    chosen !== undefined &&
+    row >= chosen.top &&
+    row <= chosen.bottom &&
+    index >= chosen.left &&
+    index <= chosen.right
   const aligns = block.form?.TAG === "Table" ? block.form._0.aligns : []
   let start = 0
   const parts = whole.split("\n").map((part, index) => {
@@ -216,8 +226,9 @@ function cells(doc, block, atoms, uses) {
     }
     const inner = painted({text: part, marks}, here, {atoms, uses, display: false})
     const align = aligns[index] === undefined ? "" : ` tree__cell--${alignName(aligns[index])}`
+    const selected = picked(index) ? " tree__cell--selected" : ""
     start = stop + 1
-    return `<span class="tree__cell${align}">${inner || "&#8203;"}</span>`
+    return `<span class="tree__cell${align}${selected}">${inner || "&#8203;"}</span>`
   })
   const kind = block.form === "Row" ? "" : " tree__cells--header"
   return `<span class="tree__cells${kind}" style="--columns:${parts.length}">${parts.join("")}</span>`
@@ -341,6 +352,7 @@ const keys = {
   moveDown: "⇧↓",
   paste: "⌘V",
   click: "⌖",
+  cells: "⌥↘",
   heading: "H",
   paragraph: "P",
   item: "•",

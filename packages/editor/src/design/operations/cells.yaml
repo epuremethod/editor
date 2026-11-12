@@ -1,0 +1,332 @@
+feature: Cells
+background:
+  given: an editor
+examples:
+  - scenario: a drag with alt down a column selects its cells
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ |yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: cells(b:16, d:15)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦ The Cantor set ¦ yes »¦ no ¦
+
+  - scenario: a drag with alt from one cell to another selects the cells between them
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ |The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: cells(b:0, c:14)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no »¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: a drag with alt up and to the left selects the same cells
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ |no ¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: cells(c:14, b:0)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no »¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: a drag with alt down and to the left writes its corners in reading order
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ |yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: cells(b:16, c:0)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line »¦ no ¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: a drag with alt inside one cell selects that cell
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ |no ¦ yes ¦
+    when: cells(c:14, c:15)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦« no »¦ yes ¦
+
+  - scenario: a drag with alt from a cell to a paragraph changes nothing
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ |yes ¦ yes ¦
+      Every closed subset of a compact space is compact.
+    when: cells(b:16, c:0)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ |yes ¦ yes ¦
+      Every closed subset of a compact space is compact.
+
+  - scenario: a focus in another row moves the corner of the selected cells
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no »¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: focus(d, 0)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦ The Cantor set »¦ yes ¦ no ¦
+
+  - scenario: a focus outside the table leaves the selected cells as they are
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no »¦ yes ¦
+      Every closed subset of a compact space is compact.
+    when: focus(d, 5)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no »¦ yes ¦
+      Every closed subset of a compact space is compact.
+
+  - scenario: backspace over selected cells clears their text and keeps the grid
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: backspace
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ | ¦  ¦
+      ¦ The real line ¦  ¦  ¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: delete over a selected column clears it
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦ The Cantor set ¦ yes »¦ no ¦
+    when: delete
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ | ¦ yes ¦
+      ¦ The real line ¦  ¦ yes ¦
+      ¦ The Cantor set ¦  ¦ no ¦
+
+  - scenario: backspace over one selected cell clears it
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The real line ¦« **no** »¦ yes ¦
+    when: backspace
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The real line ¦ | ¦ yes ¦
+
+  - scenario: copy over selected cells writes those cells as a GitHub table
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: copy
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    copied: |-
+      | yes | yes |
+      | --- | --- |
+      | no | yes |
+
+  - scenario: copy over a selected column keeps its alignment
+    before: |
+      ¦= Space ¦:=:« Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no »¦ yes ¦
+    when: copy
+    after: |
+      ¦= Space ¦:=:« Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no »¦ yes ¦
+    copied: |-
+      | Compact |
+      | :---: |
+      | yes |
+      | no |
+
+  - scenario: cut over selected cells writes them and clears them
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+    when: cut
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ | ¦  ¦
+      ¦ The real line ¦  ¦  ¦
+    copied: |-
+      | yes | yes |
+      | --- | --- |
+      | no | yes |
+
+  - scenario: undo after a cut of selected cells gives them back
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+    when: [cut, undo]
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+
+  - scenario: a pasted table fills the cells from the caret's cell to the right and down
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ | ¦  ¦
+      ¦ The real line ¦  ¦  ¦
+    when: |-
+      pasteText(| yes | yes |
+      | --- | --- |
+      | no | yes |)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes| ¦
+
+  - scenario: a pasted table writes its header as a plain row
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ | ¦  ¦
+      ¦  ¦  ¦
+    when: |-
+      pasteText(| The unit circle | yes |
+      | --- | --- |
+      | The real line | no |)
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ yes ¦
+      ¦ The real line ¦ no| ¦
+
+  - scenario: a pasted table longer than the table adds rows
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ | ¦  ¦
+    when: |-
+      pasteText(| no | yes |
+      | --- | --- |
+      | yes | no |
+      | yes | yes |)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦  ¦ yes ¦ no ¦
+      ¦  ¦ yes ¦ yes| ¦
+
+  - scenario: a pasted table wider than the table adds columns
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ | ¦
+    when: |-
+      pasteText(| yes | yes |
+      | --- | --- |)
+    after: |
+      ¦= Space ¦= Compact ¦=  ¦
+      ¦ The unit circle ¦ yes ¦ yes| ¦
+
+  - scenario: a pasted table over selected cells fills them from their first cell
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« ? ¦ ? ¦
+      ¦ The real line ¦ ? ¦ ? »¦
+    when: |-
+      pasteText(| yes | yes |
+      | --- | --- |
+      | no | yes |)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes| ¦
+
+  - scenario: a pasted table larger than the selected cells grows from their first cell
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦« ? »¦ ? ¦
+    when: |-
+      pasteText(| no | yes |
+      | --- | --- |
+      | yes | no |)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
+      ¦  ¦ yes ¦ no| ¦
+
+  - scenario: a pasted table smaller than the selected cells clears the others
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« ? ¦ ? ¦
+      ¦ The real line ¦ ? ¦ ? »¦
+    when: |-
+      pasteText(| yes |
+      | --- |)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes| ¦  ¦
+      ¦ The real line ¦  ¦  ¦
+
+  - scenario: plain text pasted in a cell goes in at the caret
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The | ¦ yes ¦
+    when: pasteText(unit circle)
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle| ¦ yes ¦
+
+  - scenario: plain text pasted over selected cells clears them and goes into the first
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« ? ¦ yes ¦
+      ¦ The real line ¦ ? »¦ yes ¦
+    when: pasteText(yes)
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes| ¦ yes ¦
+      ¦ The real line ¦  ¦ yes ¦
+
+  - scenario: undo after a pasted table gives back the cells
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ | ¦  ¦
+      ¦ The real line ¦  ¦  ¦
+    when:
+      - |-
+        pasteText(| yes | yes |
+        | --- | --- |
+        | no | yes |
+        | yes | no |)
+      - undo
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ | ¦  ¦
+      ¦ The real line ¦  ¦  ¦

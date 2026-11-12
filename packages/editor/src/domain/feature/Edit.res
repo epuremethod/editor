@@ -280,12 +280,58 @@ let ordered = (doc: Doc.t, selection: Doc.selection) => {
   a < f || (a == f && anchor.offset <= focus.offset) ? (anchor, focus) : (focus, anchor)
 }
 
-let collapsed = (selection: Doc.selection) => selection.anchor == selection.focus
+// A selection of cells is never a caret, even when it holds one cell.
+let collapsed = (selection: Doc.selection) =>
+  selection.anchor == selection.focus && selection.cells != Some(true)
 
 // The first and last block a selection covers, by index.
 let reach = (doc: Doc.t, selection: Doc.selection) => {
   let (start, stop) = ordered(doc, selection)
   (indexOf(doc, start.block), indexOf(doc, stop.block))
+}
+
+// The cells a selection of cells holds: the rows from `top` to `bottom`, by
+// index, and in each row the columns from `left` to `right`, all included.
+type cells = {top: int, bottom: int, left: int, right: int}
+
+// The cells a selection holds, when it is a selection of cells with both
+// ends in one table.
+let cellsOf = (doc: Doc.t, selection: Doc.selection): option<cells> => {
+  let {anchor, focus} = selection
+  let a = indexOf(doc, anchor.block)
+  let f = indexOf(doc, focus.block)
+  let column = (point: Doc.point) =>
+    Table.at(blockOf(doc, point.block).content.text, point.offset).index
+  selection.cells == Some(true) &&
+  tableAt(doc, a) &&
+  tableAt(doc, f) &&
+  headerOf(doc, a) == headerOf(doc, f)
+    ? Some({
+        top: Math.Int.min(a, f),
+        bottom: Math.Int.max(a, f),
+        left: Math.Int.min(column(anchor), column(focus)),
+        right: Math.Int.max(column(anchor), column(focus)),
+      })
+    : None
+}
+
+// The cells the document's selection holds.
+let selectedCells = (doc: Doc.t) =>
+  doc.selection->Option.flatMap(selection => cellsOf(doc, selection))
+
+// The cells from column `left` of each row from `top` on take the cells of
+// `grid`, one row of the grid for each row of the table.
+let fillRows = (doc: Doc.t, ~top, ~left, grid: array<array<Doc.text>>) =>
+  grid->Array.reduceWithIndex(doc, (doc, cells, at) =>
+    update(doc, top + at, block => {...block, content: Table.fill(block.content, ~at=left, cells)})
+  )
+
+// Selected cells lose their text and keep the grid. The caret goes to the
+// start of the first of them.
+let clearCells = (doc: Doc.t, {top, bottom, left, right}: cells) => {
+  let blank = Array.make(~length=right - left + 1, none)
+  let doc = fillRows(doc, ~top, ~left, Array.make(~length=bottom - top + 1, blank))
+  cellStart(doc, blockAt(doc, top).id, left)
 }
 
 // Moves an end of a range that lands in a whole block to that block's far
@@ -369,9 +415,10 @@ let clearRange = (doc: Doc.t, ~start: Doc.point, ~stop: Doc.point, ~from, ~to) =
   settle({...doc, blocks, selection: caret(start.block, start.offset, [])})
 }
 
-// Whether the selection runs over a newline of a row: the browser cannot
-// type over it, since the cells are apart.
+// Whether the selection holds cells, or runs over a newline of a row: the
+// browser cannot type over it, since the cells are apart.
 let crossesCells = (doc: Doc.t) =>
+  selectedCells(doc) != None ||
   switch doc.selection {
   | Some(selection) =>
     !collapsed(selection) &&
@@ -434,10 +481,11 @@ let across = (doc: Doc.t, ~start: Doc.point, ~stop: Doc.point, ~from, ~to) => {
   }
 }
 
-// Removes what a selection over a range holds. In one block its text goes,
-// and the newlines between its fields stay. Across blocks the ends join as
-// their forms say, and a range with an end in a table keeps the grid.
-let deleteRange = (doc: Doc.t, selection: Doc.selection): Doc.t => {
+// Removes the text a selection over a range holds. In one block its text
+// goes, and the newlines between its fields stay. Across blocks the ends
+// join as their forms say, and a range with an end in a table keeps the
+// grid.
+let deleteText = (doc: Doc.t, selection: Doc.selection): Doc.t => {
   let (start, stop) = ordered(doc, selection)
   let from = indexOf(doc, start.block)
   let to = indexOf(doc, stop.block)
@@ -454,6 +502,14 @@ let deleteRange = (doc: Doc.t, selection: Doc.selection): Doc.t => {
     across(doc, ~start, ~stop, ~from, ~to)
   }
 }
+
+// Removes what a selection over a range holds: the text of selected cells,
+// or else the text between its two ends.
+let deleteRange = (doc: Doc.t, selection: Doc.selection): Doc.t =>
+  switch cellsOf(doc, selection) {
+  | Some(cells) => clearCells(doc, cells)
+  | None => deleteText(doc, selection)
+  }
 
 type side = First | Second
 
@@ -1207,14 +1263,27 @@ let selectWhole = (doc: Doc.t, id: Doc.id) => {
 let placeAt = (doc: Doc.t, point: Doc.point, ~forward=true) =>
   select(doc, ~anchor=point, ~focus=point, ~forward)
 
+// Selects the cells from the anchor's cell to the focus's, as a drag with
+// Alt does. Two points that are not in one table change nothing.
+let selectCells = (doc: Doc.t, ~anchor: Doc.point, ~focus: Doc.point): Doc.t => {
+  let selection: Doc.selection = {anchor, focus, pending: [], cells: true}
+  cellsOf(doc, selection) != None ? {...doc, selection: Some(selection), editing: None} : doc
+}
+
 // Moves the focus of the selection to a point, as a Shift+click does. The
 // anchor stays; with no selection, the point is the anchor too. A focus in
-// the whole block that holds the anchor selects that block whole.
+// the whole block that holds the anchor selects that block whole. Selected
+// cells stay cells, and a focus outside their table leaves them as they
+// are.
 let focus = (doc: Doc.t, point: Doc.point): Doc.t => {
   let anchor = doc.selection->Option.mapOr(point, selection => selection.anchor)
-  anchor.block == point.block && Behavior.whole(blockOf(doc, point.block).form)
-    ? selectWhole(doc, point.block)
-    : select(doc, ~anchor, ~focus=point)
+  if selectedCells(doc) != None {
+    selectCells(doc, ~anchor, ~focus=point)
+  } else if anchor.block == point.block && Behavior.whole(blockOf(doc, point.block).form) {
+    selectWhole(doc, point.block)
+  } else {
+    select(doc, ~anchor, ~focus=point)
+  }
 }
 
 // Whether an atom enters: the host says by its format. A reference to no
@@ -1293,12 +1362,6 @@ let right = (doc: Doc.t, ~enters: enters): Doc.t =>
     }
   }
 
-// The same place in a cell of another row.
-let sameSpot = (doc: Doc.t, target: Doc.block, ~cell: Table.cell, ~offset) => {
-  let other = Table.nth(target.content.text, cell.index)
-  caretAt(doc, target.id, Math.Int.min(other.start + offset - cell.start, other.stop))
-}
-
 // Up or Down beside a whole block, `by` -1 or 1. A caret next to a whole
 // block selects it whole. A whole block held alone selects the next block
 // whole when it is whole too, and puts the caret at its near edge when it
@@ -1313,15 +1376,15 @@ let pastWhole = (doc: Doc.t, selection: Doc.selection, ~by) => {
   }
 }
 
-// Up in a table: the same place in the cell above, and from the header the
-// end of the block before. In prose, Up beside a whole block.
+// Up in a table: the end of the cell above, and from the header the end of
+// the block before. In prose, Up beside a whole block.
 let up = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | Some({focus: {block, offset} as focus}) if tableHolds(doc, focus) =>
     let index = indexOf(doc, block)
     let here = blockAt(doc, index)
     if Doc.isRow(here) {
-      sameSpot(doc, blockAt(doc, index - 1), ~cell=Table.at(here.content.text, offset), ~offset)
+      cellEnd(doc, blockAt(doc, index - 1).id, Table.at(here.content.text, offset).index)
     } else if index > 0 {
       let above = blockAt(doc, index - 1)
       caretAt(doc, above.id, above.content.text->String.length)
@@ -1332,8 +1395,8 @@ let up = (doc: Doc.t): Doc.t =>
   | None => doc
   }
 
-// Down in a table: the same place in the cell below, and from the last row
-// the start of the block after. In prose, Down beside a whole block.
+// Down in a table: the end of the cell below, and from the last row the
+// start of the block after. In prose, Down beside a whole block.
 let down = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | Some({focus: {block, offset} as focus}) if tableHolds(doc, focus) =>
@@ -1341,7 +1404,7 @@ let down = (doc: Doc.t): Doc.t =>
     let here = blockAt(doc, index)
     switch doc.blocks->Array.get(index + 1) {
     | Some(next) if Doc.isRow(next) =>
-      sameSpot(doc, next, ~cell=Table.at(here.content.text, offset), ~offset)
+      cellEnd(doc, next.id, Table.at(here.content.text, offset).index)
     | Some(next) => caretAt(doc, next.id, 0)
     | None => doc
     }
@@ -1618,11 +1681,16 @@ let adopt = (doc: Doc.t, ~blocks: array<Doc.block>, ~source, ~atomIds: array<Doc
 // A pasted block of prose, with no form of its own.
 let loose = (content: Doc.text): Doc.block => {id: "", form: Paragraph, content}
 
+// Whether pasted blocks are a table alone: a header and its rows.
+let isGrid = (blocks: array<Doc.block>) =>
+  blocks->Array.get(0)->Option.mapOr(false, Doc.isHeader) && blocks->Array.every(Doc.isTable)
+
 // What parts the pasted blocks when a block takes them as one text: a
 // newline in a code block, a space elsewhere. A code block and a callout's
 // start, at a caret, take them so when they bring a form or a mark. A cell
-// and a block editor take them so when they bring a form. Any other block
-// takes the blocks as they are.
+// takes them so when they bring a form and are not a table alone, and a
+// block editor when they bring a form. Any other block takes the blocks as
+// they are.
 let parting = (
   doc: Doc.t,
   selection: Doc.selection,
@@ -1636,7 +1704,7 @@ let parting = (
     Some("\n")
   } else if Doc.isStart(into) && collapsed(selection) && loses {
     Some(" ")
-  } else if (Doc.isBlock(doc) || Doc.isTable(into)) && formed {
+  } else if (Doc.isBlock(doc) || (Doc.isTable(into) && !isGrid(blocks))) && formed {
     Some(" ")
   } else {
     None
@@ -1667,6 +1735,38 @@ let pasteText = (doc: Doc.t, index, ~offset, pasted: Doc.block) => {
       : doc
   let offset = offset + pasted.content.text->String.length
   {...doc, selection: caret(here.id, offset, Runs.before(content, offset))}
+}
+
+// The table whose header is at `header`, with empty columns added at its
+// end until it has `columns`.
+let rec widened = (doc: Doc.t, header, ~columns) => {
+  let count = Table.count(blockAt(doc, header).content.text)
+  count < columns ? widened(addColumn(doc, header, ~at=count), header, ~columns) : doc
+}
+
+// A table pasted at a cell: its rows fill the cells from the caret's cell,
+// to the right and down, its header as a plain row. Rows past the last
+// take `ids` in order, and columns past the last are added. The caret lands
+// at the end of the last cell pasted.
+let fillCells = (doc: Doc.t, index, ~offset, ~blocks: array<Doc.block>, ~ids) => {
+  let header = headerOf(doc, index)
+  let left = Table.at(blockAt(doc, index).content.text, offset).index
+  let grid = blocks->Array.map(block => Table.parts(block.content))
+  let wide = grid->Array.reduce(0, (most, cells) => Math.Int.max(most, cells->Array.length))
+  let fresh = at =>
+    switch ids->Array.get(at) {
+    | Some(id) => id
+    | None => panic("paste takes one id for every pasted block, and one more")
+    }
+  let doc =
+    grid->Array.reduceWithIndex(widened(doc, header, ~columns=left + wide), (doc, _, at) =>
+      index + at > lastRowOf(doc, header)
+        ? rowAfter(doc, index + at - 1, newRow(doc, header, ~id=fresh(at)))
+        : doc
+    )
+  let doc = fillRows(doc, ~top=index, ~left, grid)
+  let last = grid->Array.length - 1
+  cellEnd(doc, blockAt(doc, index + last).id, left + (grid->Array.getUnsafe(last))->Array.length - 1)
 }
 
 // A pasted block among the blocks of the document, under `id`, in the
@@ -1744,10 +1844,10 @@ let pasteBlocks = (doc: Doc.t, index, ~offset, ~blocks, ~ids) => {
 
 // Pastes blocks at the caret, over the selection when there is one. One
 // block of prose goes into the text at the caret, and several split the
-// block. A code block, a cell, a callout's start and a block editor may take
-// the blocks as one text. New blocks take `ids`, one per pasted block and
-// one more, and the copied atoms take `atomIds`, one per adopted reference,
-// both minted by the caller. `atoms` holds the atoms a paste brings;
+// block. A table pasted in a table fills its cells. A code block, a cell, a
+// callout's start and a block editor may take the blocks as one text. New
+// blocks take `ids`, one per pasted block and one more, and the copied atoms
+// take `atomIds`, one per adopted reference, both minted by the caller. `atoms` holds the atoms a paste brings;
 // without it, the references name the document's own.
 let rec paste = (
   doc: Doc.t,
@@ -1759,6 +1859,8 @@ let rec paste = (
   switch doc.selection {
   | None => doc
   | Some(_) if blocks->Array.length == 0 => doc
+  | Some(selection) if cellsOf(doc, selection) != None =>
+    paste(deleteRange(doc, selection), ~blocks, ~ids, ~atomIds, ~atoms?)
   | Some(selection) =>
     let into = blockOf(doc, selection.focus.block)
     switch parting(doc, selection, ~into, blocks) {
@@ -1775,6 +1877,7 @@ let rec paste = (
       let offset = selection.focus.offset
       switch blocks {
       | [pasted] if Behavior.joins(pasted.form) => pasteText(doc, index, ~offset, pasted)
+      | _ if isGrid(blocks) && tableAt(doc, index) => fillCells(doc, index, ~offset, ~blocks, ~ids)
       | _ => pasteBlocks(doc, index, ~offset, ~blocks, ~ids)
       }
     }

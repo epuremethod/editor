@@ -803,6 +803,8 @@ body {
 .prose .editor .atom--display { display: block; text-align: center; padding: 0.5rem 0; }
 .prose .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
 .prose .editor [data-selected]::selection, .prose .editor [data-selected] ::selection { background: transparent; }
+.prose .editor td[data-selected], .prose .editor th[data-selected] { outline: none; background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }
+.prose .editor .table--cells ::selection { background: transparent; }
 .prose .editor .atom__missing, .prose .editor .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }
 .prose .editor .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
 
@@ -938,6 +940,11 @@ body {
 .tree__cell--right { text-align: right; }
 
 .tree__cell--center { text-align: center; }
+
+/* Selected cells: each box is filled and outlined, and no range is drawn in
+   them. */
+
+.tree__cells .tree__cell--selected { background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }
 
 .tree__field--empty::after { content: attr(data-name); color: var(--grey-light); }
 

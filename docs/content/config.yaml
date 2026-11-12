@@ -93,6 +93,7 @@ build:
       inputOps: { value: input, transform: operations }
       marksOps: { value: marks, transform: operations }
       caretOps: { value: caret, transform: operations }
+      cellsOps: { value: cells, transform: operations }
       deleteOps: { value: delete, transform: operations }
       moveOps: { value: move, transform: operations }
       undoOps: { value: undo, transform: operations }

@@ -91,6 +91,68 @@ examples:
       | The circle | yes |
       | The real line | no |
 
+  - scenario: copy from the first row to the last writes the table's header and its rows
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ {The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    when: copy
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ {The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    copied: |-
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+
+  - scenario: copy from the second row to the paragraph after writes the header, the rows and the paragraph
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ {The real line ¦ no ¦
+      ¦ Two points ¦ yes ¦
+      A finite space} is always compact.
+    when: copy
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ {The real line ¦ no ¦
+      ¦ Two points ¦ yes ¦
+      A finite space} is always compact.
+    copied: |-
+      | Space | Compact |
+      | --- | --- |
+      | The real line | no |
+      | Two points | yes |
+
+      A finite space
+
+  - scenario: copy from the paragraph above a table to the paragraph below writes the whole table
+    before: |
+      {Some spaces are compact.
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+      Compactness is a topological property.}
+    when: copy
+    after: |
+      {Some spaces are compact.
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+      Compactness is a topological property.}
+    copied: |-
+      Some spaces are compact.
+
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+
+      Compactness is a topological property.
+
   - scenario: copy over a callout writes its start, its blocks and its close
     before: |
       ::: note "{Anna" 2026-11-07

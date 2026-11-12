@@ -31,6 +31,19 @@ let insertCell = (content: Doc.text, ~at): Doc.text =>
 let deleteCell = (content: Doc.text, ~at): Doc.text =>
   Fields.joined(parts(content)->Array.toSpliced(~start=at, ~remove=1, ~insert=[]))
 
+// The cells from column `at` on take `cells`, one each. A cell past the
+// last column is lost.
+let fill = (content: Doc.text, ~at, cells: array<Doc.text>): Doc.text =>
+  Fields.joined(
+    parts(content)->Array.mapWithIndex((cell, index) =>
+      cells->Array.get(index - at)->Option.getOr(cell)
+    ),
+  )
+
+// The cells from column `left` to column `right`, both included.
+let span = (content: Doc.text, ~left, ~right): Doc.text =>
+  Fields.joined(parts(content)->Array.slice(~start=left, ~end=right + 1))
+
 // The titles of a line that starts with a bar, cut at each bar outside a
 // code span, and whether a last bar closes the line.
 let titles = (content: Doc.text): option<(array<Doc.text>, bool)> =>

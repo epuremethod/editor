@@ -26,7 +26,7 @@
 6. [x] **Core: paste and input** committed
    - [x] Split paste into adopt, flatten and insert
    - [x] Move the input rules from the steps into Edit
-7. [x] **Block selection** all green, not committed
+7. [x] **Block selection** committed
    - [x] Fixture: core whole.yaml and the view's Whole blocks
    - [x] Steps bound: core 8 and view 8 fail as expected
    - [x] Operations page: alphabetical, a Selection section, drawings, tables as grids
@@ -40,21 +40,27 @@
    - [x] A drag from a display continues the selection above or below
    - [x] View: a block selection with no text highlight
    - [x] minidoc: the look of a selected block
-8. [x] **Comments** all green, not committed
+8. [x] **Comments** committed
    - [x] Fixture in operations: a few cases
    - [x] Core: Edit.removeCallout removes a callout and its body as one act
    - [x] View: a removable prop, and a × at the end of a removable callout's head
    - [x] A click, Enter or Space on the × resolves the comment
    - [x] The kind comment, with its author and date in the head
    - [x] A comment floats into the margin on wide screens
-9. [ ] **Cell selection and grid paste**
-   - [ ] Alt+drag over cells selects cells
-   - [ ] Clear the selected cells
-   - [ ] Copy the selected cells as a GitHub table
-   - [ ] A pasted table fills the cells from the caret's cell, and rows grow
-   - [ ] A paste over a cell selection fills the selected cells
-   - [ ] A header row in the paste is written as a plain row
-10. [ ] **Host block with no space**
+9. [/] **Cell selection and grid paste** green, not committed
+   - [x] Alt+drag over cells selects cells
+   - [x] Clear the selected cells
+   - [x] Copy the selected cells as a GitHub table
+   - [x] A pasted table fills the cells from the caret's cell, and rows grow
+   - [x] A paste over a cell selection fills the selected cells
+   - [x] A header row in the paste is written as a plain row
+   - [ ] Shift+click extends a cell selection
+   - [ ] Bold over cells marks the cells, not the text between
+10. [/] **Table bugs** building
+   - [x] Copy of a whole table keeps its header
+   - [x] Up and Down go to the end of the cell above or below
+   - [ ] Enter at the end of the last row's last cell adds a row, caret in its first cell
+11. [ ] **Host block with no space**
    - [ ] :::model and Enter make the host's block
    - [ ] :::model and a space make the host's block
 :::

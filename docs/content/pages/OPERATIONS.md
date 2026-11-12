@@ -44,7 +44,9 @@ Hello world
   `embed(image, src=r42)`, `use(f2.src, r57)`,
   `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
   `cmdEnter`, `shiftEnter`, `kind(proposed)`, `resolve(b)`, `rowBelow`, `rowAbove`, `columnRight`,
-  `columnLeft`, `deleteRow`, `deleteColumn`, `up`, `down` and
+  `columnLeft`, `deleteRow`, `deleteColumn`, `cells(b:0, c:14)`, which
+  selects cells as a drag with Alt does, from one point to another, `up`,
+  `down` and
   `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
@@ -93,6 +95,12 @@ Hello world
   to the right, and `¦:=:` to the center. A cell reads marks and references
   as a paragraph does. A literal `¦` takes a backslash. With the caret in a
   table, the argument of `input` is the cell the caret is in.
+- Selected cells hold `«` right after the bar of their first cell and `»`
+  right before the bar that closes their last: `¦ The unit circle ¦« yes ¦`
+  then `¦ The real line ¦ no »¦`. The two cells are opposite corners, and
+  the selection holds every cell between them. A header's `=` comes before
+  `«`: `¦=« Space ¦`. One selected cell holds both: `¦« no »¦`. A table
+  with selected cells writes no caret and no brace.
 
 The text of every scenario comes from one course on topology. The course
 needs what the editor finds hard: inline math, LaTeX blocks, letters composed
@@ -151,6 +159,30 @@ model.
 
 {{caretOps}}
 
+## Cells
+
+A drag with Alt over a table selects cells, not text. The selection holds
+a rectangle: every cell from the cell where the drag starts to the cell
+under the pointer, row by row and column by column. A drag down one column
+selects that column's cells. As the drag goes on, the far corner follows
+the pointer, and a point outside the table leaves the cells as they are. The editor draws each selected cell as selected, with no text
+highlight.
+
+Delete and Backspace clear the selected cells: their text goes, the grid
+stays, and the caret goes to the start of the first cell. Copy writes the
+selected cells alone as a GitHub table. Their first row is its header,
+with the alignments of their columns. Cut is copy, then clear, as one
+step.
+
+A table pasted in a cell fills the cells from the caret's cell, to the
+right and down. Its header is written as a plain row. Rows are added when
+the pasted table runs past the last row, and columns are added when it
+runs past the last column. The caret lands at the end of the last cell
+pasted. A paste over selected cells clears them first, then fills from the
+first of them. Text with no form pasted in a cell goes in at the caret.
+
+{{cellsOps}}
+
 ## Code
 
 A code block holds a short program, such as one that tests whether a cover
@@ -203,7 +235,8 @@ way a join does, and the rest sit between as new blocks. When no text stands
 before the caret, the first pasted block brings its form. A code block, a
 table and a display join nothing. The caret lands at the end of what was
 pasted. Over a selection, the selection goes first. Into a code block a
-paste is text, and into a cell its lines join with a space.
+paste is text. A table pasted in a cell fills the cells from there, and
+other lines pasted in a cell join with a space.
 
 `paste(…)` pastes blocks given in the notation, `pasteText(…)` pastes the
 markdown the browser hands over, and `paste` alone pastes what `copy` left.
@@ -439,14 +472,15 @@ makes a new cell at the end of a row. A bar alone on a line, then Tab or a space
 with the caret in its first cell.
 
 Tab goes to the next cell in the row, and in the last cell of a row it adds a
-column. Up and Down go to the cell above or below, at the same place in the text. Enter
+column. Up and Down go to the end of the cell above or below, in the same column. Enter
 goes to the cell below. In the last row it adds a row and goes to
 the row's first cell, and on an empty last row it leaves the table. Cmd-Enter
 leaves it from any cell. Shift-Enter adds an empty row under the caret's row
 and goes to its first cell. Backspace at the start of a cell goes to the cell
 before. Backspace or Delete in an empty cell removes its column when the column
 is empty, or else its row when the row is empty. The header stays. A delete
-over a range clears the text and keeps the grid.
+over a range clears the text and keeps the grid. A drag with Alt selects
+cells, as the Cells section says.
 
 {{tableOps}}
 

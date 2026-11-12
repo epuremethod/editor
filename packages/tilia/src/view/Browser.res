@@ -30,6 +30,15 @@ let activeIn = (root: node) => root->rootOf->activeOf
 @get external focusNode: selection => Nullable.t<node> = "focusNode"
 @get external focusOffset: selection => int = "focusOffset"
 @send external place: (selection, node, int, node, int) => unit = "setBaseAndExtent"
+@get external collapsed: selection => bool = "isCollapsed"
+
+// Whether the anchor of a selection is its earlier end. The range of a
+// selection runs forward whichever way it was made.
+let anchorFirst: selection => bool = %raw(`selection => {
+  if (selection.rangeCount === 0) return true
+  const range = selection.getRangeAt(0)
+  return selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset
+}`)
 
 @get external nodeType: node => int = "nodeType"
 @get external nodeValue: node => Nullable.t<string> = "nodeValue"
@@ -101,6 +110,12 @@ let atomAround = (node: node) =>
     element->closest("[data-atom]")->Nullable.toOption
   )
 
+// The cell of a table a node sits in, if any.
+let cellAround = (node: node) =>
+  (isText(node) ? node->parent->Nullable.toOption : Some(node))->Option.flatMap(element =>
+    element->closest("td, th")->Nullable.toOption
+  )
+
 // The editor a node sits in: the nearest root marked `data-editor`. An
 // editor drawn inside an atom is its own.
 let editorAround = (node: node) =>
@@ -114,6 +129,13 @@ let refAround = (node: node, ~root: node) =>
   atomAround(node)
   ->Option.filter(atom => root->contains(atom))
   ->Option.flatMap(atom => atom->attribute("data-ref")->Nullable.toOption)
+
+// The row of a table level with the pointer, where the page lays rows out.
+let rowLevel: (node, ReactEvent.Mouse.t) => Nullable.t<node> = %raw(`(root, event) =>
+  [...root.querySelectorAll("tr")].find(row => {
+    const box = row.getBoundingClientRect()
+    return box.height > 0 && event.clientY >= box.top && event.clientY < box.bottom
+  }) ?? null`)
 
 @get external target: event => Nullable.t<node> = "target"
 @get external keyTarget: ReactEvent.Keyboard.t => Nullable.t<node> = "target"

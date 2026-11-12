@@ -7,7 +7,8 @@ open EpureVitest
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
 // `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
-// `place(f2, {"width": "50%"})`, `focus(b, 0)`, `resolve(c)`, `rowBelow`, `up`,
+// `place(f2, {"width": "50%"})`, `focus(b, 0)`, `cells(b:0, c:14)`, which
+// selects cells as a drag with Alt does, `resolve(c)`, `rowBelow`, `up`,
 // `input(For every ε| there is a δ.)`, `undo`, `redo`, `copy`, `cut`,
 // `paste` alone, which pastes what `copy` wrote, and `pasteText(...)`,
 // whose argument is markdown as the browser hands it over. The two
@@ -115,6 +116,17 @@ let twoParts = (argument: string, ~act) =>
   switch argument->String.indexOf(", ") {
   | -1 => panic(`${act} takes two arguments: ${act}(a, b)`)
   | at => (argument->String.slice(~start=0, ~end=at), argument->String.slice(~start=at + 2))
+  }
+
+// A point as `cells` writes it: the block and the offset, `c:14`.
+let pointOf = (written: string): Doc.point =>
+  switch written->String.split(":") {
+  | [block, offset] =>
+    switch Int.fromString(offset) {
+    | Some(offset) => {block, offset}
+    | None => panic(`A point is block:offset, not ${written}`)
+    }
+  | _ => panic(`A point is block:offset, not ${written}`)
   }
 
 // Pairs as an act writes them, in order: `width=50%, rotate=90`.
@@ -242,6 +254,9 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
     | Some(offset) => Edit.focus(doc, {block, offset})
     | None => panic("focus takes a block and an offset: focus(b, 0)")
     }
+  | ("cells", Some(argument)) =>
+    let (anchor, focus) = twoParts(argument, ~act="cells")
+    Edit.selectCells(doc, ~anchor=pointOf(anchor), ~focus=pointOf(focus))
   | ("click", Some(block)) =>
     let {doc: placed} = Notation.read(block, ~plain=true)
     switch (doc.selection, placed.selection) {

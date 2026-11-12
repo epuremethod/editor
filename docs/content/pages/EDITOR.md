@@ -409,7 +409,10 @@ One `selectionchange` listener on the document is enough. Each paragraph
 carries its block's id, and the listener resolves the anchor and focus nodes
 of the selection to their blocks and offsets, then places the model's
 selection there. Because the section is one editable root, a selection
-across blocks is the browser's own and needs no drawing.
+across blocks is the browser's own and needs no drawing. Chrome puts an end
+between two blocks when the pointer is beside a table or in the gap above
+it. The earlier end is then the start of the block after it, and the later
+end is the end of the block before it.
 
 A delete over a selection that spans blocks trims the first block, trims the
 last, deletes the blocks between and joins the two ends. A letter typed over
@@ -447,10 +450,13 @@ Copy writes the selection as markdown in `text/plain`, with the writer of
 the port, and the page as drawn in `text/html`. `Clipboard.copy` cuts the
 selection into a small document and writes it with `Page.write`. A selection
 inside one block writes its runs alone, with no form. A display selected
-whole writes as a display. A selection over
+whole writes as a display. Selected cells write as a GitHub table of
+their own. A selection over
 several blocks writes their forms: a heading's hashes, an item's dash, a
 code block's fence, a GitHub table, and a callout's start and close. A code
 block, a table or a callout's start that the selection reaches comes whole.
+Rows copied without their header take it first, so they write as one
+table.
 A caret copies nothing. Cut is a copy, then the delete over the range, as
 one undo step.
 
@@ -464,7 +470,9 @@ and the rest sit between as new blocks. A pasted block keeps its form. The
 first takes the form of the block it joins, unless no text stands before the
 caret and it brings a form of its own. A code block, a table and a display
 join nothing. A pasted atom takes a new id. Into a code block a paste is
-its text, and into a cell or a callout's start its lines join with a space.
+its text, and into a callout's start its lines join with a space. A table
+pasted in a cell fills the cells from there, as the Tables section says,
+and other lines pasted in a cell join with a space.
 The view takes the host's callout kinds and its own `:::` blocks, `opaque`,
 for the reader. Reading `text/html` from other apps is still to come.
 
@@ -669,8 +677,8 @@ right after gives back the line.
 
 In a table Tab goes along the row, and adds a column at its end. Enter goes
 down the column, adds a row at the end with the caret in its first cell, and
-leaves the table from an empty last row. Up and Down keep the place in the
-cell. Backspace at the start of a cell goes to the cell before, and nothing
+leaves the table from an empty last row. Up and Down go to the end of the
+cell above or below, in the same column. Backspace at the start of a cell goes to the cell before, and nothing
 joins. Backspace or Delete in an empty cell removes its column when the
 column is empty, or else its row when the row is empty. The header stays. A
 delete over a range clears the text and keeps the grid, unless the whole
@@ -678,6 +686,25 @@ table is inside the range with both ends outside it. Shift-Enter adds an
 empty row under the caret's row, with the caret in its first cell. Ctrl-Alt
 and an arrow add a row or a column beside the caret, Ctrl-Alt-Backspace removes the row,
 and Ctrl-Alt-Shift-Backspace removes the column.
+
+A drag with Alt selects cells, not text: a rectangle from the cell where
+the drag starts to the cell under the pointer. The selection is still two
+points, and its `cells` says that they are opposite corners.
+`Edit.cellsOf` names the rows and the columns they hold, and every edit
+over cells reads it. A selection of cells is never a caret, so an edit
+that takes a range first clears the cells: their text goes and the grid
+stays. Delete and Backspace do only that. Copy writes the cells alone as a
+GitHub table, their first row its header, and cut is copy then clear, as
+one step. A table pasted in a cell fills the cells from the caret's cell,
+to the right and down, its header as a plain row. Rows and columns are
+added when it runs past the table's last. Over selected cells, a paste
+clears them, then fills from the first of them.
+
+The view starts a drag of cells on a mouse down with Alt in a cell, and
+follows the pointer as it does for a whole block. Each selected cell
+carries `data-selected`, and the table draws no text highlight while it
+holds selected cells. The browser's selection stays on the two points, so
+the model and the DOM agree.
 
 The view draws a header and its rows as one `<table>` in the editable root,
 each block a `<tr>`. Every cell but the first opens with a mark that draws
@@ -790,10 +817,12 @@ were. A block editor's document holds one paragraph, with no form and no
 reference. A callout is a start block and the blocks marked as in it, and
 a removable one, such as a comment, goes whole in one edit. A
 code block is one block that holds its language and its code. A table is a
-header block and its rows, each a block whose cells a newline parts.
+header block and its rows, each a block whose cells a newline parts. A
+drag with Alt selects a rectangle of cells, which an edit clears, copies
+and pastes over, and a pasted table fills cells from the caret's.
 `Page` reads a markdown file into a section and writes it back, and minidoc's
 page editor uses it. A display is a whole block, which a selection holds
-whole. Six hundred and sixty-nine scenarios pass with no browser.
+whole. Six hundred and ninety-seven scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -830,7 +859,8 @@ its compound, over the rules, and `Merge` holds the placement merge and a
 span merge for a text. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A callout of a kind the host names
-removable draws a × that removes it. A hundred and forty-two scenarios of
+removable draws a × that removes it. A drag with Alt over a table selects
+cells and draws them as selected. A hundred and fifty-three scenarios of
 its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. Three hundred and sixty-six
@@ -890,7 +920,7 @@ format, and keeps a conflict as three rows on the device.
 | Block forms: headings, items and tasks | done; a click on the box ticks a task |
 | Callouts: a start and its blocks, edited in place | done; a removable kind, such as a comment, goes on a click of its × |
 | Code blocks: the language and the code, edited in place | done; highlighting left to the host |
-| Tables: a header and its rows, edited in place | done in the core and in Chrome; a file's table still reads as an atom until minidoc hands it over |
+| Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; a file's table still reads as an atom until minidoc hands it over |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |

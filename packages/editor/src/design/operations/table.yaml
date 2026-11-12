@@ -486,14 +486,26 @@ examples:
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes| ¦
 
-  - scenario: enter in the last row adds a row and goes to its first cell
+  - scenario: enter at the end of the last cell of the last row adds a row with the caret in its first cell
     before: |
       ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ yes| ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no| ¦
     when: enter
     after: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+      ¦ | ¦  ¦
+
+  - scenario: enter in the empty last cell of a last row with text adds a row
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The real line ¦ | ¦
+    when: enter
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The real line ¦  ¦
       ¦ | ¦  ¦
 
   - scenario: enter on an empty last row removes the row and makes a paragraph under the table
@@ -610,18 +622,18 @@ examples:
       ¦ The circle ¦ yes| ¦
       Every closed subset of a compact space is compact.
 
-  - scenario: up goes to the same place in the cell above
+  - scenario: up goes to the end of the cell above
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes ¦
-      ¦ The real line ¦ n|o ¦
+      ¦ The real |line ¦ no ¦
     when: up
     after: |
       ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ y|es ¦
+      ¦ The circle| ¦ yes ¦
       ¦ The real line ¦ no ¦
 
-  - scenario: down goes to the same place in the cell below
+  - scenario: down goes to the end of the cell below
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The cir|cle ¦ yes ¦
@@ -630,26 +642,26 @@ examples:
     after: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes ¦
-      ¦ The rea|l line ¦ no ¦
+      ¦ The real line| ¦ no ¦
 
-  - scenario: up to a shorter cell goes to its end
+  - scenario: up from the start of a cell stays in its column
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes ¦
-      ¦ The real li|ne ¦ no ¦
+      ¦ The real line ¦ |no ¦
     when: up
     after: |
       ¦= Example ¦= Compact ¦
-      ¦ The circle| ¦ yes ¦
+      ¦ The circle ¦ yes| ¦
       ¦ The real line ¦ no ¦
 
-  - scenario: up in the first row goes to the header
+  - scenario: up in the first row goes to the end of the header cell
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ y|es ¦
     when: up
     after: |
-      ¦= Example ¦= C|ompact ¦
+      ¦= Example ¦= Compact| ¦
       ¦ The circle ¦ yes ¦
 
   - scenario: up in the header goes to the end of the block before
