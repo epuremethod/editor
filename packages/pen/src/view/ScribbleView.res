@@ -1,6 +1,6 @@
 open TiliaReact
 
-// The pad on the screen: the ink on canvas layers under the page, the
+// The pad on the screen: the ink on one canvas under the page, the
 // selection and the rings in SVG over it, and the pointer events sent to the
 // pad. A host hears the raw events, and adds its own signs. The host gives
 // the theme: `theme`, or the page's own background when it gives none.
@@ -99,39 +99,22 @@ module Eraser = {
 /** A press this long, in milliseconds, opens the rings. */
 let long = Rings.hold
 
-/** The canvases of the ink, painted by the painter. */
+/** The canvas of the ink, painted by the painter. A browser with no WebGL2
+ * shows no ink. */
 module Layers = {
   @react.component
   let make = (~pad: Pad.t) => {
     let host = React.useRef(Nullable.null)
-    let finished = React.useRef(Nullable.null)
-    let group = React.useRef(Nullable.null)
-    let frozen = React.useRef(Nullable.null)
-    let tail = React.useRef(Nullable.null)
-    let moving = React.useRef(Nullable.null)
-    React.useEffect0(() => {
-      switch (
-        host.current->Nullable.toOption,
-        finished.current->Nullable.toOption,
-        group.current->Nullable.toOption,
-        frozen.current->Nullable.toOption,
-        tail.current->Nullable.toOption,
-        moving.current->Nullable.toOption,
-      ) {
-      | (Some(host), Some(finished), Some(group), Some(frozen), Some(tail), Some(moving)) => {
-          let painter = Painter.make(pad, ~host, ~finished, ~group, ~frozen, ~tail, ~moving)
-          Some(() => Painter.dispose(painter))
-        }
+    let canvas = React.useRef(Nullable.null)
+    React.useEffect0(() =>
+      switch (host.current->Nullable.toOption, canvas.current->Nullable.toOption) {
+      | (Some(host), Some(canvas)) =>
+        Painter.make(pad, ~host, ~canvas)->Option.map(painter => () => Painter.dispose(painter))
       | _ => None
       }
-    })
+    )
     <div className="scribble__layers" ref={ReactDOM.Ref.domRef(host)}>
-      <canvas className="scribble__finished" ref={ReactDOM.Ref.domRef(finished)} />
-      <div className="scribble__live" ref={ReactDOM.Ref.domRef(group)}>
-        <canvas ref={ReactDOM.Ref.domRef(frozen)} />
-        <canvas ref={ReactDOM.Ref.domRef(tail)} />
-      </div>
-      <canvas className="scribble__moving" ref={ReactDOM.Ref.domRef(moving)} />
+      <canvas ref={ReactDOM.Ref.domRef(canvas)} />
     </div>
   }
 }

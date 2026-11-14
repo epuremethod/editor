@@ -1167,3 +1167,29 @@ file.
 Costs an image inside a sentence, which shows as its source text. The editor
 also refuses a drop (`insertFromDrop`), so minidoc takes an image by a paste
 only.
+
+## 2026-11-13 — The pen paints with WebGL2
+
+The pen's ink is drawn by the GPU. Each finished stroke becomes a ribbon of
+triangles once, in one buffer, and each frame draws all the ink again into
+one canvas the size of the view. A pan or a zoom changes one matrix, and a
+resize changes one canvas. A probe in the lab, `lab/gpu.html`, compared it
+with the canvas painter on the iPad over 2,000 strokes: the owner found it
+far better in speed and in look. The edges are multisampled, so the depth
+test keeps a translucent stroke even where it crosses itself. The ink no
+longer blends with the page: its layer takes `isolation: isolate`, so a
+PDF's colors stay its own. Watercolor is laid at its opacity with normal
+blending, which the owner found the best. This replaces the finished canvas
+and its margin of 2026-11-10.
+
+Rejected: tiles of 512 px for the canvas painter, which follow the ink and
+fix lea's freeze on a resize, but keep a repaint at each zoom; the canvas
+painter's large canvases, about 196 MB made again at each resize of lea's
+pane; a smooth edge in the shader, which leaves a light line where a
+translucent stroke crosses itself; watercolor with multiply, which needs
+two passes for each stroke on a transparent canvas; and a grain brush,
+which the owner keeps for a painting app.
+
+Costs: a renderer of our own, with its geometry, its edges and its blends.
+The multisampled canvas holds about 4 times the pixels of the view. A test
+of the pixels needs a browser.

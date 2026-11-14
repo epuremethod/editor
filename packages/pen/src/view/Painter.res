@@ -1,102 +1,111 @@
-// Paints the ink on layers, as the Pen page's Painting part says: the cost of
-// a pen move does not grow with the number of strokes. Under a page the app
-// gives, a transparent finished canvas holds every finished stroke, with a
-// margin around the view so that a pan shows no blank area, a live
-// group holds the stroke under the pen, and a moving layer holds a selection
-// that moves. An R-tree on the boxes finds the strokes of a zone, and only
-// that zone redraws. The painter watches the pad and owns these canvases.
+// Paints the ink with the GPU, as the Pen page's Painting part says. One
+// canvas the size of the view, with 4 samples to a pixel, draws all the ink
+// at each frame: the paint areas through the stencil, the finished lines in
+// one call, the strokes that move at the finger's offset, and the live
+// stroke. A pan or a zoom changes two uniforms. The painter watches the pad
+// and owns the canvas and its context.
 
-type entry = {
-  stroke: Pad.stroke,
-  box: Rtree.box,
-  path: Canvas.path,
-  /** Its area and order: areas first, then the order of the strokes. */
-  isArea: bool,
-  order: int,
-}
+let vertex = `#version 300 es
+in vec2 a_center;
+in vec2 a_dir;
+in float a_side;
+in float a_half;
+in float a_depth;
+in vec4 a_color;
+uniform vec2 u_origin;
+uniform float u_k;
+uniform vec2 u_size;
+uniform vec2 u_offset;
+out vec4 v_color;
+void main() {
+  vec2 pad = a_center + u_offset + a_dir * abs(a_side) * a_half;
+  vec2 clip = (pad - u_origin) * u_k / u_size * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, a_depth * 2.0 - 1.0, 1.0);
+  v_color = a_color;
+}`
+
+let fragment = `#version 300 es
+precision mediump float;
+in vec4 v_color;
+out vec4 color;
+void main() {
+  color = vec4(v_color.rgb * v_color.a, v_color.a);
+}`
+
+let attributes = ["a_center", "a_dir", "a_side", "a_half", "a_depth", "a_color"]
+
+let frame: (unit => unit) => unit = %raw(`callback => requestAnimationFrame(() => callback())`)
+
+/** A mesh on the GPU: its vertex array, its buffers and their sizes. */
+type gpu = {vao: Gl.vao, vbo: Gl.buffer, ibo: Gl.buffer, mutable vbytes: int, mutable ibytes: int}
+
+type uniforms = {origin: Gl.location, k: Gl.location, size: Gl.location, offset: Gl.location}
+
+type context = {program: Gl.program, u: uniforms, lines: gpu, areas: gpu, live: gpu}
 
 type t = {
   pad: Pad.t,
   host: Dom.element,
-  finished: Dom.element,
-  group: Dom.element,
-  frozen: Dom.element,
-  tail: Dom.element,
-  moving: Dom.element,
-  scratch: Dom.element,
-  mutable entries: Dict.t<entry>,
-  tree: Rtree.t<string>,
-  /** The strokes the entries were last synced with, and the widest ink. */
-  mutable lastStrokes: array<Pad.stroke>,
-  mutable maxWidth: float,
-  /** The view the finished canvas was rendered at. */
-  mutable rendered: Gesture.view,
+  canvas: Dom.element,
+  gl: Gl.t,
+  mutable context: option<context>,
+  ribbons: Ribbons.t,
+  live: Ribbons.live,
+  /** The vertices and indices of the finished lines already on the GPU. */
+  mutable sent: (int, int),
+  /** The areas changed since they were last sent. */
+  mutable areasChanged: bool,
   mutable ratio: float,
-  mutable width: float,
-  mutable height: float,
-  /** The margin around the view on the finished canvas, in device pixels. */
-  mutable mx: float,
-  mutable my: float,
-  /** The ids that left the finished canvas because they are moving. */
-  mutable carried: array<string>,
-  /** The curves of the live stroke the frozen canvas already holds. */
-  mutable drawn: int,
-  mutable liveId: string,
-  /** The color of a stroke with no ink. */
-  mutable text: string,
-  mutable looks: string,
+  mutable asked: bool,
   mutable stops: array<unit => unit>,
 }
 
-let number = (value: float) => value->Float.toString
-
-/** The finished canvas is this part of the view larger on each side. */
-let margin = 0.5
-
-/** iOS has limited a canvas to about this many pixels. */
-let mostPixels = 16_700_000.
-
-/** A view of `w` by `h` device pixels has this margin, as a part of the view:
- * smaller when the canvas would pass the limit. */
-let marginOf = (w, h) =>
-  w *. h <= 0. ? margin : Math.max(0., Math.min(margin, (Math.sqrt(mostPixels /. (w *. h)) -. 1.) /. 2.))
-
-/** When the view is this part of the margin away, the pixels shift back. */
-let nearTheEnd = 0.75
-
-/** Two fingers never keep the same distance: a small change of zoom is still
- * a pan. */
-let panWobble = 0.04
-
-/** A canvas: the view its pixels show, where the view starts on it, and its
- * size, in device pixels. */
-type place = {view: Gesture.view, mx: float, my: float, w: float, h: float}
-
-/** The finished canvas, as it was rendered. */
-let finishedPlace = (painter: t) => {
-  view: painter.rendered,
-  mx: painter.mx,
-  my: painter.my,
-  w: Canvas.getWidth(painter.finished)->Int.toFloat,
-  h: Canvas.getHeight(painter.finished)->Int.toFloat,
+let gpuOf = (gl: Gl.t) => {
+  let vao = Gl.createVertexArray(gl)
+  let vbo = Gl.createBuffer(gl)
+  let ibo = Gl.createBuffer(gl)
+  Gl.bindVertexArray(gl, vao)
+  Gl.bindBuffer(gl, Gl.arrayBuffer, vbo)
+  Gl.bindBuffer(gl, Gl.elementBuffer, ibo)
+  let floatAt = (index, size, offset) => {
+    Gl.enableAttrib(gl, index)
+    Gl.attribPointer(gl, index, size, Gl.float, false, Ribbon.stride, offset)
+  }
+  floatAt(0, 2, 0)
+  floatAt(1, 2, 8)
+  floatAt(2, 1, 16)
+  floatAt(3, 1, 20)
+  floatAt(4, 1, 24)
+  Gl.enableAttrib(gl, 5)
+  Gl.attribPointer(gl, 5, 4, Gl.unsignedByte, true, Ribbon.stride, 28)
+  {vao, vbo, ibo, vbytes: 0, ibytes: 0}
 }
 
-/** A canvas of the size of the view, with no margin. */
-let viewPlace = (painter: t, view: Gesture.view) => {
-  view,
-  mx: 0.,
-  my: 0.,
-  w: painter.width *. painter.ratio,
-  h: painter.height *. painter.ratio,
+/** Sends a mesh's vertices and indices from these counts on. A mesh that
+ * outgrew its buffers is sent whole. */
+let sends = (gl: Gl.t, gpu: gpu, mesh: Ribbon.mesh, ~fromVertex, ~fromIndex) => {
+  Gl.bindVertexArray(gl, gpu.vao)
+  Gl.bindBuffer(gl, Gl.arrayBuffer, gpu.vbo)
+  let vbytes = ArrayBuffer.byteLength(mesh.data)
+  let ibytes = TypedArray.byteLength(mesh.indices)
+  let (fromVertex, fromIndex) = if vbytes > gpu.vbytes || ibytes > gpu.ibytes {
+    Gl.bufferSize(gl, Gl.arrayBuffer, vbytes, Gl.dynamicDraw)
+    Gl.bufferSize(gl, Gl.elementBuffer, ibytes, Gl.dynamicDraw)
+    gpu.vbytes = vbytes
+    gpu.ibytes = ibytes
+    (0, 0)
+  } else {
+    (fromVertex, fromIndex)
+  }
+  // A length of 0 would send the whole rest of the source.
+  if mesh.vertices > fromVertex {
+    let start = fromVertex * Ribbon.stride
+    Gl.bufferSubData(gl, Gl.arrayBuffer, start, mesh.b, start, mesh.vertices * Ribbon.stride - start)
+  }
+  if mesh.count > fromIndex {
+    Gl.bufferSubData(gl, Gl.elementBuffer, fromIndex * 4, mesh.indices, fromIndex, mesh.count - fromIndex)
+  }
 }
-
-/** The transform that puts pad units on a canvas. */
-let puts = (ctx, painter: t, place: place) => {
-  let k = place.view.zoom *. painter.ratio
-  Canvas.setTransform(ctx, k, 0., 0., k, -.place.view.x *. k +. place.mx, -.place.view.y *. k +. place.my)
-}
-
-let blend = (pad: Pad.t) => pad.theme == "dark" ? "screen" : "multiply"
 
 /** The colors the page gives, read again when its theme changes. */
 let readsTheme = (painter: t) => {
@@ -112,590 +121,220 @@ let readsTheme = (painter: t) => {
   if tokens != pad.tokens {
     pad.tokens = tokens
   }
-  let (light, dark) = Ink.text
-  let fallback = pad.theme == "dark" ? dark : light
-  painter.text = Ink.opaque(tokens.main == "" ? fallback : tokens.main)
 }
 
-let colorOf = (painter: t, ink: option<Ink.ink>) =>
-  switch ink {
-  | None => painter.text
-  // A stroke's alpha is laid over the whole stroke, as a brush's opacity is.
-  | Some(ink) => Ink.opaque(Ink.shown(ink, ~theme=painter.pad.theme, ~tokens=painter.pad.tokens))
+let looks = (pad: Pad.t): Ribbons.looks =>
+  (stroke, ~depth) => Look.make(stroke, ~theme=pad.theme, ~tokens=pad.tokens, ~settings=pad.settings, ~depth)
+
+let setsUp = (painter: t) => {
+  let gl = painter.gl
+  let program = Gl.program(gl, ~vertex, ~fragment, ~attributes)
+  let at = name => Gl.uniformLocation(gl, program, name)
+  painter.context = Some({
+    program,
+    u: {origin: at("u_origin"), k: at("u_k"), size: at("u_size"), offset: at("u_offset")},
+    lines: gpuOf(gl),
+    areas: gpuOf(gl),
+    live: gpuOf(gl),
+  })
+  painter.sent = (0, 0)
+  painter.areasChanged = true
+}
+
+let draw = (gl: Gl.t, (start, count)) =>
+  if count > 0 {
+    Gl.drawElements(gl, Gl.triangles, count, Gl.unsignedInt, start * 4)
   }
 
-/** The looks: what changes every stroke's color at once. */
-let looksOf = (pad: Pad.t) => pad.theme
+/** A paint area through the stencil: its fan inverts the stencil, its cuts
+ * clear it, and its quad lays the color where it is set, and clears it. */
+let drawsArea = (gl: Gl.t, area: Area.t) => {
+  Gl.colorMask(gl, false, false, false, false)
+  Gl.stencilFunc(gl, Gl.always, 0, 255)
+  Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.invert)
+  draw(gl, area.fan)
+  Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.zero)
+  draw(gl, area.cuts)
+  Gl.colorMask(gl, true, true, true, true)
+  Gl.stencilFunc(gl, Gl.notEqual, 0, 255)
+  draw(gl, area.quad)
+}
 
-/** A stroke's effective opacity: its brush's, times its ink's alpha. An
- * unknown brush draws as pen@1. */
-let opacityOf = (painter: t, stroke: Pad.stroke) =>
-  Brush.drawing(Pad.brushOf(stroke)).opacity *.
-  stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=painter.pad.theme))
-
-let effective = (painter: t, stroke: Pad.stroke) => Pad.widthOf(stroke, painter.pad.settings)
-
-let lays = (painter: t, ctx, entry: entry) => {
-  let stroke = entry.stroke
-  let color = colorOf(painter, stroke.ink)
-  switch stroke.area {
-  | Some(_) => {
-      Canvas.fillStyle(ctx, color)
-      Canvas.fillPath(ctx, entry.path)
+let draws = (painter: t) =>
+  switch painter.context {
+  | Some(context) if !Gl.isContextLost(painter.gl) => {
+      let gl = painter.gl
+      let pad = painter.pad
+      let ribbons = painter.ribbons
+      let (vertices, indices) = painter.sent
+      sends(gl, context.lines, ribbons.lines, ~fromVertex=vertices, ~fromIndex=indices)
+      painter.sent = (ribbons.lines.vertices, ribbons.lines.count)
+      if painter.areasChanged {
+        sends(gl, context.areas, ribbons.areas, ~fromVertex=0, ~fromIndex=0)
+        painter.areasChanged = false
+      }
+      sends(gl, context.live, painter.live.mesh, ~fromVertex=0, ~fromIndex=0)
+      let w = Canvas.getWidth(painter.canvas)
+      let h = Canvas.getHeight(painter.canvas)
+      let view = pad.view
+      let u = context.u
+      Gl.viewport(gl, 0, 0, w, h)
+      Gl.clearColor(gl, 0., 0., 0., 0.)
+      Gl.clearDepth(gl, 1.)
+      Gl.clearStencil(gl, 0)
+      Gl.clear(gl, Gl.colorBit + Gl.depthBit + Gl.stencilBit)
+      Gl.useProgram(gl, context.program)
+      Gl.uniform2f(gl, u.origin, view.x, view.y)
+      Gl.uniform1f(gl, u.k, view.zoom *. painter.ratio)
+      Gl.uniform2f(gl, u.size, Int.toFloat(w), Int.toFloat(h))
+      Gl.uniform2f(gl, u.offset, 0., 0.)
+      Gl.enable(gl, Gl.blend)
+      Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+      let moving = pad.hand == Moving ? pad.selection : []
+      let offset = (id: string) =>
+        moving->Array.includes(id)
+          ? Gl.uniform2f(gl, u.offset, pad.moved.x, pad.moved.y)
+          : Gl.uniform2f(gl, u.offset, 0., 0.)
+      // The paint areas, behind every line.
+      Gl.disable(gl, Gl.depthTest)
+      Gl.enable(gl, Gl.stencilTest)
+      Gl.bindVertexArray(gl, context.areas.vao)
+      ribbons.shapes->Array.forEach(((id, area)) => {
+        offset(id)
+        drawsArea(gl, area)
+      })
+      Gl.disable(gl, Gl.stencilTest)
+      // The finished lines: each pixel of a stroke is written once.
+      Gl.uniform2f(gl, u.offset, 0., 0.)
+      Gl.enable(gl, Gl.depthTest)
+      Gl.depthFunc(gl, Gl.less)
+      Gl.bindVertexArray(gl, context.lines.vao)
+      let (still, moves) = Ribbons.parts(ribbons, ~moving)
+      still->Array.forEach(part => draw(gl, part))
+      if moves != [] {
+        Gl.clear(gl, Gl.depthBit)
+        Gl.uniform2f(gl, u.offset, pad.moved.x, pad.moved.y)
+        moves->Array.forEach(part => draw(gl, part))
+        Gl.uniform2f(gl, u.offset, 0., 0.)
+      }
+      // The live stroke, on top.
+      Gl.bindVertexArray(gl, context.live.vao)
+      switch painter.live.area {
+      | Some(area) => {
+          Gl.disable(gl, Gl.depthTest)
+          Gl.enable(gl, Gl.stencilTest)
+          drawsArea(gl, area)
+          Gl.disable(gl, Gl.stencilTest)
+        }
+      | None => draw(gl, (0, painter.live.mesh.count))
+      }
     }
-  | None => {
-      Canvas.strokeStyle(ctx, color)
-      Canvas.lineWidth(ctx, effective(painter, stroke))
-      Canvas.lineCap(ctx, "round")
-      Canvas.lineJoin(ctx, "round")
-      Canvas.strokePath(ctx, entry.path)
-    }
+  | _ => ()
   }
-}
 
-/** The part of a device-pixel rectangle inside the canvas, in whole pixels. */
-let clampZone = (place: place, zone: Rtree.box): Rtree.box => {
-  left: Math.max(0., Math.floor(zone.left)),
-  top: Math.max(0., Math.floor(zone.top)),
-  right: Math.min(place.w, Math.ceil(zone.right)),
-  bottom: Math.min(place.h, Math.ceil(zone.bottom)),
-}
-
-/** A box of the pad, in device pixels of a canvas. */
-let toPixels = (painter: t, place: place, box: Rtree.box): Rtree.box => {
-  let k = place.view.zoom *. painter.ratio
-  {
-    left: (box.left -. place.view.x) *. k +. place.mx,
-    top: (box.top -. place.view.y) *. k +. place.my,
-    right: (box.right -. place.view.x) *. k +. place.mx,
-    bottom: (box.bottom -. place.view.y) *. k +. place.my,
-  }
-}
-
-/** A stroke's box with its ink's half width. */
-let inked = (painter: t, entry: entry): Rtree.box => {
-  let half = effective(painter, entry.stroke) /. 2. +. 1.
-  {
-    left: entry.box.left -. half,
-    top: entry.box.top -. half,
-    right: entry.box.right +. half,
-    bottom: entry.box.bottom +. half,
-  }
-}
-
-/** Lays a watercolor stroke whole on the scratch layer, then that layer on
- * the canvas at the brush's opacity, inside its own box and the zone. */
-let washes = (painter: t, ctx, place: place, entry: entry, zone: Rtree.box) => {
-  let scratch = Canvas.context(painter.scratch, "2d")
-  let box = clampZone(place, toPixels(painter, place, inked(painter, entry)))
-  let left = Math.max(box.left, zone.left)
-  let top = Math.max(box.top, zone.top)
-  let right = Math.min(box.right, zone.right)
-  let bottom = Math.min(box.bottom, zone.bottom)
-  if right > left && bottom > top {
-    Canvas.save(scratch)
-    puts(scratch, painter, place)
-    lays(painter, scratch, entry)
-    Canvas.restore(scratch)
-    Canvas.save(ctx)
-    Canvas.setTransform(ctx, 1., 0., 0., 1., 0., 0.)
-    Canvas.globalAlpha(ctx, opacityOf(painter, entry.stroke))
-    Canvas.composite(ctx, blend(painter.pad))
-    Canvas.drawPart(ctx, painter.scratch, left, top, right -. left, bottom -. top, left, top, right -. left, bottom -. top)
-    Canvas.restore(ctx)
-    Canvas.save(scratch)
-    Canvas.setTransform(scratch, 1., 0., 0., 1., 0., 0.)
-    Canvas.clearRect(scratch, left, top, right -. left, bottom -. top)
-    Canvas.restore(scratch)
-  }
-}
-
-/** A paint area: filled on the scratch layer, so a cut removes only this
- * area, then laid on the canvas. */
-let fills = (painter: t, ctx, place: place, entry: entry, cuts: array<Ink.cut>, zone: Rtree.box) => {
-  let scratch = Canvas.context(painter.scratch, "2d")
-  let box = clampZone(place, toPixels(painter, place, inked(painter, entry)))
-  let left = Math.max(box.left, zone.left)
-  let top = Math.max(box.top, zone.top)
-  let right = Math.min(box.right, zone.right)
-  let bottom = Math.min(box.bottom, zone.bottom)
-  if right > left && bottom > top {
-    Canvas.save(scratch)
-    puts(scratch, painter, place)
-    lays(painter, scratch, entry)
-    Canvas.composite(scratch, "destination-out")
-    Canvas.lineCap(scratch, "round")
-    cuts->Array.forEach(cut => {
-      Canvas.lineWidth(scratch, cut.width)
-      Canvas.beginPath(scratch)
-      Canvas.moveTo(scratch, cut.a.x, cut.a.y)
-      Canvas.lineTo(scratch, cut.b.x +. 0.01, cut.b.y)
-      Canvas.stroke(scratch)
+/** Asks for one frame: several asks in a frame draw once. */
+let asks = (painter: t) =>
+  if !painter.asked {
+    painter.asked = true
+    frame(() => {
+      painter.asked = false
+      draws(painter)
     })
-    Canvas.restore(scratch)
-    Canvas.save(ctx)
-    Canvas.setTransform(ctx, 1., 0., 0., 1., 0., 0.)
-    let opacity = opacityOf(painter, entry.stroke)
-    if opacity < 1. {
-      Canvas.globalAlpha(ctx, opacity)
-      Canvas.composite(ctx, blend(painter.pad))
-    }
-    Canvas.drawPart(ctx, painter.scratch, left, top, right -. left, bottom -. top, left, top, right -. left, bottom -. top)
-    Canvas.restore(ctx)
-    Canvas.save(scratch)
-    Canvas.setTransform(scratch, 1., 0., 0., 1., 0., 0.)
-    Canvas.clearRect(scratch, left, top, right -. left, bottom -. top)
-    Canvas.restore(scratch)
-  }
-}
-
-/** Draws one stroke at the canvas's view, inside a zone in device pixels. */
-let drawsStroke = (painter: t, ctx, place: place, entry: entry, zone: Rtree.box) =>
-  switch entry.stroke.area {
-  | Some(cuts) => fills(painter, ctx, place, entry, cuts, zone)
-  | None =>
-    if opacityOf(painter, entry.stroke) < 1. {
-      washes(painter, ctx, place, entry, zone)
-    } else {
-      Canvas.save(ctx)
-      puts(ctx, painter, place)
-      lays(painter, ctx, entry)
-      Canvas.restore(ctx)
-    }
   }
 
-/** The strokes of a zone, areas first and then in time order. */
-let ofZone = (painter: t, zone: Rtree.box) =>
-  painter.tree
-  ->Rtree.search(zone)
-  ->Array.filterMap(id => painter.entries->Dict.get(id))
-  ->Array.toSorted((a, b) =>
-    a.isArea == b.isArea
-      ? Int.toFloat(a.order) -. Int.toFloat(b.order)
-      : a.isArea
-      ? -1.
-      : 1.
-  )
-
-/** Clips to a zone of the view, in pad units, clears it, and draws its
- * strokes again. */
-let redrawsZone = (painter: t, box: Rtree.box) => {
-  let ctx = Canvas.context(painter.finished, "2d")
-  let place = finishedPlace(painter)
-  let zone = clampZone(place, toPixels(painter, place, box))
-  if zone.right > zone.left && zone.bottom > zone.top {
-    Canvas.save(ctx)
-    Canvas.setTransform(ctx, 1., 0., 0., 1., 0., 0.)
-    Canvas.beginPath(ctx)
-    Canvas.rect(ctx, zone.left, zone.top, zone.right -. zone.left, zone.bottom -. zone.top)
-    Canvas.clip(ctx)
-    Canvas.clearRect(ctx, zone.left, zone.top, zone.right -. zone.left, zone.bottom -. zone.top)
-    // Strokes that touch the zone by their inked box, not their bare box.
-    let wide = Math.max(painter.maxWidth, painter.pad.settings.width)
-    let reach: Rtree.box = {
-      left: box.left -. wide,
-      top: box.top -. wide,
-      right: box.right +. wide,
-      bottom: box.bottom +. wide,
-    }
-    ofZone(painter, reach)->Array.forEach(entry => drawsStroke(painter, ctx, place, entry, zone))
-    Canvas.restore(ctx)
-  }
-}
-
-/** The whole of a canvas, in pad units. */
-let extentOf = (painter: t, place: place): Rtree.box => {
-  let k = place.view.zoom *. painter.ratio
-  let left = place.view.x -. place.mx /. k
-  let top = place.view.y -. place.my /. k
-  {left, top, right: left +. place.w /. k, bottom: top +. place.h /. k}
-}
-
-/** The whole canvas, again: a change of theme, of size or of zoom. */
-let redrawsAll = (painter: t) => {
-  let view = painter.pad.view
-  painter.rendered = view
-  Canvas.setStyle(painter.finished, "transform", "none")
-  Canvas.setClass(painter.host, "scribble__ink--dark", painter.pad.theme == "dark")
-  redrawsZone(painter, extentOf(painter, finishedPlace(painter)))
-}
-
-let entryOf = (painter: t, stroke: Pad.stroke): entry => {
-  let line = Pad.lineOf(stroke, painter.pad.settings)
-  {
-    stroke,
-    box: Ink.lineBox(line),
-    path: Canvas.path(Ink.pathOf(line)),
-    isArea: stroke.area != None,
-    order: stroke.order->Option.getOr(0),
-  }
-}
-
-/** Adds a stroke to the entries and to the R-tree. */
-let enters = (painter: t, stroke: Pad.stroke) => {
-  let entry = entryOf(painter, stroke)
-  painter.maxWidth = Math.max(painter.maxWidth, effective(painter, stroke))
-  painter.entries->Dict.set(stroke.id, entry)
-  painter.tree->Rtree.insert(entry.box, stroke.id)
-  entry
-}
-
-let leaves = (painter: t, entry: entry) => {
-  painter.tree->Rtree.remove(entry.box, entry.stroke.id)
-  painter.entries->Dict.delete(entry.stroke.id)
-}
-
-let union = (zone: option<Rtree.box>, box: Rtree.box) =>
-  switch zone {
-  | None => Some(box)
-  | Some(zone) => Some(Rtree.union(zone, box))
-  }
-
-/** What changed in the strokes, since the entries were made: the zones to
- * redraw, or nothing but one new stroke on top. */
-let syncsStrokes = (painter: t) => {
-  let carried = painter.carried
-  let strokes = painter.pad.strokes
-  let zone = ref(None)
-  let top = ref(None)
-  let extra = ref(0)
-  let seen = Dict.make()
-  strokes->Array.forEach(stroke =>
-    if !(carried->Array.includes(stroke.id)) {
-      seen->Dict.set(stroke.id, true)
-      switch painter.entries->Dict.get(stroke.id) {
-      | Some(entry) if entry.stroke === stroke => ()
-      | Some(entry) => {
-          zone := union(zone.contents, inked(painter, entry))
-          leaves(painter, entry)
-          let next = enters(painter, stroke)
-          zone := union(zone.contents, inked(painter, next))
-          extra := extra.contents + 1
-        }
-      | None => {
-          let next = enters(painter, stroke)
-          switch top.contents {
-          | None => top := Some(next)
-          | Some(_) => extra := extra.contents + 1
-          }
-          zone := union(zone.contents, inked(painter, next))
-        }
-      }
-    }
-  )
-  painter.entries
-  ->Dict.valuesToArray
-  ->Array.forEach(entry =>
-    if seen->Dict.get(entry.stroke.id) == None && !(carried->Array.includes(entry.stroke.id)) {
-      zone := union(zone.contents, inked(painter, entry))
-      leaves(painter, entry)
-      extra := extra.contents + 1
-    }
-  )
-  // A new stroke on top, and nothing else: it draws once, with no clear. A
-  // paint area goes behind every line, so it needs its zone redrawn.
-  switch (top.contents, zone.contents, extra.contents) {
-  | (Some(entry), _, 0)
-    if !entry.isArea && strokes->Array.at(-1)->Option.mapOr(false, last => last === entry.stroke) => {
-      let ctx = Canvas.context(painter.finished, "2d")
-      let place = finishedPlace(painter)
-      drawsStroke(painter, ctx, place, entry, clampZone(place, toPixels(painter, place, inked(painter, entry))))
-    }
-  | (_, Some(zone), _) => redrawsZone(painter, zone)
-  | _ => ()
-  }
-}
-
-let cssTransform = (x, y, s) => `translate(${number(x)}px, ${number(y)}px) scale(${number(s)})`
-
-/** Moves the pixels by the view's offset, in whole device pixels, and paints
- * the strips that enter the canvas. */
-let shiftsBack = (painter: t, view: Gesture.view) => {
-  let rendered = painter.rendered
-  let k = rendered.zoom *. painter.ratio
-  let dx = Math.round((rendered.x -. view.x) *. k)
-  let dy = Math.round((rendered.y -. view.y) *. k)
-  if dx != 0. || dy != 0. {
-    let ctx = Canvas.context(painter.finished, "2d")
-    Canvas.save(ctx)
-    Canvas.setTransform(ctx, 1., 0., 0., 1., 0., 0.)
-    Canvas.composite(ctx, "copy")
-    Canvas.drawImage(ctx, painter.finished, dx, dy)
-    Canvas.restore(ctx)
-    painter.rendered = {...rendered, x: rendered.x -. dx /. k, y: rendered.y -. dy /. k}
-    let all = extentOf(painter, finishedPlace(painter))
-    if dx > 0. {
-      redrawsZone(painter, {...all, right: all.left +. dx /. k})
-    } else if dx < 0. {
-      redrawsZone(painter, {...all, left: all.right +. dx /. k})
-    }
-    if dy > 0. {
-      redrawsZone(painter, {...all, bottom: all.top +. dy /. k})
-    } else if dy < 0. {
-      redrawsZone(painter, {...all, top: all.bottom +. dy /. k})
-    }
-  }
-}
-
-/** The view moved. A pan moves the canvas with a CSS transform and paints
- * nothing until the view comes near the end of the margin: then the pixels
- * shift back. A zoom scales the canvas during the gesture, and redraws at its
- * end. */
-let syncsView = (painter: t) => {
-  let view = painter.pad.view
-  let pinching = switch painter.pad.gesture {
-  | Pinching(_) => true
-  | _ => false
-  }
-  let scale = view.zoom /. painter.rendered.zoom
-  if scale == 1. || (pinching && Math.abs(scale -. 1.) < panWobble) {
-    let far = (rendered: Gesture.view) =>
-      Math.abs((rendered.x -. view.x) *. view.zoom) > nearTheEnd *. painter.mx /. painter.ratio ||
-        Math.abs((rendered.y -. view.y) *. view.zoom) > nearTheEnd *. painter.my /. painter.ratio
-    if far(painter.rendered) {
-      shiftsBack(painter, view)
-    }
-    let rendered = painter.rendered
-    let x = (rendered.x -. view.x) *. view.zoom
-    let y = (rendered.y -. view.y) *. view.zoom
-    Canvas.setStyle(painter.finished, "transform", x == 0. && y == 0. && scale == 1. ? "none" : cssTransform(x, y, scale))
-  } else if pinching {
-    let rendered = painter.rendered
-    Canvas.setStyle(
-      painter.finished,
-      "transform",
-      cssTransform((rendered.x -. view.x) *. view.zoom, (rendered.y -. view.y) *. view.zoom, scale),
-    )
-  } else {
-    redrawsAll(painter)
-  }
-}
-
-/** A pan or zoom end: the finished canvas shows the true view again. */
-let syncsGestureEnd = (painter: t) =>
-  switch painter.pad.gesture {
-  | Pinching(_) => ()
-  | _ if painter.pad.view.zoom != painter.rendered.zoom => redrawsAll(painter)
-  | _ => ()
-  }
-
-/** The selection leaves the finished canvas when a move starts: its zone
- * redraws without it, and it goes on its own layer, once. */
-let startsMove = (painter: t) => {
-  let selected = painter.pad.selection
-  let place = viewPlace(painter, painter.pad.view)
-  Canvas.setStyle(painter.moving, "transform", "none")
-  let ctx = Canvas.context(painter.moving, "2d")
-  let zone = ref(None)
-  let lifted = selected->Array.filterMap(id => painter.entries->Dict.get(id))
-  lifted->Array.forEach(entry => {
-    zone := union(zone.contents, inked(painter, entry))
-    leaves(painter, entry)
-  })
-  painter.carried = selected
-  let wide: Rtree.box = {left: 0., top: 0., right: 1e7, bottom: 1e7}
-  lifted->Array.forEach(entry => drawsStroke(painter, ctx, place, entry, wide))
-  zone.contents->Option.forEach(zone => redrawsZone(painter, zone))
-  // A layer holds one blend: a selection with an opaque stroke keeps normal
-  // compositing, so that stroke stays opaque.
-  let washes = lifted != [] && lifted->Array.every(entry => opacityOf(painter, entry.stroke) < 1.)
-  Canvas.setStyle(painter.moving, "mix-blend-mode", washes ? blend(painter.pad) : "normal")
-  Canvas.setStyle(painter.moving, "display", "block")
-}
-
-let endsMove = (painter: t) => {
-  painter.carried = []
-  let ctx = Canvas.context(painter.moving, "2d")
-  Canvas.setTransform(ctx, 1., 0., 0., 1., 0., 0.)
-  Canvas.clearRect(ctx, 0., 0., painter.width *. painter.ratio, painter.height *. painter.ratio)
-  Canvas.setStyle(painter.moving, "transform", "none")
-  Canvas.setStyle(painter.moving, "mix-blend-mode", "normal")
-  Canvas.setStyle(painter.moving, "display", "none")
-}
-
-/** The live group: frozen curves once each, the tail cleared at each move. */
-let syncsLive = (painter: t) => {
+/** Follows the strokes, or builds them all again for a new look. */
+let syncsStrokes = (painter: t, ~again) => {
   let pad = painter.pad
-  let tailCtx = Canvas.context(painter.tail, "2d")
-  let frozenCtx = Canvas.context(painter.frozen, "2d")
-  let clears = (ctx, element: Dom.element) => {
-    Canvas.save(ctx)
-    Canvas.setTransform(ctx, 1., 0., 0., 1., 0., 0.)
-    Canvas.clearRect(ctx, 0., 0., Canvas.getWidth(element)->Int.toFloat, Canvas.getHeight(element)->Int.toFloat)
-    Canvas.restore(ctx)
-  }
-  clears(tailCtx, painter.tail)
-  switch pad.live {
-  | None =>
-    if painter.liveId != "" {
-      clears(frozenCtx, painter.frozen)
-      painter.liveId = ""
-      painter.drawn = 0
-      Canvas.setStyle(painter.group, "opacity", "1")
-      Canvas.setStyle(painter.group, "mix-blend-mode", "normal")
-    }
-  | Some(live) => {
-      let place = viewPlace(painter, pad.view)
-      let color = colorOf(painter, live.ink)
-      if live.id != painter.liveId {
-        clears(frozenCtx, painter.frozen)
-        painter.liveId = live.id
-        painter.drawn = 0
-        Canvas.setStyle(painter.group, "opacity", opacityOf(painter, live)->Float.toString)
-        // A watercolor stroke looks the same before and after the lift: on
-        // the finished canvas it is laid with this blend.
-        Canvas.setStyle(painter.group, "mix-blend-mode", opacityOf(painter, live) < 1. ? blend(pad) : "normal")
-      }
-      let width = Pad.widthOf(live, pad.settings)
-      let setUp = ctx => {
-        Canvas.save(ctx)
-        puts(ctx, painter, place)
-        Canvas.strokeStyle(ctx, color)
-        Canvas.fillStyle(ctx, color)
-        Canvas.lineWidth(ctx, width)
-        Canvas.lineCap(ctx, "round")
-        Canvas.lineJoin(ctx, "round")
-      }
-      switch live.area {
-      | Some(_) => {
-          setUp(tailCtx)
-          Canvas.fillPath(tailCtx, Canvas.path(Ink.pathOf(Straight(live.raw->Array.copy))))
-          Canvas.restore(tailCtx)
-        }
-      | None => {
-          switch live.line {
-          | Some(Bezier(curves)) if curves->Array.length > painter.drawn => {
-              setUp(frozenCtx)
-              for index in painter.drawn to curves->Array.length - 1 {
-                Canvas.strokePath(frozenCtx, Canvas.path(Ink.pathOf(Bezier([curves->Array.getUnsafe(index)]))))
-              }
-              Canvas.restore(frozenCtx)
-              painter.drawn = curves->Array.length
-            }
-          | _ => ()
-          }
-          let tail = live.raw->Array.slice(~start=pad.tail)
-          if tail->Array.length > 0 {
-            setUp(tailCtx)
-            Canvas.strokePath(tailCtx, Canvas.path(Ink.live(tail)))
-            Canvas.restore(tailCtx)
-          }
-        }
+  let ribbons = painter.ribbons
+  if again {
+    Ribbons.builds(ribbons, pad.strokes, ~settings=pad.settings, ~looks=looks(pad))
+    painter.sent = (0, 0)
+    painter.areasChanged = true
+  } else {
+    let shapes = ribbons.shapes->Array.length
+    switch Ribbons.syncs(ribbons, pad.strokes, ~settings=pad.settings, ~looks=looks(pad)) {
+    | Same => ()
+    | Appended => painter.areasChanged = painter.areasChanged || ribbons.shapes->Array.length != shapes
+    | Built => {
+        painter.sent = (0, 0)
+        painter.areasChanged = true
       }
     }
   }
+  asks(painter)
 }
 
+/** A canvas whose size is set, even to the same size, makes its pixels
+ * again: only a new size is set. */
 let resizes = (painter: t) => {
-  let box = painter.host->Browser.rect
+  let box = painter.canvas->Browser.rect
   painter.ratio = Canvas.devicePixelRatio()
-  painter.width = box.width
-  painter.height = box.height
-  let w = Math.ceil(box.width *. painter.ratio)
-  let h = Math.ceil(box.height *. painter.ratio)
-  let part = marginOf(w, h)
-  painter.mx = Math.floor(w *. part)
-  painter.my = Math.floor(h *. part)
-  [painter.frozen, painter.tail, painter.moving]->Array.forEach(one => {
-    Canvas.setWidth(one, w->Float.toInt)
-    Canvas.setHeight(one, h->Float.toInt)
-  })
-  let wide = w +. 2. *. painter.mx
-  let high = h +. 2. *. painter.my
-  [painter.finished, painter.scratch]->Array.forEach(one => {
-    Canvas.setWidth(one, wide->Float.toInt)
-    Canvas.setHeight(one, high->Float.toInt)
-  })
-  let css = value => `${number(value /. painter.ratio)}px`
-  Canvas.setStyle(painter.finished, "left", css(-.painter.mx))
-  Canvas.setStyle(painter.finished, "top", css(-.painter.my))
-  Canvas.setStyle(painter.finished, "width", css(wide))
-  Canvas.setStyle(painter.finished, "height", css(high))
-  Canvas.setStyle(painter.finished, "transform-origin", `${css(painter.mx)} ${css(painter.my)}`)
-  redrawsAll(painter)
+  let w = Math.ceil(box.width *. painter.ratio)->Float.toInt
+  let h = Math.ceil(box.height *. painter.ratio)->Float.toInt
+  if w != Canvas.getWidth(painter.canvas) || h != Canvas.getHeight(painter.canvas) {
+    Canvas.setWidth(painter.canvas, w)
+    Canvas.setHeight(painter.canvas, h)
+  }
+  draws(painter)
 }
 
-let make = (pad: Pad.t, ~host, ~finished, ~group, ~frozen, ~tail, ~moving): t => {
-  let painter = {
-    pad,
-    host,
-    lastStrokes: pad.strokes,
-    maxWidth: 1.,
-    finished,
-    group,
-    frozen,
-    tail,
-    moving,
-    scratch: Canvas.createElement("canvas"),
-    entries: Dict.make(),
-    tree: Rtree.make(),
-    rendered: pad.view,
-    ratio: 1.,
-    width: 0.,
-    height: 0.,
-    mx: 0.,
-    my: 0.,
-    carried: [],
-    drawn: 0,
-    liveId: "",
-    text: "#222",
-    looks: "",
-    stops: [],
-  }
-  readsTheme(painter)
-  painter.looks = looksOf(pad)
-  // The strokes the pad already holds.
-  pad.strokes->Array.forEach(stroke => ignore(enters(painter, stroke)))
-  let syncs = () => {
-    let looks = looksOf(pad)
-    if looks != painter.looks {
-      painter.looks = looks
-      readsTheme(painter)
-      syncsStrokes(painter)
-      painter.lastStrokes = pad.strokes
-      redrawsAll(painter)
-    } else {
-      if pad.hand == Moving && painter.carried == [] {
-        startsMove(painter)
-      } else if pad.hand != Moving && painter.carried != [] {
-        endsMove(painter)
-        syncsStrokes(painter)
-        painter.lastStrokes = pad.strokes
-      }
-      if painter.lastStrokes !== pad.strokes {
-        painter.lastStrokes = pad.strokes
-        syncsStrokes(painter)
-      }
+let listens: (Dom.element, string, unit => unit) => (unit => unit) = %raw(`(element, name, callback) => {
+  const heard = event => { event.preventDefault(); callback() }
+  element.addEventListener(name, heard)
+  return () => element.removeEventListener(name, heard)
+}`)
+
+/** The painter, or none where the browser has no WebGL2. */
+let make = (pad: Pad.t, ~host, ~canvas): option<t> =>
+  Gl.context(
+    canvas,
+    {"antialias": true, "alpha": true, "premultipliedAlpha": true, "depth": true, "stencil": true},
+  )->Option.map(gl => {
+    let painter = {
+      pad,
+      host,
+      canvas,
+      gl,
+      context: None,
+      ribbons: Ribbons.make(),
+      live: Ribbons.live(),
+      sent: (0, 0),
+      areasChanged: true,
+      ratio: 1.,
+      asked: false,
+      stops: [],
     }
-    Canvas.setStyle(
-      painter.moving,
-      "transform",
-      cssTransform(pad.moved.x *. pad.view.zoom, pad.moved.y *. pad.view.zoom, 1.),
-    )
-    syncsView(painter)
-    syncsGestureEnd(painter)
-  }
-  painter.stops = [
-    Tilia.watch(
-      () => (pad.strokes, pad.view, pad.theme, pad.settings, pad.hand, pad.moved, pad.gesture),
-      _ => syncs(),
-    ),
-    Tilia.watch(
-      () => (pad.live, pad.points, pad.tail, pad.view, pad.settings, pad.theme, pad.tokens),
-      _ => syncsLive(painter),
-    ),
-    Canvas.resizes(host, () => resizes(painter)),
-    // The app may set the page's theme after the pad heard of it.
-    Canvas.themeChanges(() => {
-      let tokens = pad.tokens
-      readsTheme(painter)
-      if tokens != pad.tokens {
-        redrawsAll(painter)
-      }
-    }),
-  ]
-  resizes(painter)
-  painter
-}
+    readsTheme(painter)
+    setsUp(painter)
+    syncsStrokes(painter, ~again=true)
+    let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")
+    dark()
+    painter.stops = [
+      Tilia.watch(() => pad.strokes, _ => syncsStrokes(painter, ~again=false)),
+      Tilia.watch(() => (pad.theme, pad.tokens, pad.settings), _ => {
+        dark()
+        syncsStrokes(painter, ~again=true)
+      }),
+      Tilia.watch(() => (pad.live, pad.points, pad.tail, pad.theme, pad.tokens, pad.settings), _ => {
+        Ribbons.lives(painter.live, pad.live, ~tail=pad.tail, ~looks=looks(pad))
+        asks(painter)
+      }),
+      Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection), _ => asks(painter)),
+      Canvas.resizes(host, () => resizes(painter)),
+      // The app may set the page's theme after the pad heard of it.
+      Canvas.themeChanges(() => readsTheme(painter)),
+      listens(canvas, "webglcontextlost", () => ()),
+      listens(canvas, "webglcontextrestored", () => {
+        setsUp(painter)
+        draws(painter)
+      }),
+    ]
+    painter
+  })
 
-let dispose = (painter: t) => painter.stops->Array.forEach(stop => stop())
+let dispose = (painter: t) => {
+  painter.stops->Array.forEach(stop => stop())
+  Gl.releases(painter.gl)
+  Canvas.setWidth(painter.canvas, 1)
+  Canvas.setHeight(painter.canvas, 1)
+}

@@ -353,8 +353,7 @@ format. lea does not save it yet.
 | Altitude and azimuth | The tilt of the pen: its angle from the page, and its direction around the point |
 | Band | A horizontal slice of the drawing, 2,000 pad units high |
 | Box | The smallest rectangle around a stroke |
-| Zone | A rectangle of the drawing that the app must draw again |
-| R-tree | An index of boxes. For a zone, it finds the boxes that touch it, and it does not look at every stroke. |
+| Ribbon | The triangles that the GPU draws for one stroke |
 | Deflate | A standard method of compression, which browsers can read |
 
 ### What is kept
@@ -520,55 +519,44 @@ a difference.
 
 ### Painting
 
-The cost of a pen move must not grow with the number of strokes. So the app paints in
-layers, from bottom to top:
+The cost of a pen move must not grow with the number of strokes, and a pan, a zoom or a
+resize must not paint pixels again. So the GPU draws the ink. Each frame draws every stroke
+again into one canvas the size of the view, over the page the app gives.
 
-| Layer | Content | When it changes |
-|---|---|---|
-| Page | The paper, a PDF or a score. The app gives it. | Never, for the pen |
-| Finished canvas | Every finished stroke in the view and in a margin around it | Only in a zone, when strokes change |
-| Live group | The stroke under the pen, on two canvases | At each pen move |
-| Moving layer | The strokes of a selection that moves | Once, when the move starts |
-| SVG | The selection box and the rings | With the gesture |
+**Each finished stroke is a ribbon of triangles,** built once. The ribbon follows the
+fitted line at half the width on each side. Each end has a round cap, and each sharp turn
+is round on its outer side. A curve is cut into straight pieces until each piece is within
+0.02 pad units of it, so the line stays smooth at the largest zoom. A vertex keeps its point
+on the line and a direction, and the GPU puts it at half the width along that direction.
 
-**The layers of ink are transparent,** so the page shows under them. The finished canvas,
-the live group and the moving layer are inside one wrapper. Only the wrapper uses
-`mix-blend-mode`: `multiply` on a light page and `screen` on a dark one. So black notes stay
-black under watercolor. The browser does one blend for all the ink, and a new line stays
-opaque and on top of the older ink.
+**All the finished lines lie in one buffer** and draw in one call. A new stroke is always on
+top, so its triangles are added at the end of the buffer. A delete, an undo, the end of a
+move or a new theme builds the buffer again: for 2,000 strokes, this takes about 20 ms.
 
-**While the pen writes,** the live group holds two canvases. One receives each finished
-curve once. The other holds the tail, at most 15 points, and it is cleared at each move.
-So a move draws only the tail. The group element carries the opacity of the brush, so a
-watercolor stroke stays even where it crosses itself. While a watercolor stroke is written,
-the group also blends with the ink under it, so it looks the same before and after the lift.
+**A pan or a zoom changes one matrix,** and a resize changes the size of the one canvas. No
+pixels are kept outside the view, and no part of the drawing is painted again.
 
-**When the pen lifts,** the app draws the stroke once on the finished canvas and clears the
-live group. A new stroke is always on top of the others, so nothing below it redraws.
+**The ink is transparent and stays apart from the page.** Its layer takes
+`isolation: isolate`, so a PDF or a score under it keeps its own colors. Each stroke is
+laid at its opacity. Watercolor is 45% opaque, so two strokes that cross get deeper.
 
-**When strokes change,** by a delete, an undo or the end of a move, the app redraws a zone:
+**Each pixel of a stroke is drawn once,** so watercolor stays even where a stroke crosses
+itself. Each stroke has a depth, the newest nearest, and the depth test lets one stroke
+write a pixel only once. The canvas has 4 samples to a pixel, and each sample is fully in
+or fully out, so the edges are smooth and the test stays exact.
 
-1. An R-tree holds the box of each stroke, and finds the strokes that touch the zone.
-2. The app sorts them by order number.
-3. The app clips to the zone, clears it, and draws those strokes again.
+**A paint area** is drawn behind every line, through the stencil. A fan of triangles from
+the first point of its outline inverts the stencil: the pixels that an odd number of
+triangles cover are inside, even where the outline crosses itself. The eraser's cuts clear
+the stencil, and one rectangle lays the area's color where the stencil is set.
 
-**A watercolor stroke** is drawn on a temporary layer the size of its own box inside the
-zone. The layer is then laid on the finished canvas at the opacity of the brush, with
-`multiply` on a light page and `screen` on a dark one. So two strokes that overlap get
-deeper.
+**While the pen writes,** the live stroke has a small buffer of its own, drawn last. Each
+curve the pen freezes is added once. The tail of points behind the pen is built again at
+each move, so a move costs only the tail.
 
-**A selection that moves** goes on its own transparent layer, and only that layer moves.
-The strokes leave the finished canvas when the move starts, and the app redraws their zone.
-When the finger lifts, the strokes return and the app redraws the zone they land on.
-
-**A pan** moves the finished canvas with a CSS transform and paints nothing, so it shows no
-blank area. The canvas is 2 times the view on each axis: half of the view is ready on
-each side. When the view passes 75% of that margin, the app shifts the pixels back and paints
-the new strips. A guard reduces the margin if the canvas would pass 16.7 million pixels, the
-limit that iOS has had.
-**A zoom** scales the canvas during the gesture, and the app redraws the whole view at the
-end. **A change of theme** also redraws the whole view. Each decoded stroke keeps its
-`Path2D`, so a redraw does not decode it again.
+**A selection that moves** keeps its place in the buffer. The frame draws the other
+strokes, then the moving ones on top, at the finger's offset. When the finger lifts, the
+strokes take their new place, and the buffer is built again.
 
 ### What other products do
 

@@ -1,0 +1,93 @@
+Feature: Painting
+
+  The GPU draws the ink. Each finished stroke is a ribbon of triangles, built
+  once in one buffer, and each frame draws the whole buffer into one canvas
+  the size of the view. The ribbon follows the line at half the width on each
+  side, with a round cap at each end and a round outer side at each sharp
+  turn. A curve is cut into straight pieces until each piece is within 0.02
+  pad units of the curve. A ribbon covers a point when one of its triangles
+  holds it.
+
+  The newest stroke is nearest. A new stroke on top adds its own triangles,
+  and any other change of the strokes builds the buffer again. Strokes that
+  move are drawn after the others, at the finger's offset. A paint area
+  covers its inside, less its cuts.
+
+  The view is at the top left corner with zoom 1, so screen points and pad
+  points are the same.
+
+  Background:
+    Given a blank pad
+    And I set the width to 10
+
+  Scenario: A dot is a disc
+    When the pen taps (100,100)
+    Then the ribbon covers (104,100)
+    And the ribbon does not cover (104,104)
+
+  Scenario: A line keeps its width
+    When the pen draws through "100,100 200,100"
+    Then the ribbon covers (150,104.8)
+    And the ribbon does not cover (150,105.2)
+
+  Scenario: A line has a round cap at each end
+    When the pen draws through "100,100 200,100"
+    Then the ribbon covers (204,100)
+    And the ribbon does not cover (204,104)
+
+  Scenario: A sharp turn is round on its outer side
+    When the pen draws through "100,100 200,100 200,200"
+    Then the ribbon covers (203,97)
+    And the ribbon does not cover (204,96)
+
+  Scenario: A curve's ribbon stays within 0.02 of the curve
+    When the pen draws a circle of radius 100 around (300,300)
+    Then the middle of the ribbon is within 0.02 of the stroke's curves
+
+  Scenario: The newest stroke is nearest
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    When the pen draws a stroke "b" through "150,50 150,150"
+    Then the stroke "b" is nearer than the stroke "a"
+
+  Scenario: A new stroke adds only its own triangles
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    When the pen draws a stroke "b" through "100,200 200,200"
+    Then the buffer was not built again
+
+  Scenario: A delete builds the buffer again
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    And the pen drew a stroke "b" through "100,200 200,200"
+    And one finger circled through "50,150 250,150 250,250 50,250 50,160"
+    When I delete the selection
+    Then the buffer was built again with 1 stroke
+
+  Scenario: Strokes that move are drawn after the others
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    And the pen drew a stroke "b" through "100,300 200,300"
+    And the pen drew a stroke "c" through "100,500 200,500"
+    When one finger drags from (150,300) to (150,350) and stays down
+    Then the frame draws "a c", then "b" moved by (0,50)
+
+  Scenario: A stroke with no ink takes the theme's text color
+    Given the theme is dark
+    When the pen draws through "100,100 200,100"
+    Then the ribbon has the dark theme's text color
+
+  Scenario: A watercolor stroke keeps its brush's opacity
+    Given the brush is watercolor
+    When the pen draws through "100,100 200,100"
+    Then the ribbon's opacity is 0.45
+
+  Scenario: The live stroke has a ribbon before the lift
+    When the pen goes down at (100,100) and moves to (200,100)
+    Then the live ribbon covers (150,100)
+
+  Scenario: A paint area covers its inside
+    When the paint tool draws through "100,100 300,100 300,300 100,300 100,100"
+    Then the ribbon covers (200,200)
+
+  Scenario: A cut removes the ink of a paint area
+    Given the paint tool drew through "100,100 300,100 300,300 100,300 100,100"
+    When the eraser goes from (150,200) to (250,200)
+    Then the ribbon does not cover (200,200)
+    And the ribbon covers (200,250)

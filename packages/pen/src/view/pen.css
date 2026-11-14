@@ -34,14 +34,9 @@
 .scribble .ink { fill: var(--pen-color, var(--pen-text)); stroke: none; }
 .scribble .ink--line { fill: none; stroke: var(--pen-color, var(--pen-text)); stroke-linecap: round; stroke-linejoin: round; }
 
-/* The ink on canvases, blended once with the page as one stack: a light page
- * multiplies it, a dark page screens it. Inside the stack a stroke is opaque
- * and on top, as it is after the lift. */
-.scribble__layers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; }
-.scribble__layers.scribble__ink--dark { mix-blend-mode: screen; }
-.scribble__layers canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
-.scribble__live { position: absolute; inset: 0; }
-.scribble__moving { display: none; }
+/* The ink on one canvas, isolated: it does not blend with the page. */
+.scribble__layers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; isolation: isolate; }
+.scribble__layers canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
 .scribble .selection { fill: none; stroke: var(--pen-contrast); stroke-width: 1; stroke-dasharray: 4 4; }
 .scribble .eraser { fill: none; stroke: var(--pen-text); stroke-width: 1; }
