@@ -23,16 +23,11 @@ type stroke = {
 }
 
 /** What one finger does after the tap zone. */
-type hand = Lifted | Moving | Circling | Scrolling
+type hand = Lifted | Moving | Undecided | Circling | Scrolling
 
 type size = {width: float, height: float}
 
-type picked = {
-  color: Color.t,
-  /** The family, palette and place of a color that follows the theme. */
-  cell: option<(int, int, int)>,
-  wash: bool,
-}
+type picked = Ink.picked
 
 type t = {
   mutable strokes: array<stroke>,
@@ -51,8 +46,7 @@ type t = {
   mutable loopEnd: option<Ink.point>,
   /** The pane's size in CSS pixels, as the view gives it. */
   mutable pane: size,
-  /** The middle of the delete cross on the screen, while a loop's selection
-   * shows. */
+  /** The middle of the delete cross on the screen, while a selection shows. */
   crossAt: option<Gesture.spot>,
   mutable view: Gesture.view,
   /** The rings a held pen opened, or none. */
@@ -60,14 +54,15 @@ type t = {
   mutable settings: Ink.settings,
   /** "light" or "dark", as the host gives it. */
   mutable theme: string,
+  /** The shader effects the host asks for: none draws the ink alone. */
+  mutable effect: array<Effect.pass>,
+  /** What the host lays under the ink, if anything. Set it with `lays`. */
+  mutable backdrop: option<Backdrop.t>,
+  /** The ink glazes the page: it multiplies a light page and screens a dark
+   * one, so a color over black print keeps the print black. */
+  mutable glaze: bool,
   /** The colors the page gives, read by the view. */
   mutable tokens: Ink.tokens,
-  /** The lane a new stroke takes. */
-  mutable lane: int,
-  /** "ink", "paint" or "eraser". */
-  mutable tool: string,
-  /** The color and the brush a Compass choice gave, if any. */
-  mutable picked: option<picked>,
   /** There is something to undo, or to redo. */
   mutable undoable: bool,
   mutable redoable: bool,
@@ -77,9 +72,6 @@ type t = {
   /** A drag moves the selection, by this much so far, in pad units. */
   mutable hand: hand,
   mutable moved: Gesture.spot,
-  /** The selection is only the group a finger took from a stroke, to move
-   * it: the lift clears it, so a finger on a stroke never selects. */
-  mutable grabbed: bool,
   /** A drag from empty paper: the finger's loop, in pad units. The strokes
    * it circles are selected. */
   mutable scrub: array<Ink.point>,
@@ -102,18 +94,18 @@ type t = {
   loads: array<stroke> => unit,
   /** A blank page. */
   clears: unit => unit,
+  /** Lays a backdrop under the ink, or takes it away. */
+  lays: option<Backdrop.t> => unit,
 }
 
-/** The delete cross sits this far beside the loop's end, and its middle
- * stays this far inside the pane, in CSS pixels. */
-let crossGap = 32.
-let crossInset = 24.
-
-/** Strokes this close, in pad units, are one ink group. */
+/** Strokes this close, in pad units, are one ink group. lea reads it to
+ * find the groups. */
 let gap = 12.
 
-/** A finger this close to a stroke, in CSS pixels, grabs it. */
-let touch = 14.
+/** The delete cross sits on a frame this far outside the selection's box,
+ * and its middle stays this far inside the pane, in CSS pixels. */
+let crossGap = 24.
+let crossInset = 24.
 
 /** Pen points along a cut of the eraser, and the piece it leaves that goes
  * away. */
@@ -137,6 +129,32 @@ let merged: (Ink.settings, Ink.settings) => Ink.settings = %raw(`(defaults, save
 external json: 'a => JSON.t = "%identity"
 external cast: JSON.t => 'a = "%identity"
 
+/** A saved Compass choice, of any shape: a wrong color reads as none, and
+ * so does a cell outside the palettes. */
+let readPicked = (value: JSON.t): option<picked> =>
+  switch value {
+  | Object(fields) =>
+    let cell = switch fields->Dict.get("cell") {
+    | Some(Array([Number(f), Number(p), Number(place)])) =>
+      let (f, p, place) = (f->Float.toInt, p->Float.toInt, place->Float.toInt)
+      Palette.families[f]
+      ->Option.flatMap(family => family.palettes[p])
+      ->Option.flatMap(palette => palette.colors[place])
+      ->Option.map(_ => (f, p, place))
+    | _ => None
+    }
+    switch (fields->Dict.get("color"), fields->Dict.get("wash")) {
+    | (Some(Object(color)), wash) =>
+      switch (color->Dict.get("l"), color->Dict.get("c"), color->Dict.get("h")) {
+      | (Some(Number(l)), Some(Number(c)), Some(Number(h))) =>
+        Some({color: {l, c, h}, cell, wash: wash == Some(Boolean(true))})
+      | _ => None
+      }
+    | _ => None
+    }
+  | _ => None
+  }
+
 /** The settings a host saved, as JSON: a missing or wrong setting reads as
  * its default, and so does a wrong free color. */
 let read = (saved: JSON.t): Ink.settings =>
@@ -148,6 +166,9 @@ let read = (saved: JSON.t): Ink.settings =>
       colors: Ink.readColors(json(settings.colors)),
       tips: Ink.readTips(json(settings.tips)),
       eraser: Ink.readEraser(json(settings.eraser)),
+      lane: Ink.readLane(json(settings.lane)),
+      tool: Ink.readTool(json(settings.tool)),
+      picked: readPicked(json(settings.picked)),
     }
   | _ => Ink.defaults
   }
@@ -179,27 +200,6 @@ let stores = (pad: t, strokes: array<stroke>) => pad.strokes = freeze(strokes->A
  * and its curves grow, and `points` tells of each new point. */
 let living = (stroke: stroke) => freeze(stroke)
 
-/** The strokes near `first`, and near those, and so on: one ink group. Each
- * stroke of the group looks once at the other strokes, so the cost is the
- * group's size times the number of strokes. */
-let group = (strokes: array<stroke>, first: stroke) => {
-  let boxes = strokes->Array.map(stroke => (stroke.id, Ink.bounds(stroke.raw)))
-  let inside = Set.make()
-  inside->Set.add(first.id)
-  let waiting = [Ink.bounds(first.raw)]
-  while waiting->Array.length > 0 {
-    let near = waiting->Array.pop->Option.getOrThrow
-    boxes->Array.forEach(((id, box)) =>
-      if !(inside->Set.has(id)) && Ink.near(box, near, gap) {
-        inside->Set.add(id)
-        waiting->Array.push(box)
-      }
-    )
-  }
-  // In the order of the strokes, so a selection reads the same each time.
-  strokes->Array.filter(stroke => inside->Set.has(stroke.id))->Array.map(stroke => stroke.id)
-}
-
 /** The point is inside the loop (ray casting): the loop closes from its
  * last point back to its first. */
 let inside = (loop: array<Ink.point>, point: Ink.point) => {
@@ -208,7 +208,10 @@ let inside = (loop: array<Ink.point>, point: Ink.point) => {
   for index in 0 to count - 1 {
     let a = loop->Array.getUnsafe(index)
     let b = loop->Array.getUnsafe(index == 0 ? count - 1 : index - 1)
-    if a.y > point.y != (b.y > point.y) && point.x < (b.x -. a.x) *. (point.y -. a.y) /. (b.y -. a.y) +. a.x {
+    if (
+      a.y > point.y != (b.y > point.y) &&
+        point.x < (b.x -. a.x) *. (point.y -. a.y) /. (b.y -. a.y) +. a.x
+    ) {
       within := !within.contents
     }
   }
@@ -234,6 +237,7 @@ let circled = (loop: array<Ink.point>, raw: array<Ink.point>, ~box=Ink.bounds(lo
         Int.toFloat(sample->Array.length) /. 2.
     }
 
+/** The box around the selected strokes, before a move. */
 let selectionBoxOf = (pad: t) => {
   let selected = Set.fromArray(pad.selection)
   switch pad.strokes->Array.filter(stroke => selected->Set.has(stroke.id)) {
@@ -242,52 +246,59 @@ let selectionBoxOf = (pad: t) => {
   }
 }
 
-/** Beside the loop's end, on the side away from the middle of the
- * selection's box, and inside the pane. A selection with no loop end takes
- * its box's top right corner. */
+/** On a frame around the selection's box, at its point nearest to the
+ * loop's end, and inside the pane. A loop's end inside the frame goes out by
+ * the nearest side. A selection with no loop end takes the top right corner. */
 let crossOf = (pad: t) =>
   switch pad.selectionBox {
-  | Some(box) if !pad.grabbed => {
+  | Some(box) => {
       let {view, moved, pane} = pad
+      let screenX = x => (x +. moved.x -. view.x) *. view.zoom
+      let screenY = y => (y +. moved.y -. view.y) *. view.zoom
+      let left = screenX(box.left) -. crossGap
+      let right = screenX(box.right) +. crossGap
+      let top = screenY(box.top) -. crossGap
+      let bottom = screenY(box.bottom) +. crossGap
       let end = pad.loopEnd->Option.getOr({x: box.right, y: box.top, p: 1.})
-      let x = (end.x +. moved.x -. view.x) *. view.zoom
-      let y = (end.y +. moved.y -. view.y) *. view.zoom
-      let middle = ((box.left +. box.right) /. 2. +. moved.x -. view.x) *. view.zoom
-      let x = x >= middle ? x +. crossGap : x -. crossGap
-      let inside = (value, size) => Math.max(crossInset, Math.min(value, size -. crossInset))
-      Some({Gesture.x: inside(x, pane.width), y: inside(y, pane.height)})
+      let (ex, ey) = (screenX(end.x), screenY(end.y))
+      let within = (value, low, high) => Math.max(low, Math.min(value, high))
+      let (x, y) = if ex > left && ex < right && ey > top && ey < bottom {
+        let sides = [
+          (ex -. left, (left, ey)),
+          (right -. ex, (right, ey)),
+          (ey -. top, (ex, top)),
+          (bottom -. ey, (ex, bottom)),
+        ]
+        let (_, point) = sides->Array.reduce(sides->Array.getUnsafe(0), (best, side) => {
+          let (distance, _) = side
+          let (nearest, _) = best
+          distance < nearest ? side : best
+        })
+        point
+      } else {
+        (within(ex, left, right), within(ey, top, bottom))
+      }
+      Some({
+        Gesture.x: within(x, crossInset, pane.width -. crossInset),
+        y: within(y, crossInset, pane.height -. crossInset),
+      })
     }
   | _ => None
   }
 
 /** The strokes the loop circles, in their order. */
 let circles = (pad: t) => {
-  let box = Ink.bounds(pad.scrub)
-  pad.strokes->Array.filter(stroke => circled(pad.scrub, stroke.raw, ~box))->Array.map(stroke => stroke.id)
+  // A plain copy: through tilia's proxy, each read of a point is slow, and
+  // the test reads the loop once for each sampled point of each stroke.
+  let loop = pad.scrub->Array.map((point): Ink.point => {x: point.x, y: point.y, p: point.p})
+  let box = Ink.bounds(loop)
+  pad.strokes
+  ->Array.filter(stroke => circled(loop, stroke.raw, ~box))
+  ->Array.map(stroke => stroke.id)
 }
 
 /** The loop keeps a point only this far from the last one, in CSS pixels. */
 let step = 4.
-
-/** The stroke under a point of the pad, if any: the nearest line, or the
- * paint area the point is in. */
-let strokeAt = (pad: t, at: Gesture.spot) => {
-  let point: Ink.point = {x: at.x, y: at.y, p: 1.}
-  let reach = touch /. pad.view.zoom
-  pad.strokes
-  ->Array.map(stroke => {
-    let distance = Ink.reach(stroke.raw, point)
-    (stroke, isArea(stroke) && inside(stroke.raw, point) ? Math.min(distance, reach) : distance)
-  })
-  ->Array.filter(((_, distance)) => distance <= reach)
-  ->Array.reduce(None, (best, (stroke, distance)) =>
-    switch best {
-    | Some((_, nearest)) if nearest <= distance => best
-    | _ => Some((stroke, distance))
-    }
-  )
-  ->Option.map(((stroke, _)) => stroke)
-}
 
 // The eraser.
 
@@ -417,8 +428,8 @@ let context = (pad: t): Rings.context => {
     design: settings.design,
     form: settings.form,
     gaps: settings.gaps,
-    width: pad.tool == "eraser" ? settings.eraser : settings.width,
-    opacity: pad.tool == "eraser" ? 1. : settings.opacity,
+    width: pad.settings.tool == "eraser" ? settings.eraser : settings.width,
+    opacity: pad.settings.tool == "eraser" ? 1. : settings.opacity,
     slots: slots(settings, pad.theme),
     alphas: alphas(settings, pad.theme),
     colors: colorsOf(palette, pad),
@@ -429,14 +440,14 @@ let context = (pad: t): Rings.context => {
 /** The key of the tip that the current choice keeps: its lane, or its
  * Teacher place. A Compass color has none. */
 let tipKey = (pad: t) =>
-  switch (pad.settings.design, pad.picked) {
+  switch (pad.settings.design, pad.settings.picked) {
   | ("compass", Some({cell: Some((f, p, place))})) => {
       let family = Palette.families->Array.getUnsafe(f)
       let palette = family.palettes->Array.getUnsafe(p)
       Some(`${palette.name}:${Int.toString(place)}`)
     }
   | ("compass", Some(_)) => None
-  | _ => Some(`lane:${Int.toString(pad.lane)}`)
+  | _ => Some(`lane:${Int.toString(pad.settings.lane)}`)
   }
 
 /** The tip a lane keeps, if it has one. */
@@ -444,7 +455,7 @@ let tipOf = (settings: Ink.settings, slot: int) => settings.tips->Dict.get(`lane
 
 /** What a new stroke is drawn with: a Compass choice, or the current lane. */
 let inkNow = (pad: t): Ink.ink => {
-  let ink: Ink.ink = switch (pad.settings.design, pad.picked) {
+  let ink: Ink.ink = switch (pad.settings.design, pad.settings.picked) {
   | ("compass", Some({cell: Some((f, p, place))})) => {
       let family = Palette.families->Array.getUnsafe(f)
       let palette = family.palettes->Array.getUnsafe(p)
@@ -457,13 +468,13 @@ let inkNow = (pad: t): Ink.ink => {
       })
     }
   | ("compass", Some({color})) => Plain(Color.hex(color))
-  | _ => Ink.laneInk(pad.lane, ~settings=pad.settings)
+  | _ => Ink.laneInk(pad.settings.lane, ~settings=pad.settings)
   }
   ink->Ink.faded(pad.settings.opacity)
 }
 
 let brushNow = (pad: t) =>
-  switch (pad.settings.design, pad.picked) {
+  switch (pad.settings.design, pad.settings.picked) {
   | ("compass", Some({wash: true})) => Brush.watercolor
   | _ => Brush.pen
   }
@@ -548,8 +559,8 @@ let make = (
     }
   }
   let eraseIsOver = (pad: t) =>
-    if pad.tool == "eraser" {
-      pad.tool = "ink"
+    if pad.settings.tool == "eraser" {
+      setting(pad, {...pad.settings, tool: "ink"})
     }
   let setsLaneColor = (pad: t, slot: int, color: Color.t) => {
     let settings = pad.settings
@@ -578,7 +589,7 @@ let make = (
       }
     }
   let choosesWidth = (pad: t, width, opacity) =>
-    if pad.tool == "eraser" {
+    if pad.settings.tool == "eraser" {
       setting(pad, {...pad.settings, eraser: width})
     } else {
       let tips = pad.settings.tips->Dict.copy
@@ -589,11 +600,12 @@ let make = (
     let family = Palette.families->Array.getUnsafe(f)
     let palette = family.palettes->Array.getUnsafe(p)
     let color = colorsOf(palette, pad)->Array.getUnsafe(place)
-    pad.picked = Some({
-      color,
+    let picked = Some({
+      Ink.color,
       cell: palette.dark == None ? None : Some((f, p, place)),
       wash: family.transparent,
     })
+    setting(pad, {...pad.settings, picked})
     eraseIsOver(pad)
     takesTip(pad)
   }
@@ -603,14 +615,14 @@ let make = (
     | Nothing => ()
     | ChoosesWidth(width, opacity) => choosesWidth(pad, width, opacity)
     | ChoosesSlot(slot, value) => {
-        pad.lane = slot
+        setting(pad, {...pad.settings, lane: slot})
         eraseIsOver(pad)
         value->Option.forEach(color => setsLaneColor(pad, slot, color))
         takesTip(pad)
       }
     | ChoosesCompass(color) => {
         let (family, _) = paletteOf(pad.settings)
-        pad.picked = Some({color, cell: None, wash: family.transparent})
+        setting(pad, {...pad.settings, picked: Some({color, cell: None, wash: family.transparent})})
         eraseIsOver(pad)
       }
     | ChoosesPalette(f, p) => choosesPalette(pad, f, p)
@@ -628,9 +640,9 @@ let make = (
       switch tool {
       | Undo => undo(pad)
       | Redo => redo(pad)
-      | Pen => pad.tool = "ink"
-      | Paint => pad.tool = "paint"
-      | Eraser => pad.tool = "eraser"
+      | Pen => setting(pad, {...pad.settings, tool: "ink"})
+      | Paint => setting(pad, {...pad.settings, tool: "paint"})
+      | Eraser => setting(pad, {...pad.settings, tool: "eraser"})
       }
     }
     pad.menu = None
@@ -649,7 +661,7 @@ let make = (
   }
   let applies = (pad: t, action: Gesture.action) =>
     switch action {
-    | Starts(point) if pad.tool == "eraser" => {
+    | Starts(point) if pad.settings.tool == "eraser" => {
         pad.menu = None
         pad.erasing = Some(point)
         erased := Some(pad.strokes)
@@ -660,16 +672,18 @@ let make = (
         freezer := Ink.freezer()
         pad.tail = 0
         pad.points = 1
-        pad.live = Some(living({
-          id: fresh(),
-          order: nextOrder(),
-          raw: [point],
-          ink: inkNow(pad),
-          brush: brushNow(pad),
-          width: pad.settings.width,
-          line: Bezier(freezer.contents.curves),
-          area: ?(pad.tool == "paint" ? Some([]) : None),
-        }))
+        pad.live = Some(
+          living({
+            id: fresh(),
+            order: nextOrder(),
+            raw: [point],
+            ink: inkNow(pad),
+            brush: brushNow(pad),
+            width: pad.settings.width,
+            line: Bezier(freezer.contents.curves),
+            area: ?(pad.settings.tool == "paint" ? Some([]) : None),
+          }),
+        )
       }
     | Extends(point) =>
       switch pad.erasing {
@@ -742,46 +756,28 @@ let make = (
     // A tap clears a selection, wherever it lands, and selects nothing: a
     // loop selects.
     | Taps(_) => pad.selection = []
-    // While something is selected, any drag moves the selection. A drag
-    // from a stroke moves that stroke's group and selects nothing. From
-    // empty paper, a drag
-    // mostly up or down scrolls, and any other circles what it selects. A
-    // scroll keeps the point it started from, in case it turns into a loop.
-    | Grabs(at, upright) =>
+    // While something is selected, any drag moves the selection. Any other
+    // drag, on ink or not, records its path until it chooses: a scroll
+    // starts from there, and a loop keeps the path from where the finger
+    // touched. A touch never selects a stroke.
+    | Grabs(at) =>
       pad.menu = None
       pad.hand = if pad.selection->Array.length > 0 {
         Moving
       } else {
-        switch strokeAt(pad, at) {
-        | Some(stroke) => {
-            pad.selection = group(pad.strokes, stroke)
-            pad.grabbed = true
-            Moving
-          }
-        | None if upright => {
-            pad.scrub = [{x: at.x, y: at.y, p: 1.}]
-            Scrolling
-          }
-        | None => {
-            pad.scrub = [{x: at.x, y: at.y, p: 1.}]
-            pad.scrubTip = None
-            Circling
-          }
-        }
+        pad.scrub = [{x: at.x, y: at.y, p: 1.}]
+        pad.scrubTip = None
+        Undecided
       }
-    // The view goes back to where the scroll started, and the loop takes
-    // the path the finger made.
-    | Loops(went) if pad.hand == Scrolling =>
-      pad.view = {...pad.view, y: pad.view.y +. went.y}
-      pad.scrub = switch pad.scrub {
-      | [start] => [start, {x: start.x +. went.x, y: start.y +. went.y, p: 1.}]
-      | scrub => scrub
+    | Decides(Scroll) if pad.hand == Undecided => {
+        pad.hand = Scrolling
+        pad.scrub = []
+        pad.scrubTip = None
       }
-      pad.scrubTip = None
-      pad.hand = Circling
-    | Loops(_) => ()
+    | Decides(Loop) if pad.hand == Undecided => pad.hand = Circling
+    | Decides(_) => ()
     | Drags(delta) if pad.hand == Scrolling => pad.view = {...pad.view, y: pad.view.y -. delta.y}
-    | Drags(delta) if pad.hand == Circling =>
+    | Drags(delta) if pad.hand == Circling || pad.hand == Undecided =>
       switch pad.scrub->Array.at(-1) {
       | Some(last) => {
           // The finger draws a loop: what it circles is selected when it lifts.
@@ -804,8 +800,9 @@ let make = (
         }
       }
     | Drops(_) if pad.hand != Moving => {
+        let circled = pad.hand == Circling
         pad.hand = Lifted
-        if pad.scrub->Array.length > 0 {
+        if circled && pad.scrub->Array.length > 0 {
           pad.scrubTip->Option.forEach(tip => pad.scrub = [...pad.scrub, tip])
           pad.selection = circles(pad)
           pad.loopEnd = pad.scrub->Array.at(-1)
@@ -820,28 +817,31 @@ let make = (
         if dx != 0. || dy != 0. {
           let before = pad.strokes
           let selected = Set.fromArray(pad.selection)
-          stores(pad, pad.strokes->Array.map(stroke =>
-            selected->Set.has(stroke.id)
-              ? {
-                  ...stroke,
-                  raw: stroke.raw->Array.map(point => Ink.translate(point, dx, dy)),
-                  line: Ink.moved(lineOf(stroke, pad.settings), dx, dy),
-                  area: ?stroke.area->Option.map(area =>
-                    area->Array.map(cut => {
-                      ...cut,
-                      a: Ink.translate(cut.a, dx, dy),
-                      b: Ink.translate(cut.b, dx, dy),
-                    })
-                  ),
-                }
-              : stroke
-          ))
+          stores(
+            pad,
+            pad.strokes->Array.map(stroke =>
+              selected->Set.has(stroke.id)
+                ? {
+                    ...stroke,
+                    raw: stroke.raw->Array.map(point => Ink.translate(point, dx, dy)),
+                    line: Ink.moved(lineOf(stroke, pad.settings), dx, dy),
+                    area: ?(
+                      stroke.area->Option.map(area =>
+                        area->Array.map(
+                          cut => {
+                            ...cut,
+                            a: Ink.translate(cut.a, dx, dy),
+                            b: Ink.translate(cut.b, dx, dy),
+                          },
+                        )
+                      )
+                    ),
+                  }
+                : stroke
+            ),
+          )
           remembers(pad, before)
           pad.loopEnd = pad.loopEnd->Option.map(end => Ink.translate(end, dx, dy))
-        }
-        if pad.grabbed {
-          pad.selection = []
-          pad.grabbed = false
         }
       }
     | Views(view) => pad.view = view
@@ -876,10 +876,10 @@ let make = (
     menu: None,
     settings: settings->Option.mapOr(Ink.defaults, read),
     theme: "light",
+    effect: [],
+    backdrop: None,
+    glaze: false,
     tokens: Ink.noTokens,
-    lane: 0,
-    tool: "ink",
-    picked: None,
     undoable: false,
     redoable: false,
     erasing: None,
@@ -888,7 +888,6 @@ let make = (
     hand: Lifted,
     glide: None,
     moved: {x: 0., y: 0.},
-    grabbed: false,
     scrub: [],
     scrubTip: None,
     themeSwitch: onTheme != None,
@@ -906,13 +905,16 @@ let make = (
     ),
     glides: derived(pad =>
       ms =>
-        batch(() =>
-          pad.glide->Option.forEach(speed => {
-            let view = {...pad.view, y: pad.view.y +. speed *. ms}
-            let slower = speed *. Math.exp(-.ms /. friction)
-            pad.glide = Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
-            pad.view = view
-          })
+        batch(
+          () =>
+            pad.glide->Option.forEach(
+              speed => {
+                let view = {...pad.view, y: pad.view.y +. speed *. ms}
+                let slower = speed *. Math.exp(-.ms /. friction)
+                pad.glide = Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
+                pad.view = view
+              },
+            ),
         )
     ),
     deletes: derived(pad =>
@@ -944,6 +946,9 @@ let make = (
           stores(pad, strokes)
         })
     ),
+    // A frozen backdrop keeps its images as they are, with no proxy: the GPU
+    // reads no proxy.
+    lays: derived(pad => backdrop => pad.backdrop = backdrop->Option.map(freeze)),
     clears: derived(pad =>
       () =>
         batch(() => {

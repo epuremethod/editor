@@ -4,10 +4,31 @@
   "description": "The rendering of @epure/editor: React over contentEditable, input events into acts, block views keyed by id through tilia.",
   "files": [
     "src",
-    "!src/**/*.res.mjs",
+    "dist",
     "rescript.json"
   ],
   "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/epuremethod/editor.git",
+    "directory": "packages/tilia"
+  },
+  "keywords": [
+    "editor",
+    "markdown",
+    "block editor",
+    "react",
+    "tilia",
+    "rescript"
+  ],
+  "author": "Gaspard Anna Bucher",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -16,12 +37,17 @@
     "res:build": "rescript",
     "res:dev": "rescript watch",
     "format": "rescript format",
-    "build": "rescript && vite build",
+    "build:app": "rescript && vite build",
     "build:demo": "rescript && vite build --config vite.demo.config.mjs",
     "preview": "vite preview",
     "pretest": "rescript",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "clean": "rm -rf dist && rm -rf lib && rm -f *.tgz",
+    "prebuild": "pnpm clean && rescript",
+    "build": "node esbuild.js",
+    "prepack": "pnpm build && clean-package",
+    "postpack": "clean-package restore"
   },
   "dependencies": {
     "@epure/editor": "workspace:^",
@@ -33,12 +59,14 @@
     "@playwright/test": "^1.63.0",
     "@rescript/react": "^0.15.0",
     "@rescript/runtime": "^12.3.0",
-    "@tilia/react": "6.0.1",
+    "@tilia/react": "6.0.2",
+    "clean-package": "2.2.0",
+    "esbuild": "0.25.12",
     "jsdom": "^30.1.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "rescript": "^12.3.0",
-    "tilia": "6.0.1",
+    "tilia": "6.0.2",
     "vite": "^7.1.0",
     "vitest": "^3.2.7",
     "yaml": "2.9.0"
@@ -50,5 +78,12 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tilia": "^6.0.0"
+  },
+  "clean-package": {
+    "remove": [
+      "scripts",
+      "devDependencies",
+      "clean-package"
+    ]
   }
 }

@@ -74,12 +74,185 @@ empty place: the finger paints an area over the ink, and the lift selects what
 it circled and shows the box and the red cross. Start the circle sideways. A
 tap selects nothing, and clears the selection. While something is selected,
 any drag moves the selection, wherever it starts; tap first to select again.
-With nothing selected, drag a line to move its group: the group moves, and
-nothing stays selected. Tap the red cross with a
+A touch never selects a line: only a loop selects. Tap the red cross with a
 finger or the pen to delete the selection. With nothing selected, a finger that
 starts mostly up or down from an empty place scrolls the page, and a quick lift lets it glide on.
 A touch stops the glide. The prototype below scrolls this page the same way,
 with no glide. The mouse works as the pen.
+
+## Scroll or loop
+
+With nothing selected, one finger either scrolls or circles, on ink or
+not. It waits before it chooses, because a finger wobbles where it touches.
+
+1. The finger touches. A lift before 6 px is a tap.
+2. Past 6 px, the drag is undecided. It records its path, and the page does
+   not move.
+3. At 20 px from where it touched, the finger chooses, and keeps the choice
+   until it lifts. A move mostly up or down scrolls: the scroll starts from
+   that point. Any other move circles: the loop takes the recorded path,
+   from where the finger touched.
+
+A lift before the choice does nothing. While something is selected, a drag
+moves the selection at 6 px and does not wait.
+
+```states One finger
+touch undecided scroll
+tap move loop
+
+touch -> tap  lift
+touch -> undecided  {6 px}
+touch -> move  {6 px with a selection}
+undecided -> scroll  {20 px up or down}
+undecided -> loop  {20 px sideways}
+```
+
+## Shader effects
+
+The pen animates its ink with shaders. An effect is a list of passes, drawn
+in order over the pad. A pass acts on each stroke, on the particles, or on
+the whole pad. The host writes the passes in GLSL, and the pen puts them into
+its shaders. Nothing runs on the CPU: the shaders read the time and the
+strokes, and compute the rest.
+
+There are two kinds of use. A live effect plays while the pen writes, such as
+sparks at the pen's tip. Another plays for a moment, such as the field around
+the strokes while the teacher checks an exercise in lea. lea defines both,
+and its preferences turn each one on.
+
+### Try the effects
+
+Each card paints the same line with one effect. Its shaders are under it.
+Write on a card with a finger, the pen or the mouse: the effect takes your
+strokes too. **Start again** sets `u_start` to now.
+
+<div class="shaders"></div>
+
+### The passes
+
+- **`Ink`** is the pen's own drawing, as without an effect.
+- **`Ribbon`** draws the lines again. `grow` widens the ribbon on each side,
+  in CSS pixels, for room around the ink. Its vertex hook moves the ribbon,
+  and its fragment hook paints it.
+- **`Particles`** draws `count` small quads. Its vertex hook gives each
+  particle its place, size, color and life, as a function of its number and
+  the time. The physics lives in the hook: a speed, a gravity, a bounce.
+- **`Screen`** reads all that the passes before it drew, as a texture, and
+  draws the whole pad again: a warp, a blur, a glow.
+
+A pass has its own `start` and its own `blend`: over, add, multiply or
+screen. `ScribbleView` takes the passes as `effect`.
+
+```rescript
+// While the teacher checks: the field under the ink, then the ink, then a
+// light over it. `start` is the time the check began.
+let check = (~start): array<Pen.Effect.pass> => [
+  Ribbon({grow: 34., start, fragment: field}),
+  Ink,
+  Ribbon({start, fragment: reading}),
+]
+
+<Pen.ScribbleView pad effect={check(~start)} />
+```
+
+### The hooks
+
+```glsl
+// A ribbon pass: either hook, or both.
+void vertex(inout Ink k);
+vec4 fragment(Ink k);
+
+// A particles pass: the vertex hook is needed.
+Spark spark(int id);
+vec4 fragment(Spark s, vec2 uv);
+
+// A screen pass: `below(at)` reads what is drawn, premultiplied.
+vec4 fragment(vec2 at);
+```
+
+`Ink` tells a fragment, or a vertex, where it lies on its stroke:
+
+| Field | What it holds |
+| --- | --- |
+| `center` | the point of the stroke's line, in pad units |
+| `normal` | the stroke's normal there |
+| `at` | the point of the fragment, in pad units |
+| `along` | the distance from the stroke's start, in pad units |
+| `total` | the stroke's length, in pad units |
+| `across` | -1 to 1, from one side of the ribbon to the other |
+| `dist` | the distance out of the ink, in CSS pixels: 0 inside it |
+| `width` | the ink's half width, in CSS pixels |
+| `seed` | the stroke's number |
+| `born` | the time the pen wrote this point, in seconds |
+| `color` | the stroke's color |
+
+Every hook reads these uniforms and helpers:
+
+| Name | What it gives |
+| --- | --- |
+| `u_time` | the time now, in seconds, on the clock of the pen's events |
+| `u_start` | the time the pass started |
+| `u_grow` | the pass's room around the ink, in CSS pixels |
+| `u_origin`, `u_zoom` | the view |
+| `u_pointer` | the pen's tip while it writes: x, y, and 1 |
+| `u_dark` | 1 on a dark page |
+| `point(i)`, `u_pointCount` | the points the pen wrote on this page, in order: x, y, time, stroke |
+| `pointAt(t)` | the last point written at or before the time `t` |
+| `stroke(seed)` | a stroke's length, and the times of its first and last points |
+| `screenOf(at)` | a point of the pad on the screen, in CSS pixels |
+| `hash`, `noise`, `fbm` | noise |
+
+### How the pen draws them
+
+Each vertex keeps how far along its stroke it lies, the stroke's number, the
+time the pen wrote it and the stroke's normal: 52 bytes instead of 32. Only a
+stroke the pen writes on this page keeps its times. A stroke from before has
+none, so a live effect does not play on it. Two float textures hold the
+strokes and the points written on this page. A particle finds its point by a
+binary search on the time.
+
+While an effect has a pass other than `Ink`, the painter draws on each
+animation frame. Without one, it draws on change, as before. A screen pass
+first copies the canvas to a texture. A pass that does not compile draws
+nothing, and the pen logs why.
+
+### Costs
+
+- A redraw on each frame while an effect is on: on the iPad, this uses the
+  battery.
+- 20 more bytes for each vertex, always.
+- Over a PDF in glaze mode, the layer multiplies: a light aura does not show
+  on white paper. lea keeps the PDF's ink without effects.
+- A ribbon pass does not draw the paint areas.
+
+## Backdrop
+
+The host can lay images under the ink, on the pen's own canvas: the tiles
+of a PDF, for example. The pen draws them in the same frame as the ink. So
+the page follows the finger as the ink does, and it stays sharp when the
+host gives finer tiles at a large zoom.
+
+```rescript
+// lea lays the tiles of a page, coarse ones first, finer ones on top.
+pad.lays(Some({
+  paper: "#e9e6dd",
+  tiles: [{key: "p1/0/0-0", image, x: 0., y: 0., width: 256., height: 256.}],
+  kept: ["p1/1/0-0"],
+}))
+```
+
+- A tile's rectangle is in pad units. Its image is an `ImageBitmap`, a
+  canvas or a loaded image.
+- The pen sends an image to the GPU once for each key, with its smaller
+  levels. It lets go of the images whose keys are neither in `tiles` nor in
+  `kept`.
+- The paper fills the canvas, so the canvas is opaque.
+- In glaze mode, the ink multiplies the backdrop in the canvas, and the CSS
+  blend is off. Black print stays black under a highlight. On a dark theme,
+  the ink screens the backdrop.
+- `pad.lays(None)` takes the backdrop away, and its images go.
+
+The playground lays a printed page with `?backdrop`.
 
 ## Try it
 
@@ -89,7 +262,8 @@ Hold still, touch More twice to reach the settings, then touch **Color**. Its
 ring chooses how a color is picked: Ring, Fan or Compass. The Form switch changes Ring and
 Fan between smooth and hexagons. The Gaps switch shows the out-of-range values.
 Both flip on contact. The chosen ones are white on dark. The bar shows
-the settings, and they stay across a reload.
+the settings, and they stay across a reload. So do the lane, the Compass
+color and the tool: a reload ends only the eraser.
 
 A swatch and a short line of ink show the color the lift gives, with the
 width and the opacity of its lane. They stay in
@@ -540,6 +714,12 @@ pixels are kept outside the view, and no part of the drawing is painted again.
 `isolation: isolate`, so a PDF or a score under it keeps its own colors. Each stroke is
 laid at its opacity. Watercolor is 45% opaque, so two strokes that cross get deeper.
 
+**The host chooses how the ink meets the page,** with the `mode` of `ScribbleView`. With
+`cover`, the default, the ink hides what is under it. With `glaze`, the page shows through:
+the whole layer multiplies a light page and screens a dark one, so a color over a PDF's
+black print keeps the print black. lea uses `glaze` to highlight a PDF. The mode is the
+same for every stroke.
+
 **Each pixel of a stroke is drawn once,** so watercolor stays even where a stroke crosses
 itself. Each stroke has a depth, the newest nearest, and the depth test lets one stroke
 write a pixel only once. The canvas has 4 samples to a pixel, and each sample is fully in
@@ -573,3 +753,4 @@ does not publish its file format or the design of its engine.
 
 <script type="module" src="./lanes.js"></script>
 <script type="module" src="./teacher.js"></script>
+<script type="module" src="./shaders.js"></script>

@@ -7,11 +7,11 @@
 
 import {readFileSync} from "node:fs"
 import katex from "katex"
-import * as Blocks from "@epure/blocks"
+import * as Blocks from "@minidoc/blocks"
 import {parse} from "yaml"
-import {read} from "@epure/editor/src/domain/feature/Notation.res.mjs"
-import * as Storage from "@epure/editor/src/domain/feature/Storage.res.mjs"
-import {selectedCells} from "@epure/editor/src/domain/feature/Edit.res.mjs"
+import {read} from "@epure/editor/src/domain/feature/Notation.mjs"
+import * as Storage from "@epure/editor/src/domain/feature/Storage.mjs"
+import {selectedCells} from "@epure/editor/src/domain/feature/Edit.mjs"
 import {slugify} from "./markdown.mjs"
 
 function escape(value) {
@@ -356,6 +356,7 @@ const keys = {
   heading: "H",
   paragraph: "P",
   item: "•",
+  numbered: "⇧⌘7",
   display: "⌥4",
   insert: "⌘M",
   edit: "⌖",

@@ -11,8 +11,9 @@ given("a blank pad", ({step}) => {
   let looks: Ribbons.looks = (stroke, ~depth) =>
     Look.make(stroke, ~theme=pad.theme, ~tokens=pad.tokens, ~settings=pad.settings, ~depth)
   let follows = () => {
+    pad.live->Option.forEach(live => ribbons.fresh->Set.add(live.id))
     ignore(Ribbons.syncs(ribbons, pad.strokes, ~settings=pad.settings, ~looks))
-    Ribbons.lives(live, pad.live, ~tail=pad.tail, ~looks)
+    Ribbons.lives(live, pad.live, ~tail=pad.tail, ~looks, ~seed=pad.strokes->Array.length)
   }
   let named = Dict.make()
   let draws = text => {
@@ -37,7 +38,10 @@ given("a blank pad", ({step}) => {
   step("the theme is dark", () => pad.theme = "dark")
   step("the brush is watercolor", () => {
     pad.sets({...pad.settings, design: "compass"})
-    pad.picked = Some({color: {l: 0.6, c: 0.2, h: 320.}, cell: None, wash: true})
+    pad.sets({
+      ...pad.settings,
+      picked: Some({color: {l: 0.6, c: 0.2, h: 320.}, cell: None, wash: true}),
+    })
   })
 
   step("the pen taps ({number},{number})", (x, y) => {
@@ -67,14 +71,14 @@ given("a blank pad", ({step}) => {
     follows()
   })
   let paints = text => {
-    pad.tool = "paint"
+    pad.sets({...pad.settings, tool: "paint"})
     draws(text)
-    pad.tool = "ink"
+    pad.sets({...pad.settings, tool: "ink"})
   }
   step("the paint tool draws through {string}", paints)
   step("the paint tool drew through {string}", paints)
   step("the eraser goes from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) => {
-    pad.tool = "eraser"
+    pad.sets({...pad.settings, tool: "eraser"})
     Fixture.draws(
       pad,
       Array.fromInitializer(~length=101, index => {
@@ -82,7 +86,7 @@ given("a blank pad", ({step}) => {
         ({x: x0 +. (x1 -. x0) *. t, y: y0 +. (y1 -. y0) *. t, p: 1.}: Ink.point)
       }),
     )
-    pad.tool = "ink"
+    pad.sets({...pad.settings, tool: "ink"})
     follows()
   })
   step("one finger circled through {string}", text => {
@@ -99,6 +103,65 @@ given("a blank pad", ({step}) => {
     pad.takes(Down(at(x0, y0)))
     [0.25, 0.5, 0.75, 1.]->Array.forEach(t => pad.takes(Move(at(x0 +. (x1 -. x0) *. t, y0 +. (y1 -. y0) *. t))))
     follows()
+  })
+
+  step("the pen writes through {string} from {number} s to {number} s", (text, from, until) => {
+    let points = Fixture.points(text)
+    let a = points->Array.getUnsafe(0)
+    let b = points->Array.at(-1)->Option.getOrThrow
+    let at = k => {
+      let k = Int.toFloat(k) /. 20.
+      Fixture.pointer(
+        ~id=Fixture.pen,
+        ~kind=Pen,
+        ~x=a.x +. (b.x -. a.x) *. k,
+        ~y=a.y +. (b.y -. a.y) *. k,
+        ~t=(from +. (until -. from) *. k) *. 1000.,
+      )
+    }
+    pad.takes(Down(at(0)))
+    follows()
+    for k in 1 to 20 {
+      pad.takes(Move(at(k)))
+    }
+    pad.takes(Up(at(20)))
+    follows()
+  })
+  step("the pad loads a stroke through {string} written at {number} s", (text, time) => {
+    let raw = Fixture.points(text)->Array.map(point => {...point, t: time *. 1000.})
+    pad.loads([{id: "loaded", raw, line: Straight(raw)}])
+    follows()
+  })
+  // The vertices whose center is the point.
+  let floatOf = (vertex, k) =>
+    TypedArray.get(ribbons.lines.f, vertex * Ribbon.floats + k)->Option.getOr(0.)
+  let at = (x, y) =>
+    Array.fromInitializer(~length=ribbons.lines.vertices, index => index)->Array.filter(vertex =>
+      Math.abs(floatOf(vertex, 0) -. x) < 1e-3 && Math.abs(floatOf(vertex, 1) -. y) < 1e-3
+    )
+  let all = (vertices, k, expected) => {
+    expect(vertices->Array.length > 0).toBe(true)
+    vertices->Array.forEach(vertex =>
+      expect(Math.abs(floatOf(vertex, k) -. expected) < 1e-3).toBe(true)
+    )
+  }
+  step("the vertices at ({number},{number}) lie {number} along their stroke", (x, y, along) =>
+    all(at(x, y), 8, along)
+  )
+  step("the vertices at ({number},{number}) were written at {number} s", (x, y, time) =>
+    all(at(x, y), 9, time)
+  )
+  step("the vertices at ({number},{number}) were written long ago", (x, y) =>
+    all(at(x, y), 9, Ribbons.never)
+  )
+  step("the vertices of the stroke {string} have the number {number}", (name, seed) => {
+    let index = ribbons.places->Dict.get(idOf(name))->Option.getOrThrow
+    let (start, count) = ribbons.ranges->Array.getUnsafe(index)
+    let vertices = Array.fromInitializer(
+      ~length=count,
+      k => TypedArray.get(ribbons.lines.indices, start + k)->Option.getOr(0),
+    )
+    all(vertices, 10, seed)
   })
 
   step("the ribbon covers ({number},{number})", (x, y) =>

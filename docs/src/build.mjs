@@ -1,5 +1,5 @@
 import {fileURLToPath} from "node:url"
-import {nodeFs, run} from "@epure/minidoc"
+import {nodeFs, run} from "@minidoc/core"
 import {docsMd, docsToc} from "./markdown.mjs"
 import {operations} from "./operations.mjs"
 

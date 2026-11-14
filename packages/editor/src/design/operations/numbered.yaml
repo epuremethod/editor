@@ -1,0 +1,290 @@
+feature: Numbered list
+background:
+  given: an editor
+examples:
+  - scenario: a one, a dot and a space at the start of a paragraph make a numbered item
+    before: |
+      1.|
+    when: input(1. |)
+    after: |
+      1. |
+
+  - scenario: the text after the caret stays in the numbered item
+    before: |
+      1.|The empty set is open.
+    when: input(1. |The empty set is open.)
+    after: |
+      1. |The empty set is open.
+
+  - scenario: another number, a dot and a space start a list at that number
+    before: |
+      3.|
+    when: input(3. |)
+    after: |
+      3. |
+
+  - scenario: a number, a dot and a space under a numbered item make the next item
+    before: |
+      1. The empty set is open.
+      1.|
+    when: input(1. |)
+    after: |
+      1. The empty set is open.
+      2. |
+
+  - scenario: backspace right after a numbered item is made gives back what was typed
+    before: |
+      1.|
+    when: ['input(1. |)', backspace]
+    after: |
+      \1. |
+
+  - scenario: a one, a dot and a space in the middle of a paragraph stay text
+    before: |
+      An open cover has two parts: 1.|
+    when: 'input(An open cover has two parts: 1. |)'
+    after: |
+      An open cover has two parts: 1. |
+
+  - scenario: a one, a parenthesis and a space stay text
+    before: |
+      1)|
+    when: input(1) |)
+    after: |
+      1) |
+
+  - scenario: a one, a dot and a space in an item stay text
+    before: |
+      - |
+    when: input(1. |)
+    after: |
+      - 1. |
+
+  - scenario: a one, a dot and a space in a block editor stay text
+    block: true
+    before: |
+      1.|
+    when: input(1. |)
+    after: |
+      \1. |
+
+  - scenario: enter at the end of a numbered item opens the next numbered item
+    before: |
+      1. The empty set is open.
+      2. X is open.|
+    when: enter
+    after: |
+      1. The empty set is open.
+      2. X is open.
+      3. |
+
+  - scenario: enter in the middle of a numbered item renumbers the items under it
+    before: |
+      1. Every open ball| is open.
+      2. A union of open sets is open.
+    when: enter
+    after: |
+      1. Every open ball
+      2. |is open.
+      3. A union of open sets is open.
+
+  - scenario: enter at the start of the first numbered item keeps the number the list starts at
+    before: |
+      3. |A union of open sets is open.
+      4. A finite intersection of open sets is open.
+    when: enter
+    after: |
+      3. 
+      4. |A union of open sets is open.
+      5. A finite intersection of open sets is open.
+
+  - scenario: enter on an empty numbered item leaves the list
+    before: |
+      1. The empty set is open.
+      2. |
+    when: enter
+    after: |
+      1. The empty set is open.
+      |
+
+  - scenario: enter on an empty numbered item in a list leaves the numbers of the items under it
+    before: |
+      1. The empty set is open.
+      2. |
+      3. X is open.
+    when: enter
+    after: |
+      1. The empty set is open.
+      |
+      3. X is open.
+
+  - scenario: backspace at the start of a numbered item turns it into prose
+    before: |
+      1. The empty set is open.
+      2. |X is open.
+      3. A union of open sets is open.
+    when: backspace
+    after: |
+      1. The empty set is open.
+      |X is open.
+      3. A union of open sets is open.
+
+  - scenario: backspace at the start of the prose after a numbered item joins it into the item
+    before: |
+      1. The empty set is open.
+      |X is open.
+    when: backspace
+    after: |
+      1. The empty set is open. |X is open.
+
+  - scenario: numbered turns the block holding the caret into a numbered item
+    before: |
+      The empty set is open.|
+    when: numbered
+    after: |
+      1. The empty set is open.|
+
+  - scenario: numbered on a numbered item turns it back into prose
+    before: |
+      1. The empty set is open.|
+    when: numbered
+    after: |
+      The empty set is open.|
+
+  - scenario: numbered on an item turns it into a numbered item
+    before: |
+      - The empty set is open.|
+    when: numbered
+    after: |
+      1. The empty set is open.|
+
+  - scenario: item on a numbered item turns it into an item
+    before: |
+      1. The empty set is open.|
+    when: item
+    after: |
+      - The empty set is open.|
+
+  - scenario: numbered over a selection numbers every block it holds
+    before: |
+      The {empty set is open.
+      X is open.
+      A union of open sets is o}pen.
+    when: numbered
+    after: |
+      1. The {empty set is open.
+      2. X is open.
+      3. A union of open sets is o}pen.
+
+  - scenario: a block numbered under a numbered item takes the next number
+    before: |
+      1. The empty set is open.
+      X is open.|
+    when: numbered
+    after: |
+      1. The empty set is open.
+      2. X is open.|
+
+  - scenario: a block numbered between two lists joins them into one list
+    before: |
+      1. The empty set is open.
+      X is open.|
+      3. A union of open sets is open.
+    when: numbered
+    after: |
+      1. The empty set is open.
+      2. X is open.|
+      3. A union of open sets is open.
+
+  - scenario: item on a numbered item in a list leaves the numbers of the items under it
+    before: |
+      1. The empty set is open.
+      2. X is open.|
+      3. A union of open sets is open.
+    when: item
+    after: |
+      1. The empty set is open.
+      - X is open.|
+      3. A union of open sets is open.
+
+  - scenario: numbered in a block editor changes nothing
+    block: true
+    before: |
+      The empty set is open.|
+    when: numbered
+    after: |
+      The empty set is open.|
+
+  - scenario: two brackets and a space at the start of a numbered item make a numbered task
+    before: |
+      1. []|
+    when: 'input([] |)'
+    after: |
+      1. [ ] |
+
+  - scenario: a ticked box and a space at the start of a numbered item make a done numbered task
+    before: |
+      1. [x]|
+    when: 'input([x] |)'
+    after: |
+      1. [x] |
+
+  - scenario: enter at the end of a numbered task opens the next numbered task, open
+    before: |
+      1. [x] Prove that [0, 1] is compact.|
+    when: enter
+    after: |
+      1. [x] Prove that [0, 1] is compact.
+      2. [ ] |
+
+  - scenario: numbered on a task keeps its box
+    before: |
+      - [x] Prove that [0, 1] is compact.|
+    when: numbered
+    after: |
+      1. [x] Prove that [0, 1] is compact.|
+
+  - scenario: a numbered item moved up takes the number of its new place
+    before: |
+      1. The empty set is open.
+      2. X is open.|
+    when: moveUp
+    after: |
+      1. X is open.|
+      2. The empty set is open.
+
+  - scenario: a delete across numbered items renumbers the items under it
+    before: |
+      1. The empty set is open.
+      2. {X is open.
+      3. }A union of open sets is open.
+      4. A finite intersection of open sets is open.
+    when: delete
+    after: |
+      1. The empty set is open.
+      2. |A union of open sets is open.
+      3. A finite intersection of open sets is open.
+
+  - scenario: copy of numbered items writes the numbers they show
+    before: |
+      1. The empty set is open.
+      2. {X is open.
+      3. A union of open sets is open.}
+    when: copy
+    after: |
+      1. The empty set is open.
+      2. {X is open.
+      3. A union of open sets is open.}
+    copied: |-
+      2. X is open.
+      3. A union of open sets is open.
+
+  - scenario: a pasted numbered list makes numbered items
+    before: |
+      |
+    when: |-
+      pasteText(1. The empty set is open.
+      2. X is open.)
+    after: |
+      1. The empty set is open.
+      2. X is open.|

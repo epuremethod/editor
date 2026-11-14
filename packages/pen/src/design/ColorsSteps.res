@@ -20,7 +20,7 @@ given("a blank pad", ({step}) => {
   let widthOf = stroke => Pad.widthOf(stroke, pad.contents.settings)
   let shown = (stroke: Pad.stroke, theme) => stroke.ink->Option.map(ink => Ink.shown(ink, ~theme, ~tokens=pad.contents.tokens))
   let drawsIn = (lane, text) => {
-    pad.contents.lane = lane
+    pad.contents.sets({...pad.contents.settings, lane})
     Fixture.draws(pad.contents, Fixture.points(text))
   }
   // The host gives the pad these settings: the pad is made again from
@@ -50,13 +50,16 @@ given("a blank pad", ({step}) => {
   )
   step("the pen chose place {number} of Teacher", (place: int) => {
     pad.contents.sets({...pad.contents.settings, palette: [teacherFamily, teacherPalette]})
-    pad.contents.picked = Some({
-      color: Color.ofHex("#121212ff"),
-      cell: Some((teacherFamily, teacherPalette, place)),
-      wash: false,
+    pad.contents.sets({
+      ...pad.contents.settings,
+      picked: Some({
+        color: Color.ofHex("#121212ff"),
+        cell: Some((teacherFamily, teacherPalette, place)),
+        wash: false,
+      }),
     })
   })
-  step("the pen goes through lane {number} and on", (slot: int) => {
+  let goesThrough = (slot: int) => {
     let center = switch pad.contents.menu {
     | Some(menu) => menu.center
     | None => JsError.throwWithMessage("the pad shows no rings")
@@ -67,7 +70,22 @@ given("a blank pad", ({step}) => {
       ->Option.getOr(-1)
     let through = Rings.add(center, Rings.scale(Rings.laneDir(place), Rings.enter +. 40.))
     Fixture.penMoves(pad.contents, through.x, through.y)
+    through
+  }
+  step("the pen goes through lane {number} and on", slot => ignore(goesThrough(slot)))
+  step("the pen went through lane {number} and lifted", slot => {
+    let at = goesThrough(slot)
+    pad.contents.takes(Up(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=at.x, ~y=at.y)))
   })
+  step("the pen chose the paint tool", () =>
+    pad.contents.sets({...pad.contents.settings, tool: "paint"})
+  )
+  step("the pen chose the eraser", () =>
+    pad.contents.sets({...pad.contents.settings, tool: "eraser"})
+  )
+  step("the pad is made again from what the host saved", () => pad := Fixture.pad(host))
+  step("the host's saved lane is {number}", (lane: float) => gives(Pad.json({"lane": lane})))
+  step("the host's saved Compass color is {string}", text => gives(Pad.json({"picked": text})))
   step("the pen holds still at ({number},{number})", (x, y) =>
     Fixture.penHolds(pad.contents, x, y, ~lifts=false)
   )
@@ -101,6 +119,8 @@ given("a blank pad", ({step}) => {
       },
     ).toBe(lane)
   )
+  step("the tool is {string}", tool => expect(pad.contents.settings.tool).toBe(tool))
+  step("the pad has no Compass color", () => expect(pad.contents.settings.picked).toBe(None))
   step("the pad shows no rings", () => expect(pad.contents.menu == None).toBe(true))
   step("the rings are around ({number},{number})", (x, y) =>
     expect(pad.contents.menu->Option.map(menu => (menu.center.x, menu.center.y))).toEqual(Some((x, y)))

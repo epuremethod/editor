@@ -86,8 +86,9 @@ let rebuild = (state: state, ~before: Doc.t, ~after: Doc.t) =>
 // Applies an act through the core: an act that keeps the block list is
 // typed, and any other is saved.
 // An atom the person adds, by a shortcut or from the host's menu, shows its
-// pane when its rule has one. A selected atom that an act removes closes.
-let act = (state: state, storage: Section.storage, edit: Doc.t => Doc.t) => {
+// pane when its rule has one, unless `shows` is false, as for a paste. A
+// selected atom that an act removes closes.
+let act = (state: state, storage: Section.storage, edit: Doc.t => Doc.t, ~shows=true) => {
   let before = doc(state)
   let typed = Typed.act(state.live.typed, storage, edit)
   rebuild(state, ~before, ~after=typed.doc)
@@ -97,6 +98,7 @@ let act = (state: state, storage: Section.storage, edit: Doc.t => Doc.t) => {
     typed.doc.atoms
     ->Dict.toArray
     ->Array.filter(((id, atom)) =>
+      shows &&
       !(before.atoms->Dict.has(id)) &&
       state.live.rules
       ->Dict.get(atom.format)
@@ -437,6 +439,20 @@ let selected = (root: Browser.node, ~prefix): option<(Doc.point, Doc.point)> =>
     | (Some(anchor), Some(focus)) => Some((anchor, focus))
     | _ => None
     }
+  }
+
+// A DOM caret outside every block, such as the one an edit leaves when it
+// removes the block that held it. It reads as a point of the model, but a
+// letter typed there lands in no block.
+let loose = (root: Browser.node, ~prefix) =>
+  switch Browser.selectionIn(root)->Nullable.toOption {
+  | Some(selection) if Browser.collapsed(selection) =>
+    selection
+    ->Browser.anchorNode
+    ->Nullable.toOption
+    ->Option.flatMap(node => pointOf(root, node, selection->Browser.anchorOffset, ~prefix))
+    ->Option.isNone
+  | _ => false
   }
 
 let same = (a: option<(Doc.point, Doc.point)>, selection: option<Doc.selection>) =>
@@ -1044,8 +1060,8 @@ let make = (
   let mintAtom = mintAtom->Option.getOr(own)
   let root = React.useRef(Nullable.null)
   let enters = entersOf(state.live.rules)
-  let apply = edit => {
-    act(state, storage, edit)
+  let apply = (~shows=?, edit) => {
+    act(state, storage, edit, ~shows?)
     lone->Option.forEach(host => host.onEdit(doc(state)))
   }
   let move = way => {
@@ -1054,7 +1070,7 @@ let make = (
   }
   let callouts = kinds->Array.map(((kind, _)) => kind)
   let pasteText = text =>
-    apply(doc =>
+    apply(~shows=false, doc =>
       Clipboard.paste(
         doc,
         text,
@@ -1310,7 +1326,7 @@ let make = (
 
   // A paste that holds a file the host takes: the atom it answers goes in
   // a display block, and the text the paste also holds goes nowhere, since
-  // it is most often the file's name.
+  // it is most often the file's name. A pasted atom shows no pane.
   let onPaste = (event: Browser.event) =>
     switch (paste, event->Browser.clipboard->Nullable.toOption) {
     | (Some(paste), Some(transfer)) =>
@@ -1320,7 +1336,7 @@ let make = (
         sync()
         let atom = mintAtom()
         let block = mint()
-        apply(doc => Edit.embed(doc, ~atom, ~block, ~format, ~value, ~uses))
+        apply(~shows=false, doc => Edit.embed(doc, ~atom, ~block, ~format, ~value, ~uses))
       | None => ()
       }
     | _ => ()
@@ -1511,9 +1527,6 @@ let make = (
     | "Enter" if command && (inCode(doc(state)) || inTable(doc(state))) =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.below(doc, ~id=mint()))
-    | "Enter" if plain && heldAtom() != None =>
-      event->ReactEvent.Keyboard.preventDefault
-      heldAtom()->Option.forEach(show)
     | "Tab"
       if inCallout(doc(state)) ||
       inCode(doc(state)) ||
@@ -1768,7 +1781,7 @@ let make = (
       ->Nullable.toOption
       ->Option.map(active => active === root)
       ->Option.getOr(false) =>
-      if !same(selected(root), Some(model)) {
+      if !same(selected(root), Some(model)) || loose(root, ~prefix) {
         place(root, model, selection)
       }
     | _ => ()

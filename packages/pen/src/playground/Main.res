@@ -25,6 +25,19 @@ let pad = Pad.make(
   },
 )
 
+// `?effect=check` or `?effect=write` tries a shader effect.
+switch %raw(`new URLSearchParams(location.search).get("effect")`) {
+| Nullable.Value("check") => pad.effect = Effects.check(~start=%raw(`performance.now() / 1000`))
+| Nullable.Value("write") => pad.effect = Effects.write
+| _ => ()
+}
+
+// `?backdrop` lays a printed page under the ink, and the ink glazes it.
+let printed: bool = %raw(`new URLSearchParams(location.search).has("backdrop")`)
+if printed {
+  pad.lays(Some(Printed.backdrop()))
+}
+
 let (saved, says) = Tilia.signal("")
 
 /** Keeps the drawing in the browser's storage, as the file. */
@@ -202,7 +215,7 @@ module Debug = {
   let make = leaf(() =>
     <div className="debug">
       {React.string(
-        `${phase(pad.gesture)} | down: ${downs.value->Array.join(" ")} | live: ${pad.live != None ? "yes" : "no"} | selection: ${pad.selection->Array.length->Int.toString} | strokes: ${pad.strokes->Array.length->Int.toString} | tool: ${pad.tool} | last pen: ${pad.outcome}${note.value == "" ? "" : ` (${note.value})`}`,
+        `${phase(pad.gesture)} | down: ${downs.value->Array.join(" ")} | live: ${pad.live != None ? "yes" : "no"} | selection: ${pad.selection->Array.length->Int.toString} | strokes: ${pad.strokes->Array.length->Int.toString} | tool: ${pad.settings.tool} | last pen: ${pad.outcome}${note.value == "" ? "" : ` (${note.value})`}`,
       )}
     </div>
   )
@@ -223,6 +236,7 @@ module Page = {
     <ScribbleView
       pad
       theme=current
+      mode={printed ? #glaze : #cover}
       onEvent=hears
       onPoint=Recorder.keeps
       tools={<>

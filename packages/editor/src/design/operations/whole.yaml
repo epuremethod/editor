@@ -130,6 +130,18 @@ examples:
       :: {{f1}}
       The preimage of every open set is open.
 
+  - scenario: enter on a selected display puts an empty paragraph under it
+    atoms:
+      f1: {format: states, value: "a b\n\na -> b"}
+    before: |
+      :: {{{f1}}}
+      The preimage of every open set is open.
+    when: enter
+    after: |
+      :: {{f1}}
+      |
+      The preimage of every open set is open.
+
   - scenario: delete over a selected display leaves an empty paragraph
     atoms:
       f1: {format: states, value: "a b\n\na -> b"}

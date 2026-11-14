@@ -7,12 +7,14 @@ open TiliaReact
 
 let number = Ink.number
 
-/** The area the finger's loop paints while it circles what it selects. */
+/** The area the finger's loop paints while it circles what it selects. A
+ * drag that has not chosen to loop paints nothing. */
 module Scrub = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch pad.scrub {
     | [] | [_] => React.null
+    | _ if pad.hand != Pad.Circling => React.null
     | path => {
         let view = pad.view
         let points =
@@ -31,14 +33,12 @@ module Scrub = {
   )
 }
 
-/** A dashed box around the selection, and the sign that deletes it. A
- * group a finger moves from a stroke is not selected and shows none. */
+/** A dashed box around the selection, and the sign that deletes it. */
 module Selection = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch pad.selectionBox {
     | None => <Scrub pad />
-    | Some(_) if pad.grabbed => React.null
     | Some(bare) => {
         let moved = pad.moved
         let box: Ink.bounds = {
@@ -106,7 +106,7 @@ let long = Rings.hold
  * shows no ink. */
 module Layers = {
   @react.component
-  let make = (~pad: Pad.t) => {
+  let make = (~pad: Pad.t, ~glaze: bool, ~dark: bool) => {
     let host = React.useRef(Nullable.null)
     let canvas = React.useRef(Nullable.null)
     React.useEffect0(() =>
@@ -116,7 +116,12 @@ module Layers = {
       | _ => None
       }
     )
-    <div className="scribble__layers" ref={ReactDOM.Ref.domRef(host)}>
+    let className = switch (glaze, dark) {
+    | (false, _) => "scribble__layers"
+    | (true, false) => "scribble__layers scribble__layers--glaze"
+    | (true, true) => "scribble__layers scribble__layers--glaze scribble__layers--dark"
+    }
+    <div className ref={ReactDOM.Ref.domRef(host)}>
       <canvas ref={ReactDOM.Ref.domRef(canvas)} />
     </div>
   }
@@ -168,16 +173,31 @@ module Paper = {
 /** `onEvent` hears each pointer event the browser sends, and `onPoint` each
  * point read from it, a coalesced one included, before the pad drops a
  * repeat. `tools` draws over the surface. The pen has no settings: the
- * host sets the theme on the page. */
+ * host sets the theme on the page. `mode` says how the ink meets the page:
+ * `#cover` hides what is under it, and with `#glaze` the page shows through,
+ * so a color over black print keeps the print black. `effect` is the
+ * shader effects over the ink, as the Pen page says: the pad keeps it. A
+ * backdrop the host lays with `pad.lays` draws under the ink, and the ink
+ * glazes it in the same canvas. */
 @react.component
 let make = leaf((
   ~pad: Pad.t,
   ~theme: option<string>=?,
+  ~mode: [#cover | #glaze]=#cover,
+  ~effect: option<array<Effect.pass>>=?,
   ~onEvent: (string, Browser.pointerEvent) => unit=(_, _) => (),
   ~onPoint: (string, Browser.pointerEvent, Gesture.pointer) => unit=(_, _, _) => (),
   ~tools: React.element=React.null,
 ) => {
   let surface = React.useRef(Nullable.null)
+  React.useEffect1(() => {
+    effect->Option.forEach(effect => pad.effect = effect)
+    None
+  }, [effect])
+  React.useEffect1(() => {
+    pad.glaze = mode == #glaze
+    None
+  }, [mode])
   // The theme: the host's, or read from the page's own background.
   React.useEffect1(() => {
     switch theme {
@@ -362,7 +382,7 @@ let make = leaf((
   <main className="scribble">
     <div className="scribble__surface" ref={ReactDOM.Ref.domRef(surface)}>
       <Paper pad>
-        <Layers pad />
+        <Layers pad glaze={mode == #glaze && pad.backdrop->Option.isNone} dark={pad.theme == "dark"} />
         <Selection pad />
         <Eraser pad />
       </Paper>

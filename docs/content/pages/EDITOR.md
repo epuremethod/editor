@@ -11,7 +11,7 @@ Three packages share the work, and the dependency runs one way.
 `@epure/editor` is the core: the types, the pure model, the notation,
 markdown in and out, and one small storage port of plain data. It depends on
 nothing, and it is the third instrument of the method beside `@epure/vitest`,
-which runs the scenarios, and `@epure/minidoc`, which publishes them: this
+which runs the scenarios, and `@minidoc/core`, which publishes them: this
 one writes them. `@tilia/editor` renders: React over contentEditable, input
 events into acts, the block views keyed by id through tilia. `@radif/editor`
 fills the port with rows and adds what only radif can give: drafts, proposals,
@@ -426,7 +426,8 @@ A display is a whole block. Its text is one reference, and a selection
 holds it whole: an end that lands in a display moves to its far edge, away
 from the other end. So a drag and a click with Shift take the display
 whole. A first click on a display selects it whole, and shows no pane. A
-second click, a double click or Enter shows its pane. Down from the block
+second click or a double click shows its pane. Enter on a selected display
+puts an empty paragraph under it, with the caret in it. Down from the block
 above a display selects it, and so does Up from the block below. Up or
 Down from a selected display puts the caret in the block past it. A letter
 typed over a selected display changes nothing. Delete removes it and leaves
@@ -676,8 +677,9 @@ reads the same line, makes the same table, and adds its first row. Backspace
 right after gives back the line.
 
 In a table Tab goes along the row, and adds a column at its end. Enter goes
-down the column, adds a row at the end with the caret in its first cell, and
-leaves the table from an empty last row. Up and Down go to the end of the
+down the column. From the last cell of a row, the header included, and
+from any cell of the last row, it inserts an empty row under that row with
+the caret in its first cell. It leaves the table from an empty last row. Up and Down go to the end of the
 cell above or below, in the same column. Backspace at the start of a cell goes to the cell before, and nothing
 joins. Backspace or Delete in an empty cell removes its column when the
 column is empty, or else its row when the row is empty. The header stays. A
@@ -841,7 +843,8 @@ every atom. Where the person may edit, an editor stays drawn in place of
 the drawing, and an input, a paste, a key or a mouse down inside it is the
 rule's. A click selects an atom in a sentence and shows its pane, in the
 host's slot or under the atom. A first click on a display selects it
-whole, and a second click, a double click or Enter shows its pane. A person
+whole, and a second click or a double click shows its pane. A pasted atom
+shows no pane. A person
 who may only read sees the pane on one click. The image rule's pane is a placement widget: it floats the
 image left or right, sets its width from four sizes or its own, and
 replaces it with a file through the host. The host gives the image of each

@@ -6,7 +6,7 @@
 import {readdirSync, readFileSync} from "node:fs"
 import {expect, test} from "@playwright/test"
 import {parse} from "yaml"
-import {read, write} from "@epure/editor/src/domain/feature/Notation.res.mjs"
+import {read, write} from "@epure/editor/src/domain/feature/Notation.mjs"
 
 const dir = new URL("../../../editor/src/design/operations/", import.meta.url)
 const actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s

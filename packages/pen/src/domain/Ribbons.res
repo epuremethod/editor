@@ -14,6 +14,11 @@ type t = {
   /** Each paint area's ranges in `areas`, with its stroke's id. */
   mutable shapes: array<(string, Area.t)>,
   mutable places: Dict.t<int>,
+  /** Each stroke's length along its line, in pad units: none for an area. */
+  mutable totals: array<float>,
+  /** The strokes the pen wrote while the meshes lived: only their points
+   * keep the time they were written, on the clock of this page. */
+  fresh: Set.t<string>,
   /** How many times the meshes were built again from all the strokes. */
   mutable builds: int,
 }
@@ -25,7 +30,54 @@ let make = () => {
   ranges: [],
   shapes: [],
   places: Dict.make(),
+  totals: [],
+  fresh: Set.make(),
   builds: 0,
+}
+
+/** A time long before any stroke of this page. */
+let never = -1e6
+
+/** The time the pen wrote the point at a distance along the raw points, in
+ * seconds, from the pointer's time stamps. */
+let bornOf = (raw: array<Ink.point>) => {
+  let alongs = []
+  let times = []
+  raw->Array.forEachWithIndex((point, index) => {
+    let along = switch raw[index - 1] {
+    | Some(before) if index > 0 =>
+      alongs->Array.at(-1)->Option.getOr(0.) +. Math.hypot(point.x -. before.x, point.y -. before.y)
+    | _ => 0.
+    }
+    alongs->Array.push(along)
+    times->Array.push(point.t->Option.mapOr(never, t => t /. 1000.))
+  })
+  let n = alongs->Array.length
+  along =>
+    if n == 0 {
+      never
+    } else {
+      // The last point at or before the distance, by a binary search.
+      let low = ref(0)
+      let high = ref(n - 1)
+      while low.contents < high.contents {
+        let middle = (low.contents + high.contents + 1) / 2
+        if alongs->Array.getUnsafe(middle) <= along {
+          low := middle
+        } else {
+          high := middle - 1
+        }
+      }
+      let i = low.contents
+      switch (alongs[i + 1], times[i + 1]) {
+      | (Some(next), Some(later)) if next > alongs->Array.getUnsafe(i) => {
+          let k = (along -. alongs->Array.getUnsafe(i)) /. (next -. alongs->Array.getUnsafe(i))
+          let earlier = times->Array.getUnsafe(i)
+          earlier +. (later -. earlier) *. Math.max(0., Math.min(1., k))
+        }
+      | _ => times->Array.getUnsafe(i)
+      }
+    }
 }
 
 /** The newest stroke is nearest: depths fall from 1 by a millionth. */
@@ -39,10 +91,23 @@ let spots = (points: array<Ink.point>) => points->Array.map((p): Gesture.spot =>
 let adds = (ribbons: t, stroke: Pad.stroke, index, ~settings, ~looks: looks) => {
   let look = looks(stroke, ~depth=depthOf(index))
   let start = ribbons.lines.count
-  switch stroke.area {
-  | Some(cuts) => ribbons.shapes->Array.push((stroke.id, Area.adds(ribbons.areas, spots(stroke.raw), cuts, look)))
-  | None => Ribbon.adds(ribbons.lines, Ribbon.pointsOf(Pad.lineOf(stroke, settings)), look)
+  let total = switch stroke.area {
+  | Some(cuts) => {
+      ribbons.shapes->Array.push((stroke.id, Area.adds(ribbons.areas, spots(stroke.raw), cuts, look)))
+      0.
+    }
+  | None => {
+      let born = ribbons.fresh->Set.has(stroke.id) ? bornOf(stroke.raw) : _ => never
+      Ribbon.adds(
+        ribbons.lines,
+        Ribbon.pointsOf(Pad.lineOf(stroke, settings)),
+        look,
+        ~born,
+        ~seed=Int.toFloat(index),
+      )
+    }
   }
+  ribbons.totals->Array.push(total)
   ribbons.ranges->Array.push((start, ribbons.lines.count - start))
   ribbons.places->Dict.set(stroke.id, index)
 }
@@ -54,6 +119,7 @@ let builds = (ribbons: t, strokes, ~settings, ~looks) => {
   ribbons.ranges = []
   ribbons.shapes = []
   ribbons.places = Dict.make()
+  ribbons.totals = []
   strokes->Array.forEachWithIndex((stroke, index) => adds(ribbons, stroke, index, ~settings, ~looks))
   ribbons.known = strokes
   ribbons.builds = ribbons.builds + 1
@@ -127,6 +193,10 @@ type live = {
   mutable frozen: int,
   mutable mark: (int, int),
   mutable area: option<Area.t>,
+  /** The distance along the stroke where its frozen curves end, and where
+   * its tail ends. */
+  mutable frozenAlong: float,
+  mutable total: float,
 }
 
 let live = () => {
@@ -135,6 +205,8 @@ let live = () => {
   frozen: 0,
   mark: (0, 0),
   area: None,
+  frozenAlong: 0.,
+  total: 0.,
 }
 
 let clearsLive = (live: live) => {
@@ -143,11 +215,14 @@ let clearsLive = (live: live) => {
   live.frozen = 0
   live.mark = (0, 0)
   live.area = None
+  live.frozenAlong = 0.
+  live.total = 0.
 }
 
 /** Follows the live stroke: the curves frozen since the last move are
- * added, and the tail of pen points from `tail` on is built again. */
-let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks) =>
+ * added, and the tail of pen points from `tail` on is built again. `seed` is
+ * its number, after the finished strokes. */
+let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, ~seed=0) =>
   switch stroke {
   | None => clearsLive(live)
   | Some(stroke) => {
@@ -168,9 +243,18 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks) 
           | Some(Bezier(curves)) => curves
           | _ => []
           }
+          let born = bornOf(stroke.raw)
+          let seed = Int.toFloat(seed)
           if curves->Array.length > live.frozen {
             let fresh = curves->Array.slice(~start=live.frozen)
-            Ribbon.adds(live.mesh, Ribbon.pointsOf(Bezier(fresh)), look)
+            live.frozenAlong = Ribbon.adds(
+              live.mesh,
+              Ribbon.pointsOf(Bezier(fresh)),
+              look,
+              ~from=live.frozenAlong,
+              ~born,
+              ~seed,
+            )
             live.frozen = curves->Array.length
             live.mark = (live.mesh.vertices, live.mesh.count)
           }
@@ -179,9 +263,9 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks) 
           | None => []
           }
           let rest = spots(stroke.raw->Array.slice(~start=curves == [] ? 0 : tail))
-          if rest != [] {
-            Ribbon.adds(live.mesh, [...joined, ...rest], look)
-          }
+          live.total = rest != []
+            ? Ribbon.adds(live.mesh, [...joined, ...rest], look, ~from=live.frozenAlong, ~born, ~seed)
+            : live.frozenAlong
         }
       }
     }

@@ -1,14 +1,22 @@
 node_modules/
 .DS_Store
 
-# In-source ReScript output, rebuilt by "pnpm test".
+# In-source ReScript output, rebuilt by "pnpm test". The modules written by
+# hand beside it are kept.
 lib/
-*.res.mjs
+packages/*/src/**/*.mjs
+!packages/radif/src/croquis/dev.mjs
+!packages/radif/src/croquis/ports.mjs
+!packages/radif/src/design/server.mjs
+!packages/tilia/src/design/*.spec.mjs
 
 docs/dist/
 
 # Claude Code local permissions, one machine only.
 .claude/settings.local.json
+
+# The core's esbuild bundle.
+packages/editor/dist/
 
 # The binding's Vite bundle.
 packages/tilia/dist/

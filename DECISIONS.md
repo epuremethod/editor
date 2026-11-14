@@ -1088,7 +1088,7 @@ edge, and `Edit.held` names the whole blocks a selection holds. The view
 draws them with `data-selected`, and a host such as minidoc styles it.
 
 In a section the person may edit, a first click on a display selects it, a
-second click, a double click or Enter opens its pane, and a third click
+second click or a double click opens its pane, and a third click
 closes it. Escape in the pane closes it and keeps the display selected. A
 click in a sentence and a click by a reader still open the pane at once.
 The owner asked for this because a click that opened the pane made a
@@ -1152,21 +1152,21 @@ rewrites every row, as a new column does. A mark toggled over selected
 cells still covers the text between the two points. A copy of cells writes
 no `text/html`, since the page draws the text between the two points.
 
-## 2026-11-14 — An image alone on its line is an atom
+## 2026-11-12 — Enter under a selected display, and a paste opens no pane
 
-A paragraph of one line that holds only an image, `![alt](src "title")`,
-reads as `Opaque("image")`. Its value is its line, and the writer gives back
-the same bytes. The host draws it: minidoc's croquis and `@minidoc/live/edit`
-each have a rule for it. An image inside a sentence, or with a line of text
-under it, stays text.
+Enter on a selected display opens no pane. The display stays, and an empty
+paragraph under it takes the caret, as Enter at the end of a paragraph
+does. `Edit.split` does it for a whole block held alone. Before, Enter
+opened the pane, and in the core it replaced the display. The owner asked
+for a new line.
 
-Refused: an image in any place as an inline atom. The page writer cannot yet
-write an inline atom back with its bytes, so a round trip would change the
-file.
+An atom the person pastes shows no pane, for markdown and for a file. The
+pane stays for an atom added by a shortcut or from the host's menu, whose
+source the person must still write. A pasted atom already has its source.
+`View.act` takes `~shows=false` for a paste.
 
-Costs an image inside a sentence, which shows as its source text. The editor
-also refuses a drop (`insertFromDrop`), so minidoc takes an image by a paste
-only.
+Costs: no key opens the pane of a display. A second click or a double
+click does.
 
 ## 2026-11-13 — The pen paints with WebGL2
 
@@ -1193,3 +1193,83 @@ which the owner keeps for a painting app.
 Costs: a renderer of our own, with its geometry, its edges and its blends.
 The multisampled canvas holds about 4 times the pixels of the view. A test
 of the pixels needs a browser.
+
+## 2026-11-14 — An image alone on its line is an atom
+
+A paragraph of one line that holds only an image, `![alt](src "title")`,
+reads as `Opaque("image")`. Its value is its line, and the writer gives back
+the same bytes. The host draws it: minidoc's croquis and `@minidoc/live/edit`
+each have a rule for it. An image inside a sentence, or with a line of text
+under it, stays text.
+
+Refused: an image in any place as an inline atom. The page writer cannot yet
+write an inline atom back with its bytes, so a round trip would change the
+file.
+
+Costs an image inside a sentence, which shows as its source text. The editor
+also refuses a drop (`insertFromDrop`), so minidoc takes an image by a paste
+only.
+
+## 2026-11-14 — The ink's mode is cover or glaze, for the whole layer
+
+`ScribbleView` takes `mode`: `cover`, the default, or `glaze`. With `glaze`,
+the ink layer multiplies a light page and screens a dark one, so a
+highlight over a PDF keeps the black print. The host chooses the mode, and
+the pen keeps its class names to itself.
+
+Refused: a blend for each stroke, drawn by the GPU. The layer is isolated,
+so a stroke can blend only with older ink, never with the PDF. Refused: a
+rule in lea's CSS on the pen's class names, which a rename would break
+without an error. Refused: the name `blend`, since the person chooses how
+the ink looks over the page, not a blend function.
+
+Costs: every stroke takes the mode, not only a highlight. A light stroke
+does not show over black print, and a color over a colored figure changes.
+
+## 2026-11-14 — A drag from empty paper waits 20 px, then scrolls or loops for good
+
+A drag from empty paper records its path and moves nothing until it is 20 px
+from where it touched. There it chooses once: a move mostly up or down
+scrolls from that point, and any other move circles with the whole recorded
+path. This supersedes the scroll that could turn into a loop within 100 px of
+its start. That rule moved the view, then took it back, and stayed buggy.
+Refused: a scroll that starts at 6 px and catches up the first pixels. The
+cost: a scroll loses its first 20 px, and a loop that starts straight down
+scrolls.
+
+## 2026-11-14 — A touch never selects a stroke
+
+A drag from a stroke goes through the same choice as a drag from empty
+paper: it scrolls or loops at 20 px. Only a loop selects, and only a
+selection moves. Refused: a drag from a stroke that moves its ink group. It
+selected the group out of sight, with no box, and a finger meant to scroll
+moved ink. The cost: to move one line, circle it first.
+
+## 2026-11-14 — Shader effects are passes of host GLSL, and nothing runs on the CPU
+
+The pen takes an effect as a list of passes: its own ink, ribbons of the
+lines with a vertex and a fragment hook, instanced particles, and screen
+passes that read what is drawn. The host writes the hooks in GLSL. A
+particle is a function of its number and the time, so its physics lives in
+the shader. Refused: a closed set of effects in the pen, and an aura on the
+ribbon alone. The user asked for the most power: any stage, any scope. The
+costs: each vertex grows from 32 to 52 bytes, and an effect redraws on each
+frame.
+
+## 2026-11-14 — The current choice is a setting
+
+The lane, the Compass color and the tool live in the pen's settings, so the
+host saves them with the rest and a reload gives them back. The user had to
+choose the lane again on each reload. A saved eraser reads as the ink: a
+student who reloads expects to write. Refused: fields of the pad beside the
+settings, which the host never heard.
+
+## 2026-11-14 — The host lays a backdrop under the ink, on the pen's canvas
+
+lea drew its PDF as DOM canvases under the pen's canvas, moved by a CSS
+transform. At a large zoom the print was blurred, and it lagged behind the
+finger while the ink did not. Now the host gives tiles, images placed in pad
+units, and the pen draws them first in its own frame. The glaze blends in
+the canvas then, so the CSS blend is off. Refused: a backdrop as an effect
+pass. A pass is GLSL, and tiles are images the host owns. The cost: the pen
+holds the host's images on the GPU, and the host says which ones it keeps.

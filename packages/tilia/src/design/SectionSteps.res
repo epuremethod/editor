@@ -78,6 +78,42 @@ let section = (on: given, table, ~prefix=?) => {
       )
     )
   )
+  on.step("the person clicks in block {string}", (id: string) => {
+    let root = editor()
+    let block = root->Browser.query(`#block-${id}`)->Nullable.getUnsafe
+    act(() => {
+      root->Browser.focus
+      let (node, offset) = Browser.pointAt(block, 0)
+      Browser.selectionIn(root)->Nullable.getUnsafe->Browser.place(node, offset, node, offset)
+      dispatchOnDocument(event("selectionchange", {"bubbles": false}))
+    })
+  })
+  on.step("the person presses Backspace", () =>
+    act(() =>
+      editor()->dispatchEvent(
+        inputEvent(
+          "beforeinput",
+          {
+            "inputType": "deleteContentBackward",
+            "data": Nullable.null,
+            "bubbles": true,
+            "cancelable": true,
+          },
+        ),
+      )
+    )
+  )
+  on.step("the DOM caret is at the end of block {string}", (id: string) => {
+    let root = editor()
+    let block = root->Browser.query(`#block-${id}`)->Nullable.getUnsafe
+    let selection = Browser.selectionIn(root)->Nullable.getUnsafe
+    let (node, offset) = (
+      selection->Browser.anchorNode->Nullable.getUnsafe,
+      selection->Browser.anchorOffset,
+    )
+    expect(block->Browser.contains(node)).toBe(true)
+    expect(Browser.offsetOf(block, node, offset)).toBe(Browser.plainText(block)->String.length)
+  })
   on.step("the person copies", () => {
     let copy = event("copy", {"bubbles": true})
     copy->defineCopied({

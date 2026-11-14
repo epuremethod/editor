@@ -39,9 +39,10 @@ Feature: Atoms
 
   A click on an atom in a sentence selects it, and the editor shows the
   selected atom's pane, if its rule has one. A display is a whole block: a
-  first click selects it whole and shows no pane. A second click, a double
-  click or Enter shows its pane, or opens its box when its rule has no
-  pane. A third click, or a click outside the pane, hides the pane, and
+  first click selects it whole and shows no pane. A second click or a
+  double click shows its pane, or opens its box when its rule has no pane.
+  Enter on a selected display shows no pane: it puts an empty paragraph
+  under the display, with the caret in it. A third click, or a click outside the pane, hides the pane, and
   Escape in the pane hides it too. The display stays selected. A selected
   display draws as a selected block, with no highlight of text. A click
   with Shift on a display extends the selection up to and including it. A
@@ -49,7 +50,9 @@ Feature: Atoms
   In these scenarios the pane draws under its atom. A pane the person may only read changes nothing. The pane's own
   leave, or a mouse down in the text, hides it. An atom whose value is a
   string and whose rule has no pane enters the box on a click. An atom the
-  person adds, by a shortcut or from the host's menu, is selected too.
+  person adds, by a shortcut or from the host's menu, is selected too. An
+  atom the person pastes shows no pane. The host in these scenarios owns
+  the `:::` block `figure`, whose atom is an image.
 
   The host gives the image of each row. In these scenarios it reads the
   records of the scenario. A record with its bytes on the device draws the
@@ -721,7 +724,7 @@ Feature: Atoms
     When the person double-clicks atom "f2"
     Then the pane of atom "f2" is shown
 
-  Scenario: Enter on a selected display shows its pane
+  Scenario: Enter on a selected display shows no pane
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
@@ -731,7 +734,29 @@ Feature: Atoms
       | f2   | image  |       | src=r42 |
     When the person clicks atom "f2"
     And the person presses Enter
-    Then the pane of atom "f2" is shown
+    Then no pane is shown
+
+  Scenario: Enter on a selected display puts the caret in an empty paragraph
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    And the person presses Enter
+    Then the section's caret reads "║"
+
+  Scenario: A pasted display shows no pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+    When the person pastes
+      | text       |
+      | ::: figure |
+      | :::        |
+    Then no pane is shown
 
   Scenario: A second click on a display formula opens its box
     Given a section

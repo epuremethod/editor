@@ -53,6 +53,52 @@ external attribPointer: (t, int, int, int, bool, int, int) => unit = "vertexAttr
 @send external isContextLost: t => bool = "isContextLost"
 @send external sampleCount: (t, @as(32937) _) => int = "getParameter"
 
+type texture
+type framebuffer
+@send external createTexture: t => texture = "createTexture"
+@send external bindTexture: (t, int, texture) => unit = "bindTexture"
+@send external texParameteri: (t, int, int, int) => unit = "texParameteri"
+@send external activeTexture: (t, int) => unit = "activeTexture"
+@send
+external texImageFloats: (t, @as(0x0DE1) _, @as(0) _, @as(0x8814) _, int, int, @as(0) _, @as(0x1908) _, @as(0x1406) _, Float32Array.t) => unit = "texImage2D"
+@send
+external texImageEmpty: (t, @as(0x0DE1) _, @as(0) _, @as(0x8058) _, int, int, @as(0) _, @as(0x1908) _, @as(0x1401) _, @as(json`null`) _) => unit = "texImage2D"
+@send external uniform1i: (t, location, int) => unit = "uniform1i"
+@send external uniform3f: (t, location, float, float, float) => unit = "uniform3f"
+@send external createFramebuffer: t => framebuffer = "createFramebuffer"
+@send external bindFramebuffer: (t, int, Nullable.t<framebuffer>) => unit = "bindFramebuffer"
+@send
+external framebufferTexture2D: (t, @as(0x8D40) _, @as(0x8CE0) _, @as(0x0DE1) _, texture, @as(0) _) => unit = "framebufferTexture2D"
+@send
+external blitFramebuffer: (t, int, int, int, int, int, int, int, int, @as(0x4000) _, @as(0x2600) _) => unit = "blitFramebuffer"
+@send external drawArrays: (t, int, int, int) => unit = "drawArrays"
+@send external drawArraysInstanced: (t, int, int, int, int) => unit = "drawArraysInstanced"
+@send external deleteProgram: (t, program) => unit = "deleteProgram"
+@send external deleteTexture: (t, texture) => unit = "deleteTexture"
+@send external uniform4f: (t, location, float, float, float, float) => unit = "uniform4f"
+@send external pixelStorei: (t, int, bool) => unit = "pixelStorei"
+@send external generateMipmap: (t, @as(0x0DE1) _) => unit = "generateMipmap"
+/** An image as an RGBA texture of bytes. */
+@send
+external texImageOf: (t, @as(0x0DE1) _, @as(0) _, @as(0x1908) _, @as(0x1908) _, @as(0x1401) _, 'image) => unit = "texImage2D"
+
+let texture2d = 0x0DE1
+let textureUnit0 = 0x84C0
+let minFilter = 0x2801
+let magFilter = 0x2800
+let wrapS = 0x2802
+let wrapT = 0x2803
+let nearest = 0x2600
+let linear = 0x2601
+let linearMipmapLinear = 0x2703
+let unpackPremultiply = 0x9241
+let clampToEdge = 0x812F
+let readFramebuffer = 0x8CA8
+let drawFramebuffer = 0x8CA9
+let triangleStrip = 5
+let dstColor = 0x0306
+let oneMinusSrcColor = 0x0301
+
 /** Gives the context's memory back at once, not when the page is
  * collected. */
 let releases: t => unit = %raw(`gl => {

@@ -585,6 +585,16 @@ body {
 .tree__drawing path { fill: none; stroke: #8a8f98; stroke-width: 1.5; }
 .tree__drawing marker path { fill: #8a8f98; stroke: none; }
 
+.drawing { margin: 1.5rem 0; overflow-x: auto; }
+.drawing figure { margin: 0; }
+.drawing svg { display: block; max-width: none; overflow: visible; font-family: var(--sans, inherit); font-size: 13px; font-weight: 600; }
+.drawing rect { fill: #fff; stroke: #b9b9b9; stroke-width: 1; }
+.drawing text { fill: var(--black); }
+.drawing .states__label { fill: #6b7079; font-size: 12px; font-weight: 400; }
+.drawing path { fill: none; stroke: #8a8f98; stroke-width: 1.5; }
+.drawing marker path { fill: #8a8f98; stroke: none; }
+.drawing figcaption { margin-top: 0.6rem; font-size: 0.85rem; color: #6b7079; }
+
 /* A display the selection holds whole: the block is outlined, and its
    drawing is not covered by a highlight. */
 
@@ -981,3 +991,12 @@ body {
 .prose .widths rect { fill: var(--black); }
 .prose .widths line { stroke: var(--grey-light); }
 .prose .widths .widths__octave text { fill: var(--black); font-weight: 700; }
+
+.shaders { margin: 1.5rem 0; display: grid; gap: 1.5rem; }
+.shader { margin: 0; }
+.shader__canvas { display: block; width: 100%; aspect-ratio: 720 / 220; background: #fbfaf7; border: 1px solid #ddd; border-radius: 6px; touch-action: none; cursor: crosshair; }
+.shader__caption { margin-top: 0.5rem; font-size: 0.9rem; line-height: 1.45; }
+.shader__caption span { color: #555; }
+.shader__caption button { margin: 0.4rem 0.4rem 0 0; font: inherit; font-size: 0.8rem; padding: 0.2rem 0.6rem; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: pointer; }
+.shader__source summary { font-size: 0.8rem; color: #555; cursor: pointer; margin-top: 0.3rem; }
+.shader__source pre { font-size: 0.75rem; max-height: 22rem; overflow: auto; }

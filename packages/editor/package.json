@@ -4,10 +4,29 @@
   "description": "The core of a block editor over sections of markdown: the types, the pure model, the notation and the storage port. Depends on nothing.",
   "files": [
     "src",
-    "!src/**/*.res.mjs",
+    "dist",
     "rescript.json"
   ],
   "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/epuremethod/editor.git",
+    "directory": "packages/editor"
+  },
+  "keywords": [
+    "editor",
+    "markdown",
+    "block editor",
+    "rescript"
+  ],
+  "author": "Gaspard Anna Bucher",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -16,15 +35,29 @@
     "res:dev": "rescript watch",
     "format": "rescript format",
     "pretest": "pnpm res:build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "clean": "rm -rf dist && rm -rf lib && rm -f *.tgz",
+    "prebuild": "pnpm clean && rescript",
+    "build": "node esbuild.js",
+    "prepack": "pnpm build && clean-package",
+    "postpack": "clean-package restore"
   },
   "devDependencies": {
     "@epure/vitest": "2.0.0",
     "@rescript/runtime": "^12.3.0",
+    "clean-package": "2.2.0",
+    "esbuild": "0.25.12",
     "rescript": "^12.3.0",
     "vitest": "^3.2.4"
   },
   "peerDependencies": {
     "@rescript/runtime": "^12.3.0"
+  },
+  "clean-package": {
+    "remove": [
+      "scripts",
+      "devDependencies",
+      "clean-package"
+    ]
   }
 }

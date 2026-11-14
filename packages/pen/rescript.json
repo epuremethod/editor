@@ -8,7 +8,7 @@
     { "dir": "src/design", "type": "dev" }
   ],
   "package-specs": { "module": "esmodule", "in-source": true },
-  "suffix": ".res.mjs",
+  "suffix": ".mjs",
   "jsx": { "version": 4 },
   "dependencies": ["tilia", "@tilia/react", "@rescript/react"],
   "dev-dependencies": ["@epure/vitest"]

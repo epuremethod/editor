@@ -27,7 +27,7 @@
     "module": "esmodule",
     "in-source": true
   },
-  "suffix": ".res.mjs",
+  "suffix": ".mjs",
   "dependencies": [],
   "dev-dependencies": [
     "@epure/vitest"

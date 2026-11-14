@@ -1,0 +1,104 @@
+/** An id of a block, an atom or a section. */
+export type Id = string;
+
+/** A document as the model holds it. Its shape is ReScript's: read it
+ * through the functions of this package rather than by its fields. */
+export interface Doc {
+  readonly [field: string]: unknown;
+}
+
+/** One atom of a section: a format, a value of the format's shape, and a
+ * placement the view owns. */
+export type SectionAtom = {
+  id: Id;
+  format: string;
+  value: unknown;
+  placement: Record<string, unknown>;
+};
+
+/** A section as stored: each block as an id and its markdown row, the
+ * atoms, and the uses `[<atom id>.<slot>, <row id>]`. */
+export type Section = {
+  id: Id;
+  blocks: Array<[Id, string]>;
+  atoms: Array<SectionAtom>;
+  uses: Array<[string, string]>;
+};
+
+/** The port a host gives the editor: its sections, how to replace them, and
+ * how to merge a row that landed from another client. */
+export type SectionStorage = {
+  sections: Array<Section>;
+  update: (sections: Array<Section>) => void;
+  merge: (base: Section, local: Section, remote: Section) => Section;
+};
+
+/** A markdown file read as a page: its frontmatter, its blocks, its tail
+ * and the section the editor edits. */
+export type PageFile = {
+  front: string;
+  blocks: Record<string, unknown>;
+  tail: Array<string>;
+  section: Section;
+  given: Record<string, string>;
+};
+
+/** What a shortcut receives: the documents before and after an input, the
+ * block typed in, the text inserted and the caret. */
+export type Typed = {
+  before: Doc;
+  doc: Doc;
+  block: Id;
+  inserted: string;
+  caret: number;
+  mint: () => Id;
+  mintAtom: () => Id;
+};
+
+/** A shortcut answers a new document, or `undefined` when it does not apply. */
+export type ShortcutFn = (typed: Typed) => Doc | undefined;
+
+export declare const Doc: {
+  textOf: (atom: { format: string; value: unknown; placement: Record<string, unknown> }) => string | undefined;
+  [name: string]: any;
+};
+
+/** Holds types only in ReScript: empty at run time. */
+export declare const Section: {};
+
+export declare const Notation: {
+  read: (source: string, plain?: boolean, block?: boolean) => { doc: Doc; labeled: boolean };
+  write: (doc: Doc, labels?: boolean) => string;
+  [name: string]: any;
+};
+
+export declare const Page: {
+  /** The format name of a page block: "markdown". */
+  format: string;
+  /** Read a markdown file. `kinds` are the callout kinds the host knows,
+   * `blocks` the `:::` blocks it owns, by name. */
+  read: (text: string, kinds: Array<string>, blocks: Record<string, string>, single?: boolean) => PageFile;
+  /** Write the section back into the file it was read from. */
+  write: (page: PageFile, section: Section) => string;
+  [name: string]: any;
+};
+
+export declare const Shortcut: {
+  /** The markdown shortcuts, in order: heading, item, task, fence, table,
+   * bar, bold, italic, code. */
+  markdown: Array<ShortcutFn>;
+  /** `:::` and a key of `blocks` make a display block of the host's format. */
+  colon: (blocks: Record<string, string>) => ShortcutFn;
+  /** `:::`, one of `kinds` and a space make a callout's start. */
+  callout: (kinds: Array<string>) => ShortcutFn;
+  [name: string]: any;
+};
+
+export declare const Storage: {
+  /** A section as the document the model edits. */
+  read: (section: Section) => Doc;
+  /** A document as the section stored under `id`. */
+  write: (doc: Doc, id: Id) => Section;
+  commit: (storage: SectionStorage, id: Id, doc: Doc) => void;
+  [name: string]: any;
+};

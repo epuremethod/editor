@@ -7,7 +7,9 @@ Feature: Colors
   closes the rings.
 
   The host gives the pad its settings, and hears every change of them. The
-  pad keeps no storage of its own.
+  pad keeps no storage of its own. The settings hold the current choice: the
+  lane, the Compass color and the tool. A reload keeps them, but it ends the
+  eraser.
 
   A stroke keeps the color and the width it was drawn with. All six lanes are
   free.
@@ -112,3 +114,36 @@ Feature: Colors
     When the pen draws through "0,0 10,0 20,0"
     Then the last stroke shows "#121212ff" on a light page
     And the last stroke shows "#e8e8e8ff" on a dark page
+
+  Scenario: A reload keeps the chosen lane
+    Given the host's color input is "rings"
+    And the pen held still at (300,300)
+    And the pen went through lane 3 and lifted
+    When the pad is made again from what the host saved
+    And the pen draws through "0,0 10,0 20,0"
+    Then the last stroke is in lane 3
+
+  Scenario: A reload keeps the chosen Teacher place
+    Given the pen chose place 4 of Teacher
+    When the pad is made again from what the host saved
+    And the pen draws through "0,0 10,0 20,0"
+    Then the last stroke shows "#0e7896ff"
+
+  Scenario: A reload keeps the paint tool
+    Given the pen chose the paint tool
+    When the pad is made again from what the host saved
+    Then the tool is "paint"
+
+  Scenario: A reload ends the eraser
+    Given the pen chose the eraser
+    When the pad is made again from what the host saved
+    Then the tool is "ink"
+
+  Scenario: A saved lane outside the six reads as lane 0
+    Given the host's saved lane is 9
+    When the pen draws through "0,0 10,0 20,0"
+    Then the last stroke is in lane 0
+
+  Scenario: A saved Compass color of a wrong shape reads as none
+    Given the host's saved Compass color is "red"
+    Then the pad has no Compass color

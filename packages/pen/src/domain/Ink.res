@@ -15,6 +15,14 @@ type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth
 /** The width and the opacity a lane or a Teacher place keeps. */
 type tip = {width: float, opacity: float}
 
+/** A Compass choice: its color, and the brush. */
+type picked = {
+  color: Color.t,
+  /** The family, palette and place of a color that follows the theme. */
+  cell: option<(int, int, int)>,
+  wash: bool,
+}
+
 type settings = {
   /** The tolerance of the fit, as a part of the stroke's diagonal. */
   smoothing: float,
@@ -58,6 +66,12 @@ type settings = {
   tips: dict<tip>,
   /** The eraser's width, in pad units. */
   eraser: float,
+  /** The lane a new stroke takes. */
+  lane: int,
+  /** "ink", "paint" or "eraser". */
+  tool: string,
+  /** The color and the brush a Compass choice gave, if any. */
+  picked: option<picked>,
 }
 
 let defaults = {
@@ -81,6 +95,9 @@ let defaults = {
   themeLanes: [],
   tips: Dict.make(),
   eraser: 12.,
+  lane: 0,
+  tool: "ink",
+  picked: None,
 }
 
 /** What gives a stroke its color. A cell is a place of a palette, by name:
@@ -225,6 +242,21 @@ let readEraser = (value: JSON.t) =>
   switch value {
   | JSON.Number(width) if width > 0. => width
   | _ => defaults.eraser
+  }
+
+/** A saved lane that is not one of the six reads as lane 0. */
+let readLane = (value: JSON.t) =>
+  switch value {
+  | JSON.Number(lane) if Math.floor(lane) == lane && lane >= 0. && lane <= 5. => lane->Float.toInt
+  | _ => defaults.lane
+  }
+
+/** A saved tool reads as the pen's ink, unless it is the paint: an eraser
+ * ends with the reload. */
+let readTool = (value: JSON.t) =>
+  switch value {
+  | JSON.String("paint") => "paint"
+  | _ => defaults.tool
   }
 
 /** The tolerance never goes under or over these, in pad units. */
@@ -894,6 +926,7 @@ let oneEuro = (raw: array<point>, settings: settings) => {
         let a = alpha(settings.cutoff +. settings.beta *. length(speed.contents))
         out->Array.push({...add(before, scale(sub(here, before), a)), p: here.p})
       }
+
       // The line ends where the pen lifted.
       out
     }

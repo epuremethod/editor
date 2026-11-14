@@ -4,7 +4,7 @@
 // Ben opens and the link Aisha joins with. Aisha's sign-in code is printed
 // below them when she asks for it.
 
-import * as Root from "@radif/types/src/RadifRoot.res.mjs"
+import * as Root from "@radif/types/src/RadifRoot.mjs"
 import {execFileSync, spawn} from "node:child_process"
 import {readFileSync} from "node:fs"
 import path from "node:path"

@@ -197,6 +197,11 @@ let newRow = (doc: Doc.t, header, ~id: Doc.id): Doc.block => {
 let rowAfter = (doc: Doc.t, index, row: Doc.block) =>
   splice(doc, ~from=index + 1, ~to=index + 1, [row])
 
+// An empty row under the row at `index`, under `id`, with the caret in its
+// cell of `column`.
+let rowUnder = (doc: Doc.t, index, ~id: Doc.id, ~column) =>
+  cellStart(rowAfter(doc, index, newRow(doc, headerOf(doc, index), ~id)), id, column)
+
 // An empty cell shrinks the table, as `Behavior.Shrinks` says.
 let emptied = (doc: Doc.t, index, ~column) => {
   let here = blockAt(doc, index)
@@ -958,18 +963,19 @@ let below = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   | None => doc
   }
 
-// Enter in a table: to the end of the cell below. In the last row a new row,
-// with the caret in its first cell. An empty last row goes, and a paragraph
-// under the table takes `id`.
+// Enter in a table: to the end of the cell below. From the last cell of a
+// row, and from any cell of the last row, a new row under it, with the caret
+// in its first cell. An empty last row goes, and a paragraph under the table
+// takes `id`.
 let enterCell = (doc: Doc.t, index, ~cell: Table.cell, ~id: Doc.id) => {
   let here = blockAt(doc, index)
-  let header = headerOf(doc, index)
-  if index < lastRowOf(doc, header) {
-    cellEnd(doc, blockAt(doc, index + 1).id, cell.index)
-  } else if Doc.isRow(here) && Table.isEmpty(here.content) {
+  let isLastRow = index == lastRowOf(doc, headerOf(doc, index))
+  if isLastRow && Doc.isRow(here) && Table.isEmpty(here.content) {
     paragraphAfter(dropped(doc, index), index - 1, ~id)
+  } else if isLastRow || Fields.isLast(here.content.text, cell) {
+    rowUnder(doc, index, ~id, ~column=0)
   } else {
-    {...rowAfter(doc, index, newRow(doc, header, ~id)), selection: caret(id, 0, [])}
+    cellEnd(doc, blockAt(doc, index + 1).id, cell.index)
   }
 }
 
@@ -1012,17 +1018,19 @@ let splitProse = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
 // does, makes a new line, or goes down a column. Prose splits, and the
 // second half takes `id`. Over a range the range goes first, but where
 // Enter goes down a column the text stays and Enter goes from the range's
-// end.
+// end. A whole block held alone stays, and an empty paragraph under it
+// takes `id`.
 let rec split = (doc: Doc.t, ~id: Doc.id): Doc.t =>
-  switch doc.selection {
-  | None => doc
-  | Some(selection) if !collapsed(selection) =>
+  switch (doc.selection, heldAlone(doc)) {
+  | (None, _) => doc
+  | (_, Some(held)) => paragraphAfter(doc, indexOf(doc, held), ~id)
+  | (Some(selection), None) if !collapsed(selection) =>
     let (_, stop) = ordered(doc, selection)
     switch fieldsOf(blockOf(doc, stop.block)) {
     | Some({enter: Down}) => split({...doc, selection: caret(stop.block, stop.offset, [])}, ~id)
     | _ => split(deleteRange(doc, selection), ~id)
     }
-  | Some({focus: {block, offset}}) =>
+  | (Some({focus: {block, offset}}), None) =>
     let index = indexOf(doc, block)
     let here = blockAt(doc, index)
     switch fieldsOf(here) {
@@ -1420,11 +1428,6 @@ let inTable = (doc: Doc.t) =>
     Some((index, Table.at(blockAt(doc, index).content.text, offset).index))
   | _ => None
   }
-
-// An empty row under the row at `index`, under `id`, with the caret in its
-// cell of `column`.
-let rowUnder = (doc: Doc.t, index, ~id: Doc.id, ~column) =>
-  cellStart(rowAfter(doc, index, newRow(doc, headerOf(doc, index), ~id)), id, column)
 
 // An empty row under the caret's, with the caret in its column.
 let rowBelow = (doc: Doc.t, ~id: Doc.id): Doc.t =>

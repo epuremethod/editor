@@ -1,5 +1,5 @@
 import {fileURLToPath} from "node:url"
-import {dev} from "@epure/minidoc"
+import {dev} from "@minidoc/core"
 
 const root = fileURLToPath(new URL("../", import.meta.url)).replace(/\/$/, "")
 const workspace = fileURLToPath(new URL("../../", import.meta.url))

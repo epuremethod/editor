@@ -342,18 +342,65 @@ examples:
           > Every open cover
           > has a finite subcover.
 
-  - scenario: a numbered list is opaque
+  - scenario: each item of a numbered list is its own block
     file: |
       1. The empty set is open.
       2. X is open.
+    blocks:
+      - "1. The empty set is open."
+      - "2. X is open."
+
+  - scenario: a numbered list that writes one before every item is read
+    file: |
+      1. The empty set is open.
+      1. X is open.
+    blocks:
+      - "1. The empty set is open."
+      - "2. X is open."
+
+  - scenario: a numbered list keeps the number it starts at
+    file: |
+      3. A union of open sets is open.
+      4. A finite intersection of open sets is open.
+    blocks:
+      - "3. A union of open sets is open."
+      - "4. A finite intersection of open sets is open."
+
+  - scenario: a numbered task is a block
+    file: |
+      1. [ ] Prove that [0, 1] is compact.
+      2. [x] Prove that the circle is compact.
+    blocks:
+      - "1. [ ] Prove that [0, 1] is compact."
+      - "2. [x] Prove that the circle is compact."
+
+  - scenario: a number other than one directly under a paragraph stays in the paragraph
+    file: |
+      A topology has three axioms, and the second is
+      2. X is open.
+    blocks:
+      - "A topology has three axioms, and the second is 2. X is open."
+
+  - scenario: a numbered list with parentheses is opaque
+    file: |
+      1) The empty set is open.
+      2) X is open.
     blocks:
       - ":: {{a1}}"
     atoms:
       a1:
         format: markdown
         value: |-
-          1. The empty set is open.
-          2. X is open.
+          1) The empty set is open.
+          2) X is open.
+
+  - scenario: an item under a numbered item starts a list of its own
+    file: |
+      1. The empty set is open.
+      - X is open.
+    blocks:
+      - "1. The empty set is open."
+      - "- X is open."
 
   - scenario: a nested list is one opaque block
     file: |
@@ -540,7 +587,7 @@ examples:
   - scenario: a callout that holds an opaque block is one opaque block
     file: |
       ::: note
-      1. The empty set is open.
+      * The empty set is open.
       :::
     blocks:
       - ":: {{a1}}"
@@ -549,7 +596,7 @@ examples:
         format: markdown
         value: |-
           ::: note
-          1. The empty set is open.
+          * The empty set is open.
           :::
 
   - scenario: a callout with more than three colons is one opaque block
@@ -775,6 +822,28 @@ examples:
       - The empty set is open.
       - X is open.
 
+  - scenario: a new numbered item is written with the number of its place
+    file: |
+      1. The empty set is open.
+    edits:
+      - after: The empty set is open.
+        add: "2. X is open."
+    written: |
+      1. The empty set is open.
+      2. X is open.
+
+  - scenario: a numbered item added in a list renumbers the items under it
+    file: |
+      1. The empty set is open.
+      2. A union of open sets is open.
+    edits:
+      - after: The empty set is open.
+        add: "2. X is open."
+    written: |
+      1. The empty set is open.
+      2. X is open.
+      3. A union of open sets is open.
+
   - scenario: a removed block takes its lines with it
     file: |
       The empty set is open.
@@ -857,7 +926,7 @@ examples:
     file: |
       The empty set is open.
 
-      1. A ball is open.
+      * A ball is open.
 
       X is open.
     edits:
@@ -866,7 +935,7 @@ examples:
     written: |
       The empty set is open.
 
-      1. Every ball is open.
+      * Every ball is open.
 
       X is open.
 

@@ -41,7 +41,44 @@ type gpu = {vao: Gl.vao, vbo: Gl.buffer, ibo: Gl.buffer, mutable vbytes: int, mu
 
 type uniforms = {origin: Gl.location, k: Gl.location, size: Gl.location, offset: Gl.location}
 
-type context = {program: Gl.program, u: uniforms, lines: gpu, areas: gpu, live: gpu}
+/** An effect's pass, compiled, with its uniforms' places. */
+type compiled = {program: Gl.program, at: Dict.t<Gl.location>}
+
+/** What the shader effects need on the GPU: their programs by source, a
+ * texture of the points written on this page, one of the strokes, one that
+ * a screen pass reads, and a vertex array with no attributes. */
+type effects = {
+  programs: Dict.t<option<compiled>>,
+  points: Gl.texture,
+  strokes: Gl.texture,
+  below: Gl.texture,
+  copy: Gl.framebuffer,
+  empty: Gl.vao,
+  mutable size: (int, int),
+  mutable pointCount: int,
+  mutable strokeCount: int,
+  /** The strokes or the live stroke changed since the textures were sent. */
+  mutable stale: bool,
+}
+
+/** What the backdrop needs on the GPU: its program, its uniforms' places,
+ * the images sent by key, and the paper color it last read. */
+type backs = {
+  program: Gl.program,
+  at: string => Gl.location,
+  images: Dict.t<Gl.texture>,
+  mutable paper: (string, array<float>),
+}
+
+type context = {
+  program: Gl.program,
+  u: uniforms,
+  lines: gpu,
+  areas: gpu,
+  live: gpu,
+  fx: effects,
+  back: backs,
+}
 
 type t = {
   pad: Pad.t,
@@ -78,6 +115,10 @@ let gpuOf = (gl: Gl.t) => {
   floatAt(4, 1, 24)
   Gl.enableAttrib(gl, 5)
   Gl.attribPointer(gl, 5, 4, Gl.unsignedByte, true, Ribbon.stride, 28)
+  floatAt(6, 1, 32)
+  floatAt(7, 1, 36)
+  floatAt(8, 1, 40)
+  floatAt(9, 2, 44)
   {vao, vbo, ibo, vbytes: 0, ibytes: 0}
 }
 
@@ -126,6 +167,143 @@ let readsTheme = (painter: t) => {
 let looks = (pad: Pad.t): Ribbons.looks =>
   (stroke, ~depth) => Look.make(stroke, ~theme=pad.theme, ~tokens=pad.tokens, ~settings=pad.settings, ~depth)
 
+/** A texture read texel by texel, or smoothly. */
+let textureOf = (gl: Gl.t, ~filter) => {
+  let texture = Gl.createTexture(gl)
+  Gl.bindTexture(gl, Gl.texture2d, texture)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.minFilter, filter)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.magFilter, filter)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.wrapS, Gl.clampToEdge)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.wrapT, Gl.clampToEdge)
+  texture
+}
+
+let effectsOf = (gl: Gl.t) => {
+  programs: Dict.make(),
+  points: textureOf(gl, ~filter=Gl.nearest),
+  strokes: textureOf(gl, ~filter=Gl.nearest),
+  below: textureOf(gl, ~filter=Gl.linear),
+  copy: Gl.createFramebuffer(gl),
+  empty: Gl.createVertexArray(gl),
+  size: (0, 0),
+  pointCount: 0,
+  strokeCount: 0,
+  stale: true,
+}
+
+/** A tile of the backdrop: a quad of the pad, with its image. */
+let backVertex = `#version 300 es
+uniform vec4 u_rect;
+uniform vec2 u_origin;
+uniform float u_k;
+uniform vec2 u_size;
+out vec2 v_uv;
+void main() {
+  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vec2 pad = u_rect.xy + corner * u_rect.zw;
+  vec2 clip = (pad - u_origin) * u_k / u_size * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  v_uv = corner;
+}`
+
+let backFragment = `#version 300 es
+precision mediump float;
+uniform sampler2D u_image;
+in vec2 v_uv;
+out vec4 color;
+void main() {
+  color = texture(u_image, v_uv);
+}`
+
+let backsOf = (gl: Gl.t) => {
+  let program = Gl.program(gl, ~vertex=backVertex, ~fragment=backFragment, ~attributes=[])
+  {program, at: name => Gl.uniformLocation(gl, program, name), images: Dict.make(), paper: ("", [])}
+}
+
+/** A CSS color as red, green and blue from 0 to 1, as the browser reads it. */
+let rgbOf: string => array<float> = %raw(`css => {
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = 1
+  const context = canvas.getContext("2d", {willReadFrequently: true})
+  context.fillStyle = css
+  context.fillRect(0, 0, 1, 1)
+  const [r, g, b] = context.getImageData(0, 0, 1, 1).data
+  return [r / 255, g / 255, b / 255]
+}`)
+
+let paperOf = (back: backs, paper: string) => {
+  let (read, rgb) = back.paper
+  if read == paper {
+    rgb
+  } else {
+    let rgb = rgbOf(paper)
+    back.paper = (paper, rgb)
+    rgb
+  }
+}
+
+/** An image sent to the GPU once, with its smaller levels: a far zoom reads
+ * them, so the print does not shimmer. */
+let imageOf = (gl: Gl.t, back: backs, tile: Backdrop.tile) =>
+  switch back.images->Dict.get(tile.key) {
+  | Some(texture) => texture
+  | None => {
+      let texture = Gl.createTexture(gl)
+      Gl.bindTexture(gl, Gl.texture2d, texture)
+      Gl.pixelStorei(gl, Gl.unpackPremultiply, true)
+      Gl.texImageOf(gl, tile.image)
+      Gl.pixelStorei(gl, Gl.unpackPremultiply, false)
+      Gl.generateMipmap(gl)
+      Gl.texParameteri(gl, Gl.texture2d, Gl.minFilter, Gl.linearMipmapLinear)
+      Gl.texParameteri(gl, Gl.texture2d, Gl.magFilter, Gl.linear)
+      Gl.texParameteri(gl, Gl.texture2d, Gl.wrapS, Gl.clampToEdge)
+      Gl.texParameteri(gl, Gl.texture2d, Gl.wrapT, Gl.clampToEdge)
+      back.images->Dict.set(tile.key, texture)
+      texture
+    }
+  }
+
+/** The backdrop's tiles in order, then the images it no longer keeps go. */
+let drawsBackdrop = (painter: t, context: context, backdrop: Backdrop.t, ~w, ~h) => {
+  let gl = painter.gl
+  let back = context.back
+  let view = painter.pad.view
+  Gl.useProgram(gl, back.program)
+  Gl.uniform2f(gl, back.at("u_origin"), view.x, view.y)
+  Gl.uniform1f(gl, back.at("u_k"), view.zoom *. painter.ratio)
+  Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+  Gl.uniform1i(gl, back.at("u_image"), 0)
+  Gl.disable(gl, Gl.depthTest)
+  Gl.disable(gl, Gl.stencilTest)
+  Gl.enable(gl, Gl.blend)
+  Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+  Gl.activeTexture(gl, Gl.textureUnit0)
+  Gl.bindVertexArray(gl, context.fx.empty)
+  backdrop.tiles->Array.forEach(tile => {
+    Gl.bindTexture(gl, Gl.texture2d, imageOf(gl, back, tile))
+    Gl.uniform4f(gl, back.at("u_rect"), tile.x, tile.y, tile.width, tile.height)
+    Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+  })
+  let keeps = Backdrop.keeps(backdrop)
+  back.images
+  ->Dict.toArray
+  ->Array.forEach(((key, texture)) =>
+    if !(keeps->Set.has(key)) {
+      Gl.deleteTexture(gl, texture)
+      back.images->Dict.delete(key)
+    }
+  )
+}
+
+/** The images of a backdrop taken away. */
+let dropsBackdrop = (painter: t, context: context) =>
+  context.back.images
+  ->Dict.toArray
+  ->Array.forEach(((key, texture)) => {
+    Gl.deleteTexture(painter.gl, texture)
+    context.back.images->Dict.delete(key)
+  })
+
 let setsUp = (painter: t) => {
   let gl = painter.gl
   let program = Gl.program(gl, ~vertex, ~fragment, ~attributes)
@@ -136,6 +314,8 @@ let setsUp = (painter: t) => {
     lines: gpuOf(gl),
     areas: gpuOf(gl),
     live: gpuOf(gl),
+    fx: effectsOf(gl),
+    back: backsOf(gl),
   })
   painter.sent = (0, 0)
   painter.areasChanged = true
@@ -160,7 +340,251 @@ let drawsArea = (gl: Gl.t, area: Area.t) => {
   draw(gl, area.quad)
 }
 
-let draws = (painter: t) =>
+/** The pen's own ink: the paint areas, the finished lines, the strokes that
+ * move and the live stroke. */
+let drawsInk = (painter: t, context: context, ~w, ~h) => {
+  let gl = painter.gl
+  let pad = painter.pad
+  let ribbons = painter.ribbons
+  let view = pad.view
+  let u = context.u
+  Gl.useProgram(gl, context.program)
+  Gl.uniform2f(gl, u.origin, view.x, view.y)
+  Gl.uniform1f(gl, u.k, view.zoom *. painter.ratio)
+  Gl.uniform2f(gl, u.size, Int.toFloat(w), Int.toFloat(h))
+  Gl.uniform2f(gl, u.offset, 0., 0.)
+  Gl.enable(gl, Gl.blend)
+  // On a backdrop, the glaze blends in the shader's frame: the ink
+  // multiplies a light page and screens a dark one.
+  switch (pad.backdrop, pad.glaze, pad.theme) {
+  | (Some(_), true, "dark") => Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcColor)
+  | (Some(_), true, _) => Gl.blendFunc(gl, Gl.dstColor, Gl.oneMinusSrcAlpha)
+  | _ => Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+  }
+  let moving = pad.hand == Moving ? pad.selection : []
+  let offset = (id: string) =>
+    moving->Array.includes(id)
+      ? Gl.uniform2f(gl, u.offset, pad.moved.x, pad.moved.y)
+      : Gl.uniform2f(gl, u.offset, 0., 0.)
+  // The paint areas, behind every line.
+  Gl.disable(gl, Gl.depthTest)
+  Gl.enable(gl, Gl.stencilTest)
+  Gl.bindVertexArray(gl, context.areas.vao)
+  ribbons.shapes->Array.forEach(((id, area)) => {
+    offset(id)
+    drawsArea(gl, area)
+  })
+  Gl.disable(gl, Gl.stencilTest)
+  // The finished lines: each pixel of a stroke is written once.
+  Gl.uniform2f(gl, u.offset, 0., 0.)
+  Gl.clear(gl, Gl.depthBit)
+  Gl.enable(gl, Gl.depthTest)
+  Gl.depthFunc(gl, Gl.less)
+  Gl.bindVertexArray(gl, context.lines.vao)
+  let (still, moves) = Ribbons.parts(ribbons, ~moving)
+  still->Array.forEach(part => draw(gl, part))
+  if moves != [] {
+    Gl.clear(gl, Gl.depthBit)
+    Gl.uniform2f(gl, u.offset, pad.moved.x, pad.moved.y)
+    moves->Array.forEach(part => draw(gl, part))
+    Gl.uniform2f(gl, u.offset, 0., 0.)
+  }
+  // The live stroke, on top.
+  Gl.bindVertexArray(gl, context.live.vao)
+  switch painter.live.area {
+  | Some(area) => {
+      Gl.disable(gl, Gl.depthTest)
+      Gl.enable(gl, Gl.stencilTest)
+      drawsArea(gl, area)
+      Gl.disable(gl, Gl.stencilTest)
+    }
+  | None => draw(gl, (0, painter.live.mesh.count))
+  }
+}
+
+/** The effect's program for a pass, compiled once for each source. A pass
+ * that does not compile draws nothing, and says why once. */
+let compiledOf = (painter: t, fx: effects, pass: Effect.pass) =>
+  Effect.sources(pass)->Option.flatMap(((vertex, fragment)) => {
+    let key = vertex ++ "\n//\n" ++ fragment
+    switch fx.programs->Dict.get(key) {
+    | Some(known) => known
+    | None => {
+        let made = try {
+          let program = Gl.program(painter.gl, ~vertex, ~fragment, ~attributes=Effect.attributes)
+          Some({program, at: Dict.make()})
+        } catch {
+        | JsExn(error) => {
+            Console.error2("pen: an effect's pass does not compile", error)
+            None
+          }
+        }
+        fx.programs->Dict.set(key, made)
+        made
+      }
+    }
+  })
+
+/** A float texture 1024 texels wide, a row of 4 floats in each texel. */
+let sendsTable = (gl: Gl.t, texture, rows: array<array<float>>) => {
+  let count = rows->Array.length
+  let width = Math.Int.max(1, Math.Int.min(1024, count))
+  let height = Math.Int.max(1, (count + 1023) / 1024)
+  let data = Float32Array.fromLength(width * height * 4)
+  rows->Array.forEachWithIndex((row, index) =>
+    row->Array.forEachWithIndex((value, k) => TypedArray.set(data, index * 4 + k, value))
+  )
+  Gl.bindTexture(gl, Gl.texture2d, texture)
+  Gl.texImageFloats(gl, width, height, data)
+}
+
+/** A particle reads at most this many points, the last written. */
+let pointsKept = 16384
+
+/** The strokes, and the points the pen wrote on this page, for the
+ * effects. The live stroke comes after the finished ones. */
+let sendsData = (painter: t, fx: effects) => {
+  let pad = painter.pad
+  let ribbons = painter.ribbons
+  let strokes = pad.strokes
+  let timeOf = (stroke: Pad.stroke, point: option<Ink.point>) =>
+    ribbons.fresh->Set.has(stroke.id)
+      ? point->Option.flatMap(point => point.t)->Option.mapOr(Ribbons.never, t => t /. 1000.)
+      : Ribbons.never
+  let rowOf = (stroke: Pad.stroke, total) => [total, timeOf(stroke, stroke.raw[0]), timeOf(stroke, stroke.raw->Array.at(-1)), 0.]
+  let rows = strokes->Array.mapWithIndex((stroke, index) => rowOf(stroke, ribbons.totals[index]->Option.getOr(0.)))
+  pad.live->Option.forEach(live => rows->Array.push(rowOf(live, painter.live.total)))
+  sendsTable(painter.gl, fx.strokes, rows)
+  fx.strokeCount = rows->Array.length
+  let points = []
+  let adds = (stroke: Pad.stroke, seed) =>
+    if ribbons.fresh->Set.has(stroke.id) {
+      stroke.raw->Array.forEach(point =>
+        point.t->Option.forEach(t => points->Array.push([point.x, point.y, t /. 1000., Int.toFloat(seed)]))
+      )
+    }
+  strokes->Array.forEachWithIndex(adds)
+  pad.live->Option.forEach(live => adds(live, strokes->Array.length))
+  let sorted = points->Array.toSorted((a, b) => a->Array.getUnsafe(2) -. b->Array.getUnsafe(2))
+  let kept = sorted->Array.slice(~start=Math.Int.max(0, sorted->Array.length - pointsKept))
+  sendsTable(painter.gl, fx.points, kept)
+  fx.pointCount = kept->Array.length
+  fx.stale = false
+}
+
+let blends = (gl: Gl.t, blend: option<Effect.blend>) =>
+  switch blend {
+  | Some(Add) => Gl.blendFunc(gl, Gl.one, Gl.one)
+  | Some(Multiply) => Gl.blendFunc(gl, Gl.dstColor, Gl.oneMinusSrcAlpha)
+  | Some(Screen) => Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcColor)
+  | Some(Over) | None => Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+  }
+
+/** One pass of an effect, after its program is in use. */
+let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.pass, ~w, ~h, ~now) => {
+  let gl = painter.gl
+  let pad = painter.pad
+  let fx = context.fx
+  let view = pad.view
+  let at = name =>
+    switch compiled.at->Dict.get(name) {
+    | Some(place) => place
+    | None => {
+        let place = Gl.uniformLocation(gl, compiled.program, name)
+        compiled.at->Dict.set(name, place)
+        place
+      }
+    }
+  let (start, grow) = switch pass {
+  | Ribbon({?start, ?grow}) => (start, grow)
+  | Particles({?start}) | Screen({?start}) => (start, None)
+  | Ink => (None, None)
+  }
+  let tip = pad.live->Option.flatMap(live => live.raw->Array.at(-1))
+  Gl.uniform1f(gl, at("u_time"), now)
+  Gl.uniform1f(gl, at("u_start"), start->Option.getOr(0.))
+  Gl.uniform2f(gl, at("u_origin"), view.x, view.y)
+  Gl.uniform1f(gl, at("u_zoom"), view.zoom)
+  Gl.uniform1f(gl, at("u_ratio"), painter.ratio)
+  Gl.uniform2f(gl, at("u_size"), Int.toFloat(w), Int.toFloat(h))
+  Gl.uniform2f(gl, at("u_offset"), 0., 0.)
+  Gl.uniform1f(gl, at("u_grow"), grow->Option.getOr(0.))
+  switch tip {
+  | Some(tip) => Gl.uniform3f(gl, at("u_pointer"), tip.x, tip.y, 1.)
+  | None => Gl.uniform3f(gl, at("u_pointer"), 0., 0., 0.)
+  }
+  Gl.uniform1f(gl, at("u_dark"), pad.theme == "dark" ? 1. : 0.)
+  Gl.uniform1i(gl, at("u_pointCount"), fx.pointCount)
+  Gl.uniform1i(gl, at("u_strokeCount"), fx.strokeCount)
+  [(fx.points, "u_points"), (fx.strokes, "u_strokes"), (fx.below, "u_below")]->Array.forEachWithIndex((
+    (texture, name),
+    unit,
+  ) => {
+    Gl.activeTexture(gl, Gl.textureUnit0 + unit)
+    Gl.bindTexture(gl, Gl.texture2d, texture)
+    Gl.uniform1i(gl, at(name), unit)
+  })
+  Gl.activeTexture(gl, Gl.textureUnit0)
+  switch pass {
+  | Ribbon({?blend}) => {
+      Gl.enable(gl, Gl.blend)
+      blends(gl, blend)
+      Gl.clear(gl, Gl.depthBit)
+      Gl.enable(gl, Gl.depthTest)
+      Gl.depthFunc(gl, Gl.less)
+      Gl.bindVertexArray(gl, context.lines.vao)
+      let moving = pad.hand == Moving ? pad.selection : []
+      let (still, moves) = Ribbons.parts(painter.ribbons, ~moving)
+      still->Array.forEach(part => draw(gl, part))
+      if moves != [] {
+        Gl.clear(gl, Gl.depthBit)
+        Gl.uniform2f(gl, at("u_offset"), pad.moved.x, pad.moved.y)
+        moves->Array.forEach(part => draw(gl, part))
+        Gl.uniform2f(gl, at("u_offset"), 0., 0.)
+      }
+      if painter.live.area == None {
+        Gl.bindVertexArray(gl, context.live.vao)
+        draw(gl, (0, painter.live.mesh.count))
+      }
+      Gl.disable(gl, Gl.depthTest)
+    }
+  | Particles({count, ?blend}) => {
+      Gl.enable(gl, Gl.blend)
+      blends(gl, blend)
+      Gl.disable(gl, Gl.depthTest)
+      Gl.bindVertexArray(gl, fx.empty)
+      Gl.drawArraysInstanced(gl, Gl.triangleStrip, 0, 4, count)
+    }
+  | Screen(_) => {
+      Gl.disable(gl, Gl.blend)
+      Gl.disable(gl, Gl.depthTest)
+      Gl.bindVertexArray(gl, fx.empty)
+      Gl.drawArrays(gl, Gl.triangles, 0, 3)
+    }
+  | Ink => ()
+  }
+}
+
+/** A screen pass reads what the passes before it drew: the canvas is copied
+ * to a texture of its size. */
+let copiesBelow = (painter: t, fx: effects, ~w, ~h) => {
+  let gl = painter.gl
+  if fx.size != (w, h) {
+    Gl.bindTexture(gl, Gl.texture2d, fx.below)
+    Gl.texImageEmpty(gl, w, h)
+    Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(fx.copy))
+    Gl.framebufferTexture2D(gl, fx.below)
+    fx.size = (w, h)
+  }
+  Gl.bindFramebuffer(gl, Gl.readFramebuffer, Nullable.null)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(fx.copy))
+  Gl.blitFramebuffer(gl, 0, 0, w, h, 0, 0, w, h)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.null)
+}
+
+let now: unit => float = %raw(`() => performance.now() / 1000`)
+
+let rec draws = (painter: t) =>
   switch painter.context {
   | Some(context) if !Gl.isContextLost(painter.gl) => {
       let gl = painter.gl
@@ -176,64 +600,53 @@ let draws = (painter: t) =>
       sends(gl, context.live, painter.live.mesh, ~fromVertex=0, ~fromIndex=0)
       let w = Canvas.getWidth(painter.canvas)
       let h = Canvas.getHeight(painter.canvas)
-      let view = pad.view
-      let u = context.u
       Gl.viewport(gl, 0, 0, w, h)
-      Gl.clearColor(gl, 0., 0., 0., 0.)
+      switch pad.backdrop {
+      | Some(backdrop) =>
+        switch paperOf(context.back, backdrop.paper) {
+        | [r, g, b] => Gl.clearColor(gl, r, g, b, 1.)
+        | _ => Gl.clearColor(gl, 1., 1., 1., 1.)
+        }
+      | None => Gl.clearColor(gl, 0., 0., 0., 0.)
+      }
       Gl.clearDepth(gl, 1.)
       Gl.clearStencil(gl, 0)
       Gl.clear(gl, Gl.colorBit + Gl.depthBit + Gl.stencilBit)
-      Gl.useProgram(gl, context.program)
-      Gl.uniform2f(gl, u.origin, view.x, view.y)
-      Gl.uniform1f(gl, u.k, view.zoom *. painter.ratio)
-      Gl.uniform2f(gl, u.size, Int.toFloat(w), Int.toFloat(h))
-      Gl.uniform2f(gl, u.offset, 0., 0.)
-      Gl.enable(gl, Gl.blend)
-      Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
-      let moving = pad.hand == Moving ? pad.selection : []
-      let offset = (id: string) =>
-        moving->Array.includes(id)
-          ? Gl.uniform2f(gl, u.offset, pad.moved.x, pad.moved.y)
-          : Gl.uniform2f(gl, u.offset, 0., 0.)
-      // The paint areas, behind every line.
-      Gl.disable(gl, Gl.depthTest)
-      Gl.enable(gl, Gl.stencilTest)
-      Gl.bindVertexArray(gl, context.areas.vao)
-      ribbons.shapes->Array.forEach(((id, area)) => {
-        offset(id)
-        drawsArea(gl, area)
-      })
-      Gl.disable(gl, Gl.stencilTest)
-      // The finished lines: each pixel of a stroke is written once.
-      Gl.uniform2f(gl, u.offset, 0., 0.)
-      Gl.enable(gl, Gl.depthTest)
-      Gl.depthFunc(gl, Gl.less)
-      Gl.bindVertexArray(gl, context.lines.vao)
-      let (still, moves) = Ribbons.parts(ribbons, ~moving)
-      still->Array.forEach(part => draw(gl, part))
-      if moves != [] {
-        Gl.clear(gl, Gl.depthBit)
-        Gl.uniform2f(gl, u.offset, pad.moved.x, pad.moved.y)
-        moves->Array.forEach(part => draw(gl, part))
-        Gl.uniform2f(gl, u.offset, 0., 0.)
+      switch pad.backdrop {
+      | Some(backdrop) => drawsBackdrop(painter, context, backdrop, ~w, ~h)
+      | None => dropsBackdrop(painter, context)
       }
-      // The live stroke, on top.
-      Gl.bindVertexArray(gl, context.live.vao)
-      switch painter.live.area {
-      | Some(area) => {
-          Gl.disable(gl, Gl.depthTest)
-          Gl.enable(gl, Gl.stencilTest)
-          drawsArea(gl, area)
-          Gl.disable(gl, Gl.stencilTest)
+      let passes = pad.effect
+      if Effect.animates(passes) {
+        let fx = context.fx
+        if fx.stale {
+          sendsData(painter, fx)
         }
-      | None => draw(gl, (0, painter.live.mesh.count))
+        let time = now()
+        passes->Array.forEach(pass =>
+          switch pass {
+          | Ink => drawsInk(painter, context, ~w, ~h)
+          | _ =>
+            compiledOf(painter, fx, pass)->Option.forEach(compiled => {
+              switch pass {
+              | Screen(_) => copiesBelow(painter, fx, ~w, ~h)
+              | _ => ()
+              }
+              Gl.useProgram(gl, compiled.program)
+              drawsPass(painter, context, compiled, pass, ~w, ~h, ~now=time)
+            })
+          }
+        )
+        asks(painter)
+      } else {
+        drawsInk(painter, context, ~w, ~h)
       }
     }
   | _ => ()
   }
 
 /** Asks for one frame: several asks in a frame draw once. */
-let asks = (painter: t) =>
+and asks = (painter: t) =>
   if !painter.asked {
     painter.asked = true
     frame(() => {
@@ -247,10 +660,12 @@ let syncsStrokes = (painter: t, ~again) => {
   let pad = painter.pad
   let ribbons = painter.ribbons
   if again {
+    painter.context->Option.forEach(context => context.fx.stale = true)
     Ribbons.builds(ribbons, pad.strokes, ~settings=pad.settings, ~looks=looks(pad))
     painter.sent = (0, 0)
     painter.areasChanged = true
   } else {
+    painter.context->Option.forEach(context => context.fx.stale = true)
     let shapes = ribbons.shapes->Array.length
     switch Ribbons.syncs(ribbons, pad.strokes, ~settings=pad.settings, ~looks=looks(pad)) {
     | Same => ()
@@ -316,9 +731,20 @@ let make = (pad: Pad.t, ~host, ~canvas): option<t> =>
         syncsStrokes(painter, ~again=true)
       }),
       Tilia.watch(() => (pad.live, pad.points, pad.tail, pad.theme, pad.tokens, pad.settings), _ => {
-        Ribbons.lives(painter.live, pad.live, ~tail=pad.tail, ~looks=looks(pad))
+        // A stroke the pen writes now keeps the times of its points.
+        pad.live->Option.forEach(live => painter.ribbons.fresh->Set.add(live.id))
+        Ribbons.lives(
+          painter.live,
+          pad.live,
+          ~tail=pad.tail,
+          ~looks=looks(pad),
+          ~seed=pad.strokes->Array.length,
+        )
+        painter.context->Option.forEach(context => context.fx.stale = true)
         asks(painter)
       }),
+      Tilia.watch(() => pad.effect, _ => asks(painter)),
+      Tilia.watch(() => (pad.backdrop, pad.glaze), _ => asks(painter)),
       Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.

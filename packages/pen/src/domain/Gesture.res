@@ -1,6 +1,6 @@
 // The gestures, as a pure state machine: a pointer event and the view in,
 // a new state and the pad's actions out. The pen writes. One finger taps
-// or drags, and its first move says if it goes mostly up or down. The pen
+// or drags, and from empty paper it chooses to scroll or to loop. The pen
 // held still opens the rings. Two fingers pan
 // and zoom. A touch while the pen writes is a palm, and is ignored until it
 // lifts.
@@ -38,8 +38,7 @@ type state =
   | Writing({pen: int, start: spot, still: bool})
   /** One finger is down: a tap until it moves farther than a few pixels.
    * `at` is the time of `last`, and `speed` the finger's, in CSS pixels per
-   * ms. `waits` is true while a drag that started up or down may still turn
-   * into a loop. */
+   * ms. `decided` is true once the finger chose to scroll or to loop. */
   | Pressing({
       finger: int,
       start: spot,
@@ -47,7 +46,7 @@ type state =
       moved: bool,
       at: option<float>,
       speed: spot,
-      waits: bool,
+      decided: bool,
     })
   /** Two fingers: the view follows them from where they started. */
   | Pinching(pinch)
@@ -56,6 +55,9 @@ type state =
   /** A pen held still opened the rings: it moves in them until it lifts. */
   | Holding({holder: int})
 
+/** What a drag from empty paper does. */
+type choice = Scroll | Loop
+
 type action =
   /** The pen starts, extends or ends a stroke, in pad units. */
   | Starts(Ink.point)
@@ -63,13 +65,11 @@ type action =
   | Ends
   /** One finger taps at a point of the pad. */
   | Taps(spot)
-  /** One finger starts to drag from a point of the pad, mostly up or down
-   * or not, then moves by a distance in pad units, then lifts at a speed in
-   * CSS pixels per ms. */
-  | Grabs(spot, bool)
-  /** The drag that started up or down turns sideways near its start: it
-   * is a loop. The spot is how far it went before, in pad units. */
-  | Loops(spot)
+  /** One finger starts to drag from a point of the pad, then moves by a
+   * distance in pad units, then lifts at a speed in CSS pixels per ms. */
+  | Grabs(spot)
+  /** The drag is far enough from its start to choose a scroll or a loop. */
+  | Decides(choice)
   | Drags(spot)
   | Drops(spot)
   /** The view the fingers ask for. */
@@ -94,12 +94,9 @@ let penHold = 5.
 /** A move is mostly up or down when it is this many times its move sideways. */
 let upright = 2.
 
-/** A drag that started up or down turns into a loop while the finger is
- * this close to its start, in CSS pixels, and goes sideways more than
- * `drift` times as far as up or down. A loop around a word often starts
- * straight down. */
-let settle = 100.
-let drift = 0.5
+/** A drag chooses between a scroll and a loop this far from its start, in
+ * CSS pixels: nearer, a wobble says nothing. */
+let choose = 20.
 
 /** A finger that rests this long, in ms, before it lifts has no speed. */
 let rest = 80.
@@ -188,30 +185,28 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
         moved: false,
         at: finger.t,
         speed: still,
-        waits: false,
+        decided: false,
       }),
       [],
     )
-  | (Pressing({finger, start, last, moved, at, speed, waits}), Move(pointer))
+  | (Pressing({finger, start, last, moved, at, speed, decided}), Move(pointer))
     if pointer.id == finger => {
       let now = spotOf(pointer)
       let speed = sped(speed, last, at, now, pointer.t)
       let (dx, dy) = (now.x -. start.x, now.y -. start.y)
-      if moved {
-        let delta: spot = {x: (now.x -. last.x) /. view.zoom, y: (now.y -. last.y) /. view.zoom}
-        let near = waits && Math.hypot(dx, dy) < settle
-        let turns = near && Math.abs(dx) > drift *. Math.abs(dy)
-        let went: spot = {x: (last.x -. start.x) /. view.zoom, y: (last.y -. start.y) /. view.zoom}
+      let far = Math.hypot(dx, dy)
+      if moved || far > slop {
+        let from = moved ? last : start
+        let delta: spot = {x: (now.x -. from.x) /. view.zoom, y: (now.y -. from.y) /. view.zoom}
+        let decides = !decided && far >= choose
+        let choice = Math.abs(dy) > upright *. Math.abs(dx) ? Scroll : Loop
         (
-          Pressing({finger, start, last: now, moved, at: pointer.t, speed, waits: near && !turns}),
-          turns ? [Loops(went), Drags(delta)] : [Drags(delta)],
-        )
-      } else if Math.hypot(dx, dy) > slop {
-        let delta: spot = {x: dx /. view.zoom, y: dy /. view.zoom}
-        let up = Math.abs(dy) > upright *. Math.abs(dx)
-        (
-          Pressing({finger, start, last: now, moved: true, at: pointer.t, speed, waits: up}),
-          [Grabs(toPad(view, start.x, start.y), up), Drags(delta)],
+          Pressing({finger, start, last: now, moved: true, at: pointer.t, speed, decided: decided || decides}),
+          [
+            ...(moved ? [] : [Grabs(toPad(view, start.x, start.y))]),
+            Drags(delta),
+            ...(decides ? [Decides(choice)] : []),
+          ],
         )
       } else {
         (state, [])

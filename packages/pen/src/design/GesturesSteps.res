@@ -4,6 +4,9 @@ open EpureVitest
 // quoted point lists are pad points. The background's view is at the top
 // left corner with zoom 1, so a stroke drawn there is in pad points too.
 
+// tilia answers its meta key only through a proxy it made.
+let wraps: 'a => bool = %raw(`value => value != null && value[Symbol.for('tilia:metaKey')] !== undefined`)
+
 given("a blank pad", ({step}) => {
   let pad = Pad.make()
   let named = Dict.make()
@@ -65,10 +68,10 @@ given("a blank pad", ({step}) => {
       JsError.throwWithMessage(`${moved->Int.toString} strokes moved`)
     }
   })
-  // A chain of short strokes that nearly touch, row on row, is one ink group;
-  // the other strokes stand in rows far apart, each row a group of its own.
+  // Short strokes, row on row: the first ones close together at a point,
+  // the others in rows far below.
   step(
-    "the pad holds {number} more strokes, {number} of them in one ink group at ({number},{number})",
+    "the pad holds {number} more strokes, {number} of them in rows at ({number},{number})",
     (count, grouped, x, y) => {
       let more = Array.fromInitializer(~length=count->Float.toInt, index => {
         let column = Int.toFloat(mod(index, 40)) *. 22.
@@ -104,6 +107,12 @@ given("a blank pad", ({step}) => {
   step("{number} second(s) passes", seconds => Fixture.waits(pad, seconds *. 1000.))
   step("the glide ends", () => Fixture.glidesToEnd(pad))
   step("I delete the selection", () => pad.deletes())
+  step("tilia wraps no stroke and no stroke's points", () => {
+    let wrapped = pad.strokes->Array.filter(stroke => wraps(stroke) || wraps(stroke.raw))->Array.length
+    if wrapped > 0 {
+      JsError.throwWithMessage(`tilia wraps ${wrapped->Int.toString} strokes`)
+    }
+  })
   step("the pane is {number} by {number} px", (width, height) => pad.pane = {width, height})
   step("the delete cross is at ({number},{number})", (x, y) =>
     switch pad.crossAt {

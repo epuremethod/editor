@@ -13,6 +13,11 @@ Feature: Painting
   move are drawn after the others, at the finger's offset. A paint area
   covers its inside, less its cuts.
 
+  For the shader effects, each vertex keeps where it lies on its stroke:
+  how far along the stroke, in pad units, the stroke's number, and the time
+  the pen wrote it, in seconds. Only a stroke the pen writes on this page
+  keeps its times: a stroke from before has none.
+
   The view is at the top left corner with zoom 1, so screen points and pad
   points are the same.
 
@@ -65,8 +70,28 @@ Feature: Painting
     Given the pen drew a stroke "a" through "100,100 200,100"
     And the pen drew a stroke "b" through "100,300 200,300"
     And the pen drew a stroke "c" through "100,500 200,500"
+    And one finger circled through "50,250 250,250 250,350 50,350 50,260"
     When one finger drags from (150,300) to (150,350) and stays down
     Then the frame draws "a c", then "b" moved by (0,50)
+
+  Scenario: A vertex knows how far along its stroke it lies
+    When the pen draws through "100,100 200,100"
+    Then the vertices at (100,100) lie 0 along their stroke
+    And the vertices at (200,100) lie 100 along their stroke
+
+  Scenario: A vertex knows its stroke's number
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    When the pen draws a stroke "b" through "100,200 200,200"
+    Then the vertices of the stroke "b" have the number 1
+
+  Scenario: A vertex keeps the time the pen wrote it
+    When the pen writes through "100,100 200,100" from 2 s to 3 s
+    Then the vertices at (100,100) were written at 2 s
+    And the vertices at (200,100) were written at 3 s
+
+  Scenario: A stroke from before the page keeps no time
+    When the pad loads a stroke through "100,100 200,100" written at 2 s
+    Then the vertices at (100,100) were written long ago
 
   Scenario: A stroke with no ink takes the theme's text color
     Given the theme is dark

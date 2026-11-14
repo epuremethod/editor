@@ -45,7 +45,10 @@ given1("a section", (on, table: array<array<string>>) => {
       let row = Storage.write(given.contents, ~id="s")
       let state = View.prepare(row, ~rules)
       View.load(state, given.contents)
-      let container = render(on, <View state storage editable=editable.contents />)
+      let container = render(
+        on,
+        <View state storage editable=editable.contents opaque={Dict.fromArray([("figure", "image")])} />,
+      )
       let live = state.live
       before->Dict.set("atoms", Obj.magic(live.atoms))
       live.atoms
@@ -238,6 +241,16 @@ given1("a section", (on, table: array<array<string>>) => {
           ),
       )
     }
+  })
+  on.step("the person pastes", table => {
+    let event = inputEvent(
+      "beforeinput",
+      {"inputType": "insertFromPaste", "data": Nullable.null, "bubbles": true, "cancelable": true},
+    )
+    let text = toRecords(table)->Array.map((row: textRow) => row.text)->Array.join("\n")
+    defineTransfer(event, {"value": {getData: _ => text}})
+    let root = editorRoot()
+    act(() => root->dispatchEvent(event))
   })
   on.step("the person presses Escape in the pane of atom {string}", (id: string) => {
     let (state, container) = settled()

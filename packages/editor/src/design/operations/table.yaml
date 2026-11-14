@@ -455,16 +455,40 @@ examples:
       ¦= Example ¦= Compact ¦
       ¦ The circle| ¦ yes ¦
 
-  - scenario: enter goes to the end of the cell below
+  - scenario: enter in a cell before the last goes to the end of the cell below
     before: |
-      ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ yes| ¦
-      ¦ The real line ¦ no ¦
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The circle ¦ yes| ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
     when: enter
     after: |
-      ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ yes ¦
-      ¦ The real line ¦ no| ¦
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no| ¦ yes ¦
+
+  - scenario: enter anywhere in the last cell of a middle row inserts an empty row under it with the caret in its first cell
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The circle ¦ yes ¦ y|es ¦
+      ¦ The real line ¦ no ¦ yes ¦
+    when: enter
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The circle ¦ yes ¦ yes ¦
+      ¦ | ¦  ¦  ¦
+      ¦ The real line ¦ no ¦ yes ¦
+
+  - scenario: enter in the last cell of an empty middle row inserts an empty row under it
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦  ¦  ¦ | ¦
+      ¦ The real line ¦ no ¦ yes ¦
+    when: enter
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦  ¦  ¦  ¦
+      ¦ | ¦  ¦  ¦
+      ¦ The real line ¦ no ¦ yes ¦
 
   - scenario: enter in the middle of a cell does not cut it
     before: |
@@ -477,14 +501,24 @@ examples:
       ¦ The circle ¦ yes ¦
       ¦ The real line| ¦ no ¦
 
-  - scenario: enter in the header goes to the first row
+  - scenario: enter in a header cell before the last goes to the first row
     before: |
-      ¦= Example ¦= Compact| ¦
-      ¦ The circle ¦ yes ¦
+      ¦= Space| ¦= Compact ¦= Connected ¦
+      ¦ The circle ¦ yes ¦ yes ¦
     when: enter
     after: |
-      ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ yes| ¦
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The circle| ¦ yes ¦ yes ¦
+
+  - scenario: enter in the last cell of the header inserts an empty first row
+    before: |
+      ¦= Space ¦= Compact ¦= Connected| ¦
+      ¦ The circle ¦ yes ¦ yes ¦
+    when: enter
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ | ¦  ¦  ¦
+      ¦ The circle ¦ yes ¦ yes ¦
 
   - scenario: enter at the end of the last cell of the last row adds a row with the caret in its first cell
     before: |
@@ -508,7 +542,7 @@ examples:
       ¦ The real line ¦  ¦
       ¦ | ¦  ¦
 
-  - scenario: enter on an empty last row removes the row and makes a paragraph under the table
+  - scenario: enter in the last cell of an empty last row removes the row and makes a paragraph under the table
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes ¦
@@ -530,14 +564,14 @@ examples:
 
   - scenario: enter over a selection across two cells goes below its end and keeps the text
     before: |
-      ¦= Example ¦= Compact ¦
-      ¦ The {circle ¦ ye}s ¦
-      ¦ The real line ¦ no ¦
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The {circle ¦ ye}s ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes ¦
     when: enter
     after: |
-      ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ yes ¦
-      ¦ The real line ¦ no| ¦
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no| ¦ yes ¦
 
   - scenario: cmd-enter in a cell makes a paragraph after the table
     before: |

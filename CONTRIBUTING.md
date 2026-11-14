@@ -38,7 +38,7 @@ is the package's own name: `packages/editor` is `@epure/editor`,
 - `packages/radif/` will fill the port with rows, package `@radif/editor`.
   It migrates to radif once it has settled. Until radif publishes the
   packages it needs, it links to `../radif/packages/*`.
-- `docs/` builds the site with `@epure/minidoc`. The Operations page draws
+- `docs/` builds the site with `@minidoc/core`. The Operations page draws
   its cards from the core's fixtures, so a card and its test cannot drift
   apart.
 

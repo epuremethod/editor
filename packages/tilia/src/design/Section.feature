@@ -14,6 +14,10 @@ Feature: A section editor
   caret at the end of that row. jsdom lays nothing out, so there it is the
   last row.
 
+  An edit that removes the block holding the DOM caret leaves the caret
+  between blocks. The editor puts it back in the block the model names, so
+  the next letter lands there.
+
   Scenario: A section editor given a prefix takes what is typed
     Given a section editor with the prefix "s1-"
       | block | text                                   |
@@ -71,3 +75,13 @@ Feature: A section editor
     When the person clicks right after the table
     And the person presses Enter
     Then an empty row follows block "s" with the caret in its first cell
+
+  Scenario: Backspace in an empty block puts the caret at the end of the block above
+    Given a section editor
+      | block | text                     |
+      | a     | Every open ball is open. |
+      | b     | ║                        |
+      | c     | The whole space is open. |
+    When the person clicks in block "b"
+    And the person presses Backspace
+    Then the DOM caret is at the end of block "a"

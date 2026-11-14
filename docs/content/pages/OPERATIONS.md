@@ -39,7 +39,7 @@ Hello world
   the caret, `**|**`, hold a pending mark in plain text.
 - The act is a word, with its argument in parentheses: `backspace`,
   `delete`, `enter`, `bold`, `italic`, `code`, `link(/open-sets)`,
-  `heading(2)`, `paragraph`, `item`, `display`, `moveUp`, `moveDown`,
+  `heading(2)`, `paragraph`, `item`, `numbered`, `display`, `moveUp`, `moveDown`,
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
   `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
@@ -79,6 +79,11 @@ Hello world
   shows as `"|"` for the author and a lone `|` for the date. A card draws
   a callout as a frame over the rows of its start and its blocks.
 - A line that starts with `- [ ] ` or `- [x] ` is a task, open or done.
+- A line that starts with a number, a dot and a space is an item of a
+  numbered list: `1. `. The first item of a list may hold any number, and
+  each item under it holds the number before plus one. The reader refuses
+  another number. `1. [ ] ` and `1. [x] ` are numbered tasks. A paragraph
+  that must start with a number and a dot takes a backslash: `\2. `.
 - A line that starts with three backticks or three tildes, or more, opens
   a code block: ```` ```python ````. The word after the fence is the
   language. The lines after it are the code, one line of the notation for
@@ -349,7 +354,8 @@ markdown shortcuts. A scenario names its list in `shortcuts`.
 
 At the start of a paragraph, a marker and a space change the form: `# `,
 `## ` and `### ` make a heading of that level, and `- ` or `* ` makes an
-item. The marker goes, and the text after the caret stays. In a heading or
+item, and a number and a dot make a numbered item. The marker goes, and the text
+after the caret stays. In a heading or
 an item, the same characters stay text.
 
 A closing marker turns the span before it into a mark: `**` or `__` bold,
@@ -387,6 +393,39 @@ Cmd-Shift-Up and Alt-Up move up, and Cmd-Shift-Down and Alt-Down move down.
 In a table they move a row among the rows.
 
 {{moveOps}}
+
+## Numbered list
+
+A numbered list holds steps in order, such as the axioms of a topology. Each
+item is its own block, and it holds its number. The list starts at the
+number of its first item, as in markdown, and each item under it takes the
+next number. Any other block ends a list, and so does the edge of a
+callout. An edit that adds, removes or moves an item renumbers the items
+under it.
+
+A number, a dot and a space at the start of a paragraph make a numbered
+item: `1. ` starts a list at one, and `3. ` at three. Under a numbered item,
+the same characters make the next item, whatever the number. Backspace
+right after gives back what was typed. A number and a parenthesis stay
+text, and so do a number and a dot in an item, in the middle of a
+paragraph, and in a block editor.
+
+Enter at the end of a numbered item opens the next one, and Enter on an
+empty one leaves the list. Backspace at the start of a numbered item turns
+it into prose. The items under a block that leaves the list keep their
+numbers, so a second list starts where the first one stopped, as the
+markdown says. Cmd-Shift-7 toggles a numbered item, as Cmd-Shift-8 toggles
+an item. A block numbered under a list, or between two lists, takes the
+next number.
+
+A numbered item takes a box as an item does: `[] `, `[ ] ` or `[x] ` at its
+start make a numbered task, and a numbered task opens the next numbered
+task, open. Copy writes the numbers the items show. On the port the list is
+a markdown list: `1.` and `3.` are read, and `1)` stays opaque. A number
+other than one directly under a paragraph stays text of the paragraph, as
+CommonMark reads it.
+
+{{numberedOps}}
 
 ## Place
 
@@ -445,9 +484,11 @@ Delete and Backspace over a selected display leave an empty paragraph, a
 typed letter changes nothing, and copy writes the display as the file
 writes it.
 
-In the editor a first click on a display selects it whole. A second click,
-a double click or Enter opens its pane, and a third click, a click outside
-the pane or Escape closes it. The display stays selected.
+In the editor a first click on a display selects it whole. A second click
+or a double click opens its pane, and a third click, a click outside the
+pane or Escape closes it. The display stays selected. Enter on a selected
+display opens no pane: it puts an empty paragraph under the display. A
+pasted display opens no pane.
 
 {{wholeOps}}
 
@@ -473,8 +514,10 @@ with the caret in its first cell.
 
 Tab goes to the next cell in the row, and in the last cell of a row it adds a
 column. Up and Down go to the end of the cell above or below, in the same column. Enter
-goes to the cell below. In the last row it adds a row and goes to
-the row's first cell, and on an empty last row it leaves the table. Cmd-Enter
+goes to the cell below. In the last cell of a row, the header included, it
+inserts an empty row under that row and goes to the new row's first cell.
+In the last row it adds a row from any cell. On an empty last row it leaves
+the table. Cmd-Enter
 leaves it from any cell. Shift-Enter adds an empty row under the caret's row
 and goes to its first cell. Backspace at the start of a cell goes to the cell
 before. Backspace or Delete in an empty cell removes its column when the column
@@ -490,8 +533,8 @@ A task is something to do, such as a proof the course asks for. It is an
 item with a box, open or done. On the port it is a GitHub task: `- [ ] text`
 or `- [x] text`.
 
-Two brackets and a space at the start of a paragraph or of an item make an
-open task: `[] ` or `[ ] `. A ticked box, `[x] `, makes a done task. The text
+Two brackets and a space at the start of a paragraph, an item or a
+numbered item make an open task: `[] ` or `[ ] `. A ticked box, `[x] `, makes a done task. The text
 after the caret stays in the task. Enter after the box makes the task too.
 Backspace right after gives back what was typed. In the middle of a
 paragraph, and in a block editor, the brackets stay text.

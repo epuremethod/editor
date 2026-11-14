@@ -102,6 +102,7 @@ build:
       headingOps: { value: heading, transform: operations }
       itemOps: { value: item, transform: operations }
       taskOps: { value: task, transform: operations }
+      numberedOps: { value: numbered, transform: operations }
       referenceOps: { value: reference, transform: operations }
       displayOps: { value: display, transform: operations }
       embedOps: { value: embed, transform: operations }
@@ -146,6 +147,8 @@ build:
     input: { copy: ../assets/palettes.js }
   - output: "{{output}}/teacher.js"
     input: { copy: ../assets/teacher.js }
+  - output: "{{output}}/shaders.js"
+    input: { copy: ../assets/shaders.js }
   - output: "{{output}}/references.js"
     input: { copy: ../assets/references.js }
   - output: "{{output}}/riley-red-dominance.jpg"

@@ -3,26 +3,25 @@ Feature: Gestures
   The pad is an infinite surface in every direction. It starts at (0,0),
   and the view and the ink go anywhere, to the left and above too. The view is the
   point of the pad at the top left of the screen, with a zoom. The pen
-  writes. One finger circles strokes to select them, moves an ink group, or
-  scrolls. A tap selects nothing. Two
+  writes. One finger circles strokes to select them, moves the selection,
+  or scrolls. A touch never selects a stroke, and a tap selects nothing. Two
   fingers pan and zoom. A touch while the pen writes is my palm: the pad
   ignores it.
 
-  One finger chooses when it leaves the tap zone, and keeps that choice
-  until it lifts. While something is selected, any move moves the
-  selection. Otherwise a finger on a stroke moves its group and selects
-  nothing, and from empty paper a move mostly up or down scrolls, and any
-  other move circles. A loop often starts up or down, so a scroll stays a
-  loop in waiting near its start: when the finger turns sideways there, the
-  view goes back and the finger circles from where it touched.
+  A finger that moves less than 6 px taps. Past 6 px it drags. While
+  something is selected, the drag moves the selection. Any other drag, on
+  ink or not, is undecided: it records its path and changes nothing. At 20 px
+  from where it touched, it chooses, and keeps that choice until it lifts.
+  A move mostly up or down scrolls, and the scroll starts from there. Any
+  other move circles, and the loop takes the path from where the finger
+  touched. A lift before the choice does nothing.
 
-  An ink group is the strokes that touch or nearly touch, such as a line
-  of my proof. Screen points are written (x,y).
+  Screen points are written (x,y).
 
-  The delete cross sits 32 px beside the point where the loop ended, on the
-  side away from the middle of the selection's box. Its middle stays at
-  least 24 px inside the pane. The pane is 1000 by 800 px unless a scenario
-  says otherwise.
+  The delete cross sits on a frame 24 px outside the selection's box, at
+  the point of that frame nearest to where the loop ended. Its middle stays
+  at least 24 px inside the pane. The pane is 1000 by 800 px unless a
+  scenario says otherwise.
 
   Background:
     Given a blank pad
@@ -32,16 +31,15 @@ Feature: Gestures
     When one finger taps (150,102)
     Then nothing is selected
 
-  Scenario: A drag on a stroke moves the whole ink group
-    Given the pen drew a stroke "b" through "205,100 260,100"
-    And the pen drew a stroke "c" through "100,400 200,400"
+  Scenario: A drag down from a stroke scrolls
     When one finger drags from (150,100) to (150,150)
-    Then the stroke "b" goes through "205,150 260,150"
-    And the stroke "c" goes through "100,400 200,400"
+    Then the view shows (0,-25) at zoom 1
+    And the stroke "a" goes through "100,100 200,100"
+    And nothing is selected
 
-  Scenario: A drag on a stroke selects nothing
-    When one finger drags from (150,100) to (150,150)
-    Then nothing is selected
+  Scenario: A loop that starts on a stroke selects what it circles
+    When one finger circles through "150,100 250,100 250,150 50,150 50,50 150,50 150,90"
+    Then the selection is "a"
 
   Scenario: One finger taps empty space to clear the selection
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
@@ -50,10 +48,6 @@ Feature: Gestures
 
   Scenario: One finger drags a selected stroke
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
-    When one finger drags from (150,100) to (150,150)
-    Then the stroke "a" goes through "100,150 200,150"
-
-  Scenario: One finger drags a stroke that is not selected
     When one finger drags from (150,100) to (150,150)
     Then the stroke "a" goes through "100,150 200,150"
 
@@ -156,35 +150,38 @@ Feature: Gestures
     When I delete the selection
     Then the pad has 0 strokes
 
-  Scenario: The delete cross sits beside the end of the loop
-    When one finger circles through "250,150 50,150 50,50 250,50 250,140"
-    Then the delete cross is at (282,140)
+  Scenario: The delete cross sits next to the box, toward the end of the loop
+    When one finger circles through "150,160 50,160 50,40 250,40 250,160 160,160"
+    Then the delete cross is at (160,124)
 
-  Scenario: The delete cross sits on the side away from the selection
+  Scenario: A loop that ends past a corner puts the delete cross at that corner
     When one finger circles through "60,50 250,50 250,150 60,150 60,60"
-    Then the delete cross is at (28,60)
+    Then the delete cross is at (76,76)
 
   Scenario: The delete cross stays inside the pane
-    Given the pane is 300 by 800 px
+    Given the pane is 200 by 800 px
     When one finger circles through "250,150 50,150 50,50 250,50 250,140"
-    Then the delete cross is at (276,140)
+    Then the delete cross is at (176,124)
 
   Scenario: The delete cross follows the selection it deletes
     Given one finger circled through "250,150 50,150 50,50 250,50 250,140"
     When one finger drags from (150,100) to (150,150)
-    Then the delete cross is at (282,190)
+    Then the delete cross is at (224,174)
 
-  Scenario: A finger on a stroke of a large ink group moves it at once
-    Given the pad holds 2000 more strokes, 400 of them in one ink group at (0,1000)
+  Scenario: A finger moves a large selection at once
+    Given the pad holds 2000 more strokes, 400 of them in rows at (0,1000)
+    And one finger circled through "-10,990 900,990 900,1130 -10,1130 -10,1000"
     When one finger drags from (10,1005) to (10,1055)
     Then the drag took less than 100 ms
     And 400 strokes moved by (0,50)
 
-  Scenario: A finger that starts on a stroke still moves it
+  Scenario: tilia does not wrap a stroke after a move
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (150,100) to (150,150)
-    Then the stroke "a" goes through "100,150 200,150"
+    Then tilia wraps no stroke and no stroke's points
 
-  Scenario: A dragged stroke goes past (0,0)
+  Scenario: A dragged selection goes past (0,0)
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (150,100) to (0,0)
     Then the stroke "a" goes through "-50,0 50,0"
 
@@ -220,8 +217,17 @@ Feature: Gestures
     Then the selection is "c"
 
   Scenario: One finger moving up from empty paper scrolls
-    When one finger drags from (300,400) to (300,300)
-    Then the view shows (0,100) at zoom 1
+    When one finger moves through "300,400 300,380 300,300"
+    Then the view shows (0,80) at zoom 1
+
+  Scenario: A scroll starts where the finger chose
+    When one finger moves through "300,400 300,390 300,370 300,300"
+    Then the view shows (0,70) at zoom 1
+
+  Scenario: An undecided drag does not scroll
+    When one finger moves through "300,400 300,390 300,385"
+    Then the view shows (0,0) at zoom 1
+    And nothing is selected
 
   Scenario: A scroll does not select
     When one finger drags from (300,400) to (300,300)
@@ -229,16 +235,16 @@ Feature: Gestures
 
   Scenario: A scroll goes past (0,0)
     Given the view is at (0,50) with zoom 1
-    When one finger drags from (300,300) to (300,400)
+    When one finger moves through "300,300 300,320 300,420"
     Then the view shows (0,-50) at zoom 1
 
   Scenario: A scroll under a zoom moves in pad units
     Given the view is at (0,0) with zoom 2
-    When one finger drags from (300,400) to (300,300)
+    When one finger moves through "300,400 300,380 300,280"
     Then the view shows (0,50) at zoom 2
 
   Scenario: One finger scrolls only up and down
-    When one finger drags from (300,400) to (320,300)
+    When one finger moves through "300,400 300,380 320,280"
     Then the view shows (0,100) at zoom 1
 
   Scenario: A diagonal move does not scroll
@@ -250,15 +256,25 @@ Feature: Gestures
     Then the view shows (0,0) at zoom 1
 
   Scenario: A scroll that turns sideways keeps scrolling
-    When one finger moves through "300,400 300,300 500,300"
-    Then the view shows (0,100) at zoom 1
+    When one finger moves through "300,400 300,380 300,300 500,300"
+    Then the view shows (0,80) at zoom 1
+
+  Scenario: A swipe down with a wobble where it touched scrolls
+    When one finger moves through "400,300 403,306 404,330 404,400 404,500"
+    Then nothing is selected
+    And the view shows (0,-170) at zoom 1
+
+  Scenario: A swipe down that jogs 20 px sideways after it chose scrolls
+    When one finger moves through "400,300 400,310 402,330 420,335 420,460"
+    Then nothing is selected
+    And the view shows (0,-130) at zoom 1
 
   Scenario: A loop that starts downward selects nothing
     When one finger circles through "50,50 50,450 250,450 250,50 60,50"
     Then nothing is selected
 
-  Scenario: A small loop that starts downward selects what it circles
-    When one finger circles through "80,60 80,70 80,80 82,90 86,100 92,110 100,118 115,125 150,130 185,125 205,110 215,95 210,75 190,62 150,58 110,58 85,62"
+  Scenario: A loop that starts sideways selects what it circles
+    When one finger circles through "60,60 70,62 80,64 150,58 215,95 205,125 150,130 90,120 70,90 62,66"
     Then the selection is "a"
     And the view shows (0,0) at zoom 1
 
@@ -280,7 +296,7 @@ Feature: Gestures
   Scenario: A lift after a rest does not glide
     When one finger flicks from (300,400) to (300,300) in 100 ms and rests 200 ms before the lift
     And the glide ends
-    Then the view shows (0,100) at zoom 1
+    Then the view shows (0,75) at zoom 1
 
   Scenario: A glide goes past (0,0)
     Given the view is at (0,50) with zoom 1

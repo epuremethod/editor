@@ -6,7 +6,6 @@ open World
 // drag, key and paste go through the DOM.
 
 type lineRow = {line: string}
-type textRow = {text: string}
 
 @new
 external altMouseEvent: (

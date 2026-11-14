@@ -5,6 +5,25 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Intention (2026-11-13): numbered lists (on hold)
+
+The course states steps in order: the axioms of a topology, the steps of a
+proof. Today a numbered list in a file is opaque, and the editor cannot make
+one. This session adds the numbered item as a block form. It serves the
+person who writes the course and reads the file in another markdown tool.
+
+- A numbered item is a block of the form numbered, and it holds its number.
+  A list starts at the number of its first item, as in markdown, and the
+  items under it take the next numbers.
+- A number, a dot and a space make one, and so does Cmd-Shift-7. Enter,
+  Backspace, move, delete, copy and paste behave as markdown users expect.
+- A numbered item takes a box: `1. [ ] ` is a numbered task.
+- The file reads a list that starts at any number, and writes the numbers
+  the items show.
+
+The fixtures are `operations/numbered.yaml` and the numbered scenarios of
+`storage/Page.yaml`.
+
 ## Handoff (2026-11-14): images, from minidoc
 
 The minidoc session changed `Page.res` and `storage/Page.yaml`: an image
@@ -15,80 +34,107 @@ Later work for the editor:
   inside a sentence can be an atom.
 - The editor takes a drop (`insertFromDrop`).
 
-## Handoff (2026-11-09)
+## Handoff (2026-11-12)
 
-The markdown session is closed, on `pen-compass`, and its work is not committed.
-`Editor.Page` reads a markdown file into a section and writes it back, and
-minidoc's page editor uses it. The next sessions are in this order, and each
-follows `CONTRIBUTING.md` from step 1.
+The session on review, block selection, comments and tables is closed, on
+`main`. Its work is committed, except what "Not committed" lists. A fresh
+session starts from here and follows `CONTRIBUTING.md` from step 1 for new
+work. A direct request to fix or make something is the go-ahead to build,
+with the scenario written first.
 
-1. Tasks in the core.
-2. Edit the frontmatter.
-3. maia uses the core: its notes read with `Editor.Page`, and its plan read
-   through minidoc's blocks.
+### What this session committed, in order
 
-None of them has an agreed intention or fixture yet.
+- `61eacda` The pen keeps strokes and live points out of tilia's tracking.
+- `59169c8` and `a90a5bc` The core refactor: block helpers (`replace`,
+  `splice`, `update`), `Diff`, `Fields`, and `Behavior`, one description of
+  each form that the edits read. Paste is split into `adopt`, `flatten`,
+  `pasteText` and `pasteBlocks`. The typing rules moved from the steps and the
+  view into the core.
+- `af985fb` The Operations page: sections in alphabetical order, minidoc
+  drawings on the cards, and tables drawn as one grid.
+- `28c16a5` Block selection: a display is a whole block. The first click selects
+  it, the second opens its pane, the third closes it. A drag from it continues
+  the selection.
+- `6190cc2` Comments: the kind `comment` is a removable callout. The view's
+  prop is `~removable`, and the core edit is `Edit.removeCallout`.
+- `6089696` Cell selection with an Alt drag, grid paste, copy of table rows
+  with their header, Up and Down to the end of a cell, and a click beside a
+  table placed in its row.
+- `b19f68e` Bold or italic over a selection whose edges are spaces is removed.
+
+`DECISIONS.md` has the reasons for blocks, comments and cells.
+
+### Not committed
+
+- **Enter in the last cell of a row.** Built and green, not committed: Enter
+  anywhere in the last cell of any row, header included, inserts an empty row
+  under it with the caret in its first cell (`Edit.enterCell` and `rowUnder`).
+  Enter on an empty last row still leaves the table. Its work is in
+  `table.yaml`, `Edit.res`, `OPERATIONS.md` and `EDITOR.md`; the last two
+  also hold one line of the minidoc rename.
+- **The release pass**, made by the minidoc session with the owner's approval:
+  the suffix `.mjs` in the four `rescript.json`, `.gitignore`, the html, spec
+  and vite files, and the packaging of `@epure/editor` and `@tilia/editor`
+  (`package.json`, `esbuild.js`, `src/index.js`, `src/index.d.ts`, README,
+  LICENSE, `pnpm-lock.yaml`). The minidoc session proposed an entry for
+  `DECISIONS.md`, "Every package compiles with the suffix `.mjs`". The owner
+  has not answered yet. It suggests 0.1.0-beta.3 for both packages, after
+  `@tilia/react` 6.0.2 is published.
+- **The minidoc rename** in the docs: `@minidoc/core` and `@minidoc/blocks` in
+  `docs/package.json`, `docs/src/build.mjs`, `docs/src/dev.mjs`, the imports of
+  `docs/src/operations.mjs`, `CONTRIBUTING.md`, `README.md` and one line of
+  `EDITOR.md`. minidoc's folders are now `packages/core`, `packages/blocks`
+  and `packages/live`.
+
+Ask the owner how to commit these. The last check of the whole tree passed:
+editor 706, pen 103, tilia 157, radif 44, docs 5.
+
+### Next, in the plan
+
+- Cells: Shift-click extends a cell selection, and bold over selected cells
+  marks the cells, not the text between the two corners.
+- The host's block with no space: `:::model` and Enter or a space make it.
+- Comments as a separate layer, anchored to a range, were set aside for later.
+
+### Open
+
+- The browser suite (`pnpm exec playwright test` in `packages/tilia`) has 3
+  failures in the host's `tikz` block scenarios. They are thought to fail
+  before this session's work too. Not confirmed.
+- A click beside a table puts the caret in the row level with it. A click
+  elsewhere between blocks still leaves the browser's caret there, and a letter
+  typed there is lost.
+- Not tested: Safari, the iPad, and a drag inside minidoc's shadow root.
+- The 409 reload in minidoc's page editor and the failing browser test
+  "typing at the start of a run does not extend it" are still open from
+  2026-11-09.
 
 ### The rule for placing a feature
 
 The editor exposes the mechanics. minidoc's blocks expose a specific use of
-them. maia is a client of minidoc's blocks. The owner stated this rule, and it
-decides where the work goes.
-
-### What the markdown session left open
-
-- `~/git/minidoc` is on the branch `page-editor-blocks`. Commit `3dc943b` holds
-  the earlier work. The changes after it are not committed, and `.maia/` is part
-  of the next commit there.
-- minidoc needs a new release of `@epure/editor` before it is published. The
-  published `0.1.0-beta.2` does not have `Page`.
-- A page still reloads after a save that gets a 409. The owner keeps the reload
-  fix for now and does not want the merge for minidoc yet. A merge exists in
-  `packages/tilia/src/view/Merge.res`.
-- The browser test `Marks: typing at the start of a run does not extend it`
-  fails, and it failed before the Backspace fix. Its cause is not known.
-- Not tested: Safari and the iPad.
-
-### Tasks in the core
-
-No generic task system exists. `- [x] text` in the editor is an item whose text
-starts with `[x] `. minidoc's `blocks/src/Plan.res` reads and edits `[x]`, `[/]`
-and `[ ]` only inside `::: plan`. maia's `Plan.res` is a second reader of the
-same lines, for its bar.
-
-Proposal the owner accepted: a task is a list item with a checked state, one
-more block form. On the port it is a GitHub task, `- [ ] text` or `- [x] text`.
-The core gets an act that ticks a task and a shortcut that makes one. The view
-draws a box that a click ticks. `::: plan` stays in minidoc's blocks, and its
-stages and `[/]` are its specific use. Its todos can use the core's reading
-later, and maia then reads the plan through minidoc's blocks and drops its copy.
-
-### What the tables left open
-
-- The design is the Tables part of `EDITOR.md` and the Table group on the
-  Operations page. `DECISIONS.md` has the reasons.
-- Not tested: Safari and the iPad, and a paste in a cell in a real browser.
-- A conflict on a row draws its panels inside the table's markup, untested.
-- Only the editor's tables on the Demo page have the drawn style. The site's
-  other tables are unchanged.
+them. maia is a client of minidoc's blocks. A kind name, such as `comment`,
+is the host's; the edit and the prop are the editor's.
 
 ### Working here
 
 - Write to the owner in ASD-STE100 Simplified Technical English. Questions,
   proposals and long answers go in maia notes, one question each. The terminal
   gets one short line. The plan lists the work's todos, never the stages.
-- Do not write Build code before the owner says "you can build". Commit only when
-  asked: one line, present tense, starting with `Claude:`, no body, no trailers.
-- `pnpm exec rescript` in `packages/tilia` can remove the core's dev `.res.mjs`
+- Commit only when asked: one line, present tense, starting with `Claude:`, no
+  body, no trailers. Commit `.maia/` with the work.
+- Other sessions (minidoc) may edit this repo. Commit only the files of the
+  work named. When a file mixes two pieces of work, stage a version of it
+  built from the working file, with `git hash-object -w` and
+  `git update-index --cacheinfo`. Then test the staged tree alone in a
+  `git worktree`. Link `../minidoc` beside the worktree for the docs.
+- Playwright: launch with `chromium.launch({channel: "chrome"})`. The bundled
+  browser is not installed.
+- `pnpm exec rescript` in `packages/tilia` can remove the core's dev `.mjs`
   files. Then `pnpm res:build` in `packages/editor` brings them back, or its
   suite fails with "No steps module found".
-- Build the site with `pnpm run docs`, or `node src/build.mjs` in `docs` for the
-  pages alone. Bare `pnpm docs` opens npmjs.com.
-- The browser suite is `pnpm exec playwright test` in `packages/tilia`.
+- Build the site with `pnpm run docs`, or `pnpm run check` in `docs`. Bare
+  `pnpm docs` opens npmjs.com.
 - The Edit tool drops trailing spaces from a replacement.
-- `.maia/` is committed with the work. Leave `docs/package.json`,
-  `docs/src/build.mjs` and `pnpm-lock.yaml` uncommitted. They are not part of
-  this work.
 
 ---
 

@@ -176,7 +176,7 @@ let lookOf = (item: Rings.item, pad: Pad.t): look => {
       | Pen => "pen"
       | Eraser => "eraser"
       }
-      let active = name == (pad.tool == "ink" ? "pen" : pad.tool)
+      let active = name == (pad.settings.tool == "ink" ? "pen" : pad.settings.tool)
       let idle = (name == "undo" && !pad.undoable) || (name == "redo" && !pad.redoable)
       {name, active, idle}
     }
@@ -489,7 +489,7 @@ let make = leaf((~pad: Pad.t) => {
       let items = Rings.itemsOf(menu.page)
       let (family, palette) = Pad.paletteOf(settings)
       let context = Pad.context(pad)
-      let current = pad.lane
+      let current = pad.settings.lane
       let colors = Pad.colorsOf(palette, pad)
       let cells =
         items
@@ -514,7 +514,7 @@ let make = leaf((~pad: Pad.t) => {
               index,
               c,
               Color.css(context.slots->Array.getUnsafe(slot)),
-              ~ring=?on || (pad.tool != "eraser" && slot == current) ? Some("#000") : None,
+              ~ring=?on || (pad.settings.tool != "eraser" && slot == current) ? Some("#000") : None,
               ~opacity=context.alphas->Array.get(slot)->Option.getOr(1.),
             )
           | Some(item) => {
@@ -541,7 +541,7 @@ let make = leaf((~pad: Pad.t) => {
             }
           }
         })
-      let inkShown = switch (settings.design, pad.picked) {
+      let inkShown = switch (settings.design, pad.settings.picked) {
       | ("compass", Some({color, cell})) =>
         switch cell {
         | Some((f, p, place)) => {
@@ -550,11 +550,11 @@ let make = leaf((~pad: Pad.t) => {
           }
         | None => color
         }
-      | _ => context.slots->Array.getUnsafe(pad.lane)
+      | _ => context.slots->Array.getUnsafe(pad.settings.lane)
       }
-      let inkAlpha = switch (settings.design, pad.picked) {
+      let inkAlpha = switch (settings.design, pad.settings.picked) {
       | ("compass", Some(_)) => 1.
-      | _ => context.alphas->Array.get(pad.lane)->Option.getOr(1.)
+      | _ => context.alphas->Array.get(pad.settings.lane)->Option.getOr(1.)
       }
       <svg className="scribble__layer scribble__rings" ref={ReactDOM.Ref.domRef(root)}>
         <g opacity={inked ? "0.3" : "1"}>

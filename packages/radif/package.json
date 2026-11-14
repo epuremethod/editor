@@ -32,11 +32,11 @@
     "@rescript/react": "^0.15.0",
     "@rescript/runtime": "^12.3.0",
     "@tilia/query": "^0.1.1",
-    "@tilia/react": "6.0.1",
+    "@tilia/react": "6.0.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "rescript": "^12.3.0",
-    "tilia": "6.0.1",
+    "tilia": "6.0.2",
     "vite": "^7.1.0",
     "vitest": "^3.2.7"
   },

@@ -27,7 +27,7 @@ let adds = (mesh: Ribbon.mesh, outline: array<Gesture.spot>, cuts: array<Ink.cut
   let fan = (start, mesh.count - start)
   let start = mesh.count
   cuts->Array.forEach(cut =>
-    Ribbon.adds(mesh, [{x: cut.a.x, y: cut.a.y}, {x: cut.b.x, y: cut.b.y}], {...look, half: cut.width /. 2.})
+    ignore(Ribbon.adds(mesh, [{x: cut.a.x, y: cut.a.y}, {x: cut.b.x, y: cut.b.y}], {...look, half: cut.width /. 2.}))
   )
   let cutRange = (start, mesh.count - start)
   let start = mesh.count

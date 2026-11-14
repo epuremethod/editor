@@ -79,6 +79,8 @@ external inputEvent: (
   {"inputType": string, "data": Nullable.t<string>, "bubbles": bool, "cancelable": bool},
 ) => Dom.event = "InputEvent"
 type transfer = {getData: string => string}
+// A row of pasted text.
+type textRow = {text: string}
 @val @scope("Object")
 external defineTransfer: (Dom.event, @as("dataTransfer") _, {"value": transfer}) => unit =
   "defineProperty"

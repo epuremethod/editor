@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it"
 import anchor from "markdown-it-anchor"
+import * as Blocks from "@minidoc/blocks"
 import {flow, schema} from "./schema.mjs"
 
 export function slugify(value) {
@@ -24,9 +25,12 @@ md.use(anchor, {
   }),
 })
 
-// A `schema` fence is a structure and a `flow` fence a chain of steps: each
-// is drawn rather than painted.
-const drawn = {schema, flow}
+// A `schema` fence is a structure, a `flow` fence a chain of steps, and a
+// `states` fence a state machine, as minidoc draws it: each is drawn rather
+// than painted.
+const states = (body, caption) =>
+  `<div class="drawing">${Blocks.render(Blocks.read(`::: states ${caption}\n${body}:::\n`, {}), {})}</div>`
+const drawn = {schema, flow, states}
 
 const fence = md.renderer.rules.fence
 md.renderer.rules.fence = (tokens, index, options, env, self) => {

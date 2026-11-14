@@ -34,8 +34,12 @@
 .scribble .ink { fill: var(--pen-color, var(--pen-text)); stroke: none; }
 .scribble .ink--line { fill: none; stroke: var(--pen-color, var(--pen-text)); stroke-linecap: round; stroke-linejoin: round; }
 
-/* The ink on one canvas, isolated: it does not blend with the page. */
+/* The ink on one canvas. Its strokes do not blend with the page one by one.
+ * With the glaze mode, the whole layer multiplies a light page and screens
+ * a dark one, so the page shows through the ink. */
 .scribble__layers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; isolation: isolate; }
+.scribble__layers--glaze { mix-blend-mode: multiply; }
+.scribble__layers--glaze.scribble__layers--dark { mix-blend-mode: screen; }
 .scribble__layers canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
 .scribble .selection { fill: none; stroke: var(--pen-contrast); stroke-width: 1; stroke-dasharray: 4 4; }
