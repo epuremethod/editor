@@ -5,6 +5,16 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Handoff (2026-11-14): images, from minidoc
+
+The minidoc session changed `Page.res` and `storage/Page.yaml`: an image
+alone on its line is an atom (see `DECISIONS.md`). Its 7 scenarios pass.
+Later work for the editor:
+
+- The page writer writes an inline atom back with its bytes, so an image
+  inside a sentence can be an atom.
+- The editor takes a drop (`insertFromDrop`).
+
 ## Handoff (2026-11-09)
 
 The markdown session is closed, on `pen-compass`, and its work is not committed.

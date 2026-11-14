@@ -958,3 +958,84 @@ examples:
 
       The real line is not.
       :::
+
+  # ── An image ─────────────────────────────────────────────────────────
+  # A line that holds only an image, alone in its paragraph, is an atom of
+  # the format `image`, whose value is the line: the host draws it, and a
+  # file with no edit writes back with the same bytes.
+
+  - scenario: a line that holds only an image is an image atom
+    file: |
+      ![A cat on a mat](images/cat.png)
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: image
+        value: "![A cat on a mat](images/cat.png)"
+
+  - scenario: an image with a title is an image atom, its title kept
+    file: |
+      ![A cat](images/cat.png "The cat, at noon")
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: image
+        value: "![A cat](images/cat.png \"The cat, at noon\")"
+
+  - scenario: an image with no text is an image atom
+    file: |
+      ![](images/notes-1.png)
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: image
+        value: "![](images/notes-1.png)"
+
+  - scenario: an image between paragraphs is an atom, and the paragraphs stay as they were
+    file: |
+      A compact space.
+
+      ![A cover](images/cover.png)
+
+      Every open cover has a finite subcover.
+    blocks:
+      - A compact space.
+      - ":: {{a1}}"
+      - Every open cover has a finite subcover.
+    atoms:
+      a1:
+        format: image
+        value: "![A cover](images/cover.png)"
+
+  - scenario: an image inside a sentence stays text
+    file: |
+      See ![a cat](images/cat.png) on the mat.
+    blocks:
+      - "See ![a cat](images/cat.png) on the mat."
+
+  - scenario: an image with a line of text under it in one paragraph stays text
+    file: |
+      ![a cat](images/cat.png)
+      The cat on the mat.
+    blocks:
+      - "![a cat](images/cat.png) The cat on the mat."
+
+  - scenario: an image's new text is written on its line, and the rest keeps its bytes
+    file: |
+      A compact space.
+
+      ![](images/notes-1.png)
+
+      The end.
+    edits:
+      - replace: "![]"
+        with: "![A cover]"
+    written: |
+      A compact space.
+
+      ![A cover](images/notes-1.png)
+
+      The end.

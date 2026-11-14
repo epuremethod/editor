@@ -1151,3 +1151,19 @@ Costs: two markers in the notation. A pasted table wider than the table
 rewrites every row, as a new column does. A mark toggled over selected
 cells still covers the text between the two points. A copy of cells writes
 no `text/html`, since the page draws the text between the two points.
+
+## 2026-11-14 — An image alone on its line is an atom
+
+A paragraph of one line that holds only an image, `![alt](src "title")`,
+reads as `Opaque("image")`. Its value is its line, and the writer gives back
+the same bytes. The host draws it: minidoc's croquis and `@minidoc/live/edit`
+each have a rule for it. An image inside a sentence, or with a line of text
+under it, stays text.
+
+Refused: an image in any place as an inline atom. The page writer cannot yet
+write an inline atom back with its bytes, so a round trip would change the
+file.
+
+Costs an image inside a sentence, which shows as its source text. The editor
+also refuses a drop (`insertFromDrop`), so minidoc takes an image by a paste
+only.

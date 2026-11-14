@@ -8,6 +8,12 @@
 /** The format of an atom that holds lines the reader does not know. */
 let format = "markdown"
 
+/** The format of an atom that holds an image on a line of its own, written as its line. The host draws it. */
+let imageFormat = "image"
+
+/** A line that holds only an image: its text, its source, and a title in quotes. */
+let image = /^!\[[^\]\n]*\]\([^\s()]*(?:\s+"[^"\n]*")?\)\s*$/
+
 type kind =
   | Text(Doc.form)
   | Opaque(string)
@@ -343,6 +349,10 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~single=false): array<found> 
         go(end)
       | Plain | Bar =>
         switch single ? Some(index + 1) : paragraphEnd(lines, ~from=index, ~to) {
+        // A paragraph of one line that holds only an image.
+        | Some(end) if end == index + 1 && RegExp.test(image, clean(line)) =>
+          push(index, end, Opaque(imageFormat), "")
+          go(end)
         | Some(end) =>
           let text = lines->Array.slice(~start=index, ~end)->Array.map(clean)->Array.join(" ")
           push(index, end, Text(Paragraph), joined(text))
