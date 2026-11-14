@@ -49,7 +49,6 @@ module Selection = {
         }
         let margin = 8. /. pad.view.zoom
         let view = pad.view
-        let right = (box.right +. margin -. view.x) *. view.zoom
         let top = (box.top -. margin -. view.y) *. view.zoom
         <>
           <svg className="scribble__layer">
@@ -61,14 +60,18 @@ module Selection = {
               height={number((box.bottom -. box.top +. 2. *. margin) *. view.zoom)}
             />
           </svg>
-          <button
-            className="sign sign--delete"
-            style={{left: `${number(right)}px`, top: `${number(top)}px`}}
-            onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}
-            onClick={_ => pad.deletes()}
-          >
-            <Icon svg=Icon.delete />
-          </button>
+          {switch pad.crossAt {
+          | Some(at) =>
+            <button
+              className="sign sign--delete"
+              style={{left: `${number(at.x)}px`, top: `${number(at.y)}px`}}
+              onPointerDown={event => ReactEvent.Pointer.stopPropagation(event)}
+              onClick={_ => pad.deletes()}
+            >
+              <Icon svg=Icon.delete />
+            </button>
+          | None => React.null
+          }}
         </>
       }
     }
@@ -206,6 +209,17 @@ let make = leaf((
     let (_, onPoint) = hears.current
     onPoint(name, event, at)
   }
+  // The pad keeps the pane's size, so the delete cross stays inside it.
+  React.useEffect0(() =>
+    surface.current
+    ->Nullable.toOption
+    ->Option.map(element =>
+      Canvas.resizes(element, () => {
+        let box = element->Browser.rect
+        pad.pane = {width: box.width, height: box.height}
+      })
+    )
+  )
   // Native listeners: not passive, so the iPad does not scroll, zoom or
   // select; and the pen's coalesced events, for a smooth line.
   React.useEffect0(() =>

@@ -12,10 +12,17 @@ Feature: Gestures
   until it lifts. While something is selected, any move moves the
   selection. Otherwise a finger on a stroke moves its group and selects
   nothing, and from empty paper a move mostly up or down scrolls, and any
-  other move circles.
+  other move circles. A loop often starts up or down, so a scroll stays a
+  loop in waiting near its start: when the finger turns sideways there, the
+  view goes back and the finger circles from where it touched.
 
   An ink group is the strokes that touch or nearly touch, such as a line
   of my proof. Screen points are written (x,y).
+
+  The delete cross sits 32 px beside the point where the loop ended, on the
+  side away from the middle of the selection's box. Its middle stays at
+  least 24 px inside the pane. The pane is 1000 by 800 px unless a scenario
+  says otherwise.
 
   Background:
     Given a blank pad
@@ -149,6 +156,30 @@ Feature: Gestures
     When I delete the selection
     Then the pad has 0 strokes
 
+  Scenario: The delete cross sits beside the end of the loop
+    When one finger circles through "250,150 50,150 50,50 250,50 250,140"
+    Then the delete cross is at (282,140)
+
+  Scenario: The delete cross sits on the side away from the selection
+    When one finger circles through "60,50 250,50 250,150 60,150 60,60"
+    Then the delete cross is at (28,60)
+
+  Scenario: The delete cross stays inside the pane
+    Given the pane is 300 by 800 px
+    When one finger circles through "250,150 50,150 50,50 250,50 250,140"
+    Then the delete cross is at (276,140)
+
+  Scenario: The delete cross follows the selection it deletes
+    Given one finger circled through "250,150 50,150 50,50 250,50 250,140"
+    When one finger drags from (150,100) to (150,150)
+    Then the delete cross is at (282,190)
+
+  Scenario: A finger on a stroke of a large ink group moves it at once
+    Given the pad holds 2000 more strokes, 400 of them in one ink group at (0,1000)
+    When one finger drags from (10,1005) to (10,1055)
+    Then the drag took less than 100 ms
+    And 400 strokes moved by (0,50)
+
   Scenario: A finger that starts on a stroke still moves it
     When one finger drags from (150,100) to (150,150)
     Then the stroke "a" goes through "100,150 200,150"
@@ -225,6 +256,11 @@ Feature: Gestures
   Scenario: A loop that starts downward selects nothing
     When one finger circles through "50,50 50,450 250,450 250,50 60,50"
     Then nothing is selected
+
+  Scenario: A small loop that starts downward selects what it circles
+    When one finger circles through "80,60 80,70 80,80 82,90 86,100 92,110 100,118 115,125 150,130 185,125 205,110 215,95 210,75 190,62 150,58 110,58 85,62"
+    Then the selection is "a"
+    And the view shows (0,0) at zoom 1
 
   Scenario: A drag up from empty paper with a selection does not scroll
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"

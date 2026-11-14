@@ -540,8 +540,9 @@ type context = {
   gaps: bool,
   width: float,
   opacity: float,
-  /** The shown colors of the six lanes. */
+  /** The shown colors of the six lanes, and the alpha of each. */
   slots: array<Color.t>,
+  alphas: array<float>,
   /** The chosen palette's five colors, for the theme. */
   colors: array<Color.t>,
   /** The chosen palette follows the theme: a Compass ring stops at it. */

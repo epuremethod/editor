@@ -11,11 +11,12 @@ let hexPoints = (c: Rings.spot, r, ~angle=0.) =>
     `${number(c.x +. Math.cos(a) *. r)},${number(c.y +. Math.sin(a) *. r)}`
   })->Array.join(" ")
 
-let hexagon = (key, c, r, fill, ~ring=?, ~angle=0.) =>
+let hexagon = (key, c, r, fill, ~ring=?, ~angle=0., ~opacity=1.) =>
   <polygon
     key
     points={hexPoints(c, r, ~angle)}
     fill
+    fillOpacity={Float.toString(opacity)}
     stroke=?ring
     strokeWidth={ring == None ? "0" : "2"}
   />
@@ -36,7 +37,7 @@ let wedge = (key, lane, c, fill, ~ring=?, ~opacity=1.) =>
     fill
     stroke=?ring
     strokeWidth={ring == None ? "0" : "2"}
-    style={{opacity: Float.toString(opacity)}}
+    fillOpacity={Float.toString(opacity)}
   />
 
 let circle = (cx, cy, r, attrs: JsxDOM.domProps) =>
@@ -436,20 +437,36 @@ let gauge = (value: float, ~opacity: float, ~hand: string, ~width: float) => {
   </g>
 }
 
-let swatch = (color: Color.t, ~origin: Rings.spot, ~hand: string, ~stage: Browser.rect, ~width: float, ~opacity: float) => {
+let swatch = (
+  color: Color.t,
+  ~alpha: float,
+  ~origin: Rings.spot,
+  ~hand: string,
+  ~stage: Browser.rect,
+  ~width: float,
+  ~opacity: float,
+) => {
   let x = Rings.clamp(origin.x +. (hand == "right" ? -190. : 190.), 38., stage.width -. 90.)
   let y = Rings.clamp(origin.y +. (origin.y > stage.height /. 2. ? -170. : 170.), 30., stage.height -. 30.)
   let shown = Color.css(color)
   <g>
     <rect x={number(x -. 30.)} y={number(y -. 22.)} width="120" height="44" rx="22" fill="rgba(255,255,255,0.92)" />
-    <circle cx={number(x -. 8.)} cy={number(y)} r="16" fill=shown stroke="#fff" strokeWidth="2" />
+    <circle
+      cx={number(x -. 8.)}
+      cy={number(y)}
+      r="16"
+      fill=shown
+      fillOpacity={Float.toString(alpha)}
+      stroke="#fff"
+      strokeWidth="2"
+    />
     <path
       d={`M${number(x +. 22.)} ${number(y +. 4.)}Q${number(x +. 45.)} ${number(y -. 10.)} ${number(x +. 74.)} ${number(y +. 2.)}`}
       fill="none"
       stroke=shown
       strokeWidth={number(width)}
       strokeLinecap="round"
-      strokeOpacity={Float.toString(opacity)}
+      strokeOpacity={Float.toString(alpha *. opacity)}
     />
   </g>
 }
@@ -498,6 +515,7 @@ let make = leaf((~pad: Pad.t) => {
               c,
               Color.css(context.slots->Array.getUnsafe(slot)),
               ~ring=?on || (pad.tool != "eraser" && slot == current) ? Some("#000") : None,
+              ~opacity=context.alphas->Array.get(slot)->Option.getOr(1.),
             )
           | Some(item) => {
               let at = flower
@@ -534,6 +552,10 @@ let make = leaf((~pad: Pad.t) => {
         }
       | _ => context.slots->Array.getUnsafe(pad.lane)
       }
+      let inkAlpha = switch (settings.design, pad.picked) {
+      | ("compass", Some(_)) => 1.
+      | _ => context.alphas->Array.get(pad.lane)->Option.getOr(1.)
+      }
       <svg className="scribble__layer scribble__rings" ref={ReactDOM.Ref.domRef(root)}>
         <g opacity={inked ? "0.3" : "1"}>
           {flower ? hexagon("back", c, Rings.cell +. 0.4, "#f4f2ec", ~ring="#d9d9d9") : React.null}
@@ -550,7 +572,7 @@ let make = leaf((~pad: Pad.t) => {
                 )
               | _ => React.null
               }
-            : hexagon("center", c, 18.5, Color.css(inkShown))}
+            : hexagon("center", c, 18.5, Color.css(inkShown), ~opacity=inkAlpha)}
         </g>
         {switch (menu.entered, menu.widthValue, menu.opacityValue) {
         | (Some(InWidth({trail})), Some(width), Some(opacity)) =>
@@ -559,7 +581,7 @@ let make = leaf((~pad: Pad.t) => {
             fill="none"
             stroke={Color.css(inkShown)}
             strokeWidth={number(width *. pad.view.zoom)}
-            strokeOpacity={Float.toString(opacity)}
+            strokeOpacity={Float.toString(inkAlpha *. opacity)}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -584,11 +606,16 @@ let make = leaf((~pad: Pad.t) => {
             let color = menu.value->Option.getOr(
               slot->Option.mapOr(inkShown, slot => context.slots->Array.getUnsafe(slot)),
             )
+            let alpha = switch (menu.value, slot) {
+            | (Some(_), _) => 1.
+            | (None, Some(slot)) => context.alphas->Array.get(slot)->Option.getOr(1.)
+            | (None, None) => inkAlpha
+            }
             let {width, opacity}: Ink.tip =
               slot
               ->Option.flatMap(slot => Pad.tipOf(settings, slot))
               ->Option.getOr({width: settings.width, opacity: settings.opacity})
-            swatch(color, ~origin=menu.origin, ~hand, ~stage, ~width, ~opacity)
+            swatch(color, ~alpha, ~origin=menu.origin, ~hand, ~stage, ~width, ~opacity)
           }
         | None => React.null
         }}

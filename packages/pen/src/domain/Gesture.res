@@ -38,8 +38,17 @@ type state =
   | Writing({pen: int, start: spot, still: bool})
   /** One finger is down: a tap until it moves farther than a few pixels.
    * `at` is the time of `last`, and `speed` the finger's, in CSS pixels per
-   * ms. */
-  | Pressing({finger: int, start: spot, last: spot, moved: bool, at: option<float>, speed: spot})
+   * ms. `waits` is true while a drag that started up or down may still turn
+   * into a loop. */
+  | Pressing({
+      finger: int,
+      start: spot,
+      last: spot,
+      moved: bool,
+      at: option<float>,
+      speed: spot,
+      waits: bool,
+    })
   /** Two fingers: the view follows them from where they started. */
   | Pinching(pinch)
   /** A finger stays after a pinch: it does nothing until it lifts. */
@@ -58,6 +67,9 @@ type action =
    * or not, then moves by a distance in pad units, then lifts at a speed in
    * CSS pixels per ms. */
   | Grabs(spot, bool)
+  /** The drag that started up or down turns sideways near its start: it
+   * is a loop. The spot is how far it went before, in pad units. */
+  | Loops(spot)
   | Drags(spot)
   | Drops(spot)
   /** The view the fingers ask for. */
@@ -81,6 +93,13 @@ let penHold = 5.
 
 /** A move is mostly up or down when it is this many times its move sideways. */
 let upright = 2.
+
+/** A drag that started up or down turns into a loop while the finger is
+ * this close to its start, in CSS pixels, and goes sideways more than
+ * `drift` times as far as up or down. A loop around a word often starts
+ * straight down. */
+let settle = 100.
+let drift = 0.5
 
 /** A finger that rests this long, in ms, before it lifts has no speed. */
 let rest = 80.
@@ -161,18 +180,37 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
   // One finger.
   | (Idle, Down({kind: Touch} as finger)) =>
     let at = spotOf(finger)
-    (Pressing({finger: finger.id, start: at, last: at, moved: false, at: finger.t, speed: still}), [])
-  | (Pressing({finger, start, last, moved, at, speed}), Move(pointer)) if pointer.id == finger => {
+    (
+      Pressing({
+        finger: finger.id,
+        start: at,
+        last: at,
+        moved: false,
+        at: finger.t,
+        speed: still,
+        waits: false,
+      }),
+      [],
+    )
+  | (Pressing({finger, start, last, moved, at, speed, waits}), Move(pointer))
+    if pointer.id == finger => {
       let now = spotOf(pointer)
       let speed = sped(speed, last, at, now, pointer.t)
+      let (dx, dy) = (now.x -. start.x, now.y -. start.y)
       if moved {
         let delta: spot = {x: (now.x -. last.x) /. view.zoom, y: (now.y -. last.y) /. view.zoom}
-        (Pressing({finger, start, last: now, moved, at: pointer.t, speed}), [Drags(delta)])
-      } else if Math.hypot(now.x -. start.x, now.y -. start.y) > slop {
-        let delta: spot = {x: (now.x -. start.x) /. view.zoom, y: (now.y -. start.y) /. view.zoom}
-        let up = Math.abs(now.y -. start.y) > upright *. Math.abs(now.x -. start.x)
+        let near = waits && Math.hypot(dx, dy) < settle
+        let turns = near && Math.abs(dx) > drift *. Math.abs(dy)
+        let went: spot = {x: (last.x -. start.x) /. view.zoom, y: (last.y -. start.y) /. view.zoom}
         (
-          Pressing({finger, start, last: now, moved: true, at: pointer.t, speed}),
+          Pressing({finger, start, last: now, moved, at: pointer.t, speed, waits: near && !turns}),
+          turns ? [Loops(went), Drags(delta)] : [Drags(delta)],
+        )
+      } else if Math.hypot(dx, dy) > slop {
+        let delta: spot = {x: dx /. view.zoom, y: dy /. view.zoom}
+        let up = Math.abs(dy) > upright *. Math.abs(dx)
+        (
+          Pressing({finger, start, last: now, moved: true, at: pointer.t, speed, waits: up}),
           [Grabs(toPad(view, start.x, start.y), up), Drags(delta)],
         )
       } else {

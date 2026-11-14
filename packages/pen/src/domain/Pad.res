@@ -25,6 +25,8 @@ type stroke = {
 /** What one finger does after the tap zone. */
 type hand = Lifted | Moving | Circling | Scrolling
 
+type size = {width: float, height: float}
+
 type picked = {
   color: Color.t,
   /** The family, palette and place of a color that follows the theme. */
@@ -45,6 +47,13 @@ type t = {
   mutable selection: array<string>,
   /** The box around the selected strokes, before a move. */
   selectionBox: option<Ink.bounds>,
+  /** Where the loop that made the selection ended, in pad units. */
+  mutable loopEnd: option<Ink.point>,
+  /** The pane's size in CSS pixels, as the view gives it. */
+  mutable pane: size,
+  /** The middle of the delete cross on the screen, while a loop's selection
+   * shows. */
+  crossAt: option<Gesture.spot>,
   mutable view: Gesture.view,
   /** The rings a held pen opened, or none. */
   mutable menu: option<Rings.t>,
@@ -94,6 +103,11 @@ type t = {
   /** A blank page. */
   clears: unit => unit,
 }
+
+/** The delete cross sits this far beside the loop's end, and its middle
+ * stays this far inside the pane, in CSS pixels. */
+let crossGap = 32.
+let crossInset = 24.
 
 /** Strokes this close, in pad units, are one ink group. */
 let gap = 12.
@@ -165,24 +179,25 @@ let stores = (pad: t, strokes: array<stroke>) => pad.strokes = freeze(strokes->A
  * and its curves grow, and `points` tells of each new point. */
 let living = (stroke: stroke) => freeze(stroke)
 
-/** The strokes near `first`, and near those, and so on: one ink group. */
+/** The strokes near `first`, and near those, and so on: one ink group. Each
+ * stroke of the group looks once at the other strokes, so the cost is the
+ * group's size times the number of strokes. */
 let group = (strokes: array<stroke>, first: stroke) => {
   let boxes = strokes->Array.map(stroke => (stroke.id, Ink.bounds(stroke.raw)))
-  let inside = [first.id]
-  let rec grows = () => {
-    let added =
-      boxes->Array.filter(((id, box)) =>
-        !(inside->Array.includes(id)) &&
-        boxes->Array.some(((other, near)) => inside->Array.includes(other) && Ink.near(box, near, gap))
-      )
-    if added->Array.length > 0 {
-      added->Array.forEach(((id, _)) => inside->Array.push(id))
-      grows()
-    }
+  let inside = Set.make()
+  inside->Set.add(first.id)
+  let waiting = [Ink.bounds(first.raw)]
+  while waiting->Array.length > 0 {
+    let near = waiting->Array.pop->Option.getOrThrow
+    boxes->Array.forEach(((id, box)) =>
+      if !(inside->Set.has(id)) && Ink.near(box, near, gap) {
+        inside->Set.add(id)
+        waiting->Array.push(box)
+      }
+    )
   }
-  grows()
   // In the order of the strokes, so a selection reads the same each time.
-  strokes->Array.filter(stroke => inside->Array.includes(stroke.id))->Array.map(stroke => stroke.id)
+  strokes->Array.filter(stroke => inside->Set.has(stroke.id))->Array.map(stroke => stroke.id)
 }
 
 /** The point is inside the loop (ray casting): the loop closes from its
@@ -219,10 +234,30 @@ let circled = (loop: array<Ink.point>, raw: array<Ink.point>, ~box=Ink.bounds(lo
         Int.toFloat(sample->Array.length) /. 2.
     }
 
-let selectionBoxOf = (pad: t) =>
-  switch pad.strokes->Array.filter(stroke => pad.selection->Array.includes(stroke.id)) {
+let selectionBoxOf = (pad: t) => {
+  let selected = Set.fromArray(pad.selection)
+  switch pad.strokes->Array.filter(stroke => selected->Set.has(stroke.id)) {
   | [] => None
   | selected => Some(selected->Array.flatMap(stroke => stroke.raw)->Ink.bounds)
+  }
+}
+
+/** Beside the loop's end, on the side away from the middle of the
+ * selection's box, and inside the pane. A selection with no loop end takes
+ * its box's top right corner. */
+let crossOf = (pad: t) =>
+  switch pad.selectionBox {
+  | Some(box) if !pad.grabbed => {
+      let {view, moved, pane} = pad
+      let end = pad.loopEnd->Option.getOr({x: box.right, y: box.top, p: 1.})
+      let x = (end.x +. moved.x -. view.x) *. view.zoom
+      let y = (end.y +. moved.y -. view.y) *. view.zoom
+      let middle = ((box.left +. box.right) /. 2. +. moved.x -. view.x) *. view.zoom
+      let x = x >= middle ? x +. crossGap : x -. crossGap
+      let inside = (value, size) => Math.max(crossInset, Math.min(value, size -. crossInset))
+      Some({Gesture.x: inside(x, pane.width), y: inside(y, pane.height)})
+    }
+  | _ => None
   }
 
 /** The strokes the loop circles, in their order. */
@@ -346,6 +381,13 @@ let slots = (settings: Ink.settings, theme: string) =>
     Color.ofHex(theme == "dark" ? dark : light)
   })
 
+/** The alpha of each of the six lanes as they show. */
+let alphas = (settings: Ink.settings, theme: string) =>
+  Array.fromInitializer(~length=6, index => {
+    let (light, dark) = Ink.lane(index, ~settings)
+    Ink.alphaOfColor(theme == "dark" ? dark : light)
+  })
+
 let paletteOf = (settings: Ink.settings) => {
   let f = settings.palette[0]->Option.getOr(0)
   let p = settings.palette[1]->Option.getOr(0)
@@ -378,6 +420,7 @@ let context = (pad: t): Rings.context => {
     width: pad.tool == "eraser" ? settings.eraser : settings.width,
     opacity: pad.tool == "eraser" ? 1. : settings.opacity,
     slots: slots(settings, pad.theme),
+    alphas: alphas(settings, pad.theme),
     colors: colorsOf(palette, pad),
     fixedPalette: palette.dark != None,
   }
@@ -702,7 +745,8 @@ let make = (
     // While something is selected, any drag moves the selection. A drag
     // from a stroke moves that stroke's group and selects nothing. From
     // empty paper, a drag
-    // mostly up or down scrolls, and any other circles what it selects.
+    // mostly up or down scrolls, and any other circles what it selects. A
+    // scroll keeps the point it started from, in case it turns into a loop.
     | Grabs(at, upright) =>
       pad.menu = None
       pad.hand = if pad.selection->Array.length > 0 {
@@ -714,7 +758,10 @@ let make = (
             pad.grabbed = true
             Moving
           }
-        | None if upright => Scrolling
+        | None if upright => {
+            pad.scrub = [{x: at.x, y: at.y, p: 1.}]
+            Scrolling
+          }
         | None => {
             pad.scrub = [{x: at.x, y: at.y, p: 1.}]
             pad.scrubTip = None
@@ -722,6 +769,17 @@ let make = (
           }
         }
       }
+    // The view goes back to where the scroll started, and the loop takes
+    // the path the finger made.
+    | Loops(went) if pad.hand == Scrolling =>
+      pad.view = {...pad.view, y: pad.view.y +. went.y}
+      pad.scrub = switch pad.scrub {
+      | [start] => [start, {x: start.x +. went.x, y: start.y +. went.y, p: 1.}]
+      | scrub => scrub
+      }
+      pad.scrubTip = None
+      pad.hand = Circling
+    | Loops(_) => ()
     | Drags(delta) if pad.hand == Scrolling => pad.view = {...pad.view, y: pad.view.y -. delta.y}
     | Drags(delta) if pad.hand == Circling =>
       switch pad.scrub->Array.at(-1) {
@@ -740,6 +798,7 @@ let make = (
     | Drags(delta) => pad.moved = {x: pad.moved.x +. delta.x, y: pad.moved.y +. delta.y}
     | Drops(speed) if pad.hand == Scrolling => {
         pad.hand = Lifted
+        pad.scrub = []
         if Math.abs(speed.y) > fastest {
           pad.glide = Some(-.speed.y /. pad.view.zoom)
         }
@@ -749,6 +808,7 @@ let make = (
         if pad.scrub->Array.length > 0 {
           pad.scrubTip->Option.forEach(tip => pad.scrub = [...pad.scrub, tip])
           pad.selection = circles(pad)
+          pad.loopEnd = pad.scrub->Array.at(-1)
         }
         pad.scrub = []
         pad.scrubTip = None
@@ -759,8 +819,9 @@ let make = (
         pad.moved = {x: 0., y: 0.}
         if dx != 0. || dy != 0. {
           let before = pad.strokes
+          let selected = Set.fromArray(pad.selection)
           stores(pad, pad.strokes->Array.map(stroke =>
-            pad.selection->Array.includes(stroke.id)
+            selected->Set.has(stroke.id)
               ? {
                   ...stroke,
                   raw: stroke.raw->Array.map(point => Ink.translate(point, dx, dy)),
@@ -776,6 +837,7 @@ let make = (
               : stroke
           ))
           remembers(pad, before)
+          pad.loopEnd = pad.loopEnd->Option.map(end => Ink.translate(end, dx, dy))
         }
         if pad.grabbed {
           pad.selection = []
@@ -807,6 +869,9 @@ let make = (
     points: 0,
     selection: [],
     selectionBox: derived(selectionBoxOf),
+    loopEnd: None,
+    pane: {width: 1000., height: 800.},
+    crossAt: derived(crossOf),
     view: origin,
     menu: None,
     settings: settings->Option.mapOr(Ink.defaults, read),

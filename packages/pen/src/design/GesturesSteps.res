@@ -34,8 +34,51 @@ given("a blank pad", ({step}) => {
 
   step("one finger taps ({number},{number})", (x, y) => Fixture.taps(pad, x, y))
   step("one finger tapped ({number},{number})", (x, y) => Fixture.taps(pad, x, y))
-  step("one finger drags from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) =>
+  let dragged = ref(0.)
+  let before = ref(pad.strokes)
+  step("one finger drags from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) => {
+    before := pad.strokes
+    let start = Date.now()
     Fixture.drags(pad, (x0, y0), (x1, y1))
+    dragged := Date.now() -. start
+  })
+  step("the drag took less than {number} ms", most =>
+    if dragged.contents >= most {
+      JsError.throwWithMessage(`the drag took ${dragged.contents->Float.toString} ms`)
+    }
+  )
+  step("{number} strokes moved by ({number},{number})", (count, dx, dy) => {
+    let moved =
+      pad.strokes
+      ->Array.filter(stroke =>
+        before.contents
+        ->Array.find(one => one.Pad.id == stroke.id)
+        ->Option.mapOr(false, (one: Pad.stroke) =>
+          switch (one.raw[0], stroke.raw[0]) {
+          | (Some(a), Some(b)) => b.x -. a.x == dx && b.y -. a.y == dy
+          | _ => false
+          }
+        )
+      )
+      ->Array.length
+    if Int.toFloat(moved) != count {
+      JsError.throwWithMessage(`${moved->Int.toString} strokes moved`)
+    }
+  })
+  // A chain of short strokes that nearly touch, row on row, is one ink group;
+  // the other strokes stand in rows far apart, each row a group of its own.
+  step(
+    "the pad holds {number} more strokes, {number} of them in one ink group at ({number},{number})",
+    (count, grouped, x, y) => {
+      let more = Array.fromInitializer(~length=count->Float.toInt, index => {
+        let column = Int.toFloat(mod(index, 40)) *. 22.
+        let row = Int.toFloat(index / 40)
+        let top = Int.toFloat(index) < grouped ? y +. row *. 12. : y +. 1000. +. row *. 60.
+        let raw: array<Ink.point> = [{x: x +. column, y: top, p: 1.}, {x: x +. column +. 20., y: top +. 10., p: 1.}]
+        ({id: `more${index->Int.toString}`, raw, line: Straight(raw)}: Pad.stroke)
+      })
+      pad.loads([...pad.strokes, ...more])
+    },
   )
   step("one finger circles through {string}", text => Fixture.traces(pad, Fixture.points(text)))
   step("one finger circled through {string}", text => Fixture.traces(pad, Fixture.points(text)))
@@ -61,6 +104,15 @@ given("a blank pad", ({step}) => {
   step("{number} second(s) passes", seconds => Fixture.waits(pad, seconds *. 1000.))
   step("the glide ends", () => Fixture.glidesToEnd(pad))
   step("I delete the selection", () => pad.deletes())
+  step("the pane is {number} by {number} px", (width, height) => pad.pane = {width, height})
+  step("the delete cross is at ({number},{number})", (x, y) =>
+    switch pad.crossAt {
+    | Some(at) if at.x == x && at.y == y => ()
+    | Some(at) =>
+      JsError.throwWithMessage(`the delete cross is at (${at.x->Float.toString},${at.y->Float.toString})`)
+    | None => JsError.throwWithMessage("there is no delete cross")
+    }
+  )
 
   step("two fingers move together by ({number},{number})", (dx, dy) =>
     Fixture.pinches(pad, (300., 300.), (400., 300.), (300. +. dx, 300. +. dy), (400. +. dx, 300. +. dy))
