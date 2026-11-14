@@ -230,4 +230,30 @@ given("a blank pad", ({step}) => {
     let (_, _, _, a) = firstColor()
     expect(Math.abs(Int.toFloat(a) /. 255. -. opacity) < 0.01).toBe(true)
   })
+
+  let shots: array<Pad.shot> = []
+  let picture = ref(None)
+  let shot = () => shots->Array.at(-1)->Option.getOrThrow(~message="the painter drew no snapshot")
+  step("a painter that keeps its snapshots", () =>
+    pad.shoots = Some(shot => {
+      shots->Array.push(shot)
+      Some("picture")
+    })
+  )
+  step("the host asks a snapshot of {number} by {number} at ({number},{number}) with scale {number}", (
+    width,
+    height,
+    x,
+    y,
+    scale,
+  ) =>
+    picture := Pad.shoot(pad, ~x, ~y, ~width, ~height, ~scale)
+  )
+  step("the painter draws from ({number},{number}) with {number} pixels for each unit", (x, y, k) =>
+    expect((shot().x, shot().y, shot().k)).toEqual((x, y, k))
+  )
+  step("the painter draws {number} by {number} pixels", (w, h) =>
+    expect((Int.toFloat(shot().w), Int.toFloat(shot().h))).toEqual((w, h))
+  )
+  step("the host gets no picture", () => expect(picture.contents).toEqual(None))
 })

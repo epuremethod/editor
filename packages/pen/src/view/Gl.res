@@ -151,3 +151,77 @@ let program = (gl: t, ~vertex, ~fragment, ~attributes: array<string>) => {
   }
   made
 }
+
+/** A place to draw off screen, with depth, stencil and the screen's
+ * smoothing. `binds` makes it the target. `reads` gives its pixels as a PNG
+ * in base64, puts the screen back as the target and frees the place. None
+ * when the GPU refuses the size. */
+type offscreen = {binds: unit => unit, reads: unit => string}
+
+let offscreen: (t, int, int) => option<offscreen> = %raw(`(gl, w, h) => {
+  if (w < 1 || h < 1 || Math.max(w, h) > gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) return undefined
+  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES))
+  const store = (format, attachment, count) => {
+    const buffer = gl.createRenderbuffer()
+    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer)
+    if (count > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, w, h)
+    else gl.renderbufferStorage(gl.RENDERBUFFER, format, w, h)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer)
+    return buffer
+  }
+  const drawn = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, drawn)
+  const buffers = [
+    store(gl.RGBA8, gl.COLOR_ATTACHMENT0, samples),
+    store(gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT, samples),
+  ]
+  const drawnOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+  const flat = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, flat)
+  buffers.push(store(gl.RGBA8, gl.COLOR_ATTACHMENT0, 0))
+  const flatOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  const frees = () => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null)
+    buffers.forEach(buffer => gl.deleteRenderbuffer(buffer))
+    gl.deleteFramebuffer(drawn)
+    gl.deleteFramebuffer(flat)
+  }
+  if (!drawnOk || !flatOk) {
+    frees()
+    return undefined
+  }
+  return {
+    binds: () => gl.bindFramebuffer(gl.FRAMEBUFFER, drawn),
+    reads: () => {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn)
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, flat)
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, flat)
+      const pixels = new Uint8Array(w * h * 4)
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      frees()
+      // The GPU's rows start at the bottom, and its colors are multiplied
+      // by their alpha: a canvas wants neither.
+      const image = new ImageData(w, h)
+      for (let row = 0; row < h; row++) {
+        const from = (h - 1 - row) * w * 4
+        const to = row * w * 4
+        for (let i = 0; i < w * 4; i += 4) {
+          const a = pixels[from + i + 3]
+          const k = a > 0 && a < 255 ? 255 / a : 1
+          image.data[to + i] = pixels[from + i] * k
+          image.data[to + i + 1] = pixels[from + i + 1] * k
+          image.data[to + i + 2] = pixels[from + i + 2] * k
+          image.data[to + i + 3] = a
+        }
+      }
+      const canvas = document.createElement("canvas")
+      canvas.width = w
+      canvas.height = h
+      canvas.getContext("2d").putImageData(image, 0, 0)
+      return canvas.toDataURL("image/png").split(",")[1]
+    },
+  }
+}`)

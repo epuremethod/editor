@@ -97,6 +97,15 @@ type t = {
   mutable stops: array<unit => unit>,
 }
 
+/** Where a frame looks: the pad point at its top left corner, and the
+ * pixels for one pad unit. */
+type frame = {x: float, y: float, k: float}
+
+let viewed = (painter: t): frame => {
+  let view = painter.pad.view
+  {x: view.x, y: view.y, k: view.zoom *. painter.ratio}
+}
+
 let gpuOf = (gl: Gl.t) => {
   let vao = Gl.createVertexArray(gl)
   let vbo = Gl.createBuffer(gl)
@@ -264,13 +273,12 @@ let imageOf = (gl: Gl.t, back: backs, tile: Backdrop.tile) =>
   }
 
 /** The backdrop's tiles in order, then the images it no longer keeps go. */
-let drawsBackdrop = (painter: t, context: context, backdrop: Backdrop.t, ~w, ~h) => {
+let drawsBackdrop = (painter: t, context: context, backdrop: Backdrop.t, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let back = context.back
-  let view = painter.pad.view
   Gl.useProgram(gl, back.program)
-  Gl.uniform2f(gl, back.at("u_origin"), view.x, view.y)
-  Gl.uniform1f(gl, back.at("u_k"), view.zoom *. painter.ratio)
+  Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
+  Gl.uniform1f(gl, back.at("u_k"), frame.k)
   Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
   Gl.uniform1i(gl, back.at("u_image"), 0)
   Gl.disable(gl, Gl.depthTest)
@@ -342,15 +350,14 @@ let drawsArea = (gl: Gl.t, area: Area.t) => {
 
 /** The pen's own ink: the paint areas, the finished lines, the strokes that
  * move and the live stroke. */
-let drawsInk = (painter: t, context: context, ~w, ~h) => {
+let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
   let ribbons = painter.ribbons
-  let view = pad.view
   let u = context.u
   Gl.useProgram(gl, context.program)
-  Gl.uniform2f(gl, u.origin, view.x, view.y)
-  Gl.uniform1f(gl, u.k, view.zoom *. painter.ratio)
+  Gl.uniform2f(gl, u.origin, frame.x, frame.y)
+  Gl.uniform1f(gl, u.k, frame.k)
   Gl.uniform2f(gl, u.size, Int.toFloat(w), Int.toFloat(h))
   Gl.uniform2f(gl, u.offset, 0., 0.)
   Gl.enable(gl, Gl.blend)
@@ -584,38 +591,52 @@ let copiesBelow = (painter: t, fx: effects, ~w, ~h) => {
 
 let now: unit => float = %raw(`() => performance.now() / 1000`)
 
+/** The meshes that changed, sent to the GPU. */
+let sendsMeshes = (painter: t, context: context) => {
+  let gl = painter.gl
+  let ribbons = painter.ribbons
+  let (vertices, indices) = painter.sent
+  sends(gl, context.lines, ribbons.lines, ~fromVertex=vertices, ~fromIndex=indices)
+  painter.sent = (ribbons.lines.vertices, ribbons.lines.count)
+  if painter.areasChanged {
+    sends(gl, context.areas, ribbons.areas, ~fromVertex=0, ~fromIndex=0)
+    painter.areasChanged = false
+  }
+  sends(gl, context.live, painter.live.mesh, ~fromVertex=0, ~fromIndex=0)
+}
+
+/** The paper, or a clear ground with no backdrop, then the backdrop. */
+let drawsGround = (painter: t, context: context, ~frame, ~w, ~h) => {
+  let gl = painter.gl
+  let pad = painter.pad
+  Gl.viewport(gl, 0, 0, w, h)
+  switch pad.backdrop {
+  | Some(backdrop) =>
+    switch paperOf(context.back, backdrop.paper) {
+    | [r, g, b] => Gl.clearColor(gl, r, g, b, 1.)
+    | _ => Gl.clearColor(gl, 1., 1., 1., 1.)
+    }
+  | None => Gl.clearColor(gl, 0., 0., 0., 0.)
+  }
+  Gl.clearDepth(gl, 1.)
+  Gl.clearStencil(gl, 0)
+  Gl.clear(gl, Gl.colorBit + Gl.depthBit + Gl.stencilBit)
+  switch pad.backdrop {
+  | Some(backdrop) => drawsBackdrop(painter, context, backdrop, ~frame, ~w, ~h)
+  | None => dropsBackdrop(painter, context)
+  }
+}
+
 let rec draws = (painter: t) =>
   switch painter.context {
   | Some(context) if !Gl.isContextLost(painter.gl) => {
       let gl = painter.gl
       let pad = painter.pad
-      let ribbons = painter.ribbons
-      let (vertices, indices) = painter.sent
-      sends(gl, context.lines, ribbons.lines, ~fromVertex=vertices, ~fromIndex=indices)
-      painter.sent = (ribbons.lines.vertices, ribbons.lines.count)
-      if painter.areasChanged {
-        sends(gl, context.areas, ribbons.areas, ~fromVertex=0, ~fromIndex=0)
-        painter.areasChanged = false
-      }
-      sends(gl, context.live, painter.live.mesh, ~fromVertex=0, ~fromIndex=0)
+      sendsMeshes(painter, context)
       let w = Canvas.getWidth(painter.canvas)
       let h = Canvas.getHeight(painter.canvas)
-      Gl.viewport(gl, 0, 0, w, h)
-      switch pad.backdrop {
-      | Some(backdrop) =>
-        switch paperOf(context.back, backdrop.paper) {
-        | [r, g, b] => Gl.clearColor(gl, r, g, b, 1.)
-        | _ => Gl.clearColor(gl, 1., 1., 1., 1.)
-        }
-      | None => Gl.clearColor(gl, 0., 0., 0., 0.)
-      }
-      Gl.clearDepth(gl, 1.)
-      Gl.clearStencil(gl, 0)
-      Gl.clear(gl, Gl.colorBit + Gl.depthBit + Gl.stencilBit)
-      switch pad.backdrop {
-      | Some(backdrop) => drawsBackdrop(painter, context, backdrop, ~w, ~h)
-      | None => dropsBackdrop(painter, context)
-      }
+      let frame = viewed(painter)
+      drawsGround(painter, context, ~frame, ~w, ~h)
       let passes = pad.effect
       if Effect.animates(passes) {
         let fx = context.fx
@@ -625,7 +646,7 @@ let rec draws = (painter: t) =>
         let time = now()
         passes->Array.forEach(pass =>
           switch pass {
-          | Ink => drawsInk(painter, context, ~w, ~h)
+          | Ink => drawsInk(painter, context, ~frame, ~w, ~h)
           | _ =>
             compiledOf(painter, fx, pass)->Option.forEach(compiled => {
               switch pass {
@@ -639,7 +660,7 @@ let rec draws = (painter: t) =>
         )
         asks(painter)
       } else {
-        drawsInk(painter, context, ~w, ~h)
+        drawsInk(painter, context, ~frame, ~w, ~h)
       }
     }
   | _ => ()
@@ -653,6 +674,24 @@ and asks = (painter: t) =>
       painter.asked = false
       draws(painter)
     })
+  }
+
+/** A picture of a shot's rectangle: the ground and the ink drawn again
+ * off screen, with no effect, as a PNG in base64. */
+let shoots = (painter: t, shot: Pad.shot): option<string> =>
+  switch painter.context {
+  | Some(context) if !Gl.isContextLost(painter.gl) =>
+    Gl.offscreen(painter.gl, shot.w, shot.h)->Option.map(off => {
+      sendsMeshes(painter, context)
+      let frame = {x: shot.x, y: shot.y, k: shot.k}
+      off.binds()
+      drawsGround(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
+      drawsInk(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
+      let picture = off.reads()
+      asks(painter)
+      picture
+    })
+  | _ => None
   }
 
 /** Follows the strokes, or builds them all again for a new look. */
@@ -722,6 +761,7 @@ let make = (pad: Pad.t, ~host, ~canvas): option<t> =>
     readsTheme(painter)
     setsUp(painter)
     syncsStrokes(painter, ~again=true)
+    pad.shoots = Some(shot => shoots(painter, shot))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")
     dark()
     painter.stops = [
@@ -759,6 +799,7 @@ let make = (pad: Pad.t, ~host, ~canvas): option<t> =>
   })
 
 let dispose = (painter: t) => {
+  painter.pad.shoots = None
   painter.stops->Array.forEach(stop => stop())
   Gl.releases(painter.gl)
   Canvas.setWidth(painter.canvas, 1)

@@ -29,6 +29,21 @@ type size = {width: float, height: float}
 
 type picked = Ink.picked
 
+/** The frame of a picture of a rectangle of the pad: its corner in pad
+ * units, the pixels for one pad unit, and its size in pixels. */
+type shot = {x: float, y: float, k: float, w: int, h: int}
+
+let shot = (~x, ~y, ~width, ~height, ~scale): option<shot> =>
+  width > 0. && height > 0. && scale > 0.
+    ? Some({
+        x,
+        y,
+        k: scale,
+        w: Math.ceil(width *. scale)->Float.toInt,
+        h: Math.ceil(height *. scale)->Float.toInt,
+      })
+    : None
+
 type t = {
   mutable strokes: array<stroke>,
   /** The stroke the pen draws now. Its `line` holds the frozen curves. */
@@ -96,6 +111,14 @@ type t = {
   clears: unit => unit,
   /** Lays a backdrop under the ink, or takes it away. */
   lays: option<Backdrop.t> => unit,
+  /** The mounted painter draws a shot and answers its PNG as base64. */
+  mutable shoots: option<shot => option<string>>,
+  /** A picture of a rectangle of the pad, given in pad units: the paper, the
+   * backdrop and the ink as on screen, with no effect. `scale` is the pixels
+   * for one pad unit. The answer is a PNG as base64 with no `data:` prefix,
+   * or nothing when no painter is mounted, the rectangle is empty or the GPU
+   * refuses the size. With no backdrop, the ink is on a transparent ground. */
+  snapshot: (~x: float, ~y: float, ~width: float, ~height: float, ~scale: float) => promise<option<string>>,
 }
 
 /** Strokes this close, in pad units, are one ink group. lea reads it to
@@ -477,6 +500,13 @@ let brushNow = (pad: t) =>
   switch (pad.settings.design, pad.settings.picked) {
   | ("compass", Some({wash: true})) => Brush.watercolor
   | _ => Brush.pen
+  }
+
+/** The picture the mounted painter draws of a rectangle of the pad. */
+let shoot = (pad: t, ~x, ~y, ~width, ~height, ~scale) =>
+  switch (pad.shoots, shot(~x, ~y, ~width, ~height, ~scale)) {
+  | (Some(shoots), Some(shot)) => shoots(shot)
+  | _ => None
   }
 
 let make = (
@@ -949,6 +979,11 @@ let make = (
     // A frozen backdrop keeps its images as they are, with no proxy: the GPU
     // reads no proxy.
     lays: derived(pad => backdrop => pad.backdrop = backdrop->Option.map(freeze)),
+    shoots: None,
+    snapshot: derived(pad =>
+      (~x, ~y, ~width, ~height, ~scale) =>
+        Promise.resolve(shoot(pad, ~x, ~y, ~width, ~height, ~scale))
+    ),
     clears: derived(pad =>
       () =>
         batch(() => {

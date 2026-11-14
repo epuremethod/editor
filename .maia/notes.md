@@ -1,34 +1,27 @@
-::: plan Pen
-1. [ ] **Numbered lists** on hold
-2. [/] **Fix bugs** waiting for the iPad
-   - [x] Show the selection at once in lea (tilia 6.0.2)
-   - [x] Choose scroll or loop once, 20 px from the touch
-   - [x] Never select a stroke by a touch
-   - [x] Show the scroll/loop state machine on the pen page
-   - [x] Keep the lane, the Compass color and the tool across a reload
-   - [ ] Check the selection in lea on the iPad
-   - [ ] Check scroll and loop on the iPad
-   - [ ] Check the kept lane in lea after a reload
-3. [x] **Paint the ink with WebGL2**
-   - [x] GPU painter
-4. [x] **Move a large ink group at once**
-   - [x] Copy the loop before the ray cast
-5. [/] **Delete cross** waiting for the iPad
-   - [x] Place it beside the loop's end
-   - [ ] Check it on the iPad
-6. [/] **Glaze the ink over a PDF** waiting for lea
-   - [x] Mode cover or glaze
-   - [x] Backdrop: the host's tiles under the ink, on the pen's canvas
-   - [x] Glaze the backdrop in the canvas
-   - [ ] lea: lay the PDF tiles as a backdrop
-   - [ ] Check a highlight over a PDF on the iPad
-7. [/] **Shader effects** waiting for the iPad
-   - [x] Ribbon, particles and screen passes in the pen
-   - [x] Six live effects on the pen page
-   - [x] Check and write effects in the playground
-   - [x] lea: the check effect while the teacher checks, in preferences
-   - [x] lea: the write effect while the pen writes, in preferences
-   - [ ] Check both on the iPad
+::: plan Palettes
+1. [x] **Reach every color**
+   - [x] Find why strong colors are out of reach
+   - [x] Make strength a share of the maximum in the playground
+   - [x] Add the reach analysis to the Pen page
+   - [x] Keep the halving ladder for Compass
+2. [x] **One small palette selector**
+   - [x] Put Ring, Teacher and All colors in the selector
+   - [x] Remove Watercolor and the art palettes
+   - [x] Update the Palettes and Compass sections
+   - [x] Keep five lanes and align the Storage text
+   - [x] Remove Fan from the playground and the page
+3. [/] **Rings that follow perception** waiting for your eyes
+   - [x] Make light and dark relative to the strongest color of each hue
+   - [x] Keep the kind of color on the hue ring: vivid stays vivid, light stays light
+   - [x] Update the Reach section and its numbers
+   - [ ] Judge the yellow band in the light tints and the bands in the deep shades
+4. [x] **Snapshot for lea**
+   - [x] Give a picture of a rectangle of the pad: paper, backdrop and ink
+   - [x] Add the snapshot button to the playground and the section to the Pen page
+5. [ ] **Pen package** waiting for your review of the website
+   - [ ] Mirror the share, the tone, the selector and the five lanes in `Rings.res`
+   - [ ] Remove Fan, Gaps and the Color settings level
+   - [ ] Keep the `watercolor@1` brush readable for older files
 :::
 
 # Todo

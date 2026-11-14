@@ -135,7 +135,24 @@ module Events = {
   )
 }
 
-/** The size of the saved file, and a blank page. */
+let showsPicture: string => unit = %raw(`png => {
+  const page = window.open()
+  if (page) page.document.body.innerHTML = '<img style="max-width:100%" src="data:image/png;base64,' + png + '">'
+}`)
+
+/** A picture of the part of the pad in view, at 2 pixels for each unit. */
+let snapshots = () => {
+  let view = pad.view
+  pad.snapshot(
+    ~x=view.x,
+    ~y=view.y,
+    ~width=pad.pane.width /. view.zoom,
+    ~height=pad.pane.height /. view.zoom,
+    ~scale=2.,
+  )
+}
+
+/** The size of the saved file, a blank page and a picture of the view. */
 module Drawing = {
   @react.component
   let make = leaf(() =>
@@ -145,6 +162,9 @@ module Drawing = {
         pad.clears()
         saves()->ignore
       }}> {React.string("blank")} </button>
+      <button className="word" onClick={_ =>
+        snapshots()->Promise.thenResolve(picture => picture->Option.forEach(showsPicture))->ignore
+      }> {React.string("snapshot")} </button>
     </div>
   )
 }

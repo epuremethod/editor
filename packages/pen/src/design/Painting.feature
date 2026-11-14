@@ -18,6 +18,10 @@ Feature: Painting
   the pen wrote it, in seconds. Only a stroke the pen writes on this page
   keeps its times: a stroke from before has none.
 
+  The host can ask a picture of a rectangle of the pad. The painter draws
+  the paper, the backdrop and the ink again for that rectangle, at the
+  scale the host gives: so many pixels for each pad unit.
+
   The view is at the top left corner with zoom 1, so screen points and pad
   points are the same.
 
@@ -116,3 +120,23 @@ Feature: Painting
     When the eraser goes from (150,200) to (250,200)
     Then the ribbon does not cover (200,200)
     And the ribbon covers (200,250)
+
+  Scenario: A snapshot frames its rectangle
+    Given a painter that keeps its snapshots
+    When the host asks a snapshot of 300 by 200 at (100,50) with scale 2
+    Then the painter draws from (100,50) with 2 pixels for each unit
+    And the painter draws 600 by 400 pixels
+
+  Scenario: A snapshot's size rounds up to whole pixels
+    Given a painter that keeps its snapshots
+    When the host asks a snapshot of 100.2 by 50 at (0,0) with scale 1.5
+    Then the painter draws 151 by 75 pixels
+
+  Scenario: A snapshot of an empty rectangle is nothing
+    Given a painter that keeps its snapshots
+    When the host asks a snapshot of 0 by 200 at (100,50) with scale 2
+    Then the host gets no picture
+
+  Scenario: A pad with no painter gives no snapshot
+    When the host asks a snapshot of 300 by 200 at (100,50) with scale 2
+    Then the host gets no picture
