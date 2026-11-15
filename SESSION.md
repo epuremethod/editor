@@ -5,6 +5,72 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Handoff (2026-11-15): the tray, a proposal (waiting for Anna)
+
+Anna does not like the hold on the page that opens the tools. She asked
+for a proposal of a floating palette with the tools and the colors: tap
+selects, a long tap sets. The proposal is the section "Tray: a proposal for
+the floating tools" of `docs/content/pages/PEN.md`. Nothing is built. The
+section ends with five open points for Anna.
+
+## Handoff (2026-11-15): review of `Page` against `Inline` (waiting)
+
+Anna asked why `Page` is half of the editor, and then for a review. She
+said to wait with the build. Nothing is changed in the code. maia note 62
+holds the findings and the proposal.
+
+**The size.** `Page` and the modules it needs have 3269 of the 6759
+ReScript lines, and 34 kB of the 73 kB minified bundle. `Page` had 621
+lines before the atoms and has 1245 now. `Page` is not a second parser of
+marks: it reads no bold, no italic and no link. A cleanup removes 60 to 100
+lines, not more.
+
+**Two faults**, run in the built editor with the notation `$` for `latex`:
+
+- `` A ball \`B $x$ ` is open. `` reads the formula, and the write gives
+  `\{{a1}}` in its place. The formula is lost. `scan` obeys the backslash,
+  and `outsideCode` does not, so it sees a code span around the reference.
+- ``A ball ``B $x$ ` is open.`` reads no formula. The regexp `span` of
+  `Page` sees a code span. `Inline` (`closing`) sees none, because a run of
+  two backticks needs a run of two to close.
+
+**Written two times, with `Inline`:** the rule for a code span, the
+backslash, the regexp of a reference `{{id}}` (three forms, with different
+characters for an id), and the guard `\{{`.
+
+**Written two times, in `Page`:** four walks of a text outside code
+(`escape`, `unescape`, `references`, `scan`; the write runs three in
+sequence), the end of a fence (in `firstFrom`, `marking` and `cut`), and a
+`$$` block (the shape `Formula` with no notation, and `noted` with one).
+
+**Correct as it is:** `marking`, because braces cross empty lines, so the
+atoms are marked before the cut. `cut`, `rebroken` and the lists are older
+than the atoms.
+
+**The proposal, not agreed:**
+
+1. `Inline` gives the end of a code span from an index. `Page` uses it and
+   loses the regexp `span`.
+2. One walk in `Page` does the work of `escape`, `unescape`, `references`
+   and `scan`, with the backslash rule in one place.
+3. One function gives the end of a fence.
+4. One regexp reads a reference, in `Inline`.
+
+Write the two failing lines as scenarios first, and show them red. The
+`Formula` shape is Anna's decision: without it, a host with no notation
+reads a `$$` block as a paragraph.
+
+**The package entries.** lea-radif-d7 asked for a build of
+`packages/editor/dist`: it is built from `da2dfc7` (git-ignored). The
+package has no `exports` map, as tilia, because ReScript consumers compile
+in source with their own extension. A ReScript consumer compiles
+`Editor.Page`, with no JS import. Plain Node cannot import a name from the
+package (`main` is the CJS file, with no export names for Node); tilia has
+the same fault. A cure, tested in the scratchpad and waiting for Anna in
+maia note 61: `platform: "node"` on the CJS build in `esbuild.js`. Until
+then lea's Node server imports `@epure/editor/dist/index.mjs`.
+`"sideEffects": false` changes nothing, because `dist` is one file.
+
 ## Intention (2026-11-15): atoms in a file, for lea (built and committed)
 
 **State on 2026-11-15.** An agent built the atoms and the ids, at Anna's

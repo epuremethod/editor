@@ -894,6 +894,165 @@ it on the clipboard as JSON, and **download the record** saves it as a file.
 Give the JSON to the session that works on the curve. **Remove the last
 one** and **clear** act only on what the first button shows, lines or dots.
 
+## Tray: a proposal for the floating tools
+
+This section is a proposal. Nothing of it is built.
+
+The hold on the page that opens the tools is not pleasant enough. The board
+shows a better way: a small thing that floats, that a finger moves, and that
+a finger tap hides. The proposal puts all the tools on such a thing, and the
+page keeps one use: to draw.
+
+The page calls it the **tray**. "Palette" already means a set of colors, so
+the tray takes another word.
+
+**Two needs, one tray.**
+
+1. **Tools and brushes.** Colors to take, brushes to take, undo, switches
+   and modes. This is the tray itself. It is small and it always has the
+   same rows.
+2. **A painter's palette.** A place to mix paint. This is the board of
+   [Board](#board-b-paint-on-the-page). It becomes a surface that the tray
+   shows above its rows under the B mode.
+
+```
+┌───────────────────────────────────────────────┬──┐
+│                                               │  │
+│            mixing surface (B mode)            │  │
+│                                               │  │
+├─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┤  │
+│ ███ │ ███ │ ███ │ ███ │ ███ │ ███ │ ███ │ ███ │ g│  wells
+├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ r│
+│  ·  │  •  │  ●  │  ━  │     │ red │ blue│     │ i│  brushes, loaded brushes
+├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ p│
+│undo │redo │erase│water│press│ drop│  B  │  R  │  │  tools
+└─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┴──┘
+```
+
+A cell is a square of 36 px. A row has eight cells. The tray is 306 px
+wide and 108 px high, and the mixing surface adds 150 px above it.
+
+### The gestures
+
+The tray knows four gestures, and each cell obeys the same ones.
+
+- **A tap selects.** The pen takes what the cell holds, or the cell does its
+  action.
+- **A hold sets.** The cell takes what the pen holds. The cell fills from
+  its edge during the hold, so the change is visible before it occurs.
+- **A hold, then a move, changes the value.** The move starts from the value
+  that the hold set.
+- **A finger drag moves the tray.** The pen and the mouse move it by the
+  grip. The grip is on the side of the hand that does not write.
+
+A finger tap on the page hides the tray, and a second tap shows it at the
+same place, as the board does today. A hold on the page opens nothing, under
+each mode.
+
+### The cells
+
+One rule says what a cell does: **a cell gives what it shows.**
+
+| Cell | It shows | A tap | A hold | A hold, then a move |
+| --- | --- | --- | --- | --- |
+| **Well** | a square of color | the pen takes the color and keeps its brush | the well takes the pen's color | the picker opens around the well; the lift sets the well and the pen |
+| **Brush** | a grey line, with its width and opacity | the pen takes the brush and keeps its color | the cell takes the pen's brush | up or down sets the width, a move to the side sets the opacity |
+| **Loaded brush** | a line in its color | the pen takes the color and the brush | the cell takes the pen's color and brush | as on a brush cell |
+| **Switch** | its state | the state changes | its choices open in a line beside the cell | the move chooses one |
+| **Action** | a symbol | the action occurs | the action repeats | nothing |
+| **Mode** | a letter | the mode starts or stops | nothing | nothing |
+
+This rule answers "a color with its own brush, or a color with the pen's
+brush". A well shows only a color, so it changes only the color. A brush
+cell is grey, so it changes only the brush. A loaded brush shows a line in a
+color, so it changes the two. The eye sees the difference before the tap.
+
+A tap on an empty cell sets it, as a hold does. The cell of the pen's color
+has a dark outline, and so has the cell of the pen's brush. A loaded brush
+has the outline when the pen has its color and its brush.
+
+### The rows
+
+**Wells.** Eight squares of paint, as in a box of watercolors. They replace
+the lanes. The picker of a well is the one that the picker cell names:
+
+- **R** opens the rings of [Ring](#ring-forking) around the well.
+- **P** opens [Compass](#compass-muscle-memory) from the well's color.
+- **T** makes the wells the five Teacher colors. They are fixed, so a hold
+  does not change them.
+
+A well is the only place where a hold opens a picker.
+
+**Brushes.** Five brush cells, then three loaded brushes after a small
+space. The five boxes of the board become the five brush cells.
+
+**Tools.** Actions, switches and modes, in this order:
+
+1. **Undo** and **Redo.** A hold repeats the action.
+2. **Eraser.** A switch. A tap on a well brings the pen back.
+3. **Water.** A switch between strokes of ink and wet paper.
+4. **Pressure.** A switch.
+5. **Drop.** The brush after a stroke: keep, clean or refill. A tap goes to
+   the next one, and a hold shows the three.
+6. **B.** The mode that shows the mixing surface.
+7. **Picker.** R, P or T. A tap goes to the next one.
+
+### The mixing surface
+
+Under the B mode, the board's paint is a surface above the rows. It moves
+and hides with the tray. Its rules do not change: the pen lays paint, a
+stroke mixes, and the lift takes the color. A hold on a well then keeps the
+mix. Without the B mode, the tray is three rows and hides little of the
+page.
+
+### More cells later
+
+The tray is data: a place, a list of surfaces and a list of rows. A row is
+a list of cells, and a cell has a kind and a value.
+
+```
+tray
+  place, hidden
+  surfaces: mix
+  rows
+    wells:   8 × well
+    brushes: 5 × brush, 3 × loaded brush
+    tools:   undo, redo, eraser, water, pressure, drop, B, picker
+```
+
+- **A new tool** is a new cell of a known kind. Its kind gives it the four
+  gestures.
+- **A new kind of cell** says four things: how it draws, and what a tap, a
+  hold and a move do.
+- **A new surface** is a new mode: a second letter beside B, and a surface
+  above the rows.
+- **A new row** goes under the others. A host can remove a row: lea can
+  show only the wells with T and the tools.
+
+The tray is kept in the browser with the try, as the board is today.
+
+### What goes away
+
+- The hold on the page, and the lanes with their rings around the pen.
+- The cell More and the rings of tools.
+- The palette selector. The picker cell and the B mode replace it. Mix (M)
+  and Steps (N) have no cell in this proposal.
+- The board as a thing of its own, and its boxes.
+
+### Open
+
+- **Loaded brushes.** Three cells in the brush row is one answer. Another is
+  a well that can keep a brush, shown by a line in the well.
+- **A hold that sets at once** can replace a value by accident. Undo brings
+  it back. A hold could instead set only an empty cell, and a full cell
+  would need the move.
+- **Ink.** Water chooses between ink and paint here. A separate ink switch
+  could put a line of ink over wet paper.
+- **The size of a cell.** 36 px is good for the pen. A finger is surer on
+  44 px.
+- **The mouse.** A hidden tray needs a key or a small tab at the edge of the
+  paper, because a mouse has no finger tap.
+
 ## Palettes
 
 The Palette cell opens six choices: All colors (P), Ring (R), Mix (M), Board (B), Steps (N) and Teacher. A palette has
