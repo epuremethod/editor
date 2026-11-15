@@ -10,18 +10,29 @@
    - [x] Update the Palettes and Compass sections
    - [x] Keep five lanes and align the Storage text
    - [x] Remove Fan from the playground and the page
-3. [/] **Rings that follow perception** waiting for your eyes
+   - [x] Show the letters P, R and N in the selector
+3. [x] **Rings that follow perception**
    - [x] Make light and dark relative to the strongest color of each hue
-   - [x] Keep the kind of color on the hue ring: vivid stays vivid, light stays light
+   - [x] Keep the kind of a strong color and the lightness of a weak color on the hue ring
+   - [x] Keep the lightness when the strength moves
+   - [x] Make each ring of R a whole circle that holds its range once
    - [x] Update the Reach section and its numbers
-   - [ ] Judge the yellow band in the light tints and the bands in the deep shades
 4. [x] **Snapshot for lea**
    - [x] Give a picture of a rectangle of the pad: paper, backdrop and ink
    - [x] Add the snapshot button to the playground and the section to the Pen page
-5. [ ] **Pen package** waiting for your review of the website
-   - [ ] Mirror the share, the tone, the selector and the five lanes in `Rings.res`
+5. [/] **An intuitive palette like P** waiting for your try with a pen
+   - [x] Remove the Wheel
+   - [x] Move one value by one regular notch for each stroke
+   - [x] Halve a value's notch when a stroke goes back
+   - [x] Draw an empty cell where nothing changes
+   - [x] Measure the strokes and document the palette
+   - [ ] Decide on P's second layer: white, black, grey and a repeat
+6. [ ] **Pen package** waiting for your review of the website
+   - [ ] Mirror the share, the tone, the selector, N and the five lanes in `Rings.res`
    - [ ] Remove Fan, Gaps and the Color settings level
    - [ ] Keep the `watercolor@1` brush readable for older files
+7. [ ] **Pencil contact with no ink** waiting for lea's journal
+   - [ ] Find why a pencil contact left no ink after a delete
 :::
 
 # Todo

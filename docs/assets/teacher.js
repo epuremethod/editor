@@ -16,8 +16,7 @@ const TRIOS = {
 }
 const NAMES = ["Orange", "Purple", "Green"]
 
-// Viénot, Brettel and Mollon, on linear sRGB: the same matrices as
-// docs/scripts/palette-extract.mjs.
+// Viénot, Brettel and Mollon, on linear sRGB.
 const VISIONS = [
   ["Normal", null],
   ["Protanopia", [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]]],

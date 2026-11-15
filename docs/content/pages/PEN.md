@@ -19,8 +19,9 @@ shows the size of its file.
 ## Lanes
 
 Hold one finger still for a third of a second. A ring opens around it, with
-no gap. Six colors are glued around the center on the strong side. The width
-is directly right, and More is just below it. Move into a lane and lift to
+no gap. Five colors are glued around the center on the strong side. The
+Palette cell is at the upper right, the width is directly right, and More is
+just below it. Move into a lane and lift to
 choose it. Move through a lane and on, and a deeper level opens from the
 point where you entered it. The lift chooses what the finger reached.
 Lift in the middle, and nothing changes.
@@ -33,7 +34,7 @@ A lane keeps the last color, width and opacity chosen in it. So the pen you
 made is one short move away the next time. The first time you choose a lane,
 it takes the width and the opacity you have.
 
-All six colors are free. The text color and the accent start with the colors
+All five colors are free. The text color and the accent start with the colors
 of the theme. A stroke keeps the color and the width it was drawn with. A new
 color or width serves only the strokes after it.
 
@@ -47,8 +48,10 @@ after the first is a center hexagon with up to six glued neighbors. More is
 always at the lower right, and a ring with no More leaves that place empty. The
 tools have the pen at the lower left, paint and the eraser beside it, undo at
 the top and redo at the upper right. The More of that ring opens the settings:
-Color at the lower left, the Hand switch at
-the top and the Theme switch at the bottom. The Theme switch changes the background
+the Form switch at the lower left, the Hand switch at the top, the Paper
+switch at the upper right and the Theme switch at the bottom. The Paper switch
+chooses strokes or wet paper: see
+[Wet paper](#wet-paper-paint-on-the-whole-page). The Theme switch changes the background
 between light and dark, and the text color follows it. A touch on a switch flips it at once, with no lift. Every ring mirrors
 for a left hand. The settings have no More: lift in the middle to leave them.
 
@@ -254,23 +257,49 @@ pad.lays(Some({
 
 The playground lays a printed page with `?backdrop`.
 
+### Snapshot
+
+The host can ask a picture of a rectangle of the pad. lea sends one to the
+teacher when a student speaks about a part of a page.
+
+```rescript
+// The rectangle is in pad units, and the scale is the pixels for one unit.
+let picture = await pad.snapshot(~x=100., ~y=50., ~width=300., ~height=200., ~scale=2.)
+```
+
+- The picture holds the paper, the backdrop and the ink, blended as on
+  screen. It holds no shader effect, no ring and no selection mark.
+- The answer is a PNG as base64, with no `data:` prefix. Here it is 600 by
+  400 pixels: a size rounds up to whole pixels.
+- The answer is nothing when no pad is on screen, when the rectangle is
+  empty, or when the GPU refuses the size.
+- The pen draws the tiles it has. A coarse tile is drawn enlarged.
+- With no backdrop, the ink is on a transparent ground: the page is the
+  host's, so the pen cannot draw it.
+
+In the playground, **snapshot** opens a picture of the view.
+
 ## Try it
 
 <div class="lanes"></div>
 
-Hold still, touch More twice to reach the settings, then touch **Color**. Its
-ring chooses how a color is picked: Ring, Fan or Compass. The Form switch changes Ring and
-Fan between smooth and hexagons. The Gaps switch shows the out-of-range values.
-Both flip on contact. The chosen ones are white on dark. The bar shows
-the settings, and they stay across a reload. So do the lane, the Compass
-color and the tool: a reload ends only the eraser.
+Hold still and touch More twice to reach the settings. The Form switch, at the
+lower left, changes the rings between smooth and hexagons, and it flips on
+contact. The Palette cell chooses between the lanes, Mix, Board and the palettes of Compass:
+see [Palettes](#palettes). The bar shows the settings, and they stay across a
+reload. So do the lane, the Compass color and the tool: a reload ends only the
+eraser.
+
+The bar has a **full window** button. It puts the stage over the whole
+window, and the page behind does not scroll. So a drawing problem shows with
+no page that moves under the hand. The same button, or Escape, brings the
+page back. This is not the full screen of the browser: its own bars stay.
 
 A swatch and a short line of ink show the color the lift gives, with the
 width and the opacity of its lane. They stay in
 one place, on the side away from the hand. Lift close to the point where you
-entered, and the lane keeps its color. The colors are in OKLCH. When a color
-does not fit the screen, its strength goes down until it fits, unless Gaps
-is on.
+entered, and the lane keeps its color. The colors are in OKLCH, and every
+color that a selector gives fits the screen.
 
 ## Width
 
@@ -287,191 +316,631 @@ length, so a label fits beside each step. Each bar is as long as its width, at
 
 <div class="widths"></div>
 
-## Ring and Fan: forking
+## Ring: forking
 
-A color has three values: its hue, its strength and its lightness. A flat
-field shows only two of them at once. So Ring and Fan fork without end: hue,
-then strength, then lightness, then hue again. Each selector changes one value
-and starts from the color the last one gave.
+A color has three values: its hue, its strength and its lightness. The rings
+measure the last two by what the eye sees in each hue.
 
-**Ring.** The angle where the finger crosses a ring picks the value. A straight
-line keeps the hue, then the strength, then the lightness: it changes nothing.
-To change the hue, bend sideways in the first ring, then go on out. Go back
-into a ring to change it again. A full circle shows every value twice, and
-its two ends meet with no jump.
+- **Strength** is a share. At 0 the color is grey. At 1 it is the strongest
+  color that the screen shows at that hue and that lightness.
+- **Lightness** is a tone, from 0 at L 0.12 to 1 at L 0.98. **A strong color keeps
+  its kind, and a weak color keeps its lightness.** At full strength, tone 0.5 is
+  the lightness where the hue is strongest: about L 0.89 for a yellow and L 0.61
+  for a blue, with straight lines to each end. At strength 0, a tone is the same
+  lightness in every hue. Between, the two blend by the strength, along a smooth
+  step.
 
-**Fan.** The farther the finger goes from the point of a fan, the more the
-value changes, and a fan always shows every value. A sharp turn keeps the
-value and opens the next fan from the corner. A turn to the left lowers the
-next value; a turn to the right raises it. Near its point, a fan has a safe
-zone where the value does not change, so a turn there keeps it. Go back into
-the fan before, and the new fan closes.
+So the three values make a full box: every color of the screen has a place in
+it, and every place is a color of the screen. Full strength at tone 0.5 is the
+most vivid color of each hue, and a strong tint or shade is the same kind of
+color in every hue. A weak color keeps its lightness in every hue, as a painter
+adds a touch of red and gets a touch of red.
 
-**Gaps.** With the Gaps switch on, Ring and Fan keep the strength of a color
-while the hue or the lightness moves. A value that does not fit the screen shows
-as a dark gap. A finger in a gap gets the nearest value that fits. A strong
-color has a large gap, so lower its strength first to reach more hues.
+A flat field shows only two values at once. So the rings fork without end:
+hue, then strength, then lightness, then hue again. Each ring changes one value,
+keeps the other two, and starts from the color the last one gave. The hue ring
+keeps the strength and the tone, so a fluorescent yellow gives a fluorescent
+color in every hue. The strength ring keeps the hue and the lightness, and the
+tone follows: a vivid yellow at L 0.89 weakens to a light grey at L 0.89, and a
+vivid blue to a grey at L 0.61. When the strength ring kept the tone, the yellow
+went through olive to a grey at L 0.55. The lightness ring keeps the hue and the
+strength.
+
+The lightness where a hue is strongest bends sharply at the corners of the
+screen's colors: red, yellow, green, cyan, blue and magenta. A hue ring showed
+those bends as bands. So the page smooths that lightness over 12° of hue. Full
+strength at tone 0.5 then keeps 98% of the strongest chroma on average, and 81%
+at worst, at 142°.
+
+**Ring.** Each ring is a whole circle from the moment it opens. The angle where
+the finger crosses it picks the value. A straight line keeps the hue, then the
+strength, then the lightness: it changes nothing. Go back into a ring to change
+it again.
+
+- The hue ring holds every hue once: one degree of direction is one degree of
+  hue. A quarter turn to a side is 90° of hue, and the opposite hue is behind.
+- The strength ring and the lightness ring hold their whole range once. **For a
+  right hand, the right of the path raises the value and the left lowers it:**
+  the top and the bottom meet behind, at a thin gap. A left hand mirrors it.
+
+In hexagons, the hue ring has 12 cells, 30° apart. The strength and lightness
+rings have 11: the value you have, and five steps to each end.
+
+**A grey.** A grey has no hue to keep. Away from its own place, the hue ring
+of a grey shows the most vivid color of each hue. The strength and the lightness
+then move from there. Within one gesture, a grey, a black or a white that a ring
+gave keeps the hue, the strength and the tone it had, so the next ring does not
+jump.
+
+## Reach
+
+Before, the strength was a chroma: an amount of color, the same at every
+lightness. But the screen holds the most chroma of a hue at one lightness, and
+less on both sides. A yellow is strongest near L 0.87, a blue near L 0.45. So the
+order hue, strength, lightness lost colors. The strength ring offered only the
+chroma that fitted at the lightness the color had. The lightness ring then kept
+that chroma, so it could only lose strength. With Gaps on, the hue ring also
+closed every hue that could not hold the strength, and a strong color was
+trapped near its own hue.
+
+Three colors near the edge of the screen show it: a magenta `#c633d5`, a green
+`#53d769` and a yellow `#fed030`. As a share, their strength is 0.87, 0.81 and
+0.98. The yellow fits only between L 0.82 and L 0.88.
+
+`docs/scripts/reach.mjs` measures every number of this section. The first
+table gives the share of the sRGB gamut that one smooth gesture reaches: hue,
+then strength, then lightness. It counts blocks of 0.04 in Oklab, as the maps
+of the rules below do.
+
+| From | Before | Before, Gaps on | Now |
+|---|---|---|---|
+| Dark text | 81% | 72% | 99% |
+| Light text | 27% | 19% | 99% |
+| Accent | 81% | 79% | 99% |
+| Red | 87% | 65% | 99% |
+| Blue | 88% | 67% | 99% |
+| Amber | 67% | 46% | 99% |
+| Middle grey | 86% | 75% | 99% |
+| The yellow `#fed030` | 48% | 22% | 99% |
+| The magenta `#c633d5` | 88% | 28% | 99% |
+
+The measure samples each ring in 60 steps, so it misses a few blocks.
+
+The second table gives the color nearest to the magenta, the green and the
+yellow that one gesture reaches, as a distance in Oklab. 0.02 is one visible
+step. Now, one gesture turns each ring to the color's own value: its hue, then
+its strength, then its tone. That path lands on each of the three colors, from
+every start of the first table.
+
+| From | Before | Before, Gaps on | Now |
+|---|---|---|---|
+| Dark text | 0.007, 0.015, 0.055 | 0.007, 0.015, 0.109 | 0.000, 0.000, 0.000 |
+| Light text | 0.187, 0.050, 0.031 | 0.213, 0.050, 0.031 | 0.000, 0.000, 0.000 |
+| The yellow | 0.133, 0.004, 0.000 | 0.250, 0.004, 0.000 | 0.000, 0.000, 0.000 |
+| The magenta | 0.000, 0.006, 0.043 | 0.000, 0.190, 0.168 | 0.000, 0.000, 0.000 |
+
+**The hue ring from the yellow.** Before the tone, the hue ring kept the share
+and the lightness, L 0.87. At that lightness, a red, a blue or a magenta has
+little chroma, so the ring was pale away from yellow. The table gives the chroma
+that the ring from `#fed030` gives, as a part of the strongest chroma of each hue.
+
+| Hue | Share, keeping L 0.87 | Tone, as now |
+|---|---|---|
+| Red, 27° | 26% | 88% |
+| Green, 150° | 97% | 89% |
+| Blue, 255° | 30% | 96% |
+| Magenta, 330° | 34% | 94% |
+
+**The hue ring from a weak color.** A pale cream `#dfe0c3` has a strength of 0.20
+at L 0.90. With the tone alone, its hue ring went to L 0.66 at the red of
+`#a5867c`, a dull red-brown, and its lightness spread over 0.41 round the ring. Now
+it stays at L 0.89 there, a touch of red, and its lightness spreads over 0.009.
+
+So the Gaps switch is gone: no value is out of range any more.
+
+**The ends of the lightness.** Before, the lightness stayed between 0.25 and
+0.95. A grey at L 0.25 is `#222222`, at a contrast of 1.31:1 with pure black. A
+grey at L 0.95 is `#eeeeee`, at 1.16:1 with pure white. Both look grey. Now the
+lightness goes from 0.12 to 0.98, at tone 0 and tone 1, as in Compass. Those greys are `#060606` and
+`#f8f8f8`, at 1.03:1 and 1.06:1: they look black and white. A wider range would
+spend the ring on colors that look the same.
+
+**Hexagons.** In hexagons, one gesture reaches a lattice: 12 hues, 30° apart, and
+five steps of strength and of tone to each end, from the start. The lattice
+reaches 15% to 38% of the gamut before, and 29% to 35% now. The magenta, the green
+and the yellow stay up to 0.07 away. The hexagons are a quick choice, not a way
+to every color.
+
+Each map shows what one smooth gesture reaches. The maps read as the maps of
+the rules below: the top view looks down on the gamut, with grey in the center
+and the strength growing outward. The strip under it spreads the hue from left
+to right and the lightness from dark to light.
+
+<div class="gestures"></div>
 
 ## Compass: muscle memory
 
-Ring and Fan start from the color you have, so the same move gives a different
+Ring starts from the color you have, so the same move gives a different
 color each time. The hand cannot learn it. In Compass, each color has one
 fixed path, from every color.
 
 Under Compass, the first ring changes. Five colors of the current palette, glued
-together, take the strong side around the center. The Palette cell is at the upper
-right, the width is directly right, and More is just below it. A left hand mirrors
-the ring. The center shows the color you have. Lift in the center to keep it.
+together, take the strong side around the center. The Palette cell, the width and
+More keep their places from the lanes. A left hand mirrors the ring. The center
+shows the color you have. Lift in the center to keep it.
 
 Each Teacher color keeps the width and the opacity chosen with it, as a lane
 does. A thin orange for corrections and a wide, faint green for a highlight
 stay one move apart. The other palettes change their color on every path, so
 they share the width you have.
 
-A touch on the Palette cell opens six families. A stroke into a family opens its six
-palettes, and a stroke into a palette shows its five colors. Lift on a color to choose
-the palette and the color. Lift in the center to choose the palette and keep the ink.
-The next hold shows the five colors of the chosen palette.
-
-A palette of the Watercolor family draws at 45% opacity. A stroke stays even where it
-crosses itself, and two strokes that overlap get deeper. A Teacher stroke remembers
-its cell, so it changes with the theme.
+A touch on the Palette cell opens the palette selector, from the lanes or from
+Compass. It holds six cells: All colors (P) at the top, Mix (M) at the upper
+right, Board (B) at the lower right, Ring (R) at the upper left, Teacher at the lower left and Steps (N) at
+the bottom. A left hand mirrors them. Lift
+on a cell to choose it, or in the center to keep what you have. Ring brings back
+the lanes and their rings. Mix keeps the lanes and changes their rings: see
+[Mix](#mix-m-a-painters-palette). Board keeps the lanes and their rings, and
+shows a board of paint: see [Board](#board-b-paint-on-the-page). All colors, Steps and Teacher bring Compass with their
+five colors.
+The next hold shows the choice. A Teacher stroke remembers its cell, so it changes
+with the theme.
 
 The first stroke goes into a color. Lift after it for the plain color. Past 23 px,
 seven hexagons open on that hue, glued together. A stroke goes from the center
 of a group to a neighbor, and the next group opens on that neighbor. The lift
 gives the hexagon under the finger.
 
-Each stroke after the hue moves one value. Up is lighter and down is darker.
-Upper right is stronger and lower left is weaker. Lower right turns the hue
-clockwise and upper left turns it back. A stroke back is a stroke like the
+Each stroke after the first moves one value of the box. Up is lighter and down
+is darker. Upper right is stronger and lower left is weaker. Lower right turns
+the hue clockwise and upper left turns it back. The strength moves as a share, so
+a stroke up or down keeps a strong color strong. A stroke back is a stroke like the
 others: it takes the color shown behind and opens a new group.
 
-The size of each stroke comes from a search. The first stroke moves far, and each
-next stroke moves less, down to about one visible step at the fifth stroke. Then
-each stroke moves half as far. A path always gives the same color. Five strokes
-reach 98% of the gamut.
+**A halving ladder.** Compass moves in the same box as the rings, so a stroke of
+hue keeps the strength and the tone. The first stroke after a color moves half
+the tone, 0.5; or the whole strength; or 36°, half the angle between two hues of
+All colors. Each next stroke moves half as far as the stroke before. So the strokes
+cut the box in halves, as a search in a sorted list does, and a path always gives
+the same color. From full strength, the first stroke weaker gives the grey of that
+tone, and the stronger cell repeats the color. The five colors and one stroke
+after them give 28 different colors. So from a vivid color, the first stroke of
+All colors gives white, black, grey, the same color and two hues 36° away: each
+cell is far, and the next layer moves half as far again.
 
-Two strokes give 42 fixed colors. Further strokes reach the colors between
-them, and a path always gives the same color.
+`docs/scripts/reach.mjs` measures Compass from All colors, before and now. Before,
+All colors and the steps came from a search, and the steps were in chroma. The
+distances are in Oklab: 0.02 is one visible step.
+
+| Strokes after the color | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Gamut covered, before | 3% | 14% | 55% | 92% | 97% |
+| Gamut covered, now | 2% | 7% | 25% | 63% | 92% |
+| Magenta, green, yellow, before | 0.037, 0.087, 0.129 | 0.025, 0.037, 0.068 | 0.024, 0.022, 0.026 | 0.020, 0.016, 0.023 | 0.013, 0.011, 0.006 |
+| Magenta, green, yellow, now | 0.082, 0.106, 0.021 | 0.075, 0.106, 0.021 | 0.055, 0.085, 0.009 | 0.035, 0.030, 0.006 | 0.013, 0.018, 0.005 |
+| Black, middle grey, white, before | 0.188, 0.028, 0.028 | 0.087, 0.006, 0.000 | 0.043, 0.005, 0.000 | | |
+| Black, middle grey, white, now | 0.027, 0.107, 0.010 | 0.013, 0.050, 0.000 | 0.007, 0.001, 0.000 | | |
+
+Now the yellow is within one visible step after three strokes, and the green and
+the magenta after five. Black is within 0.013 after two strokes, where it was
+0.087, and the middle grey within 0.001 after three. The ladder covers less of the gamut in three strokes than the searched
+steps did, and almost as much in five. Numbers cannot say how a path feels: this
+needs a test on the iPad.
+
+## Steps (N): Compass by notches
+
+All colors reaches far in few strokes, but its cells change size at every stroke,
+and the second layer offers white, black, grey and the same color. Steps has the
+first ring of All colors and the same strokes, with regular notches. Its cells
+keep their size, and a fine color takes more strokes.
+
+Its five colors are the most vivid of five hues, 72° apart: red, yellow, green,
+blue and magenta, in the places of All colors. The directions are those of
+Compass. Up is lighter and down is darker. Upper right is stronger and lower left
+is weaker. Lower right turns the hue clockwise and upper left turns it back.
+
+One stroke moves one value by one notch: a quarter of the tone, a quarter of the
+strength, or 18°, a quarter of the angle between two colors of the first ring.
+So two strokes up from a vivid color reach white, two strokes down reach black,
+four strokes to the lower left reach grey, and four hue strokes reach the next
+color of the first ring. **The same way moves the same amount, and a stroke back
+moves half:** each time a value turns back, its notch halves from then on. The
+other two values keep their notches. A path always gives the same color.
+
+A cell that would not change the color is empty: stronger at full strength,
+lighter at white, darker at black, a hue on a grey, a strength on black or white.
+A stroke into an empty cell changes nothing and opens no group.
+
+`docs/scripts/reach.mjs` measures Steps. A strength stroke keeps the lightness, so
+it moves the tone too: the colors do not fall on a closed grid, but a path still
+always gives the same color.
+
+| Strokes after the color | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| Gamut covered, Steps | 2% | 9% | 22% | 47% | 72% | 89% | 96% | 98% |
+| Gamut covered, All colors | 2% | 7% | 25% | 63% | 92% | | | |
+
+| Strokes until within 0.02 of | Magenta | Green | Yellow | White | Black | Middle grey |
+|---|---|---|---|---|---|---|
+| Steps | 7 | 5 | 2 | 2 | 4 | 5 |
+| All colors | 5 | 5 | 3 | 1 | 2 | 3 |
+
+Steps needs more strokes than All colors for the magenta, 7 against 5, and for
+white, black and the middle grey. It needs as many for the green. It reaches the yellow sooner,
+because its yellow is near a cell of the first ring.
+
+## Mix (M): a painter's palette
+
+A painter does not choose a hue, a strength and a lightness. A painter has a
+blob of paint, and adds some of another paint to it: some blue to a yellow,
+some white to a red. Mix works this way. Choose it in the palette selector,
+then try it in [Try it](#try-it).
+
+**Blobs and tubes.** The five lanes are five blobs on the palette. A blob
+comes from a tube or from a mix. A tube is a fixed color: white, black, and
+the five colors of All colors.
+
+**The ring.** Hold still and move into a lane. A ring opens around the
+finger, with the blob in its center. Twelve colors are around it, each in one
+direction that never changes. White is at the top and black is at the bottom.
+The five tubes of color are on the strong side: from the top, red, yellow,
+green, blue and magenta, as in All colors. The five blobs are on the weak
+side, the text color at the top. A left hand mirrors the ring. Outside the
+ring, an arc is a tube and a disc is a blob.
+
+- **The direction is the color you add.** Up adds white, and down adds black.
+- **The distance is the amount.** The center is the blob alone. The outer
+  edge, 80 px away, is the other color alone. The amount grows as the square
+  of the distance: half the way adds a quarter. So a small touch has room.
+- **The lift keeps the color under the finger.** The ring shows that color at
+  every place. The lane keeps the new blob.
+- **A move past the outer edge takes the color whole.** This is a blob from a
+  tube. A new ring opens there, around that color, and the next move adds to
+  it.
+
+A blob that a lane holds is a color to add in the next ring. So a mix can
+go into another mix. The ring also holds the lane's own blob: a move toward
+it goes back to the blob as it was. No other move takes paint out. One hold
+adds one amount that you choose. For a second amount, lift, and hold again.
+
+**The mix.** The lightness moves in a straight line from one color to the
+other. The hue turns the short way round the circle. Each color pulls the hue
+by its chroma, so white, black or a grey does not move it. The chroma is the
+mean of two mixes. The first one follows the turn of the hue, and keeps the
+chroma. The second one goes straight through Oklab, and loses chroma between
+two hues that are far apart. Paint does the same: a mix is weaker than its
+parts.
+
+| Blob | Added | Result |
+|---|---|---|
+| Yellow | Half blue | A green at L 0.75, C 0.11, H 179 |
+| Yellow | A touch of blue, 6% | A yellow that turns to green: H 106, C 0.17 |
+| Red | Half white | A pink at L 0.81, C 0.11, H 27 |
+| Red | Half yellow | An orange at L 0.77, C 0.16, H 56 |
+| Red | Half blue | A purple at L 0.63, C 0.15, H 327 |
+| Red | Half green | A dull yellow at L 0.77, C 0.16, H 87 |
+| Grey at L 0.6 | A touch of red, 6% | A grey with some red: C 0.014, H 27 |
+
+Mix has no form in hexagons: the Form switch does not change it.
+
+**Not as paint.** Red and green paint give a brown, darker than both. Mix
+gives a dull yellow, as light as the mean of the two. A model of pigments
+would be closer to paint, and it is much more code.
+
+## Board (B): paint on the page
+
+Board puts a painter's palette on the page: a small rectangle that holds
+paint. Choose it in the palette selector, then try it in [Try it](#try-it).
+The board shows while Board is the choice, and hides under another choice.
+It starts empty.
+
+- **A finger moves the board.** Drag it from any place on it. The pen and
+  the mouse move it by the grip at its top.
+- **The board can leave the paper.** It goes past each side of the paper, by
+  its whole size and 20 px, so the paper stays free. There it lies over the
+  bar or over the text of the page. Its rings show there too, up to 400 px
+  from the paper.
+- **A finger tap on the paper hides the board.** A second tap shows it
+  again, at the same place. This is the same on strokes paper and on wet
+  paper. A tap on the board itself does not hide it. The choice of Board in
+  the palette selector shows it too. Under Board, a finger tap does not
+  select a line of ink: circle the line with a finger. When something is
+  selected, the tap clears the selection first.
+- **A hold on the board opens the tools.** Hold the pen still on the paint
+  of the board. The lanes open with their rings, as under Ring, and More
+  leads to the tools. A hold on the paper opens nothing, so the pen can rest
+  on the paper. This is the same while the board is hidden: a finger tap
+  shows the board again, and the tools open from it.
+- **The eraser cleans the board.** Choose the eraser, then drag on the paint
+  of the board: the paint in its band goes. A tap removes one spot. The
+  width of the eraser is the pen's width. A color brings the pen back.
+- **The pen lays paint.** A stroke that starts on an empty place of the
+  board lays the pen's color. A tap lays one dot. So the board holds as many
+  dots of color as you want.
+- **A tap on paint takes its color.** The pen then draws with it, on the
+  page and on the board. A finger tap takes it too.
+- **A stroke between two colors mixes them.** A stroke that starts on paint
+  takes that paint. Along its way, the brush takes some of the paint under
+  it and lays some of its own. One pass leaves a gradient from the first
+  color to the second. Each pass back and forth fuses them more.
+- **The lift of a stroke takes the color.** The pen takes the paint under it
+  at the lift. Off the board, it takes the paint of the brush. So a mix is
+  the pen's color at once, with no tap.
+
+**Boxes of brushes.** Under the paint, the board has five boxes. A box holds
+a brush: a width and an opacity.
+
+- **A tap selects.** A tap on a full box gives its brush to the pen. A tap
+  on an empty box puts the pen's brush in it.
+- **A hold changes the brush.** Hold on a box, then move: up or down sets
+  the width, and a move to the side sets the opacity. No ring opens. The
+  lift puts the brush in the box and gives it to the pen.
+- The box of the pen's brush has a dark outline. The width cell of the
+  lanes changes the pen only, and the outline goes.
+
+A box shows a line of its brush in the pen's color. A move up or down sets
+the width, as on the width cell. Each 9 px to the left, after 12 px, takes
+5% of opacity away, down to 5%.
+
+**The pressure.** The sixth box, with a line that grows, is a switch: a tap
+turns the pressure off, and a second tap turns it on. It starts on. While it
+is on, the pressure of the pen sets the width of the line: see
+[the pressure](#wet-paper-paint-on-the-whole-page). This is the same for ink
+on strokes paper and for paint on wet paper. While it is off, each line has
+the pen's width.
+
+**The brush after a stroke.** The seventh box, with a drop, says what the
+brush has after each stroke of paint on wet paper. A tap goes to the next of
+three choices:
+
+1. **Keep**, a drop half full. The brush keeps the paint it holds at the
+   lift, and takes a full load of it. So a mix that the brush picked up is
+   the paint of the next stroke.
+2. **Clean**, an empty drop. The brush has no paint. It lays nothing on bare
+   paper. It takes the color of the first paint it touches, then it mixes
+   the paint that it crosses.
+3. **Refill**, a full drop with a plus. The brush takes a full load of the
+   color of the last pick. So each stroke starts with the same color. This
+   is the first choice.
+
+A pick fills the brush for the next stroke, under each choice. With Keep, a
+brush with no paint stays with no paint.
+
+**The Paper switch.** The last box, at the right, is the Paper switch. A
+tap changes the paper between strokes and wet: see
+[Wet paper](#wet-paper-paint-on-the-whole-page).
+
+**The brush.** The brush is a disc of 10 px around the pen. It touches the
+board each 2 px of its way. At each touch it takes 10% of the paint under its
+center. Then it lays its paint: whole on an empty cell, and 20% on paint in
+its center, less toward its edge. The paint is in cells of 3 px, 80 by 50.
+The mix of two paints is the mix of [Mix](#mix-m-a-painters-palette): yellow
+and blue give a green.
+
+**Not built.** Undo does not change the board, so it does not bring back
+paint that the eraser removed. The board does not scale.
+
+**A reload keeps the try.** The lanes, the pen's color and width, the ink,
+and the board with its paint and its place stay in this browser. The reset
+button clears them. Undo starts empty after a reload.
+
+## Wet paper: paint on the whole page
+
+The board mixes paint in a small place. Wet paper does it on the whole page
+of [Try it](#try-it). The Paper switch chooses **strokes**, as before, or
+**wet**. It is the last box of the board, where a tap flips it. It is also
+in the settings ring, at the upper right, where it flips on contact. The bar
+shows it.
+
+**On wet paper, all the drawing is paint.** The switch to wet turns every
+stroke of ink and every filled area into paint, so the brush mixes the whole
+drawing. One step of undo brings the strokes back. The pen then lays paint,
+not strokes. After a switch back to strokes, the paint stays, and new
+strokes of ink are sharp above it.
+
+**The brush has a load.** The bar shows the color on the brush and its load.
+
+- **A pick fills the brush.** A lane, a tap on the board, or the lift of a
+  stroke on the board gives the brush its color and a full load.
+- **A touch lays paint from the load.** On bare paper it lays the color of
+  the brush. On paint it mixes the brush into the paint that is there.
+- **The brush takes paint.** At each touch it takes some of the paint under
+  its center. A full brush takes little. An empty brush takes most, 12% at
+  each touch.
+- **The load runs out.** A full brush is empty after 1500 px of strokes. An
+  empty brush lays nothing on bare paper. It only mixes the paint that it
+  crosses: it is a mixer. A new pick fills it again.
+
+**The pressure sets the width of the line.** This holds for the brush on
+wet paper and for the ink on strokes paper, while the pressure switch of the
+board is on. A pen reports a pressure from 0 to 1, but a hand uses a small
+part of that range. The width is a power of the pressure:
+
+width = the pen's width × (pressure / 0.163)^1.7, from 1/16 to 4 times.
+
+| Pressure | Width of the line |
+|---|---|
+| 0.032 or less | 1/16 of the pen's width |
+| 0.05 | 0.13 times |
+| 0.087 | 0.34 times |
+| 0.12 | 0.59 times |
+| 0.163 | the pen's width |
+| 0.245 | 2 times |
+| 0.368 or more | 4 times |
+
+The numbers come from Anna's [pressure trial](#pressure-trial) of
+2026-11-15, with an Apple Pencil in Safari. She drew seven lines, one for
+each width, with the marks shown:
+
+| Width asked | 1/16 | 1/8 | 1/4 | 1/2 | 1 | 2 | 4 |
+|---|---|---|---|---|---|---|---|
+| Pressure of the line | 0.015 | 0.041 | 0.087 | 0.129 | 0.158 | 0.219 | 0.354 |
+| Width that the curve gives | 1/16 | 0.10 | 0.34 | 0.67 | 0.95 | 1.65 | 3.7 |
+
+- **A line has seven levels.** Each width took a pressure of its own, in
+  order. So the hand controls the width of a line.
+- **A dot has about four levels.** In 54 dots, the three smallest sizes took
+  the same pressure, near 0.06, and the two largest took the same, near
+  0.45. A dot of 12 px took 0.27, where a line of 12 px took 0.16. So the
+  curve comes from the lines, and a dot comes out larger than a line.
+- **Inside one line, the pressure moves.** The highest tenth of a line was
+  1.2 to 2 times its lowest tenth. The slow follow of the brush hides most
+  of it.
+- **The record is small.** Seven lines are one pass. More lines, with the
+  marks hidden, can move the two numbers of the curve.
+
+**The start of a contact is not a measure.** Safari gives the pen one value,
+0.08, for the first 12 to 30 ms of each contact. The page waits for the
+first value that differs. The line starts from that pressure, and the points
+before it take it. Before this rule, no dot could be smaller than the dot of
+0.08.
+
+The brush is never thinner than 1 px. The width follows the pressure along
+the stroke, slowly: the brush takes 120 ms to go about two thirds of the way
+to a new pressure. So the tremble of the hand does not show in the width. A
+mouse and a finger have no pressure: they count as normal. The last line of
+the bar shows what the browser reports for the contact: the kind of pointer,
+its pressure now, the most of this contact, and the widths of the brush for
+both.
+
+A stroke of ink keeps a width for each of its points, as a share of its own
+width. So the eraser, a move, a reload and the switch to wet paper keep the
+shape of the line. A stroke drawn with the switch off, with a mouse or with
+a finger has one width.
+
+The pen's width is the width of the brush at the normal pressure. The opacity is
+how much a touch lays: half of the brush's paint in the center at full opacity, less toward
+the edge. The mix is the mix of [Mix](#mix-m-a-painters-palette).
+
+The eraser takes the paint off its band, and it cuts the ink as before.
+Undo and redo bring the paint back, for the last 30 steps. A reload keeps
+the paint.
+
+**Cells of 2 px or pixels of the screen.** The bar has a switch, "paint:
+cells of 2 px" or "paint: screen pixels". With screen pixels, one cell of
+paint is one pixel of the screen: half a px on a Retina screen. The paint is
+then as sharp as the ink, and a thin line keeps its width. The switch keeps
+the paint that is there: each new cell takes the paint under its center.
+
+Screen pixels have costs. On a Retina screen this stage has 16 times more
+cells, about 1.6 million.
+
+- A reload loses the paint: it is too large for the storage of the browser.
+  The ink, the board and the settings stay.
+- Undo keeps the paint of 3 steps, not 30. The switch itself removes the
+  paint from the steps of undo.
+- A touch of a wide brush changes 16 times more cells. On a computer, one
+  move of a brush of width 48 took 1.3 ms, against 0.3 ms with cells of
+  2 px. An iPad is slower.
+
+**What wet paper costs.**
+
+- The paint is in cells of 2 px, so a thin line of paint is soft. The cell
+  under the pen takes the whole touch, so a thin line is as dark as a wide
+  one, and about one cell wider than its width. Ink is sharp at every width.
+- No stroke is kept. A finger cannot select, move or delete a line of paint.
+- The file is an image. This prototype keeps 4 bytes for each cell: about
+  400 kB for this stage, with paint or not.
+- Each step of undo keeps a copy of the whole paper.
+- `@epure/pen` needs a shader to do this at the size of a page.
+
+## Pressure trial
+
+The pressure of a pen is a number from 0 to 1, but a hand uses a small part
+of that range, and not in equal steps. This trial records how a hand presses
+for a size, so that the curve from pressure to width can come from measures.
+
+<div class="pressure-trial"></div>
+
+Each lane shows one size, from 1/16 of 12 px to 4 times 12 px. The first
+button chooses what you make: **lines** or **dots**. A dot and a line do not
+press the same, so the page keeps them apart.
+
+- **Lines.** The head of a lane shows a line of its width. Under the head,
+  draw a line down the lane: press as you would to get that width, and keep
+  the pressure steady. Draw about five lines in each lane, from the thinnest
+  to the widest, then once more in any order.
+- **Dots.** The head of a lane shows a dot. Under the head, make dots: press
+  as you would to get a dot of that size.
+
+The second button hides or shows the marks:
+
+- **Hidden** is the first state. A line leaves a thin trace and a dot leaves
+  a small cross, the same at every pressure. So the hand shows what a size
+  feels like, and it does not adapt to the curve of the page.
+- **Shown with the curve** draws each mark at the size that the curve of the
+  page gives. A line follows the pressure slowly, as the pen does. Use it
+  after the first pass, to see if the curve reaches each size. The record
+  keeps which state each mark had.
+- A finger does nothing here. The mouse makes a mark at pressure 0.5, to try
+  the page.
+
+The page keeps each contact: lines or dots, its lane, the kind of pointer,
+its tilt at the start, and every sample: its time in milliseconds, its
+pressure and its place. It asks the browser for all the samples between two
+events. It does not count the value that Safari repeats at the start of a
+contact.
+
+- **The pressure of a dot** is its hardest pressure.
+- **The pressure of a line** is the median of its pressures, without the
+  first 15% and the last 15% of the line, where the pen lands and lifts.
+
+The head of a lane shows the number of its marks and the median of their
+pressures. The table gives, for each size, the median, the quarters, the
+least and the most, and the median time of a contact.
+
+The record stays in this browser across a reload. **Copy the record** puts
+it on the clipboard as JSON, and **download the record** saves it as a file.
+Give the JSON to the session that works on the curve. **Remove the last
+one** and **clear** act only on what the first button shows, lines or dots.
 
 ## Palettes
 
-Compass will have 36 palettes in six families. A palette has five colors and a
-symbol. The symbol helps a person who cannot see the color. Compass uses them in
-its first ring.
+The Palette cell opens six choices: All colors (P), Ring (R), Mix (M), Board (B), Steps (N) and Teacher. A palette has
+five colors and a symbol. The symbol helps a person who cannot see the color.
 
-The colors come from `docs/scripts/palette-extract.mjs`. The script reads the reference
-work of each palette and groups its pixels by color. A second pass groups only the vivid
-pixels, so a small bright area can count. The script then keeps the five groups that are
-far apart and strong in the work. All colors keeps the first ring from the search above.
-The Teacher palette is fixed. Counter-clockwise from 12 o'clock, it holds the text
-color, the theme's accent as a contrast color, an orange, a purple and a green. The
-contrast color sits at 10 o'clock, next to the text color. The orange stands for the
-teacher's red. The text color changes with the theme, and the other four stay the
-same. The orange, the purple and the green stay apart for a reader with protanopia,
-deuteranopia or tritanopia. They are lighter than text: on white, their contrast is
-between 2.7:1 and 3.5:1. An app can give each Teacher color with `--pen-teach-main`,
+All colors starts Compass from the strongest color of five hues: red, magenta,
+blue, green and yellow. Its strokes reach the rest of the box: see
+[Compass](#compass-muscle-memory). Steps starts from the same kind of five colors
+and moves by regular notches: see [Steps](#steps-n-compass-by-notches). The Teacher
+palette is fixed.
+Counter-clockwise from 12 o'clock, it holds the text color, the theme's accent as
+a contrast color, an orange, a purple and a green. The contrast color sits at 10
+o'clock, next to the text color. The orange stands for the teacher's red. The text
+color changes with the theme, and the other four stay the same. The orange, the
+purple and the green stay apart for a reader with protanopia, deuteranopia or
+tritanopia. They are lighter than text: on white, their contrast is between 2.7:1
+and 3.5:1. An app can give each Teacher color with `--pen-teach-main`,
 `--pen-teach-contrast`, `--pen-teach-orange`, `--pen-teach-purple` and
 `--pen-teach-green`, and Teacher then draws with them. A stroke keeps its stored
-colors for a page that gives none. A Teacher stroke remembers its cell,
-so a drawing follows the theme of the person who reads it. Under Teacher, the first ring is the whole choice: a stroke past a color opens no next group. The Watercolor family draws at 45% opacity, and two
-strokes that overlap get deeper.
+colors for a page that gives none. A Teacher stroke remembers its cell, so a
+drawing follows the theme of the person who reads it. Under Teacher, the first
+ring is the whole choice: a stroke past a color opens no next group.
 
 <div class="teacher-picker"></div>
 
-Each palette except Teacher shows a reference: a work by a strong colorist of that
-subject. Each work links to its page. The works are in the public domain or under CC0, except
-the two by Bridget Riley, which are under copyright and shown here in homage.
+**The palettes of art works are gone.** Compass had 36 palettes in six families,
+with colors taken from works of art. `docs/scripts/reach.mjs` measures the 34 of
+them that were neither Teacher nor All colors, 170 colors in all:
 
-Each card shows the first ring of its palette, then the group that the second stroke
-opens on each of its five colors. Click a card to see its work large, the details of
-its colors and the link to its source. The arrows and the arrow keys show the
-palette before and the palette after.
+- 152 of the 170 colors had a near twin, under 0.04 in Oklab, in another palette.
+- 57 of the colors were greys. The median strength was 0.38 of the strongest
+  color, and only 5% of the colors were at 0.9 or more.
+- Inside a palette, the hues spanned a median of 55°. So a first ring offered
+  few hues.
+- Two strokes from any of them came no nearer than 0.047 to the magenta.
 
-<div class="palettes"></div>
-
-## Compass: what the search found
-
-The first ring and the size of each stroke come from a search, not from a guess.
-The script is `docs/scripts/compass-search.mjs`. It runs on every core, and it uses
-the same measure as the maps below:
-
-```
-node docs/scripts/compass-search.mjs [seconds] [seed] [grey|free] [workers]
-```
-
-The search chooses the lightness, strength and hue step of each of the five strokes
-after a cell, and the hue, lightness and strength of the cells of the first ring.
-Each stroke moves at most as far as the stroke before. The score adds three things:
-the coverage at each stroke, with more weight on early strokes; the share of fine
-colors at five strokes; and how close the paths get to 24 saturated colors and to 8
-greys, from black to white. The weights of the score are a choice, not a result.
-
-| Search | Coverage, 3 strokes | Coverage, 5 strokes | Saturated, 1 stroke | Saturated, 3 strokes | Greys, 3 strokes | Colors, 5 strokes | Score |
-|---|---|---|---|---|---|---|---|
-| Hand-picked ring, searched steps | 54% | 96% | 54% | 84% | 93% | 7,461 | 1.385 |
-| One grey cell kept, five hues searched | 60% | 98% | 65% | 85% | 94% | 7,568 | 1.443 |
-| No grey cell, no limit on the hues | 64% | 98% | 69% | 87% | 97% | 7,610 | 1.476 |
-| No grey cell, hues 45° apart, seed 1 | 57% | 98% | 68% | 89% | 99% | 7,598 | 1.465 |
-| **No grey cell, hues 45° apart, seed 2 (Compass)** | **62%** | **98%** | **66%** | **89%** | **97%** | **7,669** | **1.474** |
-| No grey cell, hues 45° apart, seed 3 | 60% | 97% | 66% | 86% | 99% | 7,476 | 1.456 |
-
-Without a limit, the search put two greens and two pinks in the first ring. The limit
-of 45° between hues keeps six different colors, and it costs almost nothing. All three
-seeds found the same shape of ring.
-
-The first ring of Compass:
-
-| Cell | Place | Lightness | Strength | Hue |
-|---|---|---|---|---|
-| Red | top | 0.64 | 0.22 | 12° |
-| Dark olive | upper right | 0.45 | 0.07 | 77° |
-| Bright green | bottom | 0.89 | 0.22 | 139° |
-| Light teal | lower left | 0.78 | 0.11 | 199° |
-| Blue | left | 0.50 | 0.28 | 266° |
-| Pink | upper left | 0.56 | 0.24 | 316° |
-
-The steps of Compass:
-
-| Stroke | Lightness | Strength | Hue |
-|---|---|---|---|
-| 1 | 0.223 | 0.126 | 45° |
-| 2 | 0.101 | 0.087 | 32° |
-| 3 | 0.061 | 0.064 | 21° |
-| 4 | 0.035 | 0.049 | 7° |
-| 5 | 0.019 | 0.023 | 4° |
-
-The ratio between two strokes is not constant, so neither one half nor 0.618 is the
-best value.
-
-The first ring now has five colors and the Palette cell. The All colors palette comes
-from the same search with five cells: seed 1 of three, with the steps above, reaches 55%
-of the gamut in three strokes and 97% in five.
-
-**Black, grey and white.** Compass has no grey cell. The table gives the distance in
-Oklab to each color after one, two and three strokes; 0.02 is one visible step. The
-lightness stays between 0.12 and 0.98, so pure black and pure white are out of reach.
-
-| Color | Hand-picked ring with a grey cell | Compass |
-|---|---|---|
-| Black (L 0.12) | 0.256, 0.114, 0.053 | 0.115, 0.028, 0.004 |
-| Middle grey (L 0.50) | 0.097, 0.018, 0.018 | 0.052, 0.004, 0.001 |
-| Light grey (L 0.92) | 0.045, 0.036, 0.001 | 0.066, 0.033, 0.001 |
-| White (L 0.98) | 0.044, 0.000, 0.000 | 0.026, 0.000, 0.000 |
-
-**Limits.** The second cell is a dull dark olive in all three seeds, and the first ring
-has no bright yellow or orange. A cyan such as `oklch(0.7 0.12 206)` is 0.079 away after
-one stroke, 0.029 after two and 0.003 after five. The hand-picked ring was 0.035, 0.035
-and 0.004. Numbers cannot say how a ring feels: this ring needs a test on the iPad.
+So the palettes repeated each other, sat far from the edge of the screen, and
+did not lead to the strong colors. The Watercolor family drew at 45% opacity. The
+pen has its own opacity now, so that family only repeated it.
 
 ## Compass: rules for the six colors
 
-The first stroke chooses from the six colors of the first ring. From the second stroke, a rule makes
-the six colors from the color in the center of the group.
+The first stroke chooses from the five colors of the palette. From the second stroke, a rule
+makes the six colors from the color in the center of the group.
 
-This section compares eight rules from the same first ring. Searched steps is the
-rule of Compass.
+This section compares eight rules from the five colors of All colors. Halving ladder
+is the rule of Compass. Every rule moves the strength as a share.
 The page starts on green, where small changes are easiest to see. Choose another
 hue with the buttons. Each row is a path of
 five strokes. Each group shows the colors that the rule offers, with the chosen
@@ -479,7 +948,7 @@ cell outlined. The text under a group gives the lightness, the strength and the
 hue of its center. The last hexagon is the color at the end of the path.
 
 Under the paths, each rule has one gamut map for each number of strokes. A map
-starts from the first ring, and it holds every color that a lift can stop on.
+starts from the five colors of All colors, and it holds every color that a lift can stop on.
 The top view looks down on the gamut: the center is grey, and strength grows
 outward. A faint cell has only a few of its lightness levels. The strip under it
 spreads the hue from left to right and the lightness from dark to light. A
@@ -516,11 +985,10 @@ format. lea does not save it yet.
 | Ink | What gives a stroke its color: a cell, a color or a lane |
 | Brush | What turns the pen points into curves, and lays the ink along them |
 | Window | The number of pen points that the brush fits into curves at one time. The default is 12. |
-| Palette | Five colors with a name, such as Teacher or Sea |
-| Family | A group of six palettes, such as Nature |
+| Palette | Five colors with a name, such as Teacher or All colors |
 | Place | The position of a color in its palette, from 0 to 4 |
 | Cell | One palette and one place, such as "Teacher, place 2". In the rings above, a cell is also a shape that the finger touches. In this section, it always means the palette and the place. |
-| Lane | One of the six color positions of the first ring, with Ring and Fan. A lane keeps the last color, width and opacity chosen in it. |
+| Lane | One of the color positions of the first ring, with Ring. A lane keeps the last color, width and opacity chosen in it. |
 | Theme | Light or dark, as the person who reads the drawing has chosen |
 | Channel | An optional value at each curve end: pressure, time, altitude or azimuth |
 | Tagged part | A piece of the file that starts with a tag and its byte length, so an app can skip it |
@@ -641,7 +1109,7 @@ byte length.
 |---|---|---|
 | Cell | A palette name, a place, and the light and dark colors of that place. The fallback is the light color. A Teacher color uses it. | The reader's theme chooses the light or the dark color |
 | Color | One color, such as `#272589ff`. Every other palette and the Compass use it. | Stays the same, so a dark color can disappear on a dark page |
-| Lane | The number of a lane, from 0 to 5, and its color when the file was saved. The two theme lanes hold a light and a dark color. Ring and Fan use it, while lanes exist. | The two theme lanes follow the reader's theme. The others stay the same. |
+| Lane | The number of a lane, from 0 to 4, and its color when the file was saved. The two theme lanes hold a light and a dark color. Ring uses it, while lanes exist. An older file can hold lane 5: its strokes show their saved color. | The two theme lanes follow the reader's theme. The others stay the same. |
 
 A cell uses the name of the palette, because the order of the palettes can change.
 

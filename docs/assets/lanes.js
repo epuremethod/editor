@@ -2,18 +2,23 @@
 // page: hold one finger still, then move into a lane; the lift chooses. A
 // drag that does not hold first draws ink. Under a free color, selectors
 // fork without end: hue, then strength, then lightness, then hue again.
-// The settings ring holds how a color is chosen: rings, turns or compass,
-// and the form of the first two: smooth, or hexagons. The Gaps switch paints the
-// values of the first two that do not fit in sRGB.
+// The Palette cell chooses the lanes, a palette of Compass, or Mix. Under
+// Mix, a lane is a blob of paint, and a ring around it adds a tube or
+// another blob to it. Under Board, a small board on the page holds paint:
+// the pen lays colors on it and mixes them, and a tap takes a color back.
+// The settings
+// ring holds the form of the rings: smooth, or hexagons. Every selector moves
+// a color in a box of hue, strength and tone. The tone is a lightness placed
+// on each hue's strongest color, and the strength is a share of the strongest
+// color that the screen shows at that hue and lightness. So every value of
+// the box fits the screen, and a move of the hue keeps the kind of color.
 
 import {PALETTES} from "./palettes.js"
-import {REFERENCES} from "./references.js"
 
 const HOLD = 330        // ms still before the lanes open
 const SLOP = 7          // px a finger may move and still hold
 const DEAD = 16         // px around the center that chooses nothing
-const BUTTONS = 36      // px from the center to the lane buttons
-const ENTER = BUTTONS   // px from the center where a lane is entered
+const ENTER = DEAD      // px from the center where a color lane is entered: its ring covers the whole lane
 const GAP = 12          // px between strokes that make one ink group
 const TAP = 14          // px around a stroke where a finger selects it
 const BOX = 8           // px from the selection to its dashed box
@@ -25,6 +30,7 @@ const KEEP = 16         // px around the entry where the lift keeps the color
 const SWATCH = {x: 190, y: 170} // px from the center to the color's preview
 const GAUGE = {w: 132, h: 62, margin: 14} // the width's preview, in a corner, at its smallest
 const DOUBLE = 36       // px up that double the width, and down that halve it
+const FADE = {dead: 12, step: 9, by: 0.05, least: 0.05} // on the width cell, each 9 px sideways after 12 px moves the opacity by 5%
 const MAX_WIDTH = 192   // the widest line
 
 // The widths of the width cell: four equal steps in each octave from 0.0625,
@@ -37,60 +43,115 @@ function stepWidth(width, steps) {
   return WIDTHS[clamp(nearest + steps, 0, WIDTHS.length - 1)]
 }
 
-// Rings: each ring is a fan from an apex behind its entry. The angle picks
-// the value; leaving the ring keeps it, and the next ring opens there.
+// Rings: each ring is a whole circle around an apex behind its entry, open
+// from the start. The angle picks the value; leaving the ring keeps it, and
+// the next ring opens there.
 const APEX = 60         // px from a ring's apex to its inner edge
 const DEPTH = 56        // px from a ring's inner edge to its outer edge
-const TURNS = 2         // times every value comes round in a full circle
-const HALF = Math.PI / TURNS // rad on each side of a ring's axis, shown at first: every value once
-const RING_STEPS = 12   // hexagons of a ring for every value once
+const RING_CELL = Math.PI / 6 // rad of one hexagon of a ring: 12 round a circle
 const PEEK = 0.3        // rad on each side of the next ring's axis, shown ahead
+const GREY_KEEP = 0.19  // rad on each side of a grey's own place, where its hue ring keeps it grey
 
-// Turns: each selector is a fan from the point of a turn. The distance from
-// that point changes the value; a sharp turn keeps it, and the next fan
-// opens from the corner, in the new direction.
-const FULL = {h: 240, c: 120, l: 120} // px of a fan for every value once and back
-const STEPS = 12        // hexagons of a fan, from its point to FULL
-const FAN = 0.65        // rad on each side of a fan's axis
-const BACK = 60         // px from a fan's apex back of its point, so it starts wide
-const SAFE = 36         // px from a fan's point where its value does not change
-const WINDOW = 30       // px of path that give the finger's direction
-const EASE = 60         // px of path over which the heading follows the finger
-const SHARP = 1.25      // rad from the heading that make a turn
-const REVERSE = 2.4     // rad from the heading that go back, not turn
-const HOME = 18         // px around a fan's point where the finger closes it
-const HEX = 11          // px from a hexagon's center to a corner
 
 // Compass: short strokes across glued hexagons, always the same for the same
-// color. The first stroke's direction is the hue, and the second is the tone.
-// Every further stroke moves one value by half of the step before. No value
-// depends on the color before the first stroke.
+// color. The first stroke chooses a color of the palette. Every further
+// stroke moves one value of the box, half as far as the stroke before. No
+// value depends on the color before the first stroke.
 const CELL = 18         // px from a hexagon's center to a corner
 const HOP = CELL * Math.sqrt(3) // px between the centers of two neighbors
 const STROKE = HOP * 0.75 // px from a center where the stroke counts and the next group opens
-// From docs/scripts/compass-search.mjs, mode free, seed 2, with hues at least 45° apart.
-const FIRST_RING = [
-  {l: 0.6428, c: 0.2174, h: 12.28},
-  {l: 0.4481, c: 0.0671, h: 76.92},
-  {l: 0.8888, c: 0.2248, h: 139.05},
-  {l: 0.7775, c: 0.1147, h: 198.51},
-  {l: 0.4989, c: 0.2801, h: 266.44},
-  {l: 0.5637, c: 0.2438, h: 316.3},
-]
-const HUES = FIRST_RING.map(c => c.h)
+const ALL_COLORS = PALETTES.find(palette => palette.name === "All colors").colors
+const HUES = ALL_COLORS.map(c => c.h)
 const SHADES = [[0, 1], [1, 1], [1, -1], [0, -1], [-1, -1], [-1, 1]] // [stronger, lighter] of each direction
-const FINE = [{l: 0.18}, {c: 0.08}, {h: 60}, {l: -0.18}, {c: -0.08}, {h: -60}] // each direction is the opposite of the one three places on
+const FINE = [{l: 0.18}, {c: 0.36}, {h: 60}, {l: -0.18}, {c: -0.36}, {h: -60}] // each direction is the opposite of the one three places on; l moves the tone, c the share
 
 const TEXT = {light: 0.18, dark: 0.93} // the lightness of the text color in each theme
-const DARK = 0.25       // the darkest lightness
-const LIGHT = 0.95      // the lightest lightness
-const OUT_OF_RANGE = "#2b2b2b" // a hue or a lightness that does not fit in sRGB
-const GREY = 0.02       // the strength under which a color has no visible hue
-const TINT = 0.15       // the strength a hue gives to a grey
-const TINT_LIGHT = 0.55 // the least lightness a hue gives to a grey
+// The ends look black and white: their contrast with pure black and pure white is 1.03:1 and 1.06:1.
+const DARK = 0.12       // the darkest lightness
+const LIGHT = 0.98      // the lightest lightness
+const GREY = 0.02       // the chroma under which a color has no visible hue
+// The first stroke after a color moves half the tone, the whole strength, or
+// half the angle between two hues of All colors. A move of l moves the tone.
+const FIRST_STEP = {l: 0.5, c: 1, h: 360 / ALL_COLORS.length / 2}
+
+// Mix: a ring around the blob holds twelve colors to add, each in its own
+// direction. White is at the top and black at the bottom. The five blobs of
+// the lanes take the weak side, and five tubes, the colors of All colors,
+// take the strong side. The distance from the center is the amount: nothing
+// in the center, the whole color at the outer edge. A move past the outer
+// edge takes the color whole, and the next ring opens there.
+const MIX = {inner: 16, outer: 80} // px from the center of a mix ring to its edges
+const MIX_BANDS = 16    // steps of amount drawn across a mix ring
+const MIX_CELL = Math.PI / 6 // rad of one color of a mix ring: 12 round the circle
+const WHITE = {l: LIGHT, c: 0, h: 0}
+const BLACK = {l: DARK, c: 0, h: 0}
+const TUBES = [1, 2, 3, 4, 0].map(i => ALL_COLORS[i]) // magenta, blue, green, yellow, red: from the bottom to the top, as in All colors
+// The amount grows as the square of the distance, so a small touch has room.
+const touch = r => clamp((r - MIX.inner) / (MIX.outer - MIX.inner), 0, 1) ** 2
+const mixSector = v => ((Math.round((Math.atan2(v.y, v.x) + Math.PI / 2) / MIX_CELL) % 12) + 12) % 12
+
+// Board: a rectangle of paint on the page. A finger moves it, and any
+// pointer moves it by its grip. The pen lays its color on an empty place.
+// A stroke that starts on paint takes that paint. Along a stroke, the brush
+// takes some of the paint under it and lays some of its own, so two colors
+// fuse more with each pass. A tap on paint takes its color for the pen.
+// Under the paint, five boxes each hold a brush: a width and an opacity. A
+// tap on an empty box puts the pen's brush in it. A tap on a full box gives
+// its brush to the pen. A hold on a box sets its width and its opacity, with
+// no ring. The next box is the pressure, on or off: while it is on, the
+// pressure of the pen sets the width of the ink and of the brush. The next
+// box says what the brush has after each stroke of paint: the paint it holds
+// with a full load, no paint, or the color of the last pick. A brush with no
+// paint takes the color of the first paint it touches. The last box is the Paper switch:
+// strokes or wet.
+const BOARD = {
+  cols: 80, rows: 50,   // cells of paint
+  cell: 3,              // px of one cell
+  grip: 18,             // px of the grip above the paint
+  boxes: 8,             // boxes under the paint: the brushes, the pressure, the clean brush, then the Paper switch
+  brushes: 5,           // boxes that hold a brush
+  box: 32,              // px of the height of a box
+  brush: 10,            // px from the pen to the edge of its brush
+  step: 2,              // px between two touches of the brush along a stroke
+  pickup: 0.1,          // share of the paint under it that the brush takes at each touch
+  lay: 0.2,             // share of its paint that the brush lays on paint at each touch, in its center
+}
+// Wet paper: the paper holds paint in cells, under the ink. Each cell has a
+// color and an amount, from 0 for bare paper to 1. The brush has a color and
+// a load. A pick fills it. Each touch lays paint from the load, mixes the
+// brush into the paint that is there, and takes some of that paint. The load
+// runs out along the way: the brush then lays nothing on bare paper and only
+// mixes. A full brush takes little, and an empty brush takes most.
+const OUT = 400         // px past the paper, on each side, where the rings and the board still show
+const LARGE = 500000    // cells of paint over which the paper is not stored and keeps 3 steps of undo
+const WET = {
+  cell: 2,              // px of one cell: 2, or one pixel of the screen, by the choice of the bar
+  lay: 0.5,             // share of its paint that a touch lays in its center, at full opacity
+  pickup: 0.12,         // share of the paint under it that an empty brush takes at each touch
+  dry: 1500,            // px of a stroke that empty a full brush
+  undo: 30,             // steps of undo that keep the paint
+  light: 1 / 16,        // share of the pen's width at the lightest pressure
+  hard: 4,              // share of the pen's width at the hardest pressure
+  // The curve from Anna's pressure trial of 2026-11-15: seven lines, one
+  // for each width from 1/16 to 4 times, with the marks shown. The medians
+  // of her pressures were 0.015, 0.041, 0.087, 0.129, 0.158, 0.219 and
+  // 0.354. A power of 1.7 through 0.163 fits the six widest within 40%. A
+  // dot presses twice as hard as a line, so her dots do not count here.
+  press: {normal: 0.163, power: 1.7},
+  calm: 120,            // ms that the pressure takes to follow the pen: a hand trembles faster than this
+}
+// The width of the brush for a pressure, as a share of the pen's width: 1 at
+// the normal pressure, and a power of the pressure on both sides, between
+// the lightest and the hardest share.
+const pressWidth = press => clamp((press / WET.press.normal) ** WET.press.power, WET.light, WET.hard)
+// The pressure of a pointer, from 0 to 1. Only a pen gives one: a mouse and
+// a finger count as the normal pressure, where the brush has the pen's width.
+const pressOf = e => (e.pointerType === "pen" && e.pressure > 0 ? e.pressure : WET.press.normal)
+const RELEASES = ["keep", "clean", "refill"] // what the brush has after a stroke of paint
+const gamma = v => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))
 
 const LABELS = {
-  rings: "Ring", turns: "Fan", compass: "Compass", smooth: "smooth", hexagons: "hexagons", gaps: "gaps", light: "light", dark: "dark",
+  board: "Board", mix: "Mix", wet: "wet paper", strokes: "strokes", rings: "Ring", smooth: "smooth", hexagons: "hexagons", light: "light", dark: "dark",
   right: "right hand", left: "left hand",
 }
 const PARAMS = ["h", "c", "l"]
@@ -113,57 +174,45 @@ const toSegment = (q, a, b) => {
   return dist(q, add(a, scale(ab, t)))
 }
 const unit = a => scale(a, 1 / (Math.hypot(a.x, a.y) || 1))
-// A quarter turn to the right of a finger that moves along u.
-const right = u => ({x: -u.y, y: u.x})
 const turned = (u, a) => ({x: u.x * Math.cos(a) - u.y * Math.sin(a), y: u.x * Math.sin(a) + u.y * Math.cos(a)})
 
-// The six slots, in OKLCH.
+// The five slots, in OKLCH.
 const start = () => [
   {l: 0.18, c: 0, h: 0, name: "text"},
   {l: 0.534, c: 0.097, h: 224, name: "accent"},
   {l: 0.608, c: 0.204, h: 24, name: "red"},
   {l: 0.623, c: 0.182, h: 258, name: "blue"},
-  {l: 0.624, c: 0.128, h: 158, name: "green"},
   {l: 0.775, c: 0.162, h: 72, name: "amber"},
 ]
 
 // Two kinds of ring, clockwise from the top. A first ring has eight lanes:
-// six colors glued around the center on the strong side, the width directly
-// right and More just below it. Every other ring is a center hexagon with up
-// to six glued neighbors. More is always at the lower right, and opens the
-// next ring centered on the finger; a ring with no More leaves that place
-// empty. These rings are for a right hand: the left is its strong side, the
+// five colors glued around the center on the strong side, the Palette cell at
+// the upper right, the width directly right and More just below it. Every
+// other ring is a center hexagon with up to six glued neighbors. More is
+// always at the lower right, and opens the next ring centered on the finger;
+// a ring with no More leaves that place empty. These rings are for a right hand: the left is its strong side, the
 // right its weak side. A left hand mirrors every ring. The hand switch stays
 // at the top, the place that a mirror does not move, so it stays under the
 // finger when it flips.
 const LANES = 8
 const color = slot => ({slot})
-const isSwitch = item => item === "hand" || item === "gaps" || item === "form" || item === "theme"
+const isSwitch = item => item === "hand" || item === "form" || item === "theme" || item === "paper"
 const RINGS = [
-  [color(3), color(4), "width", "more", color(5), color(2), color(0), color(1)],
+  [color(3), "palette", "width", "more", color(4), color(2), color(0), color(1)],
   ["undo", "redo", "more", "paint", "pen", "eraser"],
-  ["hand", null, null, "theme", "color", null],
-  ["form", "gaps", null, {selector: "compass"}, {selector: "rings"}, {selector: "turns"}],
+  ["hand", "paper", null, "theme", "form", null],
   [{hue: 0}, "palette", "width", "more", {hue: 1}, {hue: 2}, {hue: 3}, {hue: 4}],
 ]
-const COMPASS_RING = 4  // the first ring under Compass: five colors of the palette, the Palette cell, the width and More
-const FAMILIES_PAGE = RINGS.length
-RINGS.push(PALETTES.map((_, family) => ({family})))
+const COMPASS_RING = 3  // the first ring under Compass: five colors of the palette, the Palette cell, the width and More
+// The palette selector: All colors at the top, Mix at the upper right, Board at the lower right, Steps at the bottom, Teacher at the lower left and Ring at the upper left.
 const PALETTES_PAGE = RINGS.length
-PALETTES.forEach((family, f) => RINGS.push(family.palettes.map((_, p) => ({palette: [f, p]}))))
-const COLORS_PAGE = RINGS.length
-PALETTES.forEach((family, f) => family.palettes.forEach((_, p) => RINGS.push([0, 1, null, 2, 3, 4].map(choice => (choice === null ? null : {choice, palette: [f, p]})))))
-const isPaletteItem = item => !!item && item.palette !== undefined && item.choice === undefined
-const opensRing = item => item === "more" || item === "color" || item === "palette" || isPaletteItem(item) || (!!item && item.family !== undefined)
+const paletteNamed = name => PALETTES.findIndex(palette => palette.name === name)
+RINGS.push([{palette: paletteNamed("All colors")}, {mix: true}, {board: true}, {palette: paletteNamed("Steps")}, {palette: paletteNamed("Teacher")}, {lanes: true}])
+const opensRing = item => item === "more" || item === "palette"
 function nextPage(item, page) {
-  if (item === "color") return 3
-  if (item === "palette") return FAMILIES_PAGE
-  if (item.family !== undefined) return PALETTES_PAGE + item.family
-  if (isPaletteItem(item)) return COLORS_PAGE + item.palette[0] * 6 + item.palette[1]
+  if (item === "palette") return PALETTES_PAGE
   return page === COMPASS_RING ? 1 : page + 1
 }
-const pairOfPage = page => [Math.floor((page - COLORS_PAGE) / 6), (page - COLORS_PAGE) % 6]
-const WASH = 0.45       // the opacity of a watercolor stroke
 const WEDGE = {inner: 16, outer: 46} // px from the center to the edges of a cell of a first ring
 const WEDGE_MID = (WEDGE.inner + WEDGE.outer) / 2 // px from the center to the symbol of a cell
 const AHEAD = 12        // px ahead of the finger where the next ring opens, so a move that goes on does not reach its More
@@ -218,12 +267,98 @@ function fit(l, c, h) {
   return lo
 }
 const shown = c => ({l: c.l, c: fit(c.l, c.c, c.h), h: c.h})
+
+// The strength of a color is a share, from 0 for grey to 1 for the strongest
+// chroma that sRGB holds at its hue and lightness.
+const most = (l, h) => fit(l, 0.37, h)
+function toShare(c) {
+  const top = most(c.l, c.h)
+  return {l: c.l, s: top > 1e-5 ? clamp(c.c / top, 0, 1) : 0, h: c.h}
+}
+
+// The lightness of the strongest color of each whole hue. The chroma that
+// fits is highest there, and falls on both sides. That lightness bends
+// sharply at the corners of sRGB, which shows as bands in a hue ring, so the
+// table is smoothed over 12° of hue. At tone 0.5 and full strength, this
+// keeps 98% of the strongest chroma on average, and 81% at worst, at 142°.
+const SMOOTH = 12       // degrees of hue in the smoothing of CUSPS
+const CUSPS = (() => {
+  const raw = Array.from({length: 360}, (_, h) => {
+    let lo = 0.05, hi = 0.999
+    for (let i = 0; i < 40; i++) {
+      const a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3
+      if (most(a, h) < most(b, h)) lo = a
+      else hi = b
+    }
+    return (lo + hi) / 2
+  })
+  return raw.map((_, h) => {
+    let sum = 0, weight = 0
+    for (let d = -3 * SMOOTH; d <= 3 * SMOOTH; d++) {
+      const k = Math.exp(-(d * d) / (2 * SMOOTH * SMOOTH))
+      sum += k * raw[(h + d + 360) % 360]
+      weight += k
+    }
+    return sum / weight
+  })
+})()
+function cuspOf(h) {
+  const x = ((h % 360) + 360) % 360, i = Math.floor(x) % 360
+  return mix(CUSPS[i], CUSPS[(i + 1) % 360], x - Math.floor(x))
+}
+
+// The tone is a lightness from 0, the darkest, to 1, the lightest. For a
+// strong color it is placed on the strongest color of the hue: 0.5 is that
+// lightness, in a straight line to each end, so a vivid color stays vivid in
+// every hue. For a weak color it is the lightness itself, the same in every
+// hue, because the eye sees mostly the lightness of a weak color. Between,
+// the two blend by the strength, along a smooth step that keeps a strong
+// color strong and a weak color at its lightness. Hue, share and tone make a
+// box with no hole.
+const kindOf = s => s * s * (3 - 2 * s)
+function lightOf(t, h, s) {
+  const top = cuspOf(h)
+  const kind = t <= 0.5 ? DARK + (top - DARK) * t * 2 : top + (LIGHT - top) * (t - 0.5) * 2
+  const plain = DARK + (LIGHT - DARK) * t
+  const w = kindOf(clamp(s, 0, 1))
+  return (1 - w) * plain + w * kind
+}
+// The lightness grows with the tone, so the tone of a lightness is found by halving.
+function toneOf(l, h, s) {
+  let lo = 0, hi = 1
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2
+    if (lightOf(mid, h, s) < l) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+// A color from the box keeps its place in the box, hidden from a copy. So a
+// grey, a black or a white keeps the hue and the share it had, and a gesture
+// does not jump.
+function fromBox(q) {
+  const l = lightOf(q.t, q.h, q.s)
+  const color = {l, c: clamp(q.s, 0, 1) * most(l, q.h), h: q.h}
+  Object.defineProperty(color, "box", {value: q})
+  return color
+}
+// The share comes from the color's own lightness, then the tone from the share.
+function toBox(c) {
+  if (c.box) return c.box
+  const s = toShare(c).s
+  return {h: c.h, s, t: toneOf(c.l, c.h, s)}
+}
+const strongest = h => fromBox({h, s: 1, t: 0.5})
+// A move of strength keeps the hue and the lightness: the share moves, and
+// the tone is found again for the same lightness. At black and white the
+// tone stays at its end.
+const withShare = (q, s) => ({...q, s, t: toneOf(lightOf(q.t, q.h, q.s), q.h, s)})
 const css = c => {
   const s = shown(c)
   return `oklch(${s.l.toFixed(4)} ${s.c.toFixed(4)} ${s.h.toFixed(2)})`
 }
 
-// Flat-top hexagons, with one center on the point of a fan.
+// Flat-top hexagons, with one center at the origin.
 function snap(x, y, r) {
   const q = ((2 / 3) * x) / r
   const k = (-x / 3 + (Math.sqrt(3) / 3) * y) / r
@@ -235,41 +370,43 @@ function snap(x, y, r) {
   return [r * 1.5 * rq, r * Math.sqrt(3) * (rk + rq / 2)]
 }
 
-// A value of a color moved by f: at each whole f, every value came once,
-// and the value is back where it started, so a selector that ends where
-// it began has no jump. The hue goes all the way around; the lightness
-// and the strength go to one end, to the other, and back. With steps, f
-// moves in that many steps for each whole.
-function around(color, param, f, steps) {
-  if (steps) f = Math.round(f * steps) / steps
-  const c = {...color}
+// The value of a ring at an angle a from straight ahead, in rad. Each value
+// moves in the box, so the other two keep their place: a strong color stays
+// strong. The hue holds every hue once round the circle: one degree of
+// direction is one degree of hue. Strength and lightness hold their whole
+// range once: to the right of the path the value rises, up to its top
+// behind, and to the left it falls, down to its bottom behind, so the seam
+// is behind. A left hand mirrors the sides. In hexagons, the hue moves in
+// steps of 30°, and each side of the other rings in five steps.
+function ringPick(color, param, a, cells, left) {
+  const q = {...toBox(color)}
   if (param === "h") {
-    c.h = (((color.h + f * 360) % 360) + 360) % 360
-    // A grey has no hue to show: away from its own place, the hue brings a color.
-    if (color.c < GREY && Math.abs(f) > 0.03) {
-      c.c = TINT
-      c.l = Math.max(color.l, TINT_LIGHT)
-    }
+    const turn = cells ? Math.round(a / RING_CELL) * RING_CELL : a
+    q.h = (((q.h + (turn * 180) / Math.PI) % 360) + 360) % 360
+    // A grey from outside the box has no hue to keep: away from its own place, the hue brings its strongest color.
+    if (!color.box && color.c < GREY && Math.abs(turn) > GREY_KEEP) return strongest(q.h)
+    return fromBox(q)
   }
-  if (param === "l") c.l = wave(color.l, DARK, LIGHT, f)
-  if (param === "c") c.c = wave(fit(color.l, color.c, color.h), 0, fit(color.l, 0.37, color.h), f)
-  return c
+  let u = clamp(a / Math.PI, -1, 1) * (left ? -1 : 1)
+  if (cells) u = clamp(Math.round(u * 6), -5, 5) / 5
+  const rise = (v, top) => (u >= 0 ? v + (top - v) * u : v * (1 + u))
+  return fromBox(param === "c" ? withShare(q, rise(q.s, 1)) : {...q, t: rise(q.t, 1)})
 }
 
-const inRange = c => fits(linear(c.l, c.c, c.h))
-
-// The f closest to the given one where the value fits. A strength always
-// fits: its range ends at the strongest color that fits.
-function nearestFit(color, param, f, steps) {
-  if (param === "c") return f
-  const step = 1 / (steps || 720)
-  const from = steps ? Math.round(f * steps) / steps : f
-  const ok = x => inRange(around(color, param, x, steps))
-  for (let n = 0; n * step <= 1; n++) {
-    if (ok(from + n * step)) return from + n * step
-    if (ok(from - n * step)) return from - n * step
-  }
-  return 0
+// A painter's mix of a share w of color b into color a. The lightness moves
+// in a straight line. The hue turns the short way, and each color pulls it
+// by its chroma, so a grey does not move the hue. The chroma is the mean of
+// two mixes: one along the turn of the hue, which keeps it, and one straight
+// through Oklab, which loses it between far hues. So yellow and blue give a
+// green, weaker than both, and two opposite colors give a dull color.
+function blend(a, b, w) {
+  const pull = w * b.c, total = (1 - w) * a.c + pull
+  const turn = ((b.h - a.h + 540) % 360) - 180
+  const h = total > 1e-6 ? (a.h + (turn * pull) / total + 360) % 360 : a.h
+  const p = toLab(a), q = toLab(b)
+  const straight = Math.hypot(mix(p.a, q.a, w), mix(p.b, q.b, w))
+  const l = mix(a.l, b.l, w)
+  return {l, c: fit(l, (mix(a.c, b.c, w) + straight) / 2, h), h}
 }
 
 function wave(now, lo, hi, f) {
@@ -281,32 +418,37 @@ function wave(now, lo, hi, f) {
 }
 
 
-// A cell of the first ring. A tone, for the comparison of rules: dx and dy are -1, 0 or 1.
+// A color of All colors. A tone, for the comparison of rules: dx and dy are -1, 0 or 1.
 function compassColor(i, dx = 0, dy = 0) {
-  const {l: base, h} = FIRST_RING[i]
-  if (!dx && !dy) return FIRST_RING[i]
-  const l = clamp(base + dy * 0.18, 0.25, 0.95)
-  return {l, c: fit(l, 0.37, h) * [0.35, 0.72, 1][dx + 1], h}
+  if (!dx && !dy) return ALL_COLORS[i]
+  const {h, t} = toBox(ALL_COLORS[i])
+  return fromBox({h, s: [0.35, 0.72, 1][dx + 1], t: clamp(t + dy * 0.2, 0, 1)})
 }
 const compassDir = i => ({x: Math.sin((i * Math.PI) / 3), y: -Math.cos((i * Math.PI) / 3)})
 const compassSector = v => ((Math.round(Math.atan2(v.x, -v.y) / (Math.PI / 3)) % 6) + 6) % 6
 
-// From the same search as FIRST_RING.
-const SEARCHED = [
-  {l: 0.223, c: 0.1263, h: 45.43},
-  {l: 0.1013, c: 0.0874, h: 31.92},
-  {l: 0.0607, c: 0.0641, h: 20.82},
-  {l: 0.0348, c: 0.0485, h: 6.8},
-  {l: 0.0191, c: 0.0233, h: 4},
-]
 const axisMove = (step, i) => [{l: step.l}, {c: step.c}, {h: step.h}, {l: -step.l}, {c: -step.c}, {h: -step.h}][i]
 
-// The color that direction i of a group gives. Past the searched strokes,
-// each stroke moves half as far as the stroke before.
-function compassNext(group, i) {
-  const last = SEARCHED.length
-  const step = SEARCHED[Math.min(group.level, last) - 1]
-  return moveAxes(group.color, axisMove(step, i), group.level > last ? 2 ** (last - group.level) : 1)
+// The color that direction i of a group gives: each stroke moves half as far
+// as the stroke before.
+const compassNext = (group, i) => moveAxes(group.color, axisMove(FIRST_STEP, i), 2 ** (1 - group.level))
+
+// Steps: the first ring of All colors, then one stroke moves one value of
+// the box by one notch. The same way moves the same amount; each turn back
+// on a value halves its notch from then on. A move that cannot happen, or
+// that would not change the color, is an empty cell.
+const NOTCH = {l: 0.25, c: 0.25, h: 18} // a quarter of the tone, a quarter of the strength, a quarter of the 72° between two colors of the first ring
+const AXIS = ["l", "c", "h", "l", "c", "h"]
+const WAY = [1, 1, 1, -1, -1, -1]
+const startStep = color => ({color: fromBox({...toBox(color), s: 1, t: 0.5}), notch: NOTCH, way: {}})
+function stepNext(step, i) {
+  const a = AXIS[i], way = WAY[i], q = toBox(step.color)
+  if (a === "h" && q.s < 1e-6) return null
+  if (a === "c" && (q.t < 1e-6 || q.t > 1 - 1e-6)) return null
+  const now = a === "l" ? q.t : q.s
+  if (a !== "h" && (way > 0 ? now > 1 - 1e-6 : now < 1e-6)) return null
+  const notch = step.way[a] && step.way[a] !== way ? step.notch[a] / 2 : step.notch[a]
+  return {color: moveAxes(step.color, {[a]: way * notch}, 1), notch: {...step.notch, [a]: notch}, way: {...step.way, [a]: way}}
 }
 
 // The direction of the hexagon under p, or null in the center of the group.
@@ -317,52 +459,573 @@ function compassCell(node, p) {
 
 
 function mount(root) {
-  let design = prefs.design || "rings"
+  // The palette selector chooses the rings of the lanes or a palette of Compass.
+  let design = ["compass", "mix", "board"].includes(prefs.design) ? prefs.design : "rings"
+  const picks = () => design === "compass" || design === "board"
   let form = prefs.form || "smooth"
-  let gaps = !!prefs.gaps
   let theme = prefs.theme === "dark" ? "dark" : "light"
+  let paperKind = prefs.paper === "wet" ? "wet" : "strokes"
+  // The cells of the paint: 2 px, or one pixel of the screen.
+  let fine = !!prefs.fine
+  const cellSize = () => (fine ? 1 / (devicePixelRatio || 1) : 2)
+  WET.cell = cellSize()
+  const large = () => paper.cols * paper.rows > LARGE
+  const wets = () => paperKind === "wet" && tool === "ink"
   const themed = () => start().map((s, i) => (i === 0 ? {...s, l: TEXT[theme]} : s))
   const paperInk = () => (theme === "dark" ? "#fff" : "#000")
   root.innerHTML = `<div class="lanes__bar">
     <span class="lanes__settings"></span>
     <span>ink <span class="lanes__now"></span></span>
     <button class="lanes__reset">reset</button>
+    <button class="lanes__fine"></button>
+    <button class="lanes__full"></button>
     <span class="lanes__hint"></span>
-  </div><div class="lanes__stage"><canvas></canvas><canvas></canvas></div>`
+    <span class="lanes__feel"></span>
+  </div><div class="lanes__stage"><canvas></canvas><canvas></canvas><canvas></canvas></div>`
   root.dataset.theme = theme
-  const [inkCanvas, canvas] = root.querySelectorAll("canvas")
+  // The ink takes the touches of the paper. The board has a canvas of its
+  // own, so it can leave the paper. The last canvas shows the rings and the
+  // selection: it reaches OUT px past the paper on each side and takes no
+  // touch, so the rings of a board that left the paper still show.
+  const [inkCanvas, boardCanvas, canvas] = root.querySelectorAll("canvas")
+  boardCanvas.style.cssText = "inset:auto;display:none;z-index:2;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,0.18)"
+  canvas.style.cssText = `inset:-${OUT}px;width:calc(100% + ${2 * OUT}px);height:calc(100% + ${2 * OUT}px);pointer-events:none;z-index:3`
+  const bx = boardCanvas.getContext("2d")
+  const listen = (type, fn, options) => [inkCanvas, boardCanvas].forEach(c => c.addEventListener(type, fn, options))
   const ink = inkCanvas.getContext("2d")
   const ctx = canvas.getContext("2d")
   const layer = document.createElement("canvas")
   const lctx = layer.getContext("2d")
   let g = ctx
   const hint = root.querySelector(".lanes__hint")
+  const feeling = root.querySelector(".lanes__feel")
   const now = root.querySelector(".lanes__now")
   const settings = root.querySelector(".lanes__settings")
   const cells = () => form === "hexagons"
-  const ringSteps = () => (cells() ? RING_STEPS : 0)
-  const fanSteps = () => (cells() ? STEPS : 0)
+  const ringValue = (ring, a, inCells = cells()) => ringPick(ring.base, ring.param, a, inCells, hand === "left")
 
-  let slots, current, picked, pickedCell, pickedWash, width, strokes, tool, past, future, selection
-  let paletteChoice = PALETTES[prefs.palette?.[0]]?.palettes[prefs.palette[1]] ? prefs.palette : [0, 0]
-  const colorsOf = ([f, p]) => {
-    const palette = PALETTES[f].palettes[p]
+  let slots, current, picked, pickedCell, width, alpha, brushes, brush, loaded, release, presses, strokes, tool, past, future, selection
+  let paletteChoice = Number.isInteger(prefs.palette) && PALETTES[prefs.palette] ? prefs.palette : 0
+  const colorsOf = p => {
+    const palette = PALETTES[p]
     return theme === "dark" && palette.dark ? palette.dark : palette.colors
   }
-  const isWash = ([f]) => PALETTES[f].transparent
   const reset = () => {
     slots = themed()
     current = 0
     picked = null
     pickedCell = null
-    pickedWash = false
     width = 3
+    alpha = 1
+    brushes = new Array(BOARD.brushes).fill(null)
+    brush = null
+    loaded = null
+    release = "refill"
+    presses = true
     tool = "ink"
     past = []
     future = []
     selection = new Set()
     strokes = sample()
+    board.cells.fill(null)
+    board.pixels.data.fill(0)
+    board.dirty = true
+    if (paper.pixels) {
+      paper.a.fill(0)
+      paper.pixels.data.fill(0)
+      paper.box = [0, 0, paper.cols - 1, paper.rows - 1]
+    }
+    paper.any = false
     draw()
+  }
+
+  // ── Wet paper ────────────────────────────────────────────────────────────
+
+  const paper = {cols: 0, rows: 0, l: null, c: null, h: null, a: null, pixels: null, picture: document.createElement("canvas"), dirty: false, any: false}
+
+  function paintPixel(i) {
+    const x = i % paper.cols, y = (i - x) / paper.cols, box = paper.box
+    if (!box) paper.box = [x, y, x, y]
+    else {
+      if (x < box[0]) box[0] = x
+      if (y < box[1]) box[1] = y
+      if (x > box[2]) box[2] = x
+      if (y > box[3]) box[3] = y
+    }
+    const rgb = linear(paper.l[i], paper.c[i], paper.h[i]), data = paper.pixels.data
+    for (let k = 0; k < 3; k++) data[4 * i + k] = gamma(clamp(rgb[k], 0, 1))
+    data[4 * i + 3] = Math.round(paper.a[i] * 255)
+  }
+
+  // New cells of this size, with the paint of from where the two overlap.
+  function allocPaper(cols, rows, from) {
+    const next = {cols, rows, l: new Float32Array(cols * rows), c: new Float32Array(cols * rows), h: new Float32Array(cols * rows), a: new Float32Array(cols * rows)}
+    if (from && from.a) {
+      const wide = Math.min(cols, from.cols)
+      for (let y = 0; y < Math.min(rows, from.rows); y++) {
+        for (const k of ["l", "c", "h", "a"]) next[k].set(from[k].subarray(y * from.cols, y * from.cols + wide), y * cols)
+      }
+    }
+    Object.assign(paper, next, {pixels: new ImageData(cols, rows), dirty: true})
+    paper.picture.width = cols
+    paper.picture.height = rows
+    for (let i = 0; i < cols * rows; i++) if (paper.a[i] > 0) paintPixel(i)
+    paper.box = [0, 0, cols - 1, rows - 1]
+  }
+
+  // The paint in cells of another size: each new cell takes the paint of
+  // the old cell under its center. The steps of undo lose their paint,
+  // because it is in the old cells.
+  function rescalePaper(cell) {
+    const old = paper.a ? copyPaint() : null, was = WET.cell
+    WET.cell = cell
+    for (const step of [...past, ...future]) delete step.paint
+    const box = inkCanvas.getBoundingClientRect()
+    allocPaper(Math.max(1, Math.ceil(box.width / cell)), Math.max(1, Math.ceil(box.height / cell)), null)
+    if (!old || !paper.any) return
+    for (let y = 0; y < paper.rows; y++) {
+      const oy = Math.floor(((y + 0.5) * cell) / was)
+      if (oy >= old.rows) break
+      for (let x = 0; x < paper.cols; x++) {
+        const ox = Math.floor(((x + 0.5) * cell) / was)
+        if (ox >= old.cols) break
+        const from = oy * old.cols + ox
+        if (old.a[from] === 0) continue
+        const i = y * paper.cols + x
+        paper.l[i] = old.l[from]
+        paper.c[i] = old.c[from]
+        paper.h[i] = old.h[from]
+        paper.a[i] = old.a[from]
+        paintPixel(i)
+      }
+    }
+  }
+
+  // The paper grows with the stage and never shrinks, so no paint is lost.
+  function sizePaper() {
+    const box = inkCanvas.getBoundingClientRect()
+    const cols = Math.ceil(box.width / WET.cell), rows = Math.ceil(box.height / WET.cell)
+    if (cols > paper.cols || rows > paper.rows) allocPaper(Math.max(cols, paper.cols), Math.max(rows, paper.rows), paper)
+  }
+
+  const copyPaint = () => ({cols: paper.cols, rows: paper.rows, l: paper.l.slice(), c: paper.c.slice(), h: paper.h.slice(), a: paper.a.slice()})
+  function setPaint(paint) {
+    allocPaper(paint.cols, paint.rows, paint)
+    sizePaper()
+    paper.any = paper.a.some(v => v > 0)
+  }
+  // The paint before the first change of a gesture, for undo.
+  const keepPaint = g => { if (!g.paintBefore) g.paintBefore = copyPaint() }
+
+  // One touch of the brush on the paper.
+  function wetDab(p, radius, strength) {
+    const x = p.x / WET.cell, y = p.y / WET.cell, r = Math.max(radius / WET.cell, 0.8)
+    const cx0 = Math.floor(x), cy0 = Math.floor(y)
+    if (cx0 >= 0 && cy0 >= 0 && cx0 < paper.cols && cy0 < paper.rows) {
+      const i = cy0 * paper.cols + cx0
+      const under = {l: paper.l[i], c: paper.c[i], h: paper.h[i]}
+      if (paper.a[i] > 0.02) loaded.color = loaded.color ? blend(loaded.color, under, WET.pickup * paper.a[i] * (1 - 0.8 * loaded.load)) : under
+    }
+    // A clean brush has no paint until it touches some.
+    if (!loaded.color) return
+    const paint = loaded.color
+    // The distance is to the near side of a cell, so the cell under the pen
+    // takes the whole touch: a thin brush lays as much paint as a wide one.
+    for (let cy = Math.max(0, Math.floor(y - r) - 1); cy <= Math.min(paper.rows - 1, Math.ceil(y + r) + 1); cy++) {
+      for (let cx = Math.max(0, Math.floor(x - r) - 1); cx <= Math.min(paper.cols - 1, Math.ceil(x + r) + 1); cx++) {
+        const d = Math.max(0, Math.hypot(cx + 0.5 - x, cy + 0.5 - y) - 0.5) / r
+        if (d > 1) continue
+        const i = cy * paper.cols + cx, k = strength * (1 - d * d), had = paper.a[i]
+        if (had < 0.004 && loaded.load < 0.004) continue
+        const mixed = had < 0.004 ? paint : blend({l: paper.l[i], c: paper.c[i], h: paper.h[i]}, paint, k)
+        paper.l[i] = mixed.l
+        paper.c[i] = mixed.c
+        paper.h[i] = mixed.h
+        paper.a[i] = had + (1 - had) * k * loaded.load
+        paintPixel(i)
+      }
+    }
+    paper.dirty = true
+    paper.any = true
+  }
+
+  // What the brush has after a stroke of paint, by the choice of the board.
+  // Keep: the paint it holds now, with a full load. Clean: no paint. Refill:
+  // the color of the last pick, with a full load.
+  function released() {
+    if (release === "clean") loaded = {color: null, load: 0}
+    else if (release === "refill") loaded = null
+    else if (loaded && loaded.color) loaded = {color: loaded.color, load: 1}
+  }
+
+  // A stroke of the brush from a to b. The pen's width is the width of the
+  // brush at the normal pressure, and its opacity is how much a touch lays. The
+  // pressure of the pen makes the brush thinner or wider, from the pressure
+  // at a to the pressure at b.
+  function wetStroke(g, a, b) {
+    keepPaint(g)
+    g.painted = true
+    g.wet = true
+    if (!loaded) loaded = {color: shown(inkColor()), load: 1}
+    const radiusAt = press => Math.max((width / 2) * (presses ? pressWidth(press) : 1), 0.5)
+    const from = radiusAt(g.pressed), to = radiusAt(g.press)
+    const step = Math.max(0.5, Math.min(from, to) / 3)
+    const n = Math.ceil(dist(a, b) / step)
+    for (let k = n ? 1 : 0; k <= n; k++) {
+      wetDab(n ? add(a, scale(sub(b, a), k / n)) : a, n ? mix(from, to, k / n) : to, WET.lay * alpha)
+      loaded.load = Math.max(0, loaded.load - step / WET.dry)
+    }
+  }
+
+  // One color laid over a cell, as ink over paper.
+  function layOver(i, color, share) {
+    if (share <= 0) return
+    const had = paper.a[i], now = had + (1 - had) * share
+    const mixed = had < 0.004 ? color : blend({l: paper.l[i], c: paper.c[i], h: paper.h[i]}, color, share / now)
+    paper.l[i] = mixed.l
+    paper.c[i] = mixed.c
+    paper.h[i] = mixed.h
+    paper.a[i] = now
+    paintPixel(i)
+  }
+
+  // A stroke of ink becomes paint: each cell takes the stroke once, by how
+  // far it is inside the line. A filled area takes the cells inside its outline,
+  // without its cuts.
+  function soak(s) {
+    const color = shown(colorOf(s)), share = s.alpha ?? 1
+    const half = q => (s.width / 2) * (q.w ?? 1)
+    const reach = s.paint ? 0 : Math.max(...s.points.map(half))
+    const box = boundsOf([s])
+    const x0 = Math.max(0, Math.floor((box.left - reach) / WET.cell) - 1), x1 = Math.min(paper.cols - 1, Math.ceil((box.right + reach) / WET.cell) + 1)
+    const y0 = Math.max(0, Math.floor((box.top - reach) / WET.cell) - 1), y1 = Math.min(paper.rows - 1, Math.ceil((box.bottom + reach) / WET.cell) + 1)
+    if (x1 < x0 || y1 < y0) return
+    const center = (cx, cy) => ({x: (cx + 0.5) * WET.cell, y: (cy + 0.5) * WET.cell})
+    if (s.paint) {
+      for (let cy = y0; cy <= y1; cy++) {
+        for (let cx = x0; cx <= x1; cx++) {
+          const q = center(cx, cy)
+          if (inOutline(q, s.points) && !s.cuts.some(c => toSegment(q, c.a, c.b) < c.width / 2)) layOver(cy * paper.cols + cx, color, share)
+        }
+      }
+      return
+    }
+    const wide = x1 - x0 + 1, inside = new Float32Array(wide * (y1 - y0 + 1)).fill(-Infinity)
+    const points = s.points.length > 1 ? s.points : [s.points[0], s.points[0]]
+    for (let k = 1; k < points.length; k++) {
+      const a = points[k - 1], b = points[k], here = (half(a) + half(b)) / 2, pad = here + WET.cell
+      const sx0 = Math.max(x0, Math.floor((Math.min(a.x, b.x) - pad) / WET.cell)), sx1 = Math.min(x1, Math.ceil((Math.max(a.x, b.x) + pad) / WET.cell))
+      const sy0 = Math.max(y0, Math.floor((Math.min(a.y, b.y) - pad) / WET.cell)), sy1 = Math.min(y1, Math.ceil((Math.max(a.y, b.y) + pad) / WET.cell))
+      for (let cy = sy0; cy <= sy1; cy++) {
+        for (let cx = sx0; cx <= sx1; cx++) {
+          const j = (cy - y0) * wide + cx - x0
+          inside[j] = Math.max(inside[j], here - toSegment(center(cx, cy), a, b))
+        }
+      }
+    }
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const d = inside[(cy - y0) * wide + cx - x0]
+        if (d > -Infinity) layOver(cy * paper.cols + cx, color, share * clamp(d / WET.cell + 0.5, 0, 1))
+      }
+    }
+  }
+
+  // On wet paper, all the drawing is paint: the switch to wet turns every
+  // stroke into paint, the filled areas first, as they are drawn. One step
+  // of undo brings the strokes back.
+  function flatten() {
+    if (!strokes.length) return
+    const before = strokes.slice()
+    before.paint = copyPaint()
+    past.push(before)
+    future = []
+    strokes.filter(s => s.paint).forEach(soak)
+    strokes.filter(s => !s.paint).forEach(soak)
+    strokes = []
+    selection = new Set()
+    paper.dirty = true
+    paper.any = true
+    if (gesture) gesture.before = strokes.slice()
+  }
+
+  function setPaper(kind) {
+    paperKind = kind
+    remember({paper: kind})
+    if (kind === "wet") flatten()
+  }
+
+  // The eraser takes the paint off the cells in its band.
+  function wipe(a, b) {
+    const reach = Math.max(width / 2, WET.cell)
+    const x0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach) / WET.cell)), x1 = Math.min(paper.cols - 1, Math.ceil((Math.max(a.x, b.x) + reach) / WET.cell))
+    const y0 = Math.max(0, Math.floor((Math.min(a.y, b.y) - reach) / WET.cell)), y1 = Math.min(paper.rows - 1, Math.ceil((Math.max(a.y, b.y) + reach) / WET.cell))
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const i = cy * paper.cols + cx
+        if (paper.a[i] === 0 || toSegment({x: (cx + 0.5) * WET.cell, y: (cy + 0.5) * WET.cell}, a, b) > reach) continue
+        keepPaint(gesture)
+        gesture.painted = true
+        paper.a[i] = 0
+        paintPixel(i)
+        paper.dirty = true
+      }
+    }
+  }
+
+  // The paint in a text: one byte for each of the lightness, the chroma, the hue and the amount of a cell.
+  function packPaint() {
+    // A large paper does not fit in the storage of the browser.
+    if (!paper.any || large()) return null
+    const n = paper.cols * paper.rows, bytes = new Uint8Array(4 * n)
+    for (let i = 0; i < n; i++) {
+      if (paper.a[i] === 0) continue
+      bytes[4 * i] = Math.round(paper.l[i] * 255)
+      bytes[4 * i + 1] = Math.round(clamp(paper.c[i] / 0.4, 0, 1) * 255)
+      bytes[4 * i + 2] = Math.round((paper.h[i] / 360) * 255)
+      bytes[4 * i + 3] = Math.round(paper.a[i] * 255)
+    }
+    let text = ""
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+    return {cols: paper.cols, rows: paper.rows, cell: WET.cell, data: btoa(text)}
+  }
+  function unpackPaint(packed) {
+    const n = packed.cols * packed.rows, text = atob(packed.data)
+    if (text.length !== 4 * n) return
+    const paint = {cols: packed.cols, rows: packed.rows, l: new Float32Array(n), c: new Float32Array(n), h: new Float32Array(n), a: new Float32Array(n)}
+    for (let i = 0; i < n; i++) {
+      paint.l[i] = text.charCodeAt(4 * i) / 255
+      paint.c[i] = (text.charCodeAt(4 * i + 1) / 255) * 0.4
+      paint.h[i] = (text.charCodeAt(4 * i + 2) / 255) * 360
+      paint.a[i] = text.charCodeAt(4 * i + 3) / 255
+    }
+    WET.cell = packed.cell ?? 2
+    setPaint(paint)
+    if (WET.cell !== cellSize()) rescalePaper(cellSize())
+  }
+
+  // ── The board ────────────────────────────────────────────────────────────
+
+  const board = {x: null, y: 0, cells: new Array(BOARD.cols * BOARD.rows).fill(null), pixels: new ImageData(BOARD.cols, BOARD.rows), picture: document.createElement("canvas"), dirty: true}
+  board.picture.width = BOARD.cols
+  board.picture.height = BOARD.rows
+  const paintHeight = BOARD.rows * BOARD.cell
+  const boardSize = {w: BOARD.cols * BOARD.cell, h: paintHeight + BOARD.grip + BOARD.box}
+
+  // The board starts in the top corner on the side of the hand. It can leave
+  // the paper on each side, by its whole size and a gap, so the paper is
+  // free. It stays that near, so its rings show.
+  function placeBoard(x, y) {
+    const box = inkCanvas.getBoundingClientRect(), gap = 20
+    if (x === null) x = hand === "left" ? 16 : box.width - boardSize.w - 16
+    board.x = clamp(x, -boardSize.w - gap, box.width + gap)
+    board.y = clamp(y, -boardSize.h - gap, box.height + gap)
+  }
+
+  // What a pointer touches of the board: its grip, its paint, a box of a brush, or nothing.
+  function boardAt(p) {
+    if (design !== "board" || board.hidden || board.x === null) return null
+    const x = p.x - board.x, y = p.y - board.y
+    if (x < 0 || y < 0 || x > boardSize.w || y > boardSize.h) return null
+    if (y < BOARD.grip) return "grip"
+    if (y < BOARD.grip + paintHeight) return "paint"
+    const i = Math.min(BOARD.boxes - 1, Math.floor((x / boardSize.w) * BOARD.boxes))
+    return i < BOARD.brushes ? {box: i} : [{pressure: true}, {clean: true}, {toggle: true}][i - BOARD.brushes]
+  }
+
+  // A tap on a box: an empty box takes the pen's brush, a full box gives its
+  // brush to the pen.
+  function boxTap(i) {
+    if (brushes[i]) ({width, alpha} = brushes[i])
+    else brushes[i] = {width, alpha}
+    brush = i
+  }
+
+  const cellOf = p => {
+    const cx = Math.floor((p.x - board.x) / BOARD.cell), cy = Math.floor((p.y - board.y - BOARD.grip) / BOARD.cell)
+    return cx < 0 || cy < 0 || cx >= BOARD.cols || cy >= BOARD.rows ? -1 : cy * BOARD.cols + cx
+  }
+  const paintAt = p => board.cells[cellOf(p)] || null
+
+  function setCell(i, color) {
+    board.cells[i] = color
+    const rgb = linear(color.l, color.c, color.h)
+    for (let k = 0; k < 3; k++) board.pixels.data[4 * i + k] = gamma(clamp(rgb[k], 0, 1))
+    board.pixels.data[4 * i + 3] = 255
+    board.dirty = true
+  }
+
+  // One touch of the brush: it takes some of the paint under its center,
+  // then lays its paint, whole on an empty cell and in part on paint, less
+  // toward its edge.
+  function dab(brush, p) {
+    const under = paintAt(p)
+    if (under) brush.color = blend(brush.color, under, BOARD.pickup)
+    const x = (p.x - board.x) / BOARD.cell, y = (p.y - board.y - BOARD.grip) / BOARD.cell, r = BOARD.brush / BOARD.cell
+    for (let cy = Math.max(0, Math.floor(y - r)); cy <= Math.min(BOARD.rows - 1, Math.ceil(y + r)); cy++) {
+      for (let cx = Math.max(0, Math.floor(x - r)); cx <= Math.min(BOARD.cols - 1, Math.ceil(x + r)); cx++) {
+        const d = Math.hypot(cx + 0.5 - x, cy + 0.5 - y)
+        if (d > r) continue
+        const i = cy * BOARD.cols + cx, old = board.cells[i]
+        setCell(i, old ? blend(old, brush.color, BOARD.lay * (1 - d / r)) : brush.color)
+      }
+    }
+  }
+
+  // The eraser takes the paint off the cells of the board in its band.
+  function rub(a, b) {
+    const reach = Math.max(width / 2, BOARD.cell)
+    const left = board.x, top = board.y + BOARD.grip
+    const x0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach - left) / BOARD.cell)), x1 = Math.min(BOARD.cols - 1, Math.ceil((Math.max(a.x, b.x) + reach - left) / BOARD.cell))
+    const y0 = Math.max(0, Math.floor((Math.min(a.y, b.y) - reach - top) / BOARD.cell)), y1 = Math.min(BOARD.rows - 1, Math.ceil((Math.max(a.y, b.y) + reach - top) / BOARD.cell))
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const i = cy * BOARD.cols + cx
+        if (!board.cells[i] || toSegment({x: left + (cx + 0.5) * BOARD.cell, y: top + (cy + 0.5) * BOARD.cell}, a, b) > reach) continue
+        board.cells[i] = null
+        board.pixels.data[4 * i + 3] = 0
+        board.dirty = true
+      }
+    }
+  }
+
+  function smear(brush, a, b) {
+    const n = Math.ceil(dist(a, b) / BOARD.step)
+    for (let k = n ? 1 : 0; k <= n; k++) dab(brush, n ? add(a, scale(sub(b, a), k / n)) : a)
+  }
+
+  // A tap on paint takes its color for the pen. A tap of the pen on an
+  // empty place lays one touch of its color. A tap of the eraser takes the
+  // paint off.
+  function boardTap(g) {
+    if (g.board.box !== undefined) return boxTap(g.board.box)
+    if (g.board.pressure) { presses = !presses; return }
+    if (g.board.clean) {
+      release = RELEASES[(RELEASES.indexOf(release) + 1) % RELEASES.length]
+      released()
+      return
+    }
+    if (g.board.toggle) return setPaper(paperKind === "wet" ? "strokes" : "wet")
+    if (tool === "eraser" && !g.finger && g.board === "paint") return rub(g.start, g.start)
+    const color = paintAt(g.start)
+    if (color) pick(copy(color), null)
+    else if (!g.finger && g.board === "paint") dab({color: shown(inkColor())}, g.start)
+  }
+
+  // The try stays across a reload: the lanes, the pen, the ink, and the
+  // board with its paint. The reset button clears it. Undo starts empty.
+  const TRY = "lanes.try"
+  const round = (v, k) => Math.round(v * k) / k
+  function save() {
+    const flat = c => c && [round(c.l, 1e4), round(c.c, 1e4), round(c.h, 100)]
+    const data = {
+      slots, current, picked, pickedCell, width, alpha, brushes, brush, release, presses, tool: tool === "eraser" ? "ink" : tool,
+      strokes: strokes.map(s => ({...s, points: s.points.map(q => (q.w === undefined ? {x: round(q.x, 10), y: round(q.y, 10)} : {x: round(q.x, 10), y: round(q.y, 10), w: round(q.w, 1000)}))})),
+      board: {x: board.x, y: board.y, hidden: !!board.hidden, cells: board.cells.map(flat)},
+      paint: packPaint(),
+    }
+    try { localStorage.setItem(TRY, JSON.stringify(data)) } catch {}
+  }
+  function restore() {
+    let data
+    try { data = JSON.parse(localStorage.getItem(TRY)) } catch {}
+    if (!data || !Array.isArray(data.slots) || !Array.isArray(data.strokes)) return
+    slots = data.slots
+    current = data.current
+    picked = data.picked
+    pickedCell = data.pickedCell
+    width = data.width
+    alpha = data.alpha ?? 1
+    release = RELEASES.includes(data.release) ? data.release : data.cleans ? "clean" : "refill"
+    presses = data.presses ?? true
+    released()
+    if (Array.isArray(data.brushes) && data.brushes.length >= BOARD.brushes) {
+      brushes = data.brushes.slice(0, BOARD.brushes)
+      brush = data.brush < BOARD.brushes ? data.brush : null
+    }
+    tool = data.tool
+    strokes = data.strokes
+    if (data.board && data.board.cells.length === board.cells.length) {
+      board.x = data.board.x
+      board.y = data.board.y
+      board.hidden = !!data.board.hidden
+      data.board.cells.forEach((c, i) => c && setCell(i, {l: c[0], c: c[1], h: c[2]}))
+    }
+    if (data.paint) try { unpackPaint(data.paint) } catch {}
+  }
+
+  function drawBoard() {
+    if (board.x === null) placeBoard(null, 16)
+    else placeBoard(board.x, board.y)
+    if (board.dirty) {
+      board.picture.getContext("2d").putImageData(board.pixels, 0, 0)
+      board.dirty = false
+    }
+    const dark = theme === "dark", ratio = devicePixelRatio || 1
+    Object.assign(boardCanvas.style, {display: "block", left: `${board.x}px`, top: `${board.y}px`, width: `${boardSize.w}px`, height: `${boardSize.h}px`})
+    if (boardCanvas.width !== Math.round(boardSize.w * ratio)) {
+      boardCanvas.width = Math.round(boardSize.w * ratio)
+      boardCanvas.height = Math.round(boardSize.h * ratio)
+    }
+    bx.setTransform(ratio, 0, 0, ratio, -board.x * ratio, -board.y * ratio)
+    bx.clearRect(board.x, board.y, boardSize.w, boardSize.h)
+    bx.save()
+    bx.fillStyle = dark ? "#26262b" : "#fff"
+    bx.beginPath()
+    bx.roundRect(board.x, board.y, boardSize.w, boardSize.h, 6)
+    bx.fill()
+    bx.restore()
+    bx.save()
+    bx.beginPath()
+    bx.roundRect(board.x, board.y, boardSize.w, boardSize.h, 6)
+    bx.clip()
+    bx.fillStyle = dark ? "#3a3a41" : "#ece9e2"
+    bx.fillRect(board.x, board.y, boardSize.w, BOARD.grip)
+    bx.fillStyle = dark ? "#8a8a92" : "#a8a49a"
+    for (let k = -1; k <= 1; k++) bx.fillRect(board.x + boardSize.w / 2 + k * 7 - 1.5, board.y + BOARD.grip / 2 - 1.5, 3, 3)
+    bx.imageSmoothingEnabled = true
+    bx.drawImage(board.picture, board.x, board.y + BOARD.grip, boardSize.w, paintHeight)
+    const top = board.y + BOARD.grip + paintHeight, wide = boardSize.w / BOARD.boxes
+    bx.fillStyle = dark ? "#303036" : "#f6f4ef"
+    bx.fillRect(board.x, top, boardSize.w, BOARD.box)
+    brushes.forEach((one, i) => {
+      const left = board.x + i * wide
+      bx.save()
+      bx.beginPath()
+      bx.rect(left + 2, top + 2, wide - 4, BOARD.box - 4)
+      bx.clip()
+      bx.fillStyle = dark ? "#26262b" : "#fff"
+      bx.fill()
+      if (one) {
+        bx.globalAlpha = one.alpha
+        bx.strokeStyle = css(inkColor())
+        bx.lineWidth = one.width
+        bx.lineCap = "round"
+        bx.beginPath()
+        bx.moveTo(left + 9 + Math.min(one.width, 14) / 2, top + BOARD.box / 2)
+        bx.lineTo(left + wide - 9 - Math.min(one.width, 14) / 2, top + BOARD.box / 2)
+        bx.stroke()
+      }
+      bx.restore()
+      bx.lineWidth = i === brush ? 2 : 1
+      bx.strokeStyle = i === brush ? paperInk() : dark ? "#55555c" : "#d9d9d9"
+      bx.strokeRect(left + 2, top + 2, wide - 4, BOARD.box - 4)
+    })
+    const switchBox = (place, on, name) => {
+      const left = board.x + (BOARD.brushes + place) * wide
+      bx.fillStyle = on ? (dark ? "#55555c" : "#d9e6ec") : dark ? "#26262b" : "#fff"
+      bx.fillRect(left + 2, top + 2, wide - 4, BOARD.box - 4)
+      bx.lineWidth = on ? 2 : 1
+      bx.strokeStyle = on ? paperInk() : dark ? "#55555c" : "#d9d9d9"
+      bx.strokeRect(left + 2, top + 2, wide - 4, BOARD.box - 4)
+      icon(name, left + wide / 2, top + BOARD.box / 2, paperInk())
+    }
+    g = bx
+    switchBox(0, presses, "pressure")
+    switchBox(1, false, release)
+    switchBox(2, paperKind === "wet", paperKind)
+    g = ctx
+    bx.restore()
   }
 
   // A few lines of a proof, in several slots.
@@ -378,36 +1041,44 @@ function mount(root) {
       line(220, 100, 120, 0, 3, 5),
       line(40, 140, 260, 3, 2, 3),
       line(60, 180, 140, 4, 4, 6),
-      line(220, 180, 90, 5, 3, 4),
+      line(220, 180, 90, 1, 3, 4),
     ]
   }
 
   const colorOf = s => {
-    if (s.cell) return colorsOf(s.cell.pair)[s.cell.choice]
+    if (s.cell) return colorsOf(s.cell.palette)[s.cell.choice]
     return s.color
   }
   const inkColor = () => {
-    if (design !== "compass" || !picked) return slots[current]
-    return pickedCell ? colorsOf(pickedCell.pair)[pickedCell.choice] : picked
+    if (!picks() || !picked) return slots[current]
+    return pickedCell ? colorsOf(pickedCell.palette)[pickedCell.choice] : picked
   }
 
   function resize() {
     const ratio = devicePixelRatio || 1
-    const box = canvas.getBoundingClientRect()
+    const box = inkCanvas.getBoundingClientRect()
     if (box.width === 0) return
-    for (const c of [inkCanvas, canvas, layer]) {
+    for (const c of [inkCanvas, layer]) {
       c.width = box.width * ratio
       c.height = box.height * ratio
     }
-    for (const c of [ink, ctx, lctx]) c.setTransform(ratio, 0, 0, ratio, 0, 0)
+    canvas.width = (box.width + 2 * OUT) * ratio
+    canvas.height = (box.height + 2 * OUT) * ratio
+    for (const c of [ink, lctx]) c.setTransform(ratio, 0, 0, ratio, 0, 0)
+    ctx.setTransform(ratio, 0, 0, ratio, OUT * ratio, OUT * ratio)
+    sizePaper()
     draw()
   }
 
   // ── Pointer ──────────────────────────────────────────────────────────────
 
+  // What the last contact reported, as the browser gives it: the bar shows it.
+  let felt = null // {type, now, most}
+  const feel = (e, fresh) => { felt = {type: e.pointerType, now: e.pressure, most: fresh || !felt ? e.pressure : Math.max(felt.most, e.pressure)} }
+
   let gesture = null // {id, start, at, timer, phase: "press" | "draw" | "menu", stroke, menu}
 
-  canvas.addEventListener("pointerdown", e => {
+  listen("pointerdown", e => {
     const finger = e.pointerType === "touch"
     if (gesture) {
       // The palm lands first: the pen takes over from a touch that did nothing yet.
@@ -415,37 +1086,78 @@ function mount(root) {
       clearTimeout(gesture.timer)
       gesture = null
     }
+    feel(e, true)
     const p = point(e)
+    if (presses && e.pointerType === "pen") p.w = pressWidth(pressOf(e))
     const sign = signOf()
     if (sign && dist(p, sign) < SIGN) return deletes()
-    try { canvas.setPointerCapture(e.pointerId) } catch {}
-    gesture = {id: e.pointerId, finger, start: p, at: p, phase: "press", points: [p], before: strokes.slice()}
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
+    gesture = {id: e.pointerId, finger, start: p, at: p, phase: "press", points: [p], before: strokes.slice(), board: boardAt(p), press: pressOf(e), pressed: pressOf(e), time: e.timeStamp, placeholder: e.pointerType === "pen" ? e.pressure : null}
     document.documentElement.classList.add("lanes-active")
     gesture.timer = setTimeout(() => {
+      // Under Board, the tools open from a hold on the board only: a hold on the paper opens nothing.
+      if (gesture && design === "board" && !gesture.board) return
       if (gesture && gesture.phase === "press") {
         gesture.phase = "menu"
         gesture.menu = {center: gesture.start, lane: null, entered: null, stack: null, trail: [gesture.start], swatch: corner(gesture.start), page: design === "compass" ? COMPASS_RING : 0}
+        // A hold on a box of the board sets its brush at once, with no ring.
+        const box = gesture.board ? gesture.board.box : undefined
+        if (box !== undefined) {
+          const one = brushes[box] || {width, alpha}
+          Object.assign(gesture.menu, {entered: {at: gesture.start, base: one.width, alpha: one.alpha, width: true, box}, value: one.width, alpha: one.alpha})
+        }
         draw()
       }
     }, HOLD)
   })
 
-  canvas.addEventListener("pointermove", e => {
+  listen("pointermove", e => {
     if (!gesture || e.pointerId !== gesture.id) return
     const p = point(e)
+    feel(e, false)
     gesture.at = p
+    // Safari gives a pen the same pressure for the first 12 to 30 ms of a
+    // contact, before it has a measure: 0.08 on Anna's pen. The contact
+    // starts from its first real pressure, and the points before it take it.
+    if (gesture.placeholder !== null && e.pressure !== gesture.placeholder) {
+      gesture.placeholder = null
+      gesture.press = gesture.pressed = pressOf(e)
+      if (presses) for (const q of gesture.stroke ? gesture.stroke.points : gesture.points) q.w = pressWidth(gesture.press)
+    }
+    // The pressure follows the pen slowly, so the width of the brush does not tremble.
+    if (gesture.placeholder === null) gesture.press += (pressOf(e) - gesture.press) * (1 - Math.exp(-Math.max(0, e.timeStamp - gesture.time) / WET.calm))
+    gesture.time = e.timeStamp
+    if (presses && e.pointerType === "pen") p.w = pressWidth(gesture.press)
     if (gesture.phase === "press" && dist(p, gesture.start) > SLOP) {
       clearTimeout(gesture.timer)
-      gesture.phase = gesture.finger ? "grab" : "draw"
-      if (gesture.finger) grabs(gesture, p)
+      gesture.phase = !gesture.board ? (gesture.finger ? "grab" : "draw") : gesture.finger || gesture.board === "grip" ? "carry" : gesture.board === "paint" ? "smear" : "idle"
+      if (gesture.phase === "carry") placeBoard(board.x + p.x - gesture.start.x, board.y + p.y - gesture.start.y)
+      else if (gesture.phase === "smear" && tool === "eraser") {
+        gesture.rubs = true
+        rub(gesture.start, p)
+      } else if (gesture.phase === "smear") {
+        gesture.brush = {color: paintAt(gesture.start) || shown(inkColor())}
+        dab(gesture.brush, gesture.start)
+        smear(gesture.brush, gesture.start, p)
+      } else if (gesture.finger) grabs(gesture, p)
       else if (tool === "eraser") erase(gesture.start, p)
-      else {
+      else if (wets()) {
+        gesture.wet = true
+        wetStroke(gesture, gesture.start, gesture.start)
+        wetStroke(gesture, gesture.start, p)
+      } else {
         gesture.stroke = newStroke([...gesture.points, p])
         strokes.push(gesture.stroke)
       }
     } else if (gesture.phase === "draw") {
       if (tool === "eraser") erase(gesture.last, p)
+      else if (gesture.wet) wetStroke(gesture, gesture.last, p)
       else gesture.stroke.points.push(p)
+    } else if (gesture.phase === "carry") {
+      placeBoard(board.x + p.x - gesture.last.x, board.y + p.y - gesture.last.y)
+    } else if (gesture.phase === "smear") {
+      if (gesture.rubs) rub(gesture.last, p)
+      else smear(gesture.brush, gesture.last, p)
     } else if (gesture.phase === "menu") {
       navigate(gesture.menu, p)
     } else if (gesture.phase === "grab") {
@@ -455,6 +1167,7 @@ function mount(root) {
       gesture.points.push(p)
     }
     gesture.last = p
+    gesture.pressed = gesture.press
     gesture.clientY = e.clientY
     draw()
   })
@@ -463,49 +1176,63 @@ function mount(root) {
     if (!gesture || e.pointerId !== gesture.id) return
     clearTimeout(gesture.timer)
     if (gesture.phase === "menu") choose(gesture.menu)
+    // The lift of a stroke on the board takes the paint under the pen, or else the paint of the brush.
+    if (gesture.phase === "smear" && !gesture.rubs) pick(copy(paintAt(gesture.at) || gesture.brush.color), null)
     if (gesture.phase === "press" && e.type === "pointerup") {
-      if (gesture.finger) taps(gesture.start)
+      if (gesture.board) boardTap(gesture)
+      // Under Board, a finger tap on the paper hides the board, or shows it. With a selection, it clears the selection first.
+      else if (gesture.finger && design === "board" && !selection.size) board.hidden = !board.hidden
+      else if (gesture.finger && design === "board") selection = new Set()
+      else if (gesture.finger) taps(gesture.start)
       else if (tool === "eraser") erase(gesture.start, gesture.start)
+      else if (wets()) wetStroke(gesture, gesture.start, gesture.start)
       else if (tool === "ink") strokes.push(newStroke(mark(gesture.points)))
     }
-    if (gesture.phase !== "menu" && changed(gesture.before)) {
+    if (gesture.phase !== "menu" && (changed(gesture.before) || gesture.painted)) {
+      if (gesture.painted) gesture.before.paint = gesture.paintBefore
       past.push(gesture.before)
       future = []
+      const old = past.length - (large() ? 3 : WET.undo) - 1
+      if (old >= 0) delete past[old].paint
     }
+    if (gesture.wet) released()
     document.documentElement.classList.remove("lanes-active")
     gesture = null
+    save()
     draw()
   }
 
-  const newStroke = points => ({points, slot: current, color: copy(inkColor()), cell: design === "compass" ? pickedCell : null, wash: design === "compass" && pickedWash, width, paint: tool === "paint", cuts: []})
+  const newStroke = points => ({points, slot: current, color: copy(inkColor()), cell: design === "compass" ? pickedCell : null, width, alpha, paint: tool === "paint", cuts: []})
 
   // A tap, or a touch that never moved: a dot needs two points apart to draw.
   const mark = points => (points.some(q => dist(q, points[0]) > 0) ? points : [points[0], {x: points[0].x + 0.01, y: points[0].y}])
 
   const changed = before => before.length !== strokes.length || strokes.some((s, i) => s !== before[i])
 
-  function undo() {
-    if (!past.length) return
+  // A step of the history is a list of strokes, with the paint of the paper
+  // when the step changed it. The step back keeps the paint it leaves.
+  function travel(from, to) {
+    if (!from.length) return
     selection = new Set()
-    future.push(strokes)
-    strokes = past.pop()
+    const step = from.pop(), back = strokes.slice()
+    if (step.paint) {
+      back.paint = copyPaint()
+      setPaint(step.paint)
+    }
+    to.push(back)
+    strokes = step.slice()
   }
-
-  function redo() {
-    if (!future.length) return
-    selection = new Set()
-    past.push(strokes)
-    strokes = future.pop()
-  }
+  const undo = () => travel(past, future)
+  const redo = () => travel(future, past)
 
   // iPadOS selects the text around a long touch unless the touch is stopped.
-  canvas.addEventListener("touchstart", e => e.preventDefault(), {passive: false})
-  canvas.addEventListener("pointerup", ends)
-  canvas.addEventListener("pointercancel", ends)
-  canvas.addEventListener("contextmenu", e => e.preventDefault())
+  listen("touchstart", e => e.preventDefault(), {passive: false})
+  listen("pointerup", ends)
+  listen("pointercancel", ends)
+  listen("contextmenu", e => e.preventDefault())
 
   const point = e => {
-    const box = canvas.getBoundingClientRect()
+    const box = inkCanvas.getBoundingClientRect()
     return {x: e.clientX - box.left, y: e.clientY - box.top}
   }
 
@@ -600,6 +1327,7 @@ function mount(root) {
     future = []
     strokes = strokes.filter(s => !selection.has(s))
     selection = new Set()
+    save()
     draw()
   }
 
@@ -632,6 +1360,7 @@ function mount(root) {
   // no ink stays in the band. A stroke wholly in the band goes away.
   function erase(a, b) {
     strokes = strokes.flatMap(s => cut(s, a, b))
+    if (paper.any) wipe(a, b)
   }
 
   // A filled area keeps its outline and remembers each cut.
@@ -668,6 +1397,7 @@ function mount(root) {
       const n = Math.max(1, Math.ceil(dist(from, q) / SAMPLE))
       for (let k = 1; k <= n; k++) {
         const point = add(from, scale(sub(q, from), k / n))
+        if (q.w !== undefined) point.w = mix(from.w ?? 1, q.w, k / n)
         if (toSegment(point, a, b) < reach) {
           hit = true
           if (piece.length) pieces.push(piece)
@@ -690,22 +1420,13 @@ function mount(root) {
 
   const free = item => !!item && item.slot !== undefined
 
-  const valueAt = (color, param, f, steps) => around(color, param, gaps ? nearestFit(color, param, f, steps) : f, steps)
-
-  function paint(color, param, f, steps) {
-    const c = around(color, param, f, steps)
-    return gaps && param !== "c" && !inRange(c) ? OUT_OF_RANGE : css(c)
-  }
 
   // The first selector of a free lane: the hue, from the lane's color. Its
-  // inner edge crosses the lane's button, where the finger enters.
-  function first(center, lane, at, t = ENTER) {
+  // inner edge crosses the lane at the edge of the dead zone, where the
+  // finger enters, so a move to the side stays in the ring.
+  function first(center, lane, t = ENTER) {
     const dir = laneDir(lane)
-    const base = shown(slots[itemOf(0, lane).slot])
-    if (design === "rings") return {apex: add(center, scale(dir, t - APEX)), dir, param: "h", base}
-    const node = add(center, scale(dir, t))
-    const path = at ? [{...center, len: 0}, {...at, len: dist(center, at)}] : [{...node, len: 0}]
-    return {node, axis: dir, heading: at ? unit(sub(at, center)) : dir, param: "h", base, sign: 1, path}
+    return {apex: add(center, scale(dir, t - APEX)), dir, param: "h", base: shown(slots[itemOf(0, lane).slot])}
   }
 
   function navigate(menu, p) {
@@ -730,31 +1451,37 @@ function mount(root) {
         return
       }
       if (item === "width" && touched) {
-        menu.entered = {lane: menu.lane, at: p, base: width, width: true}
+        menu.entered = {lane: menu.lane, at: p, base: width, alpha, width: true}
         menu.value = width
+        menu.alpha = alpha
         return
       }
-      menu.stack = free(item) ? [first(menu.center, menu.lane, null)] : null
+      menu.stack = free(item) && design !== "mix" ? [first(menu.center, menu.lane)] : null
       if (item && item.hue !== undefined) {
         menu.stack = null
         // A Teacher color stays a cell, so each reader's theme gives its color.
-        if (r > STROKE && !PALETTES[paletteChoice[0]].palettes[paletteChoice[1]].dark) {
+        if (r > STROKE && !PALETTES[paletteChoice].dark) {
           menu.entered = {lane: menu.lane, at: p, compass: true}
-          menu.stack = [{node: add(menu.center, scale(laneDir(menu.lane), HOP)), level: 1, pick: item.hue, color: colorsOf(paletteChoice)[item.hue]}]
+          const color = colorsOf(paletteChoice)[item.hue]
+          const group = PALETTES[paletteChoice].notches ? startStep(color) : {color}
+          menu.stack = [{node: add(menu.center, scale(laneDir(menu.lane), HOP)), level: 1, pick: item.hue, ...group}]
           menu.value = compass(menu.stack, p)
         }
         return
       }
       if (item && item.slot !== undefined && r >= ENTER) {
-        menu.entered = {lane: menu.lane, at: p, base: null}
+        menu.entered = {lane: menu.lane, at: p, base: null, mix: design === "mix"}
         menu.value = null
-        if (menu.stack) menu.stack = [first(menu.center, menu.lane, p)]
+        if (design === "mix") menu.stack = [mixRing(p, shown(slots[item.slot]))]
+        else if (menu.stack) menu.stack = [first(menu.center, menu.lane)]
       }
       return
     }
     const e = menu.entered
     if (e.width) {
       menu.value = stepWidth(e.base, Math.trunc((e.at.y - p.y) / (DOUBLE / 4)))
+      const dx = p.x - e.at.x, past = Math.sign(dx) * Math.max(0, Math.abs(dx) - FADE.dead)
+      menu.alpha = Math.round(clamp(e.alpha + Math.trunc(past / FADE.step) * FADE.by, FADE.least, 1) * 100) / 100
       return
     }
     if (!menu.stack) return
@@ -762,44 +1489,74 @@ function mount(root) {
       menu.value = compass(menu.stack, p)
       return
     }
-    menu.value = design === "rings" ? rings(menu.stack, p) : turns(menu.stack, p)
+    menu.value = e.mix ? mixes(menu.stack, p) : rings(menu.stack, p)
     if (menu.stack.length === 1 && dist(p, e.at) < KEEP) menu.value = null
+  }
+
+  // Mix: a ring on the blob, with the colors to add around it. The blobs are
+  // those the lanes hold when the ring opens, the lane's own blob too, so a
+  // move to it goes back to the blob. A left hand mirrors the ring.
+  function mixRing(center, base) {
+    const tube = color => ({color, tube: true})
+    const list = [tube(WHITE), ...slots.map(slot => ({color: shown(slot)})), tube(BLACK), ...TUBES.map(tube)]
+    return {center, base, sources: list.map((_, i) => ({...list[hand === "left" ? (12 - i) % 12 : i]}))}
+  }
+
+  // The color under the finger: the blob in the center, then more of the
+  // color of that direction with the distance. Past the outer edge the blob
+  // is that color, and the next ring opens on the edge. No move unmixes.
+  function mixes(stack, p) {
+    for (;;) {
+      const ring = stack[stack.length - 1]
+      const v = sub(p, ring.center), r = Math.hypot(v.x, v.y)
+      if (r < MIX.inner) return ring.base
+      const source = ring.sources[mixSector(v)]
+      if (r <= MIX.outer) return blend(ring.base, source.color, touch(r))
+      stack.push(mixRing(add(ring.center, scale(unit(v), MIX.outer)), source.color))
+    }
   }
 
   // Compass: a stroke counts past STROKE, and the next group opens on the
   // hexagon it reached. A stroke back is a stroke like the others: it takes
   // the color shown behind, so left then right lands between two colors.
+  // A stroke into an empty cell of Steps changes nothing and opens no group.
   function compass(stack, p) {
     for (;;) {
       const top = stack[stack.length - 1]
       if (dist(p, top.node) <= STROKE) break
       const pick = compassSector(sub(p, top.node))
-      stack.push({node: add(top.node, scale(compassDir(pick), HOP)), level: top.level + 1, pick, color: compassNext(top, pick)})
+      const next = nextOf(top, pick)
+      if (!next) break
+      stack.push({node: add(top.node, scale(compassDir(pick), HOP)), level: top.level + 1, pick, ...next})
     }
     const top = stack[stack.length - 1]
     const cell = compassCell(top.node, p)
-    return cell === null ? top.color : compassNext(top, cell)
+    return (cell !== null && nextOf(top, cell)?.color) || top.color
   }
+
+  // The colors of a group: from the ladder of All colors, or by the notches of Steps.
+  const nextOf = (group, i) => (group.notch ? stepNext(group, i) : {color: compassNext(group, i)})
 
   // Rings: where the finger is in a ring.
   function inRing(ring, p) {
     const v = sub(p, ring.apex)
     const r = Math.hypot(v.x, v.y)
     const a = Math.atan2(cross(ring.dir, v), dot(ring.dir, v))
-    return {forward: r - APEX, a, f: (a * TURNS) / (2 * Math.PI), unit: scale(v, 1 / r)}
+    return {forward: r - APEX, a, unit: scale(v, 1 / r)}
   }
 
   function inside(ring, p) {
     const at = inRing(ring, p)
-    return at.forward >= 0 && at.forward < DEPTH - 6 && Math.abs(at.a) <= (ring.reach || HALF)
+    return at.forward >= 0 && at.forward < DEPTH - 6
   }
 
   // The ring after this one, from where the finger would leave it.
   function after(ring, at) {
     const dir = turned(ring.dir, at.a)
     const exit = add(ring.apex, scale(dir, APEX + DEPTH))
-    return {apex: sub(exit, scale(dir, APEX)), dir, param: next(ring.param), base: valueAt(ring.base, ring.param, at.f, ringSteps())}
+    return {apex: sub(exit, scale(dir, APEX)), dir, param: next(ring.param), base: ringValue(ring, at.a)}
   }
+
 
   // Out of a ring keeps its value and opens the next. Back through the
   // inner edge of a ring, into the ring before it, takes that one up again;
@@ -808,92 +1565,12 @@ function mount(root) {
     for (;;) {
       const ring = stack[stack.length - 1]
       const at = inRing(ring, p)
-      // A ring grows to the side as the finger goes there.
-      ring.reach = Math.max(ring.reach || HALF, Math.min(Math.PI, Math.abs(at.a) + HALF / 2))
       if (at.forward > DEPTH) stack.push(after(ring, at))
       else if (stack.length > 1 && at.forward < 0 && inside(stack[stack.length - 2], p)) stack.pop()
-      else return at.forward < 0 ? ring.base : valueAt(ring.base, ring.param, at.f, ringSteps())
+      else return at.forward < 0 ? ring.base : ringValue(ring, at.a)
     }
   }
 
-  // Turns: the value at a place in a fan. The distance from the fan's point
-  // moves the value; a turn to the left lowers it, to the right raises it.
-  function inFan(fan, p) {
-    let v = sub(p, fan.node)
-    if (cells()) {
-      const x = dot(v, fan.axis), y = dot(v, right(fan.axis))
-      const [sx, sy] = snap(x, y, HEX)
-      v = add(scale(fan.axis, sx), scale(right(fan.axis), sy))
-    }
-    const d = Math.max(0, Math.hypot(...Object.values(add(v, scale(fan.axis, BACK)))) - BACK - SAFE)
-    return (fan.sign * d) / FULL[fan.param]
-  }
-
-  // The corner of a turn: the point of the path between a and p farthest
-  // from the straight line between them.
-  function cornerOf(path, a, p) {
-    const chord = sub(p, a)
-    const n = Math.hypot(chord.x, chord.y) || 1
-    let best = a, far = -1
-    for (const q of path) {
-      if (q.len < a.len) continue
-      const off = Math.abs(cross(chord, sub(q, a))) / n
-      if (off > far) { far = off; best = q }
-    }
-    return {x: best.x, y: best.y}
-  }
-
-  // The point of the path a length back from its end.
-  function back(path, length) {
-    const target = path[path.length - 1].len - length
-    for (let i = path.length - 1; i >= 0; i--) if (path[i].len <= target) return path[i]
-    return path[0]
-  }
-
-  // The finger's direction, over a window of the path, against the heading
-  // of the fan. A sharp angle is a turn: the corner keeps the value, and a
-  // new fan opens there. The heading follows only a direction close to it,
-  // so a hook or a turn does not move it. Back to the point of a fan, or behind it, closes it, and the fan before
-  // it goes on from there.
-  function turns(stack, p) {
-    let fan = stack[stack.length - 1]
-    const behind = dist(p, sub(fan.node, scale(fan.axis, BACK))) < BACK - 4
-    if (stack.length > 1 && (behind || dist(p, fan.node) < HOME)) {
-      stack.pop()
-      fan = stack[stack.length - 1]
-      fan.path = [{...p, len: 0}]
-      return valueAt(fan.base, fan.param, inFan(fan, p), fanSteps())
-    }
-    const end = fan.path[fan.path.length - 1]
-    const step = dist(end, p)
-    fan.path.push({...p, len: end.len + step})
-    fan.reach = Math.max(fan.reach || 0, dist(fan.node, p) + 40)
-    const b = back(fan.path, WINDOW)
-    const recent = sub(p, b)
-    const n = Math.hypot(recent.x, recent.y)
-    if (end.len + step >= WINDOW && n > WINDOW / 2) {
-      const dir = scale(recent, 1 / n)
-      const angle = Math.atan2(cross(fan.heading, dir), dot(fan.heading, dir))
-      const size = Math.abs(angle)
-      if (size > SHARP && size < REVERSE) {
-        const corner = cornerOf(fan.path, back(fan.path, 2 * WINDOW), p)
-        const out = dist(p, corner) > 1 ? unit(sub(p, corner)) : dir
-        const fresh = {
-          node: corner,
-          axis: out,
-          heading: out,
-          param: next(fan.param),
-          base: valueAt(fan.base, fan.param, inFan(fan, corner), fanSteps()),
-          sign: angle > 0 ? 1 : -1,
-          path: [{...corner, len: 0}, {...p, len: dist(corner, p)}],
-        }
-        stack.push(fresh)
-        return valueAt(fresh.base, fresh.param, inFan(fresh, p), fanSteps())
-      }
-      if (size < SHARP / 2) fan.heading = unit(add(scale(fan.heading, 1 - Math.min(1, step / EASE)), scale(dir, Math.min(1, step / EASE))))
-    }
-    return valueAt(fan.base, fan.param, inFan(fan, p), fanSteps())
-  }
 
   function act(name) {
     if (name === "pen") tool = "ink"
@@ -909,9 +1586,8 @@ function mount(root) {
       root.dataset.theme = theme
       if (slots[0].l === TEXT[before]) slots[0] = {...slots[0], l: TEXT[theme]}
       remember({theme})
-    } else if (item === "gaps") {
-      gaps = !gaps
-      remember({gaps})
+    } else if (item === "paper") {
+      setPaper(paperKind === "wet" ? "strokes" : "wet")
     } else if (item === "form") {
       form = form === "smooth" ? "hexagons" : "smooth"
       remember({form})
@@ -921,24 +1597,17 @@ function mount(root) {
     }
   }
 
-  function pick(color, cell, wash) {
+  function pick(color, cell) {
+    loaded = null
     picked = color
     pickedCell = cell
-    pickedWash = wash
     if (tool === "eraser") tool = "ink"
-  }
-
-  function choosePalette(pair) {
-    paletteChoice = pair
-    remember({palette: pair})
   }
 
   // A cell of a palette with a light and a dark ring keeps its place, so a
   // stroke follows the theme.
-  function pickCell(pair, choice) {
-    choosePalette(pair)
-    const palette = PALETTES[pair[0]].palettes[pair[1]]
-    pick(colorsOf(pair)[choice], palette.dark ? {pair, choice} : null, isWash(pair))
+  function pickCell(palette, choice) {
+    pick(colorsOf(palette)[choice], PALETTES[palette].dark ? {palette, choice} : null)
   }
 
   // The lift: in a lane, it chooses the lane. In a selector, it keeps the
@@ -946,25 +1615,37 @@ function mount(root) {
   function choose(menu) {
     if (menu.entered) {
       const e = menu.entered
-      if (e.width) { width = menu.value; return }
-      if (e.compass) { pick(shown(menu.value), null, isWash(paletteChoice)); return }
+      if (e.width) {
+        width = menu.value
+        alpha = menu.alpha
+        brush = e.box ?? null
+        if (brush !== null) brushes[brush] = {width, alpha}
+        return
+      }
+      if (e.compass) { pick(shown(menu.value), null); return }
       const slot = itemOf(0, e.lane).slot
       current = slot
+      picked = null
+      loaded = null
       if (tool === "eraser") tool = "ink"
       if (menu.stack && menu.value) slots[slot] = {...slots[slot], ...shown(menu.value)}
       return
     }
-    if (menu.lane === null) {
-      if (menu.page >= COLORS_PAGE) choosePalette(pairOfPage(menu.page))
-      return
-    }
+    if (menu.lane === null) return
     const item = itemOf(menu.page, menu.lane)
     if (!item || opensRing(item) || isSwitch(item)) return
-    if (item.choice !== undefined) pickCell(item.palette, item.choice)
-    else if (item.hue !== undefined) pickCell(paletteChoice, item.hue)
-    else if (item.selector) { design = item.selector; remember({design}) }
+    if (item.board) board.hidden = false
+    if (item.lanes || item.mix || item.board) { design = item.mix ? "mix" : item.board ? "board" : "rings"; remember({design}) }
+    else if (item.palette !== undefined) {
+      paletteChoice = item.palette
+      design = "compass"
+      remember({design, palette: paletteChoice})
+    } else if (item.hue !== undefined) pickCell(paletteChoice, item.hue)
+
     else if (item.slot !== undefined) {
       current = item.slot
+      picked = null
+      loaded = null
       if (tool === "eraser") tool = "ink"
     } else act(item)
   }
@@ -972,30 +1653,57 @@ function mount(root) {
   // ── Drawing ──────────────────────────────────────────────────────────────
 
   function draw() {
-    const box = canvas.getBoundingClientRect()
+    const box = inkCanvas.getBoundingClientRect()
     ink.clearRect(0, 0, box.width, box.height)
     ink.fillStyle = theme === "dark" ? "#3a3a3f" : "#d9d9d9"
     for (let x = 12; x < box.width; x += 24) for (let y = 12; y < box.height; y += 24) ink.fillRect(x, y, 1, 1)
+    if (paper.any) {
+      if (paper.box) {
+        const [x0, y0, x1, y1] = paper.box
+        paper.picture.getContext("2d").putImageData(paper.pixels, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+        paper.box = null
+      }
+      ink.imageSmoothingEnabled = true
+      ink.drawImage(paper.picture, 0, 0, paper.cols * WET.cell, paper.rows * WET.cell)
+    }
     ink.lineCap = "round"
     ink.lineJoin = "round"
     strokes.filter(s => s.paint).forEach(fill)
     const line = (surface, s) => {
+      surface.globalAlpha = s.alpha ?? 1
       surface.strokeStyle = css(colorOf(s))
       surface.lineWidth = s.width
       surface.beginPath()
       s.points.forEach((p, i) => (i ? surface.lineTo(p.x, p.y) : surface.moveTo(p.x, p.y)))
       surface.stroke()
     }
+    // A stroke drawn with pressure has a width at each point, as a share of
+    // its own width. Its pieces overlap, so a transparent one goes on the
+    // layer first.
+    const pieces = (surface, s) => {
+      surface.strokeStyle = css(colorOf(s))
+      surface.lineCap = "round"
+      for (let k = 1; k < s.points.length; k++) {
+        const a = s.points[k - 1], b = s.points[k]
+        surface.lineWidth = Math.max(0.5, (s.width * ((a.w ?? 1) + (b.w ?? 1))) / 2)
+        surface.beginPath()
+        surface.moveTo(a.x, a.y)
+        surface.lineTo(b.x, b.y)
+        surface.stroke()
+      }
+    }
     strokes.filter(s => !s.paint).forEach(s => {
-      if (!s.wash) return line(ink, s)
+      if (s.points[0].w === undefined) return line(ink, s)
+      if ((s.alpha ?? 1) === 1) { ink.globalAlpha = 1; return pieces(ink, s) }
       clearLayer()
-      lctx.lineCap = "round"
-      lctx.lineJoin = "round"
-      line(lctx, s)
-      layDown(true)
+      pieces(lctx, s)
+      layDown(s.alpha)
     })
+    ink.globalAlpha = 1
+    if (design === "board" && !board.hidden) drawBoard()
+    else boardCanvas.style.display = "none"
     const menu = gesture && gesture.phase === "menu" ? gesture.menu : null
-    ctx.clearRect(0, 0, box.width, box.height)
+    ctx.clearRect(-OUT, -OUT, box.width + 2 * OUT, box.height + 2 * OUT)
     drawSelection()
     if (menu) drawMenu(menu)
     else if (gesture && !gesture.finger && tool === "eraser") {
@@ -1006,18 +1714,22 @@ function mount(root) {
       ctx.stroke()
     }
     showSettings()
-    now.innerHTML = `<span style="display:inline-block;width:0.8em;height:0.8em;border-radius:50%;vertical-align:-0.1em;background:${tool === "eraser" ? "#fff;box-shadow:inset 0 0 0 1px #000" : css(inkColor())}"></span> ${tool === "eraser" ? "eraser" : (design === "compass" ? PALETTES[paletteChoice[0]].palettes[paletteChoice[1]].name : slots[current].name) + (tool === "paint" ? " paint" : "")}, width ${width}`
+    now.innerHTML = `<span style="display:inline-block;width:0.8em;height:0.8em;border-radius:50%;vertical-align:-0.1em;background:${tool === "eraser" ? "#fff;box-shadow:inset 0 0 0 1px #000" : css(inkColor())}"></span> ${tool === "eraser" ? "eraser" : (design === "compass" ? PALETTES[paletteChoice].name : slots[current].name) + (tool === "paint" ? " paint" : "")}, width ${width}${alpha < 1 ? `, ${Math.round(alpha * 100)}%` : ""}${paperKind === "wet" ? `, brush <span style="display:inline-block;width:0.8em;height:0.8em;border-radius:50%;vertical-align:-0.1em;box-shadow:inset 0 0 0 1px #8884;background:${loaded && !loaded.color ? "transparent" : css(loaded ? loaded.color : inkColor())};opacity:${loaded ? (0.15 + 0.85 * loaded.load).toFixed(2) : 1}"></span> ${Math.round((loaded ? loaded.load : 1) * 100)}%` : ""}`
+    // On its own line of the bar, so the stage does not move under the pen.
+    feeling.textContent = !felt
+      ? "pressure: no contact yet"
+      : `${felt.type} · pressure ${felt.now.toFixed(2)} · most ${felt.most.toFixed(2)}` + (paperKind === "wet" ? ` · brush ${(width * pressWidth(gesture ? gesture.press : pressOf({pointerType: felt.type, pressure: felt.now}))).toFixed(1)} px · most ${(width * pressWidth(pressOf({pointerType: felt.type, pressure: felt.most}))).toFixed(1)} px` : "")
     hint.textContent = !menu
       ? "hold still, then move · drag to draw"
       : !menu.entered
         ? (menu.page === COMPASS_RING ? "move into a hue" : menu.page > 0 ? "move to a hexagon, then lift" : "move into a lane")
         : menu.entered.width
-          ? "up is wider, down is thinner"
-        : design === "rings"
-          ? "the angle picks; go on out to keep it"
-          : design === "compass"
-            ? "one stroke for the hue, one for the tone, more for finer steps"
-            : "go out to change; turn sharply to keep it"
+          ? "up is wider, down is thinner · left is more transparent"
+        : design === "mix"
+          ? "move toward a color to add it; farther adds more"
+        : design === "compass"
+          ? "one stroke for the color, more for finer steps"
+          : "the angle picks; go on out to keep it"
   }
 
   // A filled area, on the layer first, so a cut removes only this area.
@@ -1028,15 +1740,10 @@ function mount(root) {
     lctx.restore()
   }
 
-  // A watercolor stroke is drawn whole, then laid down, so it stays even where
-  // it crosses itself. Two strokes that overlap get deeper.
-  function layDown(wash) {
+  function layDown(alpha = 1) {
     ink.save()
     ink.setTransform(1, 0, 0, 1, 0, 0)
-    if (wash) {
-      ink.globalAlpha = WASH
-      ink.globalCompositeOperation = theme === "dark" ? "screen" : "multiply"
-    }
+    ink.globalAlpha = alpha
     ink.drawImage(layer, 0, 0)
     ink.restore()
   }
@@ -1058,13 +1765,13 @@ function mount(root) {
       lctx.stroke()
     })
     lctx.globalCompositeOperation = "source-over"
-    layDown(s.wash)
+    layDown(s.alpha ?? 1)
   }
 
   // The settings in the bar, each with its icon from the rings.
   let settingsKey = ""
   function showSettings() {
-    const list = [design, ...(design === "compass" ? [] : [form, ...(gaps ? ["gaps"] : [])]), hand, theme]
+    const list = [design === "compass" ? PALETTES[paletteChoice].symbol : design, ...(design === "rings" || design === "board" ? [form] : []), hand, theme, paperKind]
     const key = list.join()
     if (key === settingsKey) return
     settingsKey = key
@@ -1082,7 +1789,7 @@ function mount(root) {
     g = ctx
     const span = document.createElement("span")
     span.className = "lanes__chip"
-    span.append(picture, LABELS[name])
+    span.append(picture, LABELS[name] ?? PALETTES.find(palette => palette.symbol === name).name)
     return span
   }
 
@@ -1129,21 +1836,20 @@ function mount(root) {
 
   function lookOf(item) {
     const cell = (color, name) => ({name, fill: css(color), ink: inkOn(color)})
-    if (item === "palette") return {name: PALETTES[paletteChoice[0]].palettes[paletteChoice[1]].symbol}
-    if (item.family !== undefined) return cell(PALETTES[item.family].color, PALETTES[item.family].symbol)
-    if (item.choice !== undefined) return cell(colorsOf(item.palette)[item.choice], "")
-    if (isPaletteItem(item)) {
-      const palette = PALETTES[item.palette[0]].palettes[item.palette[1]]
-      return cell(palette.colors[0], palette.symbol)
+    if (item === "palette") return {name: design === "compass" ? PALETTES[paletteChoice].symbol : design}
+    if (item.lanes) return {name: "rings", active: design === "rings"}
+    if (item.mix) return {name: "mix", active: design === "mix"}
+    if (item.board) return {name: "board", active: design === "board"}
+    if (item.palette !== undefined) {
+      const palette = PALETTES[item.palette]
+      return {...cell(palette.colors[0], palette.symbol), active: design === "compass" && paletteChoice === item.palette}
     }
     if (item === "hand") return {name: hand}
     if (item === "form") return {name: form}
+    if (item === "paper") return {name: paperKind}
     if (item === "theme") return theme === "dark" ? {name: "dark", fill: "#000", ink: "#fff"} : {name: "light"}
-    const name = item.selector || item
-    const chosen = item === "gaps" ? gaps : item.selector === design
-    if (chosen) return {name, fill: "#000", ink: "#fff"}
     return {
-      name,
+      name: item,
       active: item === (tool === "ink" ? "pen" : tool),
       idle: (item === "undo" && !past.length) || (item === "redo" && !future.length),
     }
@@ -1155,17 +1861,15 @@ function mount(root) {
     ctx.save()
     ctx.globalAlpha = e ? 0.3 : 1
     const flower = isFlower(menu.page)
-    const size = RINGS[menu.page].length
+    const bare = !!e && e.box !== undefined
+    const size = bare ? 0 : RINGS[menu.page].length
     if (flower) hexagon(c, CELL + 0.4, 0, "#f4f2ec", "#d9d9d9")
     for (let i = 0; i < size; i++) {
       const on = menu.lane === i
       const item = itemOf(menu.page, i)
       if (!item) continue
       if (item.hue !== undefined) {
-        ctx.save()
-        if (isWash(paletteChoice)) ctx.globalAlpha *= WASH
         wedge(c, laneAngle(i), css(colorsOf(paletteChoice)[item.hue]), on ? "#000" : null)
-        ctx.restore()
       } else if (item.slot !== undefined) {
         wedge(c, laneAngle(i), css(slots[item.slot]), on || (tool !== "eraser" && item.slot === current) ? "#000" : null)
       } else {
@@ -1179,7 +1883,8 @@ function mount(root) {
         ctx.restore()
       }
     }
-    if (!flower) hexagon(c, 18.5, 0, css(inkColor()))
+    if (bare) {}
+    else if (!flower) hexagon(c, 18.5, 0, css(inkColor()))
     else if (menu.lane !== null && itemOf(menu.page, menu.lane)) hexagon(add(c, scale(compassDir(menu.lane), HOP)), CELL, 0, "transparent", "#000")
     ctx.restore()
     if (menu.stack) drawSelectors(menu.stack, gesture.at, !!e)
@@ -1196,15 +1901,59 @@ function mount(root) {
   }
 
   // The selectors passed, faint, and the one under the finger. A ring also
-  // shows a piece of the next one, where the finger would leave it; a fan
-  // shows the next one only at a turn.
+  // shows a piece of the next one, where the finger would leave it.
   function drawSelectors(stack, p, entered) {
     if (design === "compass") return entered && drawCompass(stack, p)
+    if (design === "mix") return drawMix(stack, p)
     const last = stack[stack.length - 1]
-    const one = design === "rings" ? drawRing : drawFan
-    faded(0.3, () => stack.slice(0, -1).forEach(x => one(x)))
-    one(last)
-    if (entered && design === "rings") drawRing(after(last, inRing(last, p)), PEEK)
+    faded(0.3, () => stack.slice(0, -1).forEach(x => drawRing(x, 0, true)))
+    drawRing(last)
+    if (entered) drawRing(after(last, inRing(last, p)), PEEK)
+  }
+
+  // The ring of Mix: each color in bands from the blob to the color itself.
+  // Outside the ring, a tube shows as an arc and a blob as a disc. The color
+  // under the finger is outlined.
+  function drawMix(stack, p) {
+    const ring = stack[stack.length - 1], c = ring.center
+    const half = MIX_CELL / 2, depth = (MIX.outer - MIX.inner) / MIX_BANDS
+    const sector = (i, inner, outer, spread) => {
+      const a = -Math.PI / 2 + i * MIX_CELL
+      g.beginPath()
+      g.arc(c.x, c.y, outer, a - spread, a + spread)
+      g.arc(c.x, c.y, inner, a + spread, a - spread, true)
+      g.closePath()
+    }
+    const edge = theme === "dark" ? "#55555c" : "#d9d9d9"
+    ring.sources.forEach((source, i) => {
+      source.bands ||= Array.from({length: MIX_BANDS}, (_, k) => css(blend(ring.base, source.color, touch(MIX.inner + (k + 0.5) * depth))))
+      source.bands.forEach((fill, k) => {
+        sector(i, MIX.inner + k * depth, MIX.inner + (k + 1) * depth + 0.4, half + 0.01)
+        g.fillStyle = fill
+        g.fill()
+      })
+      if (source.tube) {
+        sector(i, MIX.outer + 4, MIX.outer + 11, half - 0.05)
+        g.fillStyle = css(source.color)
+        g.fill()
+        g.lineWidth = 1
+        g.strokeStyle = edge
+        g.stroke()
+      } else {
+        const a = -Math.PI / 2 + i * MIX_CELL
+        disc(c.x + Math.cos(a) * (MIX.outer + 13), c.y + Math.sin(a) * (MIX.outer + 13), 7, css(source.color))
+        g.lineWidth = 1
+        g.strokeStyle = edge
+        g.stroke()
+      }
+    })
+    disc(c.x, c.y, MIX.inner + 0.4, css(ring.base))
+    const v = sub(p, c)
+    if (Math.hypot(v.x, v.y) < MIX.inner) return
+    sector(mixSector(v), MIX.inner, MIX.outer, half)
+    g.lineWidth = 2
+    g.strokeStyle = "#000"
+    g.stroke()
   }
 
   // Seven glued hexagons, with the one under the finger outlined. They
@@ -1213,7 +1962,11 @@ function mount(root) {
     const top = stack[stack.length - 1]
     const at = i => add(top.node, scale(compassDir(i), HOP))
     hexagon(top.node, CELL + 0.4, 0, css(top.color))
-    for (let i = 0; i < 6; i++) hexagon(at(i), CELL + 0.4, 0, css(compassNext(top, i)))
+    for (let i = 0; i < 6; i++) {
+      const next = nextOf(top, i)
+      if (next) hexagon(at(i), CELL + 0.4, 0, css(next.color))
+      else hexagon(at(i), CELL - 1, 0, "transparent", "#d9d9d9")
+    }
     const cell = compassCell(top.node, p)
     hexagon(cell === null ? top.node : at(cell), CELL - 1, 0, "transparent", "#000")
   }
@@ -1231,24 +1984,25 @@ function mount(root) {
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = alpha
-    ctx.drawImage(layer, 0, 0)
+    ctx.drawImage(layer, OUT * (devicePixelRatio || 1), OUT * (devicePixelRatio || 1))
     ctx.restore()
   }
 
-  function drawRing(ring, peek) {
+  // A whole circle, or with peek the piece of it ahead. A strength or a
+  // lightness ring shows its seam behind as a thin gap, where its top meets
+  // its bottom.
+  function drawRing(ring, peek, passed) {
     const base = Math.atan2(ring.dir.y, ring.dir.x)
-    const reach = peek || ring.reach || HALF
-    const per = (2 * Math.PI) / TURNS
+    const reach = peek || Math.PI
+    const seam = ring.param !== "h"
     if (cells()) {
       const mid = APEX + DEPTH / 2
-      const step = per / RING_STEPS
-      const size = Math.min(DEPTH / 2 - 4, (mid * step) / 2 - 1)
-      const far = Math.floor(reach / step + 1e-9)
-      // A full circle holds each step once: the two ends meet at the back.
-      const near = Math.abs(far * step - Math.PI) < 1e-6 ? far - 1 : far
-      for (let k = -near; k <= far; k++) {
-        const a = base + k * step
-        hexagon(add(ring.apex, {x: Math.cos(a) * mid, y: Math.sin(a) * mid}), size, a, paint(ring.base, ring.param, k / RING_STEPS, RING_STEPS))
+      const size = Math.min(DEPTH / 2 - 4, (mid * RING_CELL) / 2 - 1)
+      const far = Math.floor(reach / RING_CELL + 1e-9)
+      // The hue holds 12 cells, one behind; the others hold 11, and the seam behind.
+      for (let k = -Math.min(far, 5); k <= Math.min(far, seam ? 5 : 6); k++) {
+        const a = base + k * RING_CELL
+        hexagon(add(ring.apex, {x: Math.cos(a) * mid, y: Math.sin(a) * mid}), size, a, css(ringValue(ring, k * RING_CELL)))
       }
     } else {
       const slices = Math.ceil(48 * reach)
@@ -1258,50 +2012,31 @@ function mount(root) {
         g.arc(ring.apex.x, ring.apex.y, APEX + DEPTH, base + a0, base + a1 + 0.01)
         g.arc(ring.apex.x, ring.apex.y, APEX, base + a1 + 0.01, base + a0, true)
         g.closePath()
-        g.fillStyle = paint(ring.base, ring.param, ((a0 + a1) / 2) / per, 0)
+        g.fillStyle = css(ringValue(ring, (a0 + a1) / 2, false))
         g.fill()
       }
+      if (seam && !peek) {
+        const back = {x: -Math.cos(base), y: -Math.sin(base)}
+        g.beginPath()
+        g.moveTo(ring.apex.x + back.x * (APEX - 1), ring.apex.y + back.y * (APEX - 1))
+        g.lineTo(ring.apex.x + back.x * (APEX + DEPTH + 1), ring.apex.y + back.y * (APEX + DEPTH + 1))
+        g.lineWidth = 3
+        g.strokeStyle = theme === "dark" ? "#17171a" : "#fbfaf7"
+        g.stroke()
+      }
     }
-    const a = base - reach - 0.12
-    label(ring.apex.x + Math.cos(a) * (APEX + DEPTH / 2), ring.apex.y + Math.sin(a) * (APEX + DEPTH / 2) + 4, NAMES[ring.param])
+    if (passed) return
+    // A whole circle has its label behind, outside the ring.
+    const a = peek ? base - reach - 0.12 : base + Math.PI, at = peek ? APEX + DEPTH / 2 : APEX + DEPTH + 12
+    label(ring.apex.x + Math.cos(a) * at, ring.apex.y + Math.sin(a) * at + 4, NAMES[ring.param])
   }
 
-  // A fan from the point of a turn, in arcs of color: each arc is one
-  // distance, so one value. Its apex is behind the point, so the fan is
-  // already wide where it starts.
-  function drawFan(fan) {
-    const reach = Math.max(SAFE + FULL[fan.param], fan.reach || 0)
-    const angle = Math.atan2(fan.axis.y, fan.axis.x)
-    const n = fan.node
-    const apex = sub(n, scale(fan.axis, BACK))
-    if (cells()) {
-      const side = right(fan.axis)
-      const rows = Math.ceil((BACK + reach) / HEX)
-      for (let q = -2; q <= rows; q++) {
-        for (let k = -rows; k <= rows; k++) {
-          const x = HEX * 1.5 * q, y = HEX * Math.sqrt(3) * (k + q / 2)
-          const r = Math.hypot(x + BACK, y)
-          if (r < BACK - HEX / 2 || r > BACK + reach || Math.abs(Math.atan2(y, x + BACK)) > FAN) continue
-          const c = add(n, add(scale(fan.axis, x), scale(side, y)))
-          hexagon(c, HEX - 1, angle, paint(fan.base, fan.param, inFan(fan, c), STEPS))
-        }
-      }
-    } else {
-      const band = 4
-      for (let r = BACK; r < BACK + reach; r += band) {
-        g.beginPath()
-        g.arc(apex.x, apex.y, r + band + 0.6, angle - FAN, angle + FAN)
-        g.arc(apex.x, apex.y, r, angle + FAN, angle - FAN, true)
-        g.closePath()
-        g.fillStyle = paint(fan.base, fan.param, inFan(fan, add(apex, scale(fan.axis, r + band / 2))), 0)
-        g.fill()
-      }
-    }
-    const end = add(n, scale(fan.axis, reach + 16))
-    label(end.x, end.y + 4, `${NAMES[fan.param]} ${fan.sign > 0 ? "+" : "−"}`)
-  }
+
 
   function icon(name, x, y, ink = "#000") {
+    if (name === "rings") name = "R"
+    if (name === "mix") name = "M"
+    if (name === "board") name = "B"
     g.save()
     g.translate(x, y)
     g.fillStyle = g.strokeStyle = ink
@@ -1311,37 +2046,37 @@ function mount(root) {
       const shape = new Path2D(SYMBOLS[name].d)
       if (SYMBOLS[name].line) g.stroke(shape)
       else g.fill(shape, "evenodd")
-    } else if (name === "color") {
-      g.lineWidth = 3
-      g.beginPath(); g.arc(0, 0, 6, 0, 2 * Math.PI); g.stroke()
-    } else if (name === "rings") {
-      g.lineWidth = 4
-      g.lineCap = "butt"
-      g.beginPath(); g.arc(0, 8, 11, -Math.PI * 0.85, -Math.PI * 0.15); g.stroke()
-    } else if (name === "turns") {
-      g.beginPath(); g.moveTo(0, 8); g.arc(0, 8, 15, -Math.PI * 0.72, -Math.PI * 0.28); g.closePath(); g.fill()
-    } else if (name === "compass") {
-      for (let i = 0; i < 6; i++) {
-        const d = compassDir(i)
-        g.beginPath(); g.moveTo(d.x * 3, d.y * 3); g.lineTo(d.x * 8, d.y * 8); g.stroke()
-      }
     } else if (name === "light" || name === "dark") {
       g.beginPath(); g.arc(0, 0, 7, 0, 2 * Math.PI); g.stroke()
       g.beginPath(); g.arc(0, 0, 7, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill()
-    } else if (name === "gaps") {
-      g.lineWidth = 3
-      g.beginPath(); g.arc(0, 0, 6, -Math.PI * 0.2, Math.PI * 1.2); g.stroke()
+    } else if (name === "pressure") {
+      g.beginPath(); g.moveTo(-8, 0); g.quadraticCurveTo(0, -1, 8, -4); g.lineTo(8, 4); g.quadraticCurveTo(0, 1, -8, 0); g.fill()
+    } else if (name === "keep" || name === "refill") {
+      const drop = () => { g.beginPath(); g.moveTo(0, -8); g.bezierCurveTo(7, 0, 6, 7, 0, 7); g.bezierCurveTo(-6, 7, -7, 0, 0, -8) }
+      if (name === "keep") {
+        g.save(); drop(); g.clip(); g.fillRect(-8, 1, 16, 8); g.restore()
+        drop(); g.stroke()
+      } else {
+        g.translate(-3, 0); drop(); g.fill()
+        g.beginPath(); g.moveTo(5, -5); g.lineTo(11, -5); g.moveTo(8, -8); g.lineTo(8, -2); g.stroke()
+      }
+    } else if (name === "clean") {
+      g.beginPath(); g.moveTo(0, -8); g.bezierCurveTo(7, 0, 6, 7, 0, 7); g.bezierCurveTo(-6, 7, -7, 0, 0, -8); g.stroke()
+    } else if (name === "wet") {
+      g.beginPath(); g.moveTo(0, -8); g.bezierCurveTo(7, 0, 6, 7, 0, 7); g.bezierCurveTo(-6, 7, -7, 0, 0, -8); g.fill()
+    } else if (name === "strokes") {
+      g.beginPath(); g.moveTo(-8, 2); g.bezierCurveTo(-4, -8, 2, 8, 8, -2); g.stroke()
     } else if (name === "smooth") {
       g.beginPath(); g.arc(0, 0, 6.5, 0, 2 * Math.PI); g.fill()
     } else if (name === "hexagons") {
       g.beginPath()
       for (let i = 0; i < 6; i++) g.lineTo(Math.cos((i * Math.PI) / 3) * 7.5, Math.sin((i * Math.PI) / 3) * 7.5)
       g.closePath(); g.stroke()
-    } else if (name === "right" || name === "left") {
-      g.font = "13px ui-monospace, monospace"
+    } else if (name === "right" || name === "left" || name.length === 1) {
+      g.font = name.length === 1 ? "bold 15px ui-monospace, monospace" : "13px ui-monospace, monospace"
       g.textAlign = "center"
       g.textBaseline = "middle"
-      g.fillText(name === "right" ? "R" : "L", 0, 1)
+      g.fillText(name === "right" ? "R" : name === "left" ? "L" : name, 0, 1)
     } else if (name === "more") {
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4
@@ -1374,7 +2109,7 @@ function mount(root) {
   // hand: top left for a right hand, top right for a left hand. It grows
   // from its corner to hold the line.
   function drawWidth(value) {
-    const box = canvas.getBoundingClientRect()
+    const box = inkCanvas.getBoundingClientRect()
     const w = Math.max(GAUGE.w, value + 60)
     const h = Math.max(GAUGE.h, value + 44)
     const x = hand === "right" ? GAUGE.margin : box.width - w - GAUGE.margin
@@ -1387,22 +2122,25 @@ function mount(root) {
     ctx.roundRect(x, y, w, h, 8)
     ctx.fill()
     ctx.stroke()
+    const fade = gesture.menu.alpha
     ctx.strokeStyle = "#000"
     ctx.lineWidth = value
     ctx.lineCap = "round"
     const inset = 22 + value / 2
+    ctx.globalAlpha = fade
     ctx.beginPath(); ctx.moveTo(x + Math.min(inset, w / 2), mid); ctx.lineTo(x + Math.max(w - inset, w / 2), mid); ctx.stroke()
+    ctx.globalAlpha = 1
     ctx.font = "12px ui-monospace, monospace"
     ctx.fillStyle = "#000"
     ctx.textAlign = "center"
-    ctx.fillText(`width ${value}`, x + w / 2, y + h - 10)
+    ctx.fillText(`width ${value}${fade < 1 ? ` · ${Math.round(fade * 100)}%` : ""}`, x + w / 2, y + h - 10)
   }
 
   // The place of the color's preview, fixed while the lanes are open: far
   // from the center, on the side away from the hand, up or down where the
   // stage has room.
   function corner(center) {
-    const box = canvas.getBoundingClientRect()
+    const box = inkCanvas.getBoundingClientRect()
     const x = center.x + (hand === "right" ? -SWATCH.x : SWATCH.x)
     const y = center.y + (center.y > box.height / 2 ? -SWATCH.y : SWATCH.y)
     return {x: clamp(x, 38, box.width - 90), y: clamp(y, 30, box.height - 30)}
@@ -1424,9 +2162,37 @@ function mount(root) {
 
   // ── The bar ──────────────────────────────────────────────────────────────
 
-  root.querySelector(".lanes__reset").addEventListener("click", reset)
-  new ResizeObserver(resize).observe(canvas)
+  // The try over the whole window, so no page moves under the hand. The page
+  // behind does not scroll. Escape leaves it, and a reload too.
+  const fullButton = root.querySelector(".lanes__full")
+  const setFull = on => {
+    root.classList.toggle("lanes--full", on)
+    document.documentElement.classList.toggle("lanes-full", on)
+    fullButton.textContent = on ? "leave the full window" : "full window"
+  }
+  fullButton.addEventListener("click", () => setFull(!root.classList.contains("lanes--full")))
+  document.addEventListener("keydown", e => { if (e.key === "Escape") setFull(false) })
+  setFull(false)
+  const fineButton = root.querySelector(".lanes__fine")
+  const showFine = () => { fineButton.textContent = fine ? "paint: screen pixels" : "paint: cells of 2 px" }
+  fineButton.addEventListener("click", () => {
+    fine = !fine
+    remember({fine})
+    rescalePaper(cellSize())
+    showFine()
+    save()
+    draw()
+  })
+  showFine()
+  root.querySelector(".lanes__reset").addEventListener("click", () => {
+    board.x = null
+    board.hidden = false
+    reset()
+    save()
+  })
+  new ResizeObserver(resize).observe(inkCanvas)
   reset()
+  restore()
   resize()
 }
 
@@ -1434,14 +2200,16 @@ function mount(root) {
 
 const toLab = c => ({l: c.l, a: c.c * Math.cos((c.h * Math.PI) / 180), b: c.c * Math.sin((c.h * Math.PI) / 180)})
 const fromLab = q => {
-  const l = clamp(q.l, 0.12, 0.98)
+  const l = clamp(q.l, DARK, LIGHT)
   const h = ((Math.atan2(q.b, q.a) * 180) / Math.PI + 360) % 360
   return {l, c: fit(l, clamp(Math.hypot(q.a, q.b), 0, 0.37), h), h}
 }
+// A move in the box: l moves the tone, c the share and h the hue. A move of
+// strength keeps the lightness; the others keep the other two values.
 function moveAxes(color, move, k) {
-  const l = clamp(color.l + (move.l || 0) * k, 0.12, 0.98)
-  const h = (color.h + (move.h || 0) * k + 360) % 360
-  return {l, c: fit(l, clamp(color.c + (move.c || 0) * k, 0, 0.37), h), h}
+  let q = toBox(color)
+  if (move.c) q = withShare(q, clamp(q.s + move.c * k, 0, 1))
+  return fromBox({h: (q.h + (move.h || 0) * k + 360) % 360, s: q.s, t: clamp(q.t + (move.l || 0) * k, 0, 1)})
 }
 function moveLab(color, move, k) {
   const q = toLab(color)
@@ -1451,7 +2219,7 @@ function halfway(color, target) {
   const p = toLab(color), q = toLab(target)
   return fromLab({l: mix(p.l, q.l, 0.5), a: mix(p.a, q.a, 0.5), b: mix(p.b, q.b, 0.5)})
 }
-const SMALL = [{l: 0.05}, {c: 0.03}, {h: 15}, {l: -0.05}, {c: -0.03}, {h: -15}]
+const SMALL = [{l: 0.05}, {c: 0.125}, {h: 15}, {l: -0.05}, {c: -0.125}, {h: -15}]
 const OPPONENT = [{l: 0.18}, {a: 0.08}, {b: 0.08}, {l: -0.18}, {a: -0.08}, {b: -0.08}]
 const anchors = c => [
   {l: 0.98, c: 0, h: c.h},
@@ -1463,14 +2231,14 @@ const anchors = c => [
 ]
 
 const RULES = [
-  {name: "Searched steps", text: "The rule of Compass. The same pairs of moves as Halved axes, with a step for each stroke that a search found: lightness 0.22, 0.10, 0.06, 0.04, 0.02; strength 0.13, 0.09, 0.06, 0.05, 0.02; hue 45°, 32°, 21°, 7°, 4°.", next: (c, i, d) => compassNext({level: d, color: c}, i)},
+  {name: "Halving ladder", text: "The rule of Compass. The same pairs of moves as Halved axes. The first stroke moves half the tone, the whole strength or 36° of hue, and each next stroke half as far.", next: (c, i, d) => compassNext({level: d, color: c}, i)},
   {name: "Tones then halves", text: "The first stroke of this rule gives the six fixed tones of the hue. Then each stroke follows Halved axes.", next: (c, i, d, hue) => (d === 1 ? compassColor(hue, ...SHADES[i]) : moveAxes(c, FINE[i], 2 ** (1 - d)))},
   {name: "Halved axes", text: "Each pair of opposite cells moves one value: up and down the lightness, upper right and lower left the strength, lower right and upper left the hue. Each stroke moves half as far.", next: (c, i, d) => moveAxes(c, FINE[i], 2 ** -d)},
-  {name: "Small fixed axes", text: "The same pairs, with one small step that never changes: 0.05 of lightness, 0.03 of strength, 15° of hue.", next: (c, i) => moveAxes(c, SMALL[i], 1)},
+  {name: "Small fixed axes", text: "The same pairs, with one small step that never changes: a twentieth of the tone, an eighth of the full strength, 15° of hue.", next: (c, i) => moveAxes(c, SMALL[i], 1)},
   {name: "Golden axes", text: "The same pairs, but each stroke moves 0.618 as far as the stroke before. Steps shrink more slowly than with halves, and a zigzag does not fall on a color it had.", next: (c, i, d) => moveAxes(c, FINE[i], 0.618 ** d)},
   {name: "Opponent colors", text: "Each pair moves one axis of Oklab: up and down the lightness, upper right redder and lower left greener, lower right yellower and upper left bluer. A direction means the same thing on every hue. Each stroke moves half as far.", next: (c, i, d) => moveLab(c, OPPONENT[i], 2 ** -d)},
   {name: "Halfway to an anchor", text: "Each cell goes halfway to a target: white, the strongest color of this hue, the hue 60° on, black, the grey of this lightness, the hue 60° back. The step gets smaller only near a target.", next: (c, i) => halfway(c, anchors(c)[i])},
-  {name: "Shades only", text: "The rule of the second stroke, repeated: lighter or darker, and stronger or weaker on the sides. Each stroke moves half as far. The hue never changes.", next: (c, i, d) => moveAxes(c, {l: SHADES[i][1] * 0.18, c: SHADES[i][0] * 0.08}, 2 ** -d)},
+  {name: "Shades only", text: "The rule of the second stroke, repeated: lighter or darker, and stronger or weaker on the sides. Each stroke moves half as far. The hue never changes.", next: (c, i, d) => moveAxes(c, {l: SHADES[i][1] * 0.18, c: SHADES[i][0] * 0.36}, 2 ** -d)},
 ]
 
 const PATHS = [
@@ -1509,7 +2277,7 @@ function rulePath(rule, path, start, hue) {
 }
 
 function mountRules(root) {
-  let hue = 2
+  let hue = 3
   root.innerHTML = `<div class="rules__starts"></div>` + RULES.map(rule =>
     `<section class="rules__rule"><h3>${rule.name}</h3><p>${rule.text}</p><div class="rules__paths"></div><div class="reach__tiles"></div></section>`).join("")
   const starts = root.querySelector(".rules__starts")
@@ -1541,7 +2309,7 @@ function mountRules(root) {
 
 const JND = 0.02        // Oklab distance between two colors that look different
 const BLOCK = 0.04      // the size of a block of the gamut in Oklab, for the coverage
-const LAB_MIN = {l: 0.12, a: -0.4, b: -0.4} // the corner of the grid
+const LAB_MIN = {l: DARK, a: -0.4, b: -0.4} // the corner of the grid
 const STROKES = 5       // the longest path measured
 const TOP = 3           // px of one cell of the top view
 const SIDE = {hues: 60, px: 2, rowPx: 3, greyPx: 6, gap: 2}
@@ -1554,7 +2322,7 @@ const sampleGamut = (() => {
   return () => {
     if (found) return found
     const blocks = new Set(), rows = new Map(), step = BLOCK / 3
-    for (let l = LAB_MIN.l; l <= 0.98; l += step) for (let a = LAB_MIN.a; a <= 0.4; a += step) for (let b = LAB_MIN.b; b <= 0.4; b += step) {
+    for (let l = LAB_MIN.l; l <= LIGHT; l += step) for (let a = LAB_MIN.a; a <= 0.4; a += step) for (let b = LAB_MIN.b; b <= 0.4; b += step) {
       const c = Math.hypot(a, b), h = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360
       if (!fits(linear(l, c, h))) continue
       const q = {l, a, b}
@@ -1581,7 +2349,7 @@ function drawReach(canvas, top, side, greys) {
     g.fillRect(Math.floor(key / 100) * TOP, (key % 100) * TOP, TOP, TOP)
   }
   g.globalAlpha = 1
-  const y0 = size + 6, rowsTall = Math.ceil((0.98 - LAB_MIN.l) / BLOCK)
+  const y0 = size + 6, rowsTall = Math.ceil((LIGHT - LAB_MIN.l) / BLOCK)
   g.fillStyle = "#ece9e2"
   g.fillRect(0, y0, SIDE.hues * SIDE.px, rowsTall * SIDE.rowPx)
   for (const [key, color] of side) {
@@ -1597,7 +2365,8 @@ function drawReach(canvas, top, side, greys) {
   }
 }
 
-function reachOf(rule, onLevel, starts = HUES.map((_, hue) => compassColor(hue, 0, 0))) {
+// The colors a picker reaches, counted and laid out for a map.
+function collect() {
   const {blocks} = sampleGamut()
   const seen = new Set(), covered = new Set(), top = new Map(), side = new Map(), greys = new Map()
   let paths = 0
@@ -1617,132 +2386,111 @@ function reachOf(rule, onLevel, starts = HUES.map((_, hue) => compassColor(hue, 
       greys.set(Math.floor((q.l - LAB_MIN.l) / BLOCK), c)
     }
   }
+  const score = () => ({paths, colors: seen.size, coverage: covered.size / blocks.size, repeats: 1 - seen.size / paths})
+  return {take, score, top, side, greys}
+}
+
+function reachOf(rule, onLevel, starts = HUES.map((_, hue) => compassColor(hue, 0, 0))) {
+  const {take, score, top, side, greys} = collect()
   let frontier = starts.map((color, hue) => ({color, hue}))
   frontier.forEach(f => take(f.color))
   for (let n = 1; n <= STROKES; n++) {
     frontier = frontier.flatMap(f => [0, 1, 2, 3, 4, 5].map(i => ({color: rule.next(f.color, i, n, f.hue), hue: f.hue})))
     frontier.forEach(f => take(f.color))
-    onLevel(n, {paths, colors: seen.size, coverage: covered.size / blocks.size, repeats: 1 - seen.size / paths}, top, side, greys)
+    onLevel(n, score(), top, side, greys)
   }
 }
 
-function measure(rule, tiles) {
-  reachOf(rule, (n, score, top, side, greys) => {
-    const figure = document.createElement("figure")
-    const canvas = document.createElement("canvas")
-    canvas.width = 40 * TOP + SIDE.greyPx + SIDE.gap
-    canvas.height = 40 * TOP + 6 + Math.ceil((0.98 - LAB_MIN.l) / BLOCK) * SIDE.rowPx
-    drawReach(canvas, top, side, greys)
-    const percent = Math.round(score.coverage * 100)
-    const caption = document.createElement("figcaption")
-    caption.innerHTML = `<b>${n} stroke${n > 1 ? "s" : ""}</b><span class="reach__bar"><i style="width:${percent}%"></i></span><span>${percent}% covered</span><span>${score.colors.toLocaleString("en")} colors</span><span>${Math.round(score.repeats * 100)}% repeat</span>`
-    figure.append(canvas, caption)
-    tiles.append(figure)
-  })
+function reachFigure(title, score, top, side, greys, repeats = true) {
+  const figure = document.createElement("figure")
+  const canvas = document.createElement("canvas")
+  canvas.width = 40 * TOP + SIDE.greyPx + SIDE.gap
+  canvas.height = 40 * TOP + 6 + Math.ceil((LIGHT - LAB_MIN.l) / BLOCK) * SIDE.rowPx
+  drawReach(canvas, top, side, greys)
+  const percent = Math.round(score.coverage * 100)
+  const caption = document.createElement("figcaption")
+  caption.innerHTML = `<b>${title}</b><span class="reach__bar"><i style="width:${percent}%"></i></span><span>${percent}% covered</span><span>${score.colors.toLocaleString("en")} colors</span>${repeats ? `<span>${Math.round(score.repeats * 100)}% repeat</span>` : ""}`
+  figure.append(canvas, caption)
+  return figure
 }
 
-// ── The palettes ────────────────────────────────────────────────────────────
+function measure(rule, tiles) {
+  reachOf(rule, (n, score, top, side, greys) => tiles.append(reachFigure(`${n} stroke${n > 1 ? "s" : ""}`, score, top, side, greys)))
+}
+
+// ── One gesture, before and after ───────────────────────────────────────────
+
+// The order before the strength became a share: the strength was a chroma,
+// the lightness ring kept it, and a value that did not fit was clipped, or
+// with Gaps on, kept out.
+const BEFORE = {dark: 0.25, light: 0.95, tint: 0.15, tintLight: 0.55}
+function aroundBefore(color, param, f, steps) {
+  if (steps) f = Math.round(f * steps) / steps
+  const c = {...color}
+  if (param === "h") {
+    c.h = (((color.h + f * 360) % 360) + 360) % 360
+    if (color.c < GREY && Math.abs(f) > 0.03) {
+      c.c = BEFORE.tint
+      c.l = Math.max(color.l, BEFORE.tintLight)
+    }
+  }
+  if (param === "l") c.l = wave(color.l, BEFORE.dark, BEFORE.light, f)
+  if (param === "c") c.c = wave(fit(color.l, color.c, color.h), 0, most(color.l, color.h), f)
+  return c
+}
+const PICKERS = {
+  before: {name: "Before", around: aroundBefore},
+  gaps: {name: "Before, Gaps on", around: aroundBefore, gaps: true},
+  now: {name: "Now", around: (color, param, f, steps) => ringPick(color, param, f * 2 * Math.PI, !!steps, false)},
+}
+
+// Every color of one gesture through the hue, the strength and the
+// lightness, from a start: smooth, or in hexagons of 12 steps for each
+// whole turn.
+function gesture(picker, from, take, steps = 0, fine = 60) {
+  const fs = (whole, each) => (steps ? Array.from({length: 2 * steps + 1}, (_, k) => (k - steps) / steps) : Array.from({length: each + 1}, (_, k) => whole * (k / each - 0.5)))
+  const keep = c => !picker.gaps || fits(linear(c.l, c.c, c.h))
+  for (const fh of fs(1, 180)) {
+    const a = picker.around(from, "h", fh, steps)
+    if (!keep(a)) continue
+    for (const fc of fs(1, fine)) {
+      const b = picker.around(a, "c", fc, steps)
+      for (const fl of fs(1, fine)) {
+        const c = picker.around(b, "l", fl, steps)
+        if (keep(c)) take(shown(c))
+      }
+    }
+  }
+}
+
+const GESTURE_STARTS = [
+  {name: "dark text", color: {l: TEXT.light, c: 0, h: 0}},
+  {name: "the accent", color: {l: 0.534, c: 0.097, h: 224}},
+  {name: "a strong yellow", color: {l: 0.873, c: 0.168, h: 91.3}},
+]
+
+function mountGestures(root) {
+  root.innerHTML = GESTURE_STARTS.map(start => `<section><h4>From ${start.name}</h4><div class="reach__tiles"></div></section>`).join("")
+  const jobs = GESTURE_STARTS.flatMap((start, i) => Object.values(PICKERS).map(picker => [start, picker, root.querySelectorAll(".reach__tiles")[i]]))
+  const next = () => {
+    const job = jobs.shift()
+    if (!job) return
+    const [start, picker, tiles] = job
+    const found = collect()
+    gesture(picker, start.color, found.take)
+    tiles.append(reachFigure(picker.name, found.score(), found.top, found.side, found.greys, false))
+    setTimeout(next)
+  }
+  setTimeout(next)
+}
+
+// ── The symbols of the palettes ─────────────────────────────────────────────
 
 const SYMBOLS = {
-  pencil: {d: "M4.5 -8L8 -4.5L-3 6.5L-8 8L-6.5 3ZM2 -5.5L5.5 -2L4.5 -1L1 -4.5Z"},
-  bulb: {d: "M0 -8C-3.6 -8 -5.5 -5.2 -5.5 -2.6C-5.5 .4 -3 1.6 -2.6 4H2.6C3 1.6 5.5 .4 5.5 -2.6C5.5 -5.2 3.6 -8 0 -8ZM-2.4 5H2.4V6.2H-2.4ZM-1.6 7H1.6V8H-1.6Z"},
-  leaf: {d: "M-7 7C-8.5 -2 -2 -8 8 -8C8 2 2 8.5 -7 7ZM-5.6 5L3.6 -4.4L4.4 -3.6L-4.8 5.8Z"},
-  skyline: {d: "M-8 8V1H-4V8ZM-3 8V-2H2V8ZM3 8V3H8V8ZM-1.4 -.4H.4V1.4H-1.4ZM-1.4 3H.4V4.8H-1.4ZM4 -8A3.6 3.6 0 1 0 7.6 -3.4A2.8 2.8 0 0 1 4 -8Z"},
-  fingerprint: {d: "M-6.5 3V-1A6.5 6.5 0 0 1 6.5 -1V4M-4 6.5V-1A4 4 0 0 1 4 -1V7M-1.5 8V-1A1.5 1.5 0 0 1 1.5 -1V5.5", line: true},
-  brush: {d: "M7.5 -8L1.5 -.5L-1 -2.5ZM-2.2 -2.2L1 .4C.8 3.5 -2.5 6 -8 7C-6 5 -6.5 2.5 -5 -.5C-4.2 -1.8 -3 -2.4 -2.2 -2.2ZM-5 -8C-3.4 -6 -2.8 -5.2 -2.8 -4.2A2.2 2.2 0 0 1 -7.2 -4.2C-7.2 -5.2 -6.6 -6 -5 -8Z"},
-  paints: {d: "M-1 -7.5C4 -8.5 8 -5 8 -.5C8 3 5 3.5 3.5 2.5C2 1.5 .5 2.5 1 4.5C1.5 6.5 -.5 7.5 -2.5 7.5C-6 7.5 -8 4 -8 0C-8 -4 -5 -6.8 -1 -7.5ZM-4 -3.9a1.4 1.4 0 1 0 .01 0ZM-.8 -6.2a1.4 1.4 0 1 0 .01 0ZM3.2 -5.2a1.4 1.4 0 1 0 .01 0ZM-5 .8a1.4 1.4 0 1 0 .01 0Z"},
   cap: {d: "M0 -5.5L8 -2L0 1.5L-8 -2ZM-4.5 .2V4C-3 6 3 6 4.5 4V.2L0 2.2ZM7 -1.4H8V4H7Z"},
-  nib: {d: "M0 8L-4.5 -.5L-2 -8H2L4.5 -.5ZM-.5 -1H.5V5H-.5ZM0 -4.5a1.3 1.3 0 1 0 .01 0Z"},
-  marker: {d: "M3.5 -8L8 -3.5L-1 5.5L-5.5 1ZM-5 2.5L-1.5 6L-4.5 7L-7 6.5ZM0 7H8V8.5H0Z"},
-  crayon: {d: "M-3 -8H3V3L0 8L-3 3ZM-3 -4H3V-2.5H-3Z"},
-  shapes: {d: "M0 -8L3.2 -2.5H-3.2ZM-4 .3a3.2 3.2 0 1 0 .01 0ZM1 .5H7V6.5H1Z"},
-  bolt: {d: "M2 -8L-5 1H-.5L-2 8L5 -1.5H.5Z"},
-  spiral: {d: "M-1.2 0a1.2 1.2 0 0 1 2.4 0a2.4 2.4 0 0 1 -4.8 0a3.6 3.6 0 0 1 7.2 0a4.8 4.8 0 0 1 -9.6 0a6 6 0 0 1 12 0", line: true},
-  candy: {d: "M-4 0a4 3.6 0 1 0 8 0a4 3.6 0 1 0 -8 0ZM-8 -4L-4.6 0L-8 4ZM8 -4L4.6 0L8 4Z"},
-  burst: {d: "M0 -8L2 -4.2L6.3 -5.4L5 -1.4L8 1.4L3.9 2.6L3.4 7L0 4.5L-3.4 7L-3.9 2.6L-8 1.4L-5 -1.4L-6.3 -5.4L-2 -4.2Z"},
-  sun: {d: "M0 -3.6a3.6 3.6 0 1 0 .01 0ZM-1 -5L0 -8L1 -5ZM-1 5L0 8L1 5ZM5 -1L8 0L5 1ZM-5 -1L-8 0L-5 1ZM2.83 -4.24L5.66 -5.66L4.24 -2.83ZM-2.83 -4.24L-5.66 -5.66L-4.24 -2.83ZM2.83 4.24L5.66 5.66L4.24 2.83ZM-2.83 4.24L-5.66 5.66L-4.24 2.83Z"},
-  palm: {d: "M.2 8C.8 3 1 1 .8 -2L-.6 -2C-.6 1 -1.2 4 -1.8 8ZM-.2 -2.8C-4 -7 -7 -5.5 -8 -1C-5 -3.5 -3 -3.8 -.2 -2.8ZM.2 -2.8C4 -7 7 -5.5 8 -1C5 -3.5 3 -3.8 .2 -2.8ZM0 -3.5C-1.5 -6.5 -4 -8 -6.5 -7.5C-4 -6.5 -2 -5.5 0 -3.5ZM0 -3.5C1.5 -6.5 4 -8 6.5 -7.5C4 -6.5 2 -5.5 0 -3.5Z"},
-  pine: {d: "M0 -8L4 -3H2L5.5 1.5H3L7 6H1V8H-1V6H-7L-3 1.5H-5.5L-2 -3H-4Z"},
-  poppy: {d: "M-2 -7.5a3.5 3.5 0 1 0 .01 0ZM-2.5 -.8H-1.5V8H-2.5ZM.5 8C1 5 3 1.5 6 -1C4 3 3 5 3 8ZM-7 8C-7 5 -6 3 -5 1C-5 4 -4.5 6 -4 8Z"},
-  wave: {d: "M-8 7C-8 1 -3 -6 4 -7C7 -7.5 8 -5 7.5 -3C6.5 -5 4.5 -5 3 -3.5C1 -1.5 2 2 5 3L8 3.5V7Z"},
-  cactus: {d: "M-1.6 8V-6.5a1.6 1.6 0 0 1 3.2 0V8ZM-1.6 3H-5a1.6 1.6 0 0 1 -1.6 -1.6V-2a1.2 1.2 0 0 1 2.4 0V.6H-1.6ZM1.6 1H5a1.6 1.6 0 0 0 1.6 -1.6V-4a1.2 1.2 0 0 0 -2.4 0V-1.4H1.6Z"},
-  acorn: {d: "M-5.5 -2C-5.5 -5.5 5.5 -5.5 5.5 -2ZM-.6 -7.5H.6V-5H-.6ZM-4.5 -1H4.5C4.5 3 2 5.5 0 8C-2 5.5 -4.5 3 -4.5 -1Z"},
-  snowflake: {d: "M0 -8V8M-6.93 -4L6.93 4M-6.93 4L6.93 -4M-2 -7L0 -5L2 -7M-2 7L0 5L2 7M5.06 -5.23L4.33 -2.5L7.06 -1.77M7.06 1.77L4.33 2.5L5.06 5.23M-5.06 5.23L-4.33 2.5L-7.06 1.77M-7.06 -1.77L-4.33 -2.5L-5.06 -5.23", line: true},
-  umbrella: {d: "M-8 0C-8 -5 -4 -7.5 0 -7.5C4 -7.5 8 -5 8 0C6.5 -1.8 5 -1.8 4 0C3 -1.8 1.5 -1.8 0 0C-1.5 -1.8 -3 -1.8 -4 0C-5 -1.8 -6.5 -1.8 -8 0ZM-.7 .4H.7V5.6A1 1 0 0 0 2.7 5.6V5H4.1V5.6A2.4 2.4 0 0 1 -.7 5.6Z"},
-  bricks: {d: "M-8 -7.5H-1V-3.5H-8ZM1 -7.5H8V-3.5H1ZM-8 -2.5H-5V1.5H-8ZM-4 -2.5H4V1.5H-4ZM5 -2.5H8V1.5H5ZM-8 2.5H-1V6.5H-8ZM1 2.5H8V6.5H1Z"},
-  rain: {d: "M-4.5 1.5A3.3 3.3 0 0 1 -5 -5A5 5 0 0 1 3.5 -5.7A3.2 3.2 0 0 1 4.7 1.5ZM-4.5 3.5L-3 3.5L-4.5 8L-6 8ZM0 3.5L1.5 3.5L0 8L-1.5 8ZM4.5 3.5L6 3.5L4.5 8L3 8Z"},
-  moon: {d: "M2 -7A7 7 0 1 0 7 3A5.5 5.5 0 0 1 2 -7ZM5.5 -7.5L6.4 -5.4L8.5 -4.5L6.4 -3.6L5.5 -1.5L4.6 -3.6L2.5 -4.5L4.6 -5.4Z"},
-  bat: {d: "M0 -2L-1.2 -4.2L-1.8 -2C-3 -3.5 -6 -4.5 -8 -2.5C-6.5 -2 -6.5 0 -6 1.5C-5 0 -3.5 0 -3 2C-2 .5 -1 .5 0 3C1 .5 2 .5 3 2C3.5 0 5 0 6 1.5C6.5 0 6.5 -2 8 -2.5C6 -4.5 3 -3.5 1.8 -2L1.2 -4.2Z"},
-  lamp: {d: "M-3.5 -5L-1.5 -8H1.5L3.5 -5ZM-.6 -4.4H.6V7H-.6ZM-2.5 7H2.5V8.2H-2.5ZM-7 -6.5L-5 -6L-7 -5.5ZM7 -6.5L5 -6L7 -5.5Z"},
-  camera: {d: "M-8 -3.5H-3.5L-2 -6H2L3.5 -3.5H8V6H-8ZM0 -2a3 3 0 1 0 .01 0Z"},
-  wheat: {d: "M-.5 -7.5H.5V8H-.5ZM-1.2 -6C-4.5 -5 -5 -3 -5 -1C-2.5 -1.5 -1.5 -3.5 -1.2 -6ZM1.2 -6C4.5 -5 5 -3 5 -1C2.5 -1.5 1.5 -3.5 1.2 -6ZM-1.2 -1.5C-4.5 -.5 -5 1.5 -5 3.5C-2.5 3 -1.5 1 -1.2 -1.5ZM1.2 -1.5C4.5 -.5 5 1.5 5 3.5C2.5 3 1.5 1 1.2 -1.5ZM-1.2 3C-4.5 4 -5 6 -5 8C-2.5 7.5 -1.5 5.5 -1.2 3ZM1.2 3C4.5 4 5 6 5 8C2.5 7.5 1.5 5.5 1.2 3Z"},
-  amphora: {d: "M-2 -8H2V-6.5H1.5V-5C4 -4 6 -2 6 1C6 4.5 3 7 2 8H-2C-3 7 -6 4.5 -6 1C-6 -2 -4 -4 -1.5 -5V-6.5H-2Z"},
-  graces: {d: "M-5 -7a2 2 0 1 0 .01 0ZM0 -8a2 2 0 1 0 .01 0ZM5 -7a2 2 0 1 0 .01 0ZM-7.6 8C-7.8 3 -7.6 -1.8 -5 -2.2C-3.4 -2 -2.7 -.8 -2.6 1L-3.4 8ZM-2.2 8L-1.8 -2C-1.8 -3.2 1.8 -3.2 1.8 -2L2.2 8ZM7.6 8C7.8 3 7.6 -1.8 5 -2.2C3.4 -2 2.7 -.8 2.6 1L3.4 8Z"},
-  openhand: {d: "M-5.2 -4.1a.9 .9 0 0 1 1.8 0V0H-5.2ZM-3 -6.1a.9 .9 0 0 1 1.8 0V0H-3ZM-.8 -5.9a.9 .9 0 0 1 1.8 0V0H-.8ZM1.4 -4.6a.9 .9 0 0 1 1.8 0V0H1.4ZM-5.2 .4H3.2V5C3.2 7 1.5 8 -1 8C-3.5 8 -5.2 7 -5.2 5ZM3.6 1.2L6.5 -1.6C7.5 -2.5 8.8 -1.2 7.9 -.2L3.6 4.4Z"},
-  scroll: {d: "M-5 -7H6.5C7.5 -7 8 -6 8 -5C8 -4.2 7.5 -3.5 6.5 -3.5H5.5V5C5.5 7 4.5 8 3 8H-6C-7 8 -8 7 -8 5.5C-8 4.5 -7.2 4 -6.5 4H-5ZM-3 -4H3V-3H-3ZM-3 -1H3V0H-3ZM-3 2H2V3H-3Z"},
-  tulip: {d: "M-5 -7L-2.5 -4.5L0 -8L2.5 -4.5L5 -7V-1C5 1.5 2.5 3 0 3C-2.5 3 -5 1.5 -5 -1ZM-.5 3.5H.5V8H-.5ZM-1 8C-5 7.5 -6 5 -6 3C-3.5 3.5 -1.5 5 -1 8ZM1 8C5 7.5 6 5 6 3C3.5 3.5 1.5 5 1 8Z"},
-  sprout: {d: "M-5 2H5L3.5 8H-3.5ZM-.5 -2H.5V1.7H-.5ZM-.7 -2.5C-1 -5.5 -4 -7.5 -8 -7.5C-8 -4 -5.2 -2.2 -.7 -2.5ZM.7 -2.5C1 -5.5 4 -7.5 8 -7.5C8 -4 5.2 -2.2 .7 -2.5Z"},
-  boat: {d: "M-1 -8V2H-7ZM1 -5V2H6ZM-8 3.5H8L5 7.5H-5Z"},
-  sunset: {d: "M-4.5 1A4.5 4.5 0 0 1 4.5 1ZM-.8 -4.8L0 -7.5L.8 -4.8ZM-4.4 -3.2L-6.8 -5L-5.4 -2.3ZM4.4 -3.2L6.8 -5L5.4 -2.3ZM-8 2.5H8V3.7H-8ZM-4 5.2H4V6.2H-4Z"},
-  cloud: {d: "M-4.5 4.5A3.3 3.3 0 0 1 -5 -2A5 5 0 0 1 3.5 -2.7A3.2 3.2 0 0 1 4.7 4.5Z"},
-  drop: {d: "M0 -8C4 -3 5.5 -1 5.5 1.5A5.5 5.5 0 0 1 -5.5 1.5C-5.5 -1 -4 -3 0 -8Z"},
 }
 
 const inkOn = color => (color.l > 0.62 ? "#000" : "#fff")
-function symbolCell(color, symbol) {
-  const shape = SYMBOLS[symbol], ink = inkOn(color)
-  const paint = shape.line ? `fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"` : `fill="${ink}" fill-rule="evenodd"`
-  return `<svg viewBox="-19 -17 38 34" width="38" height="34"><polygon points="${hexPoints(0, 0, 18)}" fill="${css(color)}"/><path d="${shape.d}" ${paint}/></svg>`
-}
-const COLOR_PLACES = [0, 4, 5, 6, 7]    // the lanes of the five colors of a first ring
-const SECOND_STROKE = 1                 // the level of the group that opens on a color
-const PALE = "#ece9e2"
-
-function wedgePath(lane) {
-  const a = laneAngle(lane), half = Math.PI / LANES
-  const at = (r, t) => `${(Math.cos(t) * r).toFixed(2)} ${(Math.sin(t) * r).toFixed(2)}`
-  const {inner, outer} = WEDGE
-  return `M${at(outer, a - half)}A${outer} ${outer} 0 0 1 ${at(outer, a + half)}L${at(inner, a + half)}A${inner} ${inner} 0 0 0 ${at(inner, a - half)}Z`
-}
-
-function firstRingPicture(palette, colors, transparent, size) {
-  const place = lane => { const d = laneDir(lane); return `${(d.x * WEDGE_MID).toFixed(2)} ${(d.y * WEDGE_MID).toFixed(2)}` }
-  const wedges = colors.map((color, i) => `<path d="${wedgePath(COLOR_PLACES[i])}" fill="${css(color)}"${transparent ? ' fill-opacity="0.45"' : ""}><title>${valueText(color)}</title></path>`).join("")
-  const shape = SYMBOLS[palette.symbol]
-  const paint = shape.line ? 'fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"' : 'fill="#000" fill-rule="evenodd"'
-  const tools = `<path d="${wedgePath(1)}" fill="${PALE}"/><path transform="translate(${place(1)})" d="${shape.d}" ${paint}/>`
-    + `<path d="${wedgePath(2)}" fill="${PALE}"/><path transform="translate(${place(2)})" d="M-6 0H6" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>`
-    + `<path d="${wedgePath(3)}" fill="${PALE}"/><g transform="translate(${place(3)})" fill="#000"><circle cx="-5" r="1.6"/><circle r="1.6"/><circle cx="5" r="1.6"/></g>`
-  return `<svg viewBox="-48 -48 96 96" width="${size}" height="${size}">${wedges}${tools}<polygon points="${hexPoints(0, 0, 18.5)}" fill="#f4f2ec"/></svg>`
-}
-
-function secondRingPicture(color, transparent, size) {
-  const R = 12, far = R * Math.sqrt(3)
-  const cells = [0, 1, 2, 3, 4, 5].map(i => {
-    const d = compassDir(i)
-    const next = compassNext({level: SECOND_STROKE, color}, i)
-    return `<polygon points="${hexPoints(d.x * far, d.y * far, R + 0.3)}" fill="${css(next)}"><title>${valueText(next)}</title></polygon>`
-  }).join("")
-  const center = `<polygon points="${hexPoints(0, 0, R + 0.3)}" fill="${css(color)}"><title>${valueText(color)}</title></polygon>`
-  return `<svg viewBox="-34 -38 68 76" width="${size}" height="${Math.round((size * 76) / 68)}"><g${transparent ? ' fill-opacity="0.45"' : ""}>${center}${cells}</g></svg>`
-}
-
-function ringsOf(palette, colors, transparent, background, big) {
-  const style = background ? ` style="background:${background}"` : ""
-  return `<div class="palettes__rings"${style}>${firstRingPicture(palette, colors, transparent, big ? 150 : 84)}${colors.map(color => secondRingPicture(color, transparent, big ? 100 : 58)).join("")}</div>`
-}
-
-const toScreen = v => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
-const hexOf = c => `#${linear(c.l, fit(c.l, c.c, c.h), c.h).map(v => Math.round(toScreen(clamp(v, 0, 1)) * 255).toString(16).padStart(2, "0")).join("")}`
-
-function colorTable(colors, transparent, heading) {
-  const rows = colors.map(color => `<tr><td><span class="palettes__chip" style="background:${css(color)}${transparent ? ";opacity:.45" : ""}"></span></td><td>${hexOf(color)}</td><td>${valueText(color)}</td></tr>`).join("")
-  return `<table class="palettes__colors"><caption>${heading}</caption>${rows}</table>`
-}
-
-function workPicture(work) {
-  return `<figure><img src="${work.image}" alt="${work.work}, by ${work.artist}"><figcaption>${work.artist}, ${work.work}. <a href="${work.page}">Source</a> · ${work.license}</figcaption></figure>`
-}
 
 // Every width of the table on one vertical scale, the thinnest at the bottom.
 // The pen's distance from the thinnest is drawn twice its length, so a label
@@ -1763,57 +2511,260 @@ function mountWidths(root) {
   root.innerHTML = `<svg width="${left + right}" height="${height}" viewBox="0 0 ${left + right} ${height}">${axis}${rows}</svg>`
 }
 
-function mountPalettes(root) {
-  const card = (family, f, palette, p) => {
-    const work = REFERENCES[palette.name]
-    const art = work ? `<img loading="lazy" src="${work.image}" alt="${work.work}, by ${work.artist}">` : ""
-    const credit = work ? `<span class="palettes__credit">${work.artist}, ${work.work}</span>` : ""
-    return `<article class="palettes__card" role="button" tabindex="0" data-family="${f}" data-palette="${p}"><div class="palettes__art">${art}</div><div class="palettes__body"><header>${symbolCell(palette.colors[0], palette.symbol)}<span>${palette.name}</span></header>${ringsOf(palette, palette.colors, family.transparent)}${palette.dark ? ringsOf(palette, palette.dark, false, "#17171a") : ""}${credit}</div></article>`
+// ── The pressure trial ──────────────────────────────────────────────────────
+
+// A trial to learn how a hand presses for a size. Each lane shows one size,
+// as a dot or as a line. The person makes dots or draws lines in the lane,
+// with the pressure that this size feels like. The page keeps every sample
+// of every contact. With the marks hidden, the hand does not adapt to the
+// curve of the day.
+const TRIAL = {
+  base: 12,             // px of the size at the normal pressure
+  shares: [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4], // the size of each lane, as a share of the base
+  head: 96,             // px of the head of a lane, where its size and its numbers show
+  height: 480,          // px of the stage
+  ends: 0.15,           // share of a line, at each end, that its pressure does not count
+  key: "pressure.trial",
+}
+const shareText = v => (v < 1 ? `1/${Math.round(1 / v)}` : `${v}`)
+const median = list => {
+  if (!list.length) return NaN
+  const sorted = [...list].sort((a, b) => a - b), mid = sorted.length >> 1
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+// The pressures of a contact that are measures: Safari repeats one value at
+// the start, before it has a measure. A contact that never leaves that value
+// keeps it.
+const realOf = samples => {
+  const values = samples.map(q => q[1]), from = values.findIndex(v => v !== values[0])
+  return from < 0 ? values : values.slice(from)
+}
+// The pressure of a contact: the hardest of a dot, and the median of a line
+// without its two ends, where the pen lands and lifts.
+function trialValue(contact) {
+  const real = realOf(contact.samples)
+  if (contact.kind !== "line") return Math.max(...real)
+  const cut = Math.floor(real.length * TRIAL.ends)
+  return median(real.slice(cut, real.length - cut))
+}
+
+function mountTrial(root) {
+  root.innerHTML = `<div class="trial__bar">
+    <button data-do="kind"></button>
+    <button data-do="marks"></button>
+    <button data-do="undo">remove the last one</button>
+    <button data-do="copy">copy the record</button>
+    <button data-do="save">download the record</button>
+    <button data-do="clear">clear</button>
+    <span class="trial__note"></span>
+  </div><canvas></canvas><div class="trial__table"></div>`
+  const canvas = root.querySelector("canvas")
+  const g = canvas.getContext("2d")
+  const note = root.querySelector(".trial__note")
+  const table = root.querySelector(".trial__table")
+  canvas.style.cssText = `display:block;width:100%;height:${TRIAL.height}px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none`
+
+  let record = {contacts: []}
+  try {
+    const kept = JSON.parse(localStorage.getItem(TRIAL.key))
+    if (kept && Array.isArray(kept.contacts)) record = kept
+  } catch {}
+  // A record from before the lines has dots only, and counted the first value: count again.
+  for (const c of record.contacts) {
+    c.kind ??= "dot"
+    c.value = trialValue(c)
   }
-  root.innerHTML = PALETTES.map((family, f) => `<section class="palettes__family"><h3>${symbolCell(family.color, family.symbol)}${family.name}</h3><div class="palettes__grid">${family.palettes.map((palette, p) => card(family, f, palette, p)).join("")}</div></section>`).join("") + `<dialog class="palettes__dialog"></dialog>`
-  const dialog = root.querySelector("dialog")
-  const all = PALETTES.flatMap((family, f) => family.palettes.map((_, p) => [f, p]))
-  let shown_at = 0
-  const render = () => {
-    const [f, p] = all[shown_at]
-    const family = PALETTES[f], palette = family.palettes[p], work = REFERENCES[palette.name]
-    const works = work ? [work, ...(work.also ? [work.also] : [])] : []
-    dialog.innerHTML = `<nav class="palettes__nav"><button data-step="-1" aria-label="Previous palette">&lt;</button><button data-step="1" aria-label="Next palette">&gt;</button><button data-close aria-label="Close">×</button></nav><h3>${symbolCell(palette.colors[0], palette.symbol)}${palette.name}<small>${family.name} · ${shown_at + 1} / ${all.length}</small></h3>${works.map(workPicture).join("")}${ringsOf(palette, palette.colors, family.transparent, null, true)}${palette.dark ? ringsOf(palette, palette.dark, false, "#17171a", true) : ""}<div class="palettes__tables">${colorTable(palette.colors, family.transparent, palette.dark ? "Light theme" : "Colors")}${palette.dark ? colorTable(palette.dark, false, "Dark theme") : ""}</div>`
-  }
-  const step = by => {
-    shown_at = (shown_at + by + all.length) % all.length
-    render()
-  }
-  const open = (f, p) => {
-    shown_at = all.findIndex(([a, b]) => a === f && b === p)
-    render()
-    dialog.showModal()
-  }
-  document.addEventListener("keydown", e => {
-    if (!dialog.open) return
-    if (e.key === "ArrowLeft") step(-1)
-    if (e.key === "ArrowRight") step(1)
+  let kind = "line"     // what the person makes now: dots or lines
+  let marks = false     // show each mark at the size that the curve of the page gives
+  let live = null       // the contact under way
+  const keep = () => { try { localStorage.setItem(TRIAL.key, JSON.stringify(record)) } catch {} }
+  const whole = () => ({
+    what: "pressure trial", version: 2, written: new Date().toISOString(), agent: navigator.userAgent,
+    base: TRIAL.base, shares: TRIAL.shares, ends: TRIAL.ends, curve: {...WET.press, lightShare: WET.light, hardShare: WET.hard, calm: WET.calm},
+    contacts: record.contacts,
   })
-  dialog.addEventListener("click", e => {
-    const button = e.target.closest("button")
-    if (!button) return
-    if (button.dataset.step) step(Number(button.dataset.step))
-    if ("close" in button.dataset) dialog.close()
+
+  const box = () => canvas.getBoundingClientRect()
+  const laneWidth = () => box().width / TRIAL.shares.length
+  const laneOf = x => clamp(Math.floor(x / laneWidth()), 0, TRIAL.shares.length - 1)
+  const mine = i => record.contacts.filter(c => c.kind === kind && c.lane === i)
+  const noun = () => (kind === "line" ? "lines" : "dots")
+
+  // A line as the page would draw it: the pressure follows the pen slowly, from the first real value.
+  function widths(samples) {
+    const real = realOf(samples), lead = samples.length - real.length
+    let press = real[0], time = samples[0][0]
+    return samples.map((q, k) => {
+      if (k >= lead) press += (q[1] - press) * (1 - Math.exp(-Math.max(0, q[0] - time) / WET.calm))
+      time = q[0]
+      return Math.max(TRIAL.base * pressWidth(press), 0.5)
+    })
+  }
+
+  function mark(c) {
+    if (c.kind === "line") {
+      const wide = c.marks ? widths(c.samples) : null
+      g.strokeStyle = c.marks ? "#000" : "#0e7490"
+      g.lineCap = "round"
+      for (let k = 1; k < c.samples.length; k++) {
+        g.lineWidth = wide ? (wide[k - 1] + wide[k]) / 2 : 1
+        g.beginPath()
+        g.moveTo(c.samples[k - 1][2], c.samples[k - 1][3])
+        g.lineTo(c.samples[k][2], c.samples[k][3])
+        g.stroke()
+      }
+    } else if (c.marks) {
+      g.fillStyle = "#000"
+      g.beginPath()
+      g.arc(c.x, c.y, Math.max(TRIAL.base * pressWidth(trialValue(c)), 0.5) / 2, 0, 2 * Math.PI)
+      g.fill()
+    } else {
+      g.strokeStyle = "#0e7490"
+      g.lineWidth = 1
+      g.beginPath()
+      g.moveTo(c.x - 4, c.y); g.lineTo(c.x + 4, c.y)
+      g.moveTo(c.x, c.y - 4); g.lineTo(c.x, c.y + 4)
+      g.stroke()
+    }
+  }
+
+  function draw() {
+    const b = box(), ratio = devicePixelRatio || 1
+    if (canvas.width !== Math.round(b.width * ratio)) {
+      canvas.width = Math.round(b.width * ratio)
+      canvas.height = Math.round(TRIAL.height * ratio)
+    }
+    g.setTransform(ratio, 0, 0, ratio, 0, 0)
+    g.clearRect(0, 0, b.width, TRIAL.height)
+    const w = laneWidth()
+    g.font = "11px ui-monospace, monospace"
+    g.textAlign = "center"
+    TRIAL.shares.forEach((share, i) => {
+      const x = i * w, size = TRIAL.base * share
+      g.fillStyle = i % 2 ? "#f6f4ef" : "#fbfaf7"
+      g.fillRect(x, 0, w, TRIAL.height)
+      g.fillStyle = g.strokeStyle = "#000"
+      g.beginPath()
+      if (kind === "line") {
+        g.lineWidth = size
+        g.lineCap = "round"
+        g.moveTo(x + w / 2 - 14, 34)
+        g.lineTo(x + w / 2 + 14, 34)
+        g.stroke()
+      } else {
+        g.arc(x + w / 2, 34, size / 2, 0, 2 * Math.PI)
+        g.fill()
+      }
+      const values = mine(i).map(c => c.value)
+      g.fillStyle = "#6b6b6b"
+      g.fillText(`${shareText(share)} · ${size} px`, x + w / 2, 74)
+      g.fillText(values.length ? `${values.length} ${noun()} · ${median(values).toFixed(3)}` : `no ${noun().slice(0, -1)}`, x + w / 2, 88)
+    })
+    g.strokeStyle = "#d9d9d9"
+    g.lineWidth = 1
+    g.beginPath()
+    g.moveTo(0, TRIAL.head + 0.5)
+    g.lineTo(b.width, TRIAL.head + 0.5)
+    g.stroke()
+    record.contacts.filter(c => c.kind === kind).forEach(mark)
+    if (live) mark(live)
+    root.querySelector('[data-do="kind"]').textContent = kind === "line" ? "now: lines" : "now: dots"
+    root.querySelector('[data-do="marks"]').textContent = marks ? `${noun()}: shown with the curve` : `${noun()}: hidden`
+    const count = record.contacts.filter(c => c.kind === kind).length
+    note.textContent = live
+      ? `${live.type} · pressure ${live.samples[live.samples.length - 1][1].toFixed(3)} · ${kind === "line" ? "middle" : "most"} ${trialValue(live).toFixed(3)}`
+      : `${count} ${noun()} kept in this browser`
+  }
+
+  function showTable() {
+    const f = v => (Number.isFinite(v) ? v.toFixed(3) : "")
+    const rows = TRIAL.shares.map((share, i) => {
+      const values = mine(i).map(c => c.value).sort((a, b) => a - b)
+      const quarter = k => (values.length ? values[Math.min(values.length - 1, Math.floor(values.length * k))] : NaN)
+      const one = [shareText(share), `${TRIAL.base * share} px`, values.length, f(median(values)), f(quarter(0.25)), f(quarter(0.75)), f(values[0]), f(values[values.length - 1]), values.length ? Math.round(median(mine(i).map(c => c.ms))) : ""]
+      return `<tr>${one.map(v => `<td>${v ?? ""}</td>`).join("")}</tr>`
+    }).join("")
+    const what = kind === "line" ? "Pressure of the middle of a line" : "Hardest pressure of a dot"
+    table.innerHTML = `<table><thead><tr><th>Size</th><th>Width</th><th>${kind === "line" ? "Lines" : "Dots"}</th><th>${what}, median</th><th>quarter</th><th>three quarters</th><th>least</th><th>most</th><th>ms</th></tr></thead><tbody>${rows}</tbody></table>`
+  }
+
+  const sample = (e, t0, b) => [Math.round(e.timeStamp - t0), Math.round(e.pressure * 1e4) / 1e4, Math.round((e.clientX - b.left) * 10) / 10, Math.round((e.clientY - b.top) * 10) / 10]
+  canvas.addEventListener("pointerdown", e => {
+    if (e.pointerType === "touch" || live) return
+    const b = box(), x = e.clientX - b.left, y = e.clientY - b.top
+    if (y < TRIAL.head) return
+    try { canvas.setPointerCapture(e.pointerId) } catch {}
+    live = {id: e.pointerId, t0: e.timeStamp, kind, lane: laneOf(x), share: TRIAL.shares[laneOf(x)], type: e.pointerType, marks, x: Math.round(x), y: Math.round(y), tilt: [e.tiltX || 0, e.tiltY || 0], samples: [sample(e, e.timeStamp, b)]}
+    draw()
   })
-  dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close() })
-  const cardOf = e => e.target.closest(".palettes__card")
-  root.addEventListener("click", e => { const c = cardOf(e); if (c) open(Number(c.dataset.family), Number(c.dataset.palette)) })
-  root.addEventListener("keydown", e => {
-    const c = cardOf(e)
-    if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(Number(c.dataset.family), Number(c.dataset.palette)) }
+  canvas.addEventListener("pointermove", e => {
+    if (!live || e.pointerId !== live.id) return
+    const all = e.getCoalescedEvents ? e.getCoalescedEvents() : [], b = box()
+    // Safari gives some samples twice: keep each time once.
+    for (const one of all.length ? all : [e]) {
+      const next = sample(one, live.t0, b)
+      if (next[0] > live.samples[live.samples.length - 1][0]) live.samples.push(next)
+    }
+    draw()
   })
+  const ends = e => {
+    if (!live || e.pointerId !== live.id) return
+    const {id, t0, ...contact} = live
+    const real = realOf(contact.samples), first = contact.samples[0], last = contact.samples[contact.samples.length - 1]
+    let length = 0
+    for (let k = 1; k < contact.samples.length; k++) length += Math.hypot(contact.samples[k][2] - contact.samples[k - 1][2], contact.samples[k][3] - contact.samples[k - 1][3])
+    record.contacts.push({...contact, at: new Date().toISOString(), ms: Math.round(e.timeStamp - t0), px: Math.round(length), value: trialValue(contact), max: Math.max(...real), median: median(real), first: first[1], end: last[1]})
+    live = null
+    keep()
+    draw()
+    showTable()
+  }
+  canvas.addEventListener("pointerup", ends)
+  canvas.addEventListener("pointercancel", ends)
+  canvas.addEventListener("touchstart", e => e.preventDefault(), {passive: false})
+  canvas.addEventListener("contextmenu", e => e.preventDefault())
+
+  const say = text => { note.textContent = text }
+  root.querySelector(".trial__bar").addEventListener("click", e => {
+    const what = e.target.dataset.do
+    if (!what) return
+    if (what === "kind") kind = kind === "line" ? "dot" : "line"
+    else if (what === "marks") marks = !marks
+    else if (what === "undo") {
+      const last = record.contacts.map(c => c.kind).lastIndexOf(kind)
+      if (last >= 0) record.contacts.splice(last, 1)
+    } else if (what === "clear") {
+      if (!confirm(`Remove all the ${noun()} of the trial?`)) return
+      record = {contacts: record.contacts.filter(c => c.kind !== kind)}
+    }
+    keep()
+    draw()
+    showTable()
+    if (what === "copy") {
+      const text = JSON.stringify(whole())
+      const done = () => say(`copied: ${record.contacts.length} contacts, ${text.length} characters`)
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => say("the browser refused the copy: use the download"))
+      else say("this browser has no clipboard: use the download")
+    } else if (what === "save") {
+      const link = document.createElement("a")
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(whole())], {type: "application/json"}))
+      link.download = `pressure-trial-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`
+      link.click()
+      say(`downloaded ${link.download}`)
+    }
+  })
+
+  new ResizeObserver(draw).observe(canvas)
+  draw()
+  showTable()
 }
 
 if (typeof document !== "undefined") {
+  document.querySelectorAll(".pressure-trial").forEach(mountTrial)
   document.querySelectorAll(".lanes").forEach(mount)
   document.querySelectorAll(".compass-rules").forEach(mountRules)
-  document.querySelectorAll(".palettes").forEach(mountPalettes)
+  document.querySelectorAll(".gestures").forEach(mountGestures)
   document.querySelectorAll(".widths").forEach(mountWidths)
 }
 
-export {RULES, compassColor, compassNext, moveAxes, reachOf, toLab, fit, FINE, HUES, SHADES, JND, fits, linear}
+export {blend, startStep, stepNext, NOTCH, HOP, compassColor, compassNext, reachOf, toLab, fit, linear, toShare, toBox, fromBox, shown, most, strongest, ringPick, DARK, LIGHT, FIRST_STEP, HUES, start, TEXT, collect, gesture, PICKERS}

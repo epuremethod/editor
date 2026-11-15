@@ -149,10 +149,6 @@ build:
     input: { copy: ../assets/teacher.js }
   - output: "{{output}}/shaders.js"
     input: { copy: ../assets/shaders.js }
-  - output: "{{output}}/references.js"
-    input: { copy: ../assets/references.js }
-  - output: "{{output}}/riley-red-dominance.jpg"
-    input: { copy: ../assets/riley-red-dominance.jpg }
   - output: "{{output}}/style.css"
     input: { copy: ../assets/style.css }
   - output: "{{output}}/demo.js"
