@@ -5,6 +5,60 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Intention (2026-11-15): atoms in a file, for lea (built and committed)
+
+**State on 2026-11-15.** An agent built the atoms and the ids, at Anna's
+request. `Page.read` takes `~formats`, `~notations`, `~base` and `~mint`;
+`Page.write` keeps its signature; the package exports `Identity`. 51 new
+scenarios in `storage/Page.yaml` pass: 772 pass and 34 fail in
+`packages/editor`, and the 34 are the numbered lists. The agent wrote the
+fixture before the code, but it never ran the scenarios red. Not built: the
+radif module move, a notation in the clipboard, and a block atom inside a
+callout, which stays one opaque atom. `packages/editor/dist` is not
+rebuilt. `DECISIONS.md` has the entry. A forgotten `}}` takes the text up to the next
+`}}` of the file. lea-radif-d7 has the commit id.
+
+lea's teacher writes the text of a course section from Markdown with
+formulas, in Node, and reads it back. lea depends on `@epure/editor` for
+this. Today the file loses an inline atom: it writes as `{{a7}}`, with no
+value. A formula in a line stays text, and each read gives new ids. Anna
+agreed to the mechanism on 2026-11-15. Nothing is built, and no fixture is
+written.
+
+- An atom has a form in the file. A block is `::: format`, the value,
+  `:::`, as today. Inline, it is `{{format value}}`. The host names the
+  formats it knows, as it does for `~blocks`. The form holds a value that is
+  a string.
+- A notation is a shorter spelling that the host adds, as data: a format, a
+  start, an end, and whether it is a block. `$\pi$` is the same atom as
+  `{{latex \pi}}`. The core knows no format and no math.
+- The rules are the same for each notation. The longest start wins. An
+  inline notation is tight and on one line. A backslash makes a delimiter
+  text. Code keeps its text. A start with no end is text.
+- The inline form `{{format value}}` can hold several lines. It runs from
+  `{{format` to its close, across the ends of lines and across empty lines.
+  The value keeps its line breaks, and the core does not read it. So
+  `{{muse`, `= time:2/4`, `|`, `clef:treble 'sa/2}}` on four lines is one
+  inline atom, a clef in a sentence. With no close in the rest of the file,
+  the start is text. A notation such as `$\pi$` stays on one line. Anna
+  asked for this rule on 2026-11-15, and for empty lines after she tried it.
+  One walk over lines, `firstFrom`, finds the close of a `:::` block, of a
+  fence, of a block notation and of open braces.
+- The section holds only `{{id}}` in the block and the atom apart. A
+  notation exists only in a file and in the clipboard.
+- `Page.read` takes the ids from the host. A write over a section keeps the
+  id of a block that stays (`Identity.read`), and of an atom whose format
+  and value stay. The package exports `Identity`.
+- `port`, `stored` and `written` of `@radif/editor` move to a module that
+  Node imports with no `@tilia/editor`.
+
+Order: the radif module, then the ids, then the atoms in a file. Anna has
+not answered on the order (maia note 54).
+
+Before this work, 34 scenarios failed in `packages/editor`, all on numbered
+lists (on hold). The 3 of `table.yaml` and the 1 of `whole.yaml` are not
+stable: they failed in one run and pass in the others.
+
 ## Intention (2026-11-13): numbered lists (on hold)
 
 The course states steps in order: the axioms of a topology, the steps of a
@@ -23,6 +77,109 @@ person who writes the course and reads the file in another markdown tool.
 
 The fixtures are `operations/numbered.yaml` and the numbered scenarios of
 `storage/Page.yaml`.
+
+## Handoff (2026-11-15): pen palettes, snapshot, lea's asks
+
+Anna names the pen's pickers by a letter: P is All colors (Compass), R is
+Ring, N is the new palette Steps. Teacher has no letter.
+
+**Committed.** `55f70ac`: `pad.snapshot(~x, ~y, ~width, ~height, ~scale)`
+gives a PNG of a rectangle of the pad as base64, for lea. 140 pen tests
+pass. Not checked: the iPad, the dark theme.
+
+**The website's pen work is committed**, at Anna's word on 2026-11-15, with
+the palettes M and B, wet paper and the pressure trial.
+
+- Files: `docs/assets/lanes.js`, `palettes.js`, `style.css`, `teacher.js`,
+  `docs/content/config.yaml`, `docs/content/pages/PEN.md`, the new
+  `docs/scripts/reach.mjs` (it makes every number of the Pen page, about
+  25 s), and `.maia/`. Deleted: `references.js`, `riley-red-dominance.jpg`,
+  `compass-search.mjs`, `palette-extract.mjs`.
+- Strength is a share of the strongest chroma. The third value is a tone:
+  0.5 is each hue's strongest lightness. A weak color keeps its lightness
+  on the hue ring, a strong color keeps its kind. A strength move keeps the
+  lightness.
+- R opens each ring as a whole circle that holds its range once.
+- P keeps the halving ladder. N moves one value by a regular notch for each
+  stroke, and halves the notch on a turn back.
+- One selector holds P, R, Teacher, N, M and B. The art palettes, Watercolor,
+  Fan, Gaps and the Color settings level are gone. Five lanes stay.
+- `PEN.md` also holds the Snapshot section, which goes with this commit.
+- Build the site with `pnpm run docs`.
+
+- Mix, M, is a new choice of the selector, built on 2026-11-15 in
+  `lanes.js` only. A lane is a blob. A ring around it holds white, black,
+  five tubes and the five blobs. The direction is the color to add, and the
+  distance is the amount. `blend` makes the mix. See the Mix section of
+  `PEN.md`. Anna has not tried it. The letter M is Claude's choice.
+
+- Board, B, is a new choice of the selector, built on 2026-11-15 in
+  `lanes.js` only, at Anna's request. A board of paint shows on the page. A
+  finger moves it. The pen lays its color on it, a stroke between two paints
+  mixes them, and a tap or the lift of a stroke takes a color. The try
+  stays in local storage (`lanes.try`). Six boxes under the paint hold
+  brushes, a width and an opacity. The width cell of the croquis now sets
+  the opacity too, with a move to the side. A hold opens the lanes and the rings
+  of R. See the Board section of `PEN.md`. Anna has not tried it. Anna keeps
+  Mix.
+
+- Wet paper is a switch of the settings ring, built on 2026-11-15 in
+  `lanes.js` only, at Anna's request (maia note 58). The paper holds paint
+  in cells of 2 px under the ink. The brush has a color and a load: a pick
+  fills it, and an empty brush only mixes. See the Wet paper section of
+  `PEN.md`. Anna has not tried it. The switch is also the last box of the
+  board. The switch to wet turns all the strokes into paint (`flatten`). A
+  hold on a box of a brush sets its width and opacity with no ring. Under Board a finger tap on the
+  paper hides or shows the board, on both papers. Under Board the
+  tools open from a hold on the board only, and the eraser removes the
+  paint of the board. The box
+  before the switch says what the brush has after a stroke of paint: keep
+  its paint with a full load, clean, or refill with the last pick. On wet
+  paper the pressure of the pen sets the width of the brush, from 1/16 to 4
+  times the pen's width. The width is the pen's width times (pressure / 0.163)^1.7
+  (`WET.press`), from the seven lines of Anna's trial of 2026-11-15. Safari repeats 0.08 at
+  the start of a contact: the page skips it. The bar shows the pressure. The pressure is
+  smoothed over 120 ms (`WET.calm`). A box of the board turns the pressure on
+  or off. While it is on, ink strokes follow it too: each point keeps a
+  width `w`, a share of the stroke's width.
+
+- The Pressure trial section of `PEN.md` (`mountTrial` in `lanes.js`)
+  records how Anna presses for seven dot sizes. It keeps every sample in
+  local storage (`pressure.trial`) and gives the record as JSON. Her first
+  record, 28 dots with the dots shown, gave the curve of `WET.press`. Her
+  second record, 54 dots, showed that a tap presses twice as hard as her
+  writing (maia note 59). So the trial now records lines too. Her record
+  of seven lines, one pass with the marks shown, gave the curve. More lines
+  with the marks hidden can move it.
+
+- The board has a canvas of its own and can leave the paper. The canvas of
+  the rings reaches 400 px past the paper (`OUT`) and takes no touch. The
+  bar has a switch for the cells of the paint: 2 px, or one pixel of the
+  screen (`fine`). With screen pixels the paint is not stored. The bar
+  has a "full window" button that puts the stage over the whole window.
+
+**Open with Anna.**
+
+- N's second layer and stroke counts, R's whole circles, the weak hexagon
+  form: her review with a pen.
+- P's second layer is white, black, grey and a repeat: keep it or not.
+- The pen package still has the old pickers. The work is to mirror the
+  website in `packages/pen` (`Rings.res`, `Color.res`, `Palette.res`), and
+  to keep the `watercolor@1` brush readable. It waits for her go.
+
+**lea's asks.**
+
+- Palm rule: Anna refused it ("the bug is not this"). No code changed.
+- A pencil contact left no ink after a delete, and the pen told its
+  settings at the lift. Two candidate causes, not proved: the hold (5 px
+  for 330 ms opens the rings and drops the stroke; a choice at the lift
+  tells the settings), or a pencil down on a control (`Browser.onControl`),
+  which the pad ignores. lea's journal (`~/.config/lea/freezes.log`) now
+  writes the down's target, `pad.outcome`, the tool and the rings' state.
+  The session lea-f4 sends the next case.
+- Atoms in a file: see the Intention of 2026-11-15 above. Anna agreed to
+  the mechanism (maia notes 55 to 57). She has not answered on the order
+  (note 54). She said not to build yet.
 
 ## Handoff (2026-11-14): images, from minidoc
 

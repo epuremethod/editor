@@ -5,13 +5,23 @@
 // Blocks and the atoms their references name, as a paste brings them.
 type pasted = {blocks: array<Doc.block>, atoms: dict<Doc.atom>}
 
-// A page that keeps nothing of a file: every block writes fresh.
+// A page that keeps nothing of a file: every block writes fresh. An inline
+// atom stays a reference, since its value travels beside the markdown.
 let blank = (section: Section.t): Page.t => {
   front: "",
   blocks: Dict.make(),
   tail: [],
   section,
   given: Dict.make(),
+  rules: {formats: [], notations: [], ids: []},
+  spelt: section.atoms
+  ->Array.filterMap(({id, format, value}) =>
+    switch value {
+    | String(value) => Some((id, {Page.format, value, source: "{{" ++ id ++ "}}"}))
+    | _ => None
+    }
+  )
+  ->Dict.fromArray,
 }
 
 let markdown = (doc: Doc.t) => {

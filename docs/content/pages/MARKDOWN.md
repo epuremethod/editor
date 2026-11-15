@@ -35,7 +35,10 @@ does not apply all the CommonMark block rules.
 | a fence that closes | a code block |
 | `::: ` and a kind, closed, with blocks the reader holds | a callout: its start and the blocks in it |
 | a GitHub table with its outer bars | a header block, and one block for each row |
-| double braces in a text | text |
+| `{{`format value`}}` in a text, for a format the host names | an inline atom of that format |
+| a notation of the host in a text, such as `$` and `$` | an inline atom of the notation's format |
+| a block notation of the host, such as `$$` and `$$` | an atom of the notation's format, in a display |
+| other double braces in a text | text |
 | a fence or a `:::` block that the host names | an atom of the host's format, in a display |
 | any other lines | an atom of type markdown, in a display |
 
@@ -51,8 +54,19 @@ block of another key stays whole, as markdown. A fence is always code. minidoc
 declares every block it draws, its drawings included, and its plan in a format
 of its own. Its rule draws the markdown type too.
 
-An atom's id is minted when the file is read. It never goes into the file. An
-id lives as long as the page stays open.
+A host also names `~formats` and `~notations`. `{{`latex \pi`}}` in a line is
+an inline atom when `latex` is one of the formats. Its value runs to the end
+of the first run of closing braces, across the ends of lines and across empty
+lines. A `}}` in a code block does not close it. With no close in the rest of
+the file, its start is text. A notation is a format, a start, an end, and whether it is a
+block. The longest start wins. An inline notation is tight and on one line. A
+backslash makes a delimiter text, code keeps its text, and a start with no end
+is text. With no format and no notation, a file reads as before.
+
+An atom's id is minted when the file is read. It never goes into the file. The
+host gives `~mint` for the ids. With `~base`, the section the file was written
+from, a block that stays keeps its id, and so does an atom whose format and
+value stay.
 
 ## Writing a file
 
@@ -64,6 +78,12 @@ An edited paragraph, item or title keeps its line breaks after the same words. A
 word that would start another block does not start a line. An edited code block,
 callout start or table row writes its row. A new block follows one blank line. A
 new item directly follows an item, and a new row directly follows a row.
+
+An inline atom that did not change is written as the file spelled it. A new
+or changed one is written in the first notation that can hold its value, or
+as `{{`format value`}}`. A display atom is written between the delimiters of
+its block notation. A text that would read as an atom takes a backslash. A
+page read from an empty text writes a section that has no file yet.
 
 Reading a file and writing it back with no act gives the same bytes. The tests
 of minidoc check this on every page of its documentation.
@@ -109,5 +129,5 @@ It needs two small, general additions.
 - Quotes, numbered and nested lists as blocks the editor edits.
 - A merge with a file that changed on disk while the page was open. The
   port's `merge` can take it, with the text on disk as the row that landed.
-- Ids kept across reloads, by matching a diff to the previous read.
+- Ids kept across reloads in minidoc's page editor. `Page.read` takes a base now.
 - Editing on the published site.

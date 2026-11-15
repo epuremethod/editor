@@ -326,6 +326,15 @@ section back into the file, so a block nobody edited keeps its bytes. Its reader
 knows a short list of line shapes, and other lines stay opaque, as atoms that
 hold their source. The Markdown page says how.
 
+An atom has a form in the file. In a line it is `{{`format value`}}`, for a
+format the host names, and the value may hold several lines, empty lines
+included. A **notation** is a shorter spelling that the host adds as data: a
+format, a start, an end, and whether it is a block. With `$` and `$`, the
+file's `$\pi$` is an atom of format `latex`. The section holds only the
+reference and the atom, and `Page.write` spells the atom again. `Page.read`
+takes the host's `mint` and a base section: a block that stays keeps its id,
+and so does an atom whose format and value stay.
+
 ## The input layer
 
 The browser is an input device, not the model. A section renders into one
@@ -823,8 +832,12 @@ header block and its rows, each a block whose cells a newline parts. A
 drag with Alt selects a rectangle of cells, which an edit clears, copies
 and pastes over, and a pasted table fills cells from the caret's.
 `Page` reads a markdown file into a section and writes it back, and minidoc's
-page editor uses it. A display is a whole block, which a selection holds
-whole. Six hundred and ninety-seven scenarios pass with no browser.
+page editor uses it. A file keeps its atoms: an inline atom is written as
+`{{`format value`}}` or in a notation the host adds, a block atom in its block
+notation, and a read over the section it was written from keeps the ids. The
+clipboard does not write a notation yet. A display is a whole block, which a
+selection holds whole. Seven hundred and seventy-two scenarios pass with no
+browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists

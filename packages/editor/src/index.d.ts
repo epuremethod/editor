@@ -33,6 +33,16 @@ export type SectionStorage = {
   merge: (base: Section, local: Section, remote: Section) => Section;
 };
 
+/** A shorter spelling of an atom in a file, which the host adds: `$` and
+ * `$` for a formula in a line, `$$` and `$$` with `block` for one that is a
+ * block. */
+export type PageNotation = {
+  format: string;
+  start: string;
+  end: string;
+  block?: boolean;
+};
+
 /** A markdown file read as a page: its frontmatter, its blocks, its tail
  * and the section the editor edits. */
 export type PageFile = {
@@ -41,6 +51,8 @@ export type PageFile = {
   tail: Array<string>;
   section: Section;
   given: Record<string, string>;
+  rules: { formats: Array<string>; notations: Array<PageNotation>; ids: Array<Id> };
+  spelt: Record<Id, { format: string; value: string; source: string }>;
 };
 
 /** What a shortcut receives: the documents before and after an input, the
@@ -66,6 +78,13 @@ export declare const Doc: {
 /** Holds types only in ReScript: empty at run time. */
 export declare const Section: {};
 
+export declare const Identity: {
+  /** The texts of an edited file, one for each block, as a section over
+   * `base`: a block that stays keeps its id, and a new one takes `mint()`. */
+  read: (base: Section, texts: Array<string>, mint: () => Id) => Section;
+  [name: string]: any;
+};
+
 export declare const Notation: {
   read: (source: string, plain?: boolean, block?: boolean) => { doc: Doc; labeled: boolean };
   write: (doc: Doc, labels?: boolean) => string;
@@ -76,9 +95,23 @@ export declare const Page: {
   /** The format name of a page block: "markdown". */
   format: string;
   /** Read a markdown file. `kinds` are the callout kinds the host knows,
-   * `blocks` the `:::` blocks it owns, by name. */
-  read: (text: string, kinds: Array<string>, blocks: Record<string, string>, single?: boolean) => PageFile;
-  /** Write the section back into the file it was read from. */
+   * `blocks` the `:::` blocks it owns, by name. `formats` are the formats of
+   * an inline atom written `{{format value}}`, and `notations` the host's
+   * shorter spellings. `mint` gives each new block and atom its id. With
+   * `base`, the section the file was written from, a block that stays keeps
+   * its id, and so does an atom whose format and value stay. */
+  read: (
+    text: string,
+    kinds: Array<string>,
+    blocks: Record<string, string>,
+    single?: boolean,
+    formats?: Array<string>,
+    notations?: Array<PageNotation>,
+    base?: Section,
+    mint?: () => Id,
+  ) => PageFile;
+  /** Write the section back into the file it was read from. A page read
+   * from an empty text writes a section that has no file yet. */
   write: (page: PageFile, section: Section) => string;
   [name: string]: any;
 };

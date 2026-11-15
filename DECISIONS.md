@@ -1273,3 +1273,41 @@ units, and the pen draws them first in its own frame. The glaze blends in
 the canvas then, so the CSS blend is off. Refused: a backdrop as an effect
 pass. A pass is GLSL, and tiles are images the host owns. The cost: the pen
 holds the host's images on the GPU, and the host says which ones it keeps.
+
+## 2026-11-15 — An atom has a form in the file, and a notation is the host's data
+
+A file keeps its atoms. An atom in a line is `{{format value}}`, for a format
+the host names, and an atom that is a block is `::: format` as before. A
+host adds shorter spellings as data: a format, a start, an end, and whether
+it is a block. `$\pi$` is then the atom `{{latex \pi}}`. The core knows no
+format and no math. The rules are the same for every notation: the longest
+start wins, an inline notation is tight and on one line, a backslash makes a
+delimiter text, code keeps its text, and a start with no end is text. The
+form in braces runs to its close across the ends of lines and across empty
+lines. With no close in the rest of the file, its start is text. The section
+holds only the reference, so a notation lives in the file alone.
+
+One walk over lines, `firstFrom`, finds the line that closes a fence, a
+`:::` block, a block notation and an open form in braces. It jumps a code
+fence whole, so a `}}` in code closes nothing. Refused: a second walk for the
+braces, and a stop at an empty line, which cut a muse score with empty lines
+between its staves.
+
+`Page.read` takes `~mint` and `~base`. With the base, a block that stays
+keeps its id through `Identity.read`, and an atom whose format and value
+stay keeps its id and its placement. A value that is not a string has no
+form in a file: its reference stays, and the base gives the atom back.
+
+Refused: a `$` rule in the core, which would put math in a package that
+knows no format. Refused: the value of an inline atom written beside the
+file, which a person or an agent who edits the file would not see. Refused:
+a close at the first `}}`, since a LaTeX value often ends with a brace; the
+close is the end of the first run of closing braces.
+
+Costs: a value that holds `}}` before its end has no form in braces, and
+only a notation can write it. An atom that changed in the
+file takes a new id, so its placement is lost. The reader marks the lines
+before it cuts blocks, so an open `{{format` takes every line down to the
+next `}}`, whatever their shape, and a forgotten close takes the text
+between. A callout that holds a block
+atom is still one opaque block. The clipboard still writes a reference.

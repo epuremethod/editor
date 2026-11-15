@@ -1108,3 +1108,650 @@ examples:
       ![A cover](images/notes-1.png)
 
       The end.
+
+  - scenario: a formula in a line is an inline atom
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      A set $U \in \tau$ is open
+      by definition.
+    blocks:
+      - "A set {{a1}} is open by definition."
+    atoms:
+      a1: {format: latex, value: 'U \in \tau'}
+
+  - scenario: braces around a format and a value are an inline atom
+    formats: [latex]
+    file: |
+      The pair {{latex (X, \tau)}} is a topological space.
+    blocks:
+      - "The pair {{a1}} is a topological space."
+    atoms:
+      a1: {format: latex, value: '(X, \tau)'}
+
+  - scenario: braces around a format that no host names stay text
+    file: |
+      The pair {{latex (X, T)}} is a topological space.
+    blocks:
+      - "The pair \\{{latex (X, T)}} is a topological space."
+
+  - scenario: braces around a format alone are an atom with an empty value
+    formats: [latex]
+    file: |
+      The formula {{latex}} is still empty.
+    blocks:
+      - "The formula {{a1}} is still empty."
+    atoms:
+      a1: {format: latex, value: ""}
+
+  - scenario: a value in braces that ends with a brace keeps it
+    formats: [latex]
+    file: |
+      The closure {{latex \overline{A}}} is closed.
+    blocks:
+      - "The closure {{a1}} is closed."
+    atoms:
+      a1: {format: latex, value: '\overline{A}'}
+
+  - scenario: braces hold a value of several lines
+    formats: [muse]
+    file: |
+      The clef {{muse
+      = time:2/4
+      |
+      clef:treble 'sa/2}} opens the line.
+    blocks:
+      - "The clef {{a1}} opens the line."
+    atoms:
+      a1:
+        format: muse
+        value: |-
+          = time:2/4
+          |
+          clef:treble 'sa/2
+
+  - scenario: braces with no close in the rest of the file are text
+    formats: [latex]
+    file: |
+      The pair {{latex (X, T)
+      is a topological space.
+
+      A set is open when it is in T.
+    blocks:
+      - "The pair \\{{latex (X, T) is a topological space."
+      - "A set is open when it is in T."
+
+  - scenario: braces hold a value with empty lines, in a sentence
+    formats: [muse]
+    file: |
+      The clef {{muse
+      = time:2/4
+
+      |
+
+      clef:treble 'sa/2}} opens the line.
+    blocks:
+      - "The clef {{a1}} opens the line."
+    atoms:
+      a1:
+        format: muse
+        value: "= time:2/4\n\n|\n\nclef:treble 'sa/2"
+
+  - scenario: braces alone on their lines hold a value with empty lines
+    formats: [muse]
+    file: |
+      {{muse
+      = time:2/4
+
+      clef:treble 'sa/2
+      }}
+
+      The clef opens the line.
+    blocks:
+      - "{{a1}}"
+      - The clef opens the line.
+    atoms:
+      a1:
+        format: muse
+        value: "= time:2/4\n\nclef:treble 'sa/2\n"
+
+  - scenario: braces closed in a code block stay open
+    formats: [latex]
+    file: |
+      The pair {{latex (X, T) is a topological space.
+
+      ```latex
+      \mathbb{R}^{n}}
+      ```
+    blocks:
+      - "The pair \\{{latex (X, T) is a topological space."
+      - |-
+        ```latex
+        \mathbb{R}^{n}}
+        ```
+
+  - scenario: braces close after a code block that they hold
+    formats: [muse]
+    file: |
+      The clef {{muse
+      ```
+      }}
+      ```
+      clef:treble}} opens the line.
+    blocks:
+      - "The clef {{a1}} opens the line."
+    atoms:
+      a1:
+        format: muse
+        value: "```\n}}\n```\nclef:treble"
+
+  - scenario: a word changed beside an atom with empty lines keeps its lines
+    formats: [muse]
+    file: |
+      The clef {{muse
+      = time:2/4
+
+      clef:treble 'sa/2}} opens the
+      line.
+    edits:
+      - replace: line.
+        with: staff.
+    written: |
+      The clef {{muse
+      = time:2/4
+
+      clef:treble 'sa/2}} opens the
+      staff.
+
+  - scenario: an edited value with empty lines is written under its format
+    formats: [muse]
+    file: |
+      The clef {{muse clef:treble}} opens the line.
+    edits:
+      - replace: clef:treble
+        with: "= time:2/4\n\nclef:treble"
+    written: |
+      The clef {{muse
+      = time:2/4
+
+      clef:treble}} opens the line.
+
+  - scenario: braces behind a backslash are text
+    formats: [latex]
+    file: |
+      Write \{{latex U}} for a formula.
+    blocks:
+      - "Write \\{{latex U}} for a formula."
+
+  - scenario: the longest start wins
+    notations:
+      - {format: latex, start: "$", end: "$"}
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      The whole set $$U = X$$ is open.
+    blocks:
+      - "The whole set $$U = X$$ is open."
+
+  - scenario: a notation with a space after its start is text
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The radius $ r$ is positive.
+    blocks:
+      - "The radius $ r$ is positive."
+
+  - scenario: a notation with a space before its end is text
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The radius $r $ is positive.
+    blocks:
+      - "The radius $r $ is positive."
+
+  - scenario: a notation does not cross a line end
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The whole set $U
+      = X$ is open.
+    blocks:
+      - "The whole set $U = X$ is open."
+
+  - scenario: a start with no end is text
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      A cover of $n sets is finite.
+    blocks:
+      - "A cover of $n sets is finite."
+
+  - scenario: a start behind a backslash is text
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      In LaTeX, \$U$ names an open set.
+    blocks:
+      - "In LaTeX, $U$ names an open set."
+
+  - scenario: an end behind a backslash does not close
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The label $U\$V$ names one set.
+    blocks:
+      - "The label {{a1}} names one set."
+    atoms:
+      a1: {format: latex, value: 'U\$V'}
+
+  - scenario: a code span keeps a formula as text
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      Write `$U$` for an open set.
+    blocks:
+      - "Write `$U$` for an open set."
+
+  - scenario: a code block keeps a formula as text
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      ```latex
+      $U \in \tau$
+      ```
+    blocks:
+      - |-
+        ```latex
+        $U \in \tau$
+        ```
+
+  - scenario: a formula in a title is an inline atom
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      ## The topology $\tau$
+    blocks:
+      - "## The topology {{a1}}"
+    atoms:
+      a1: {format: latex, value: '\tau'}
+
+  - scenario: a formula in an item is an inline atom
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      - The set $X$ is open.
+    blocks:
+      - "- The set {{a1}} is open."
+    atoms:
+      a1: {format: latex, value: X}
+
+  - scenario: a formula in a callout is an inline atom
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      ::: note
+      Every closed subset of $K$
+      is compact.
+      :::
+    blocks:
+      - "::: note"
+      - "> Every closed subset of {{a1}} is compact."
+    atoms:
+      a1: {format: latex, value: K}
+
+  - scenario: a formula in a cell is an inline atom, with the bars it holds
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      | Set | Open |
+      | --- | --- |
+      | $\{x : |x| < 1\}$ | yes |
+    blocks:
+      - |-
+        | Set | Open |
+        | --- | --- |
+      - "| {{a1}} | yes |"
+    atoms:
+      a1: {format: latex, value: '\{x : |x| < 1\}'}
+
+  - scenario: two formulas in a line are two atoms, in order
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The union of $U$ and $V$ is open.
+    blocks:
+      - "The union of {{a1}} and {{a2}} is open."
+    atoms:
+      a1: {format: latex, value: U}
+      a2: {format: latex, value: V}
+
+  - scenario: a block notation makes a display atom of its value
+    notations:
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      $$
+      \emptyset \in \tau
+      $$
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: latex, value: '\emptyset \in \tau'}
+
+  - scenario: a block notation closes on its own line
+    notations:
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      $$\emptyset \in \tau$$
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: latex, value: '\emptyset \in \tau'}
+
+  - scenario: a block notation directly under a paragraph starts a block
+    notations:
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      The empty set is open:
+      $$
+      \emptyset \in \tau
+      $$
+    blocks:
+      - "The empty set is open:"
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: latex, value: '\emptyset \in \tau'}
+
+  - scenario: a block notation keeps a formula in its value
+    notations:
+      - {format: latex, start: "$", end: "$"}
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      $$
+      \text{$U$ is open}
+      $$
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1: {format: latex, value: '\text{$U$ is open}'}
+
+  - scenario: a block notation with no end is kept as it is written
+    notations:
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      $$
+      \emptyset \in \tau
+    blocks:
+      - ":: {{a1}}"
+    atoms:
+      a1:
+        format: markdown
+        value: |-
+          $$
+          \emptyset \in \tau
+
+  - scenario: a word changed beside an inline atom keeps the atom as it is written
+    formats: [latex]
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The pair {{latex (X, \tau)}} is a
+      topological space.
+    edits:
+      - replace: topological space
+        with: space
+    written: |
+      The pair {{latex (X, \tau)}} is a
+      space.
+
+  - scenario: a word changed beside an atom of several lines keeps its lines
+    formats: [muse]
+    file: |
+      The clef {{muse
+      = time:2/4
+      |
+      clef:treble 'sa/2}} opens the
+      line.
+    edits:
+      - replace: line.
+        with: staff.
+    written: |
+      The clef {{muse
+      = time:2/4
+      |
+      clef:treble 'sa/2}} opens the
+      staff.
+
+  - scenario: an edited value is written in its notation
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      A set $U \in \tau$ is open
+      by definition.
+    edits:
+      - replace: U \in
+        with: V \in
+    written: |
+      A set $V \in \tau$ is open
+      by definition.
+
+  - scenario: a value that its notation cannot hold is written in braces
+    formats: [latex]
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      A set $U$ is open.
+    edits:
+      - replace: U
+        with: \text{open $U$}
+    written: |
+      A set {{latex \text{open $U$}}} is open.
+
+  - scenario: an edited value of several lines is written under its format
+    formats: [muse]
+    file: |
+      The clef {{muse clef:treble}} opens the line.
+    edits:
+      - replace: clef:treble
+        with: "= time:2/4\nclef:treble"
+    written: |
+      The clef {{muse
+      = time:2/4
+      clef:treble}} opens the line.
+
+  - scenario: an edited value of a display atom is written between its delimiters
+    notations:
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      The empty set is open.
+
+      $$\emptyset \in \tau$$
+    edits:
+      - replace: \emptyset
+        with: X
+    written: |
+      The empty set is open.
+
+      $$
+      X \in \tau
+      $$
+
+  - scenario: a new inline atom is written in its notation
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The empty set is open.
+    edits:
+      - after: The empty set
+        add: "The complement {{f1}} is closed."
+        atoms:
+          f1: {format: latex, value: 'X \setminus U'}
+    written: |
+      The empty set is open.
+
+      The complement $X \setminus U$ is closed.
+
+  - scenario: a new inline atom with no notation is written in braces
+    file: |
+      The empty set is open.
+    edits:
+      - after: The empty set
+        add: "The complement {{f1}} is closed."
+        atoms:
+          f1: {format: latex, value: 'X \setminus U'}
+    written: |
+      The empty set is open.
+
+      The complement {{latex X \setminus U}} is closed.
+
+  - scenario: a new display atom is written in its block notation
+    notations:
+      - {format: latex, start: "$$", end: "$$", block: true}
+    file: |
+      The empty set is open.
+    edits:
+      - after: The empty set
+        add: ":: {{f1}}"
+        atoms:
+          f1: {format: latex, value: '\emptyset \in \tau'}
+    written: |
+      The empty set is open.
+
+      $$
+      \emptyset \in \tau
+      $$
+
+  - scenario: a start that the section holds as text is written behind a backslash
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The empty set is open.
+    edits:
+      - after: The empty set
+        add: "In LaTeX, $U$ names an open set."
+    written: |
+      The empty set is open.
+
+      In LaTeX, \$U$ names an open set.
+
+  - scenario: braces that the section holds as text are written behind a backslash
+    formats: [latex]
+    file: |
+      The empty set is open.
+    edits:
+      - after: The empty set
+        add: "Write \\{{latex U}} for a formula."
+    written: |
+      The empty set is open.
+
+      Write \{{latex U}} for a formula.
+
+  - scenario: a section with no file writes each atom in its notation
+    given: a section written to a file and read again
+    notations:
+      - {format: latex, start: "$", end: "$"}
+      - {format: latex, start: "$$", end: "$$", block: true}
+    section: |
+      @a A set {{f1}} is open by definition.
+      @b :: {{f2}}
+    atoms:
+      f1: {format: latex, value: 'U \in \tau'}
+      f2: {format: latex, value: '\emptyset \in \tau'}
+    file: |
+      A set $U \in \tau$ is open by definition.
+
+      $$
+      \emptyset \in \tau
+      $$
+
+  - scenario: a section with no file writes an atom with no notation in braces
+    given: a section written to a file and read again
+    formats: [muse]
+    section: |
+      @a The clef {{f1}} opens the line.
+    atoms:
+      f1: {format: muse, value: "= time:2/4\n|\nclef:treble 'sa/2"}
+    file: |
+      The clef {{muse
+      = time:2/4
+      |
+      clef:treble 'sa/2}} opens the line.
+
+  - scenario: an atom whose format and value stay keeps its id and its placement
+    given: a section written to a file and read again
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    section: |
+      @a A set {{f1}} is open by definition.
+    atoms:
+      f1: {format: latex, value: 'U \in \tau', placement: {width: 120}}
+    file: |
+      A set $U \in \tau$ is open by definition.
+    edited: |
+      A set $U \in \tau$ is open, by the definition.
+    read: |
+      @a A set {{f1}} is open, by the definition.
+
+  - scenario: an atom whose value changed in the file takes a new id
+    given: a section written to a file and read again
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    section: |
+      @a A set {{f1}} is open by definition.
+    atoms:
+      f1: {format: latex, value: 'U \in \tau'}
+    file: |
+      A set $U \in \tau$ is open by definition.
+    edited: |
+      A set $V \in \tau$ is open by definition.
+    read: |
+      @a A set {{b}} is open by definition.
+    atomsRead:
+      b: {format: latex, value: 'V \in \tau'}
+
+  - scenario: a block that stays keeps its id beside a new block
+    given: a section written to a file and read again
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    section: |
+      @a A set {{f1}} is open by definition.
+      @b The empty set is open.
+    atoms:
+      f1: {format: latex, value: 'U \in \tau'}
+    file: |
+      A set $U \in \tau$ is open by definition.
+
+      The empty set is open.
+    edited: |
+      A set $U \in \tau$ is open by definition.
+
+      The whole set $X$ is open.
+
+      The empty set is open.
+    read: |
+      @a A set {{f1}} is open by definition.
+      @d The whole set {{c}} is open.
+      @b The empty set is open.
+    atomsRead:
+      c: {format: latex, value: X}
+      f1: {format: latex, value: 'U \in \tau'}
+
+  - scenario: an atom whose value is not a string stays a reference
+    given: a section written to a file and read again
+    section: |
+      @a The cover {{f2}} is drawn below.
+    atoms:
+      f2: {format: image, value: {src: cover.png, width: 320}}
+    file: |
+      The cover {{f2}} is drawn below.
+
+  - scenario: a value with empty lines is read again as one atom
+    given: a section written to a file and read again
+    formats: [muse]
+    section: |
+      @a The clef {{f1}} opens the line.
+    atoms:
+      f1: {format: muse, value: "= time:2/4\n\nclef:treble 'sa/2"}
+    file: |
+      The clef {{muse
+      = time:2/4
+
+      clef:treble 'sa/2}} opens the line.

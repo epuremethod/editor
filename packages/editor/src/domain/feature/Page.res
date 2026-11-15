@@ -14,14 +14,39 @@ let imageFormat = "image"
 /** A line that holds only an image: its text, its source, and a title in quotes. */
 let image = /^!\[[^\]\n]*\]\([^\s()]*(?:\s+"[^"\n]*")?\)\s*$/
 
+/**
+ A shorter spelling of an atom in a file, which the host adds: `$` and `$`
+ for a formula in a line, or `$$` and `$$` for one that is a block.
+*/
+type notation = {format: string, start: string, end: string, block?: bool}
+
+/** The forms an atom has in a file: the formats the host names for `{{format value}}`, its notations, and the ids of the atoms that stay references. */
+type rules = {formats: array<string>, notations: array<notation>, ids: array<string>}
+
+/** An inline atom as a file spells it. */
+type spelt = {format: string, value: string, source: string}
+
 type kind =
   | Text(Doc.form)
   | Opaque(string)
+  /** A block in a block notation. */
+  | Noted({format: string, value: string})
   /** A callout's start line. `close` is the lines after its last block, its `:::` included, and `upto` the line after them. */
   | Start({close: array<string>, upto: int})
 
-/** A block of the file: the blank lines before it, its own lines, and whether it is in a callout. */
-type kept = {gap: array<string>, lines: array<string>, kind: kind, inside: bool}
+/**
+ A block of the file: the blank lines before it, its own lines, and whether
+ it is in a callout. `refs` are its lines with a mark in place of each
+ inline atom, and `atoms` the ids of those atoms.
+*/
+type kept = {
+  gap: array<string>,
+  lines: array<string>,
+  kind: kind,
+  inside: bool,
+  refs: array<string>,
+  atoms: array<string>,
+}
 
 /** A block found in the file, as a range of its lines. */
 type found = {start: int, end: int, kind: kind, text: string, inside: bool}
@@ -35,6 +60,9 @@ type t = {
   section: Section.t,
   /** Each block's row as the editor writes it when nobody changed it. */
   given: dict<string>,
+  rules: rules,
+  /** Each inline atom as the file spells it, by id. */
+  spelt: dict<spelt>,
 }
 
 let frontmatter = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/
@@ -44,8 +72,10 @@ let frontmatter = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/
 let atomRefs = /(^|[^\\])\{\{/g
 let escapedRefs = /\\\{\{/g
 
+let span = /(`+)[\s\S]*?[^`]\1(?!`)|(`+)\2(?!`)/g
+
 let outsideCode = (text: string, change: string => string) => {
-  let span = /(`+)[\s\S]*?[^`]\1(?!`)|(`+)\2(?!`)/g
+  span->RegExp.setLastIndex(0)
   let out = ref("")
   let at = ref(0)
   let rec go = () =>
@@ -66,6 +96,238 @@ let escape = text => text->outsideCode(part => part->String.replaceRegExp(atomRe
 let unescape = text => text->outsideCode(part => part->String.replaceRegExp(escapedRefs, "{{"))
 
 let clean = line => line->String.endsWith("\r") ? line->String.slice(~start=0, ~end=-1) : line
+
+// ── Atoms in a line ─────────────────────────────────────────────────────
+
+// An inline atom stands in a line as a name between two private characters,
+// which no file holds, while the reader cuts the lines into blocks.
+let markOpen = "\u{E000}"
+let markClose = "\u{E001}"
+let mark = name => markOpen ++ name ++ markClose
+
+/** The text with each mark replaced by what `change` gives for its name. */
+let swap = (text: string, change: string => string) =>
+  text
+  ->String.split(markOpen)
+  ->Array.mapWithIndex((part, index) =>
+    switch (index, part->String.indexOf(markClose)) {
+    | (0, _) | (_, -1) => part
+    | (_, close) =>
+      change(part->String.slice(~start=0, ~end=close)) ++ part->String.slice(~start=close + 1)
+    }
+  )
+  ->Array.join("")
+
+/** The names of the marks in a text, in order. */
+let marks = (text: string) => {
+  let out = []
+  swap(text, name => {
+    out->Array.push(name)
+    ""
+  })->ignore
+  out
+}
+
+let blank = /^\s$/
+let isSpace = (text, index) => RegExp.test(blank, text->String.charAt(index))
+
+type start =
+  /** An atom, the index after it, and the length of its start. */
+  | Atom(spelt, int, int)
+  /** A reference to an atom that stays one, and the index after it. */
+  | Ref(string, int)
+  /** A start in braces of this length, with no close in the text. */
+  | Open(int)
+  /** A start of this length that is text. */
+  | Skip(int)
+  | No
+
+/**
+ The atom in braces whose `{{format` ends at `after`. The close is the end
+ of the first run of closing braces, looked for from `from` when the lines
+ before it are known to hold none.
+*/
+let braced = (text, ~at, ~after, ~format, ~from=0) => {
+  let length = text->String.length
+  let body = if text->String.startsWithFrom("}}", after) {
+    after
+  } else if text->String.startsWithFrom("\r\n", after) {
+    after + 2
+  } else {
+    after + 1
+  }
+  switch text->String.indexOfFrom("}}", Math.Int.max(body, from)) {
+  | -1 => Open(after - at)
+  | close =>
+    let rec last = index =>
+      index + 2 < length && text->String.charAt(index + 2) == "}" ? last(index + 1) : index
+    let close = last(close)
+    Atom(
+      {
+        format,
+        value: text->String.slice(~start=body, ~end=close),
+        source: text->String.slice(~start=at, ~end=close + 2),
+      },
+      close + 2,
+      after - at,
+    )
+  }
+}
+
+/** The atom a notation spells from `at`: tight, on one line, up to its first end with no backslash before it. */
+let spelled = (text, ~at, notation: notation) => {
+  let size = notation.start->String.length
+  let body = at + size
+  let length = text->String.length
+  let rec close = index =>
+    if index >= length || text->String.charAt(index) == "\n" {
+      None
+    } else if text->String.charAt(index) == "\\" {
+      close(index + 2)
+    } else if text->String.startsWithFrom(notation.end, index) {
+      Some(index)
+    } else {
+      close(index + 1)
+    }
+  switch body < length && !isSpace(text, body) ? close(body) : None {
+  | Some(end) if end > body && !isSpace(text, end - 1) =>
+    let after = end + notation.end->String.length
+    Atom(
+      {
+        format: notation.format,
+        value: text->String.slice(~start=body, ~end),
+        source: text->String.slice(~start=at, ~end=after),
+      },
+      after,
+      size,
+    )
+  | _ => Skip(size)
+  }
+}
+
+/** What starts at `at`. The longest start wins, and a start with no end is text. */
+let starting = (text: string, at: int, rules: rules, ~from=0): start => {
+  let best = ref((0, () => No))
+  let offer = (size, read) =>
+    if size > Pair.first(best.contents) {
+      best := (size, read)
+    }
+  if text->String.startsWithFrom("{{", at) {
+    rules.ids->Array.forEach(id => {
+      let word = "{{" ++ id ++ "}}"
+      if text->String.startsWithFrom(word, at) {
+        let size = word->String.length
+        offer(size, () => Ref(id, at + size))
+      }
+    })
+    rules.formats->Array.forEach(format => {
+      let after = at + 2 + format->String.length
+      if (
+        text->String.startsWithFrom(format, at + 2) &&
+          (text->String.startsWithFrom("}}", after) ||
+            (after >= text->String.length ||
+            isSpace(text, after)))
+      ) {
+        offer(after - at, () => braced(text, ~at, ~after, ~format, ~from))
+      }
+    })
+  }
+  rules.notations->Array.forEach(notation =>
+    if text->String.startsWithFrom(notation.start, at) {
+      let size = notation.start->String.length
+      offer(size, () => notation.block == Some(true) ? Skip(size) : spelled(text, ~at, notation))
+    }
+  )
+  Pair.second(best.contents)()
+}
+
+/**
+ The text with each atom outside code replaced by what `atom` gives, and
+ each reference by what `ref` gives. A backslash keeps the character after
+ it as text. With no `atom`, the start of each atom takes a backslash, so
+ the reader takes it as text. Braces with no close in the text are text,
+ unless `stop` says that lines under the text close them: the scan then ends
+ there, and gives the index of the braces beside the text before them.
+*/
+let scan = (
+  text: string,
+  rules: rules,
+  ~atom: option<spelt => string>,
+  ~ref as kept: string => string,
+  ~stop: unit => bool=() => false,
+) => {
+  let length = text->String.length
+  let out = ref("")
+  let add = (from, to) => out := out.contents ++ text->String.slice(~start=from, ~end=to)
+  let code = index => {
+    span->RegExp.setLastIndex(index)
+    switch span->RegExp.exec(text) {
+    | Some(found) if found->RegExp.Result.index == index =>
+      Some(index + found->RegExp.Result.fullMatch->String.length)
+    | _ => None
+    }
+  }
+  let rec go = index =>
+    if index >= length {
+      None
+    } else if text->String.charAt(index) == "\\" {
+      add(index, index + 2)
+      go(index + 2)
+    } else {
+      switch (text->String.charAt(index) == "`" ? code(index) : None, atom) {
+      | (Some(after), _) =>
+        add(index, after)
+        go(after)
+      | (None, atom) =>
+        switch (starting(text, index, rules), atom) {
+        | (Atom(found, after, _), Some(atom)) =>
+          out := out.contents ++ atom(found)
+          go(after)
+        | (Open(_), Some(_)) if stop() => Some(index)
+        | (Atom(_, _, size) | Open(size), None) =>
+          out := out.contents ++ "\\"
+          add(index, index + size)
+          go(index + size)
+        | (Ref(id, after), _) =>
+          out := out.contents ++ kept(id)
+          go(after)
+        | (Skip(size) | Open(size), _) =>
+          add(index, index + size)
+          go(index + size)
+        | (No, _) =>
+          add(index, index + 1)
+          go(index + 1)
+        }
+      }
+    }
+  let open_ = go(0)
+  (out.contents, open_)
+}
+
+/** The atom that a text spells from its first character to its last. */
+let whole = (text: string, rules: rules) =>
+  switch starting(text, 0, rules) {
+  | Atom(found, after, _) if after == text->String.length => Some(found)
+  | _ => None
+  }
+
+/** An inline atom as the file spells it: its first notation that reads back as the atom, or its braces. */
+let inline = (~format, ~value, rules: rules) => {
+  let braces =
+    "{{" ++
+    format ++
+    (value == "" ? "" : (value->String.includes("\n") ? "\n" : " ") ++ value) ++ "}}"
+  rules.notations
+  ->Array.filter(notation => notation.format == format && notation.block != Some(true))
+  ->Array.map(notation => notation.start ++ value ++ notation.end)
+  ->Array.find(source =>
+    switch whole(source, rules) {
+    | Some(found) => found.format == format && found.value == value
+    | None => false
+    }
+  )
+  ->Option.getOr(braces)
+}
 
 type shape =
   | Blank
@@ -129,14 +391,19 @@ let space = /\s+/g
 let joined = text => text->String.replaceRegExp(space, " ")->String.trim
 
 /** The first line in the range that passes `test`. */
-let firstFrom = (lines, ~from, ~to, test) => {
+let rec firstFrom = (lines, ~from, ~to, ~fenced=false, test) => {
   let rec go = index =>
     if index >= to {
       None
-    } else if test(at(lines, index)) {
-      Some(index)
     } else {
-      go(index + 1)
+      let line = at(lines, index)
+      switch fenced ? Code.opens(line) : None {
+      | Some((fence, _)) =>
+        firstFrom(lines, ~from=index + 1, ~to, Code.closes(_, ~fence))->Option.flatMap(end =>
+          go(end + 1)
+        )
+      | None => test(line) ? Some(index) : go(index + 1)
+      }
     }
   go(from)
 }
@@ -162,27 +429,190 @@ let trimmed = (lines, ~start, ~end) => {
 let runEnd = (lines, ~from, ~to) =>
   firstFrom(lines, ~from, ~to, line => shape(line) == Blank)->Option.getOr(to)
 
-/** The line that closes the colon block at `from`. A fence and a nested colon block keep their own closes. */
-let colonEnd = (lines, ~from, ~to) => {
-  let rec go = (index, depth) =>
-    if index >= to {
-      None
-    } else {
-      let line = at(lines, index)
-      switch Code.opens(line) {
-      | Some((fence, _)) =>
-        firstFrom(lines, ~from=index + 1, ~to, Code.closes(_, ~fence))->Option.flatMap(end =>
-          go(end + 1, depth)
+/**
+ The block notation that starts at `index`, with the line that closes it and
+ the value between. The longest start wins. The end closes its own line or
+ a line under it.
+*/
+let noted = (lines, index, ~to, notations: array<notation>) => {
+  let line = at(lines, index)
+  notations
+  ->Array.filter(notation =>
+    notation.block == Some(true) && line->String.startsWith(notation.start)
+  )
+  ->Array.reduce(None, (best: option<notation>, notation) =>
+    switch best {
+    | Some(best) if best.start->String.length >= notation.start->String.length => Some(best)
+    | _ => Some(notation)
+    }
+  )
+  ->Option.flatMap(notation => {
+    let closes = part => part->String.trimEnd->String.endsWith(notation.end)
+    let own =
+      line->String.trimEnd->String.length >=
+        notation.start->String.length + notation.end->String.length
+    let end = own && closes(line) ? Some(index) : firstFrom(lines, ~from=index + 1, ~to, closes)
+    end->Option.map(end => {
+      let source =
+        lines
+        ->Array.slice(~start=index, ~end=end + 1)
+        ->Array.map(clean)
+        ->Array.join("\n")
+        ->String.trimEnd
+      let value =
+        source
+        ->String.slice(
+          ~start=notation.start->String.length,
+          ~end=source->String.length - notation.end->String.length,
         )
+        ->String.trim
+      (notation.format, value, end)
+    })
+  })
+}
+
+type marked = {
+  /** The lines, with a mark in place of each inline atom. An atom of several lines makes one line. */
+  lines: array<string>,
+  /** For each of those lines, the line of the file it starts at. */
+  first: array<int>,
+  found: array<start>,
+}
+
+/**
+ The lines of a file with its inline atoms marked. A fence and a block
+ notation keep their lines. Each other run of lines with no empty line is
+ read as one text. Braces that the run leaves open take the lines down to
+ the one that closes them, empty lines included.
+*/
+let marking = (source: array<string>, rules: rules): marked => {
+  let total = source->Array.length
+  let lines = []
+  let first = []
+  let found = []
+  let keep = (from, to) =>
+    for index in from to to - 1 {
+      lines->Array.push(source->Array.getUnsafe(index))
+      first->Array.push(index)
+    }
+  let fenced = index =>
+    Code.opens(at(source, index))->Option.map(((fence, _)) =>
+      firstFrom(source, ~from=index + 1, ~to=total, Code.closes(_, ~fence))->Option.mapOr(
+        total,
+        end => end + 1,
+      )
+    )
+  let block = index =>
+    switch fenced(index) {
+    | Some(end) => Some(end)
+    | None => noted(source, index, ~to=total, rules.notations)->Option.map(((_, _, end)) => end + 1)
+    }
+  let rec go = index =>
+    if index < total {
+      switch block(index) {
+      | Some(end) =>
+        keep(index, end)
+        go(end)
+      | None if shape(at(source, index)) == Blank =>
+        keep(index, index + 1)
+        go(index + 1)
       | None =>
-        if RegExp.test(colonClose, line) {
-          depth == 1 ? Some(index) : go(index + 1, depth - 1)
-        } else {
-          go(index + 1, shape(line) == Colon ? depth + 1 : depth)
+        let rec run = end =>
+          end < total && shape(at(source, end)) != Blank && block(end)->Option.isNone
+            ? run(end + 1)
+            : end
+        let before = found->Array.length
+        let name = hit => {
+          found->Array.push(hit)
+          mark(Int.toString(found->Array.length - 1))
         }
+        let scanned = (text, ~stop) =>
+          scan(
+            text,
+            rules,
+            ~atom=Some(atom => name(Atom(atom, 0, 0))),
+            ~ref=id => name(Ref(id, 0)),
+            ~stop,
+          )
+        // The text from `line` on, where `head` is what is left of that line.
+        // Braces that stay open at the end of its run take the lines down to
+        // the one that closes them, and the text goes on after the close.
+        let rec flow = (line, head, done) => {
+          let end = run(line + 1)
+          let under = source->Array.slice(~start=line + 1, ~end)->Array.map(clean)
+          let text = [head, ...under]->Array.join("\n")
+          let close = ref(None)
+          let stop = () => {
+            close :=
+              firstFrom(source, ~from=end, ~to=total, ~fenced=true, part =>
+                part->String.includes("}}")
+              )
+            close.contents->Option.isSome
+          }
+          switch (scanned(text, ~stop), close.contents) {
+          | ((marked, Some(open_)), Some(last)) =>
+            let held = source->Array.slice(~start=end, ~end=last + 1)->Array.map(clean)
+            let whole = [text->String.slice(~start=open_), ...held]->Array.join("\n")
+            let from = whole->String.length - at(source, last)->String.length
+            switch starting(whole, 0, rules, ~from) {
+            | Atom(atom, after, _) =>
+              flow(
+                last,
+                whole->String.slice(~start=after),
+                done ++ marked ++ name(Atom(atom, 0, 0)),
+              )
+            | _ => (done ++ marked ++ whole, last + 1)
+            }
+          | ((marked, _), _) => (done ++ marked, end)
+          }
+        }
+        let (text, end) = flow(index, at(source, index), "")
+        if found->Array.length == before {
+          keep(index, end)
+        } else {
+          let from = ref(index)
+          text
+          ->String.split("\n")
+          ->Array.forEach(line => {
+            let held = marks(line)->Array.reduce(0, (sum, name) =>
+              switch found->Array.get(Int.fromString(name)->Option.getOr(-1)) {
+              | Some(Atom({source}, _, _)) => sum + source->String.split("\n")->Array.length - 1
+              | _ => sum
+              }
+            )
+            let last = from.contents + held
+            lines->Array.push(
+              source->Array.getUnsafe(last)->String.endsWith("\r") ? line ++ "\r" : line,
+            )
+            first->Array.push(from.contents)
+            from := last + 1
+          })
+        }
+        go(end)
       }
     }
-  go(from + 1, 1)
+  if rules.formats->Array.length + rules.notations->Array.length + rules.ids->Array.length > 0 {
+    go(0)
+  } else {
+    keep(0, total)
+  }
+  {lines, first, found}
+}
+
+/** The line that closes the colon block at `from`. A fence and a nested colon block keep their own closes. */
+let colonEnd = (lines, ~from, ~to) => {
+  let depth = ref(1)
+  firstFrom(lines, ~from=from + 1, ~to, ~fenced=true, line =>
+    if RegExp.test(colonClose, line) {
+      depth := depth.contents - 1
+      depth.contents == 0
+    } else {
+      if shape(line) == Colon {
+        depth := depth.contents + 1
+      }
+      false
+    }
+  )
 }
 
 /** The end of the paragraph at `from`, or nothing when an unknown line is in it. */
@@ -252,129 +682,139 @@ let colonKey = line =>
  host declares in `blocks` is a block of the host's format, and one whose
  key is one of its callout `kinds` is a callout. A fence is always code.
 */
-let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~single=false): array<found> => {
+let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): array<found> => {
   let out = []
   let push = (start, end, kind, text) => out->Array.push({start, end, kind, text, inside: false})
   let dark = (start, end) => push(start, trimmed(lines, ~start, ~end), Opaque(format), "")
   let rec go = index =>
     if index < to {
       let line = at(lines, index)
-      switch shape(line) {
-      | Blank => go(index + 1)
-      | Title =>
-        let (form, text) = Form.read(line)
-        push(index, index + 1, Text(form), text->String.trim)
-        go(index + 1)
-      | Fence =>
-        let (fence, _) = Code.opens(line)->Option.getOrThrow
-        switch firstFrom(lines, ~from=index + 1, ~to, Code.closes(_, ~fence)) {
+      switch (noted(lines, index, ~to, notations), shape(line)) {
+      | (Some((format, value, end)), _) =>
+        push(index, end + 1, Noted({format, value}), "")
+        go(end + 1)
+      | (None, found) => plain(index, line, found)
+      }
+    }
+  and plain = (index, line, found) => {
+    switch found {
+    | Blank => go(index + 1)
+    | Title =>
+      let (form, text) = Form.read(line)
+      push(index, index + 1, Text(form), text->String.trim)
+      go(index + 1)
+    | Fence =>
+      let (fence, _) = Code.opens(line)->Option.getOrThrow
+      switch firstFrom(lines, ~from=index + 1, ~to, Code.closes(_, ~fence)) {
+      | None =>
+        dark(index, to)
+        go(to)
+      | Some(end) =>
+        let own = lines->Array.slice(~start=index, ~end=end + 1)->Array.map(clean)
+        switch Code.read(own->Array.join("\n")) {
+        | Some((form, _)) => push(index, end + 1, Text(form), "")
+        | None => dark(index, end + 1)
+        }
+        go(end + 1)
+      }
+    | Colon =>
+      switch colonEnd(lines, ~from=index, ~to) {
+      | None =>
+        dark(index, to)
+        go(to)
+      | Some(end) =>
+        let key = colonKey(line)
+        switch key->Option.flatMap(key => blocks->Dict.get(key)) {
+        | Some(format) => push(index, end + 1, Opaque(format), "")
         | None =>
-          dark(index, to)
-          go(to)
-        | Some(end) =>
-          let own = lines->Array.slice(~start=index, ~end=end + 1)->Array.map(clean)
-          switch Code.read(own->Array.join("\n")) {
-          | Some((form, _)) => push(index, end + 1, Text(form), "")
+          switch key
+          ->Option.filter(key => kinds->Array.includes(key))
+          ->Option.flatMap(_ =>
+            callout(lines, ~start=index, ~end, ~kinds, ~blocks, ~notations, ~single)
+          ) {
+          | Some(found) => found->Array.forEach(block => out->Array.push(block))
           | None => dark(index, end + 1)
           }
-          go(end + 1)
         }
-      | Colon =>
-        switch colonEnd(lines, ~from=index, ~to) {
-        | None =>
-          dark(index, to)
-          go(to)
-        | Some(end) =>
-          let key = colonKey(line)
-          switch key->Option.flatMap(key => blocks->Dict.get(key)) {
-          | Some(format) => push(index, end + 1, Opaque(format), "")
-          | None =>
-            switch key->Option.filter(key => kinds->Array.includes(key))->Option.flatMap(_ =>
-              callout(lines, ~start=index, ~end, ~kinds, ~blocks, ~single)
-            ) {
-            | Some(found) => found->Array.forEach(block => out->Array.push(block))
-            | None => dark(index, end + 1)
-            }
-          }
-          go(end + 1)
+        go(end + 1)
+      }
+    | Comment =>
+      let end =
+        firstFrom(lines, ~from=index, ~to, part => part->String.includes("-->"))->Option.mapOr(
+          to,
+          end => end + 1,
+        )
+      dark(index, end)
+      go(end)
+    | Formula =>
+      let end = if line->String.slice(~start=2)->String.includes("$$") {
+        index + 1
+      } else {
+        firstFrom(lines, ~from=index + 1, ~to, part =>
+          part->String.trimEnd->String.endsWith("$$")
+        )->Option.mapOr(to, end => end + 1)
+      }
+      dark(index, end)
+      go(end)
+    | Bar if header(lines, index, ~to) =>
+      let rec rows = at_ =>
+        at_ < to && shape(at(lines, at_)) == Bar && !header(lines, at_, ~to) ? rows(at_ + 1) : at_
+      let end = rows(index + 2)
+      let closed = end >= to || shape(at(lines, end)) == Blank || starts(lines, end, ~to)
+      if closed {
+        let row = at(lines, index) ++ "\n" ++ at(lines, index + 1)
+        switch Table.read(row) {
+        | Some((form, _)) => push(index, index + 2, Text(form), row)
+        | None => ()
         }
-      | Comment =>
-        let end =
-          firstFrom(lines, ~from=index, ~to, part => part->String.includes("-->"))->Option.mapOr(
-            to,
-            end => end + 1,
-          )
+        for body in index + 2 to end - 1 {
+          push(body, body + 1, Text(Row), at(lines, body))
+        }
+        go(end)
+      } else {
+        let end = runEnd(lines, ~from=end, ~to)
         dark(index, end)
         go(end)
-      | Formula =>
-        let end = if line->String.slice(~start=2)->String.includes("$$") {
-          index + 1
-        } else {
-          firstFrom(lines, ~from=index + 1, ~to, part =>
-            part->String.trimEnd->String.endsWith("$$")
-          )->Option.mapOr(to, end => end + 1)
-        }
-        dark(index, end)
+      }
+    | Item =>
+      let end = listEnd(lines, ~from=index, ~to)
+      switch items(lines, ~from=index, ~end) {
+      | Some(found) =>
+        found->Array.forEach(((start, end, text)) => {
+          let (form, text) = Form.read("- " ++ text)
+          push(start, end, Text(form), text)
+        })
+      | None => dark(index, end)
+      }
+      go(end)
+    | Plain | Bar =>
+      switch single ? Some(index + 1) : paragraphEnd(lines, ~from=index, ~to) {
+      // A paragraph of one line that holds only an image.
+      | Some(end) if end == index + 1 && RegExp.test(image, clean(line)) =>
+        push(index, end, Opaque(imageFormat), "")
         go(end)
-      | Bar if header(lines, index, ~to) =>
-        let rec rows = at_ =>
-          at_ < to && shape(at(lines, at_)) == Bar && !header(lines, at_, ~to) ? rows(at_ + 1) : at_
-        let end = rows(index + 2)
-        let closed = end >= to || shape(at(lines, end)) == Blank || starts(lines, end, ~to)
-        if closed {
-          let row = at(lines, index) ++ "\n" ++ at(lines, index + 1)
-          switch Table.read(row) {
-          | Some((form, _)) => push(index, index + 2, Text(form), row)
-          | None => ()
-          }
-          for body in index + 2 to end - 1 {
-            push(body, body + 1, Text(Row), at(lines, body))
-          }
-          go(end)
-        } else {
-          let end = runEnd(lines, ~from=end, ~to)
-          dark(index, end)
-          go(end)
-        }
-      | Item =>
-        let end = listEnd(lines, ~from=index, ~to)
-        switch items(lines, ~from=index, ~end) {
-        | Some(found) =>
-          found->Array.forEach(((start, end, text)) => {
-            let (form, text) = Form.read("- " ++ text)
-            push(start, end, Text(form), text)
-          })
-        | None => dark(index, end)
-        }
+      | Some(end) =>
+        let text = lines->Array.slice(~start=index, ~end)->Array.map(clean)->Array.join(" ")
+        push(index, end, Text(Paragraph), joined(text))
         go(end)
-      | Plain | Bar =>
-        switch single ? Some(index + 1) : paragraphEnd(lines, ~from=index, ~to) {
-        // A paragraph of one line that holds only an image.
-        | Some(end) if end == index + 1 && RegExp.test(image, clean(line)) =>
-          push(index, end, Opaque(imageFormat), "")
-          go(end)
-        | Some(end) =>
-          let text = lines->Array.slice(~start=index, ~end)->Array.map(clean)->Array.join(" ")
-          push(index, end, Text(Paragraph), joined(text))
-          go(end)
-        | None =>
-          let end = runEnd(lines, ~from=index, ~to)
-          dark(index, end)
-          go(end)
-        }
-      | Unknown | Indented =>
+      | None =>
         let end = runEnd(lines, ~from=index, ~to)
         dark(index, end)
         go(end)
       }
+    | Unknown | Indented =>
+      let end = runEnd(lines, ~from=index, ~to)
+      dark(index, end)
+      go(end)
     }
+  }
   go(from)
   out
 }
 /** The start and the blocks of the callout at `start`, when the reader holds every block in it. */
-and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~single) =>
+and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~notations, ~single) =>
   Callout.read(at(lines, start))->Option.flatMap(_ => {
-    let blocks = cut(lines, ~from=start + 1, ~to=end, ~kinds, ~blocks, ~single)
+    let blocks = cut(lines, ~from=start + 1, ~to=end, ~kinds, ~blocks, ~notations, ~single)
     let held = blocks->Array.every(block =>
       switch block.kind {
       | Text(_) => true
@@ -384,10 +824,12 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~single) =>
     if held {
       let last = blocks->Array.at(-1)->Option.mapOr(start + 1, block => block.end)
       let close = lines->Array.slice(~start=last, ~end=end + 1)
-      Some([
-        {start, end: start + 1, kind: Start({close, upto: end + 1}), text: "", inside: false},
-        ...blocks->Array.map(block => {...block, inside: true}),
-      ])
+      Some(
+        [
+          {start, end: start + 1, kind: Start({close, upto: end + 1}), text: "", inside: false},
+          ...blocks->Array.map(block => {...block, inside: true}),
+        ],
+      )
     } else {
       None
     }
@@ -399,22 +841,113 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~single) =>
  another key is kept as it is written. A fence is always code. With
  `single`, each line of prose is a paragraph of its own, as text pasted from
  another app means it.
+
+ `formats` are the formats the host knows: `{{format value}}` in a line is
+ an inline atom of one of them. `notations` are its shorter spellings. The
+ section holds a reference in place of each atom, and the atom beside its
+ blocks.
+
+ `mint` gives each new block and atom its id. With `base`, the section the
+ file was written from, a block that stays keeps its id, and so does an atom
+ whose format and value stay. A reference to an atom of the base stays one.
 */
 let read = (
   text: string,
   ~kinds: array<string>,
   ~blocks as owned: dict<string>,
   ~single=false,
+  ~formats: array<string>=[],
+  ~notations: array<notation>=[],
+  ~base: option<Section.t>=?,
+  ~mint: option<unit => Doc.id>=?,
 ): t => {
+  let rules = {
+    formats,
+    notations: notations->Array.filter(notation => notation.start != "" && notation.end != ""),
+    ids: base->Option.mapOr([], base => base.atoms->Array.map(atom => atom.id)),
+  }
   let front = switch RegExp.exec(frontmatter, text) {
   | Some(found) => RegExp.Result.fullMatch(found)
   | None => ""
   }
-  let lines = text->String.slice(~start=String.length(front))->String.split("\n")
-  let found = cut(lines, ~from=0, ~to=lines->Array.length, ~kinds, ~blocks=owned, ~single)
-  let blocks = Dict.make()
-  let atoms = []
-  let rows = []
+  let source = text->String.slice(~start=String.length(front))->String.split("\n")
+  let {lines, first, found: hits} = marking(source, rules)
+  let origin = index => first->Array.get(index)->Option.getOr(source->Array.length)
+  let found = cut(
+    lines,
+    ~from=0,
+    ~to=lines->Array.length,
+    ~kinds,
+    ~blocks=owned,
+    ~notations=rules.notations,
+    ~single,
+  )
+  let taken = Set.make()
+  base->Option.forEach(base => {
+    base.blocks->Array.forEach(((id, _)) => taken->Set.add(id))
+    base.atoms->Array.forEach(atom => taken->Set.add(atom.id))
+  })
+  let counter = (prefix, from) => {
+    let next = ref(from)
+    let rec free = () => {
+      let id = prefix ++ Int.toString(next.contents)
+      next := next.contents + 1
+      taken->Set.has(id) ? free() : id
+    }
+    free
+  }
+  let mintBlock = mint->Option.getOr(counter("b", 0))
+  let mintAtom = mint->Option.getOr(counter("a", 1))
+  let atoms: array<Section.atom> = []
+  let spelt = Dict.make()
+  let left = base->Option.mapOr([], base => base.atoms->Array.map(atom => Some(atom)))
+  let hold = (atom: Section.atom) => {
+    if !(atoms->Array.some(held => held.id == atom.id)) {
+      atoms->Array.push(atom)
+    }
+    atom.id
+  }
+  let add = (format, value: string) => {
+    let same = (slot: option<Section.atom>) =>
+      switch slot {
+      | Some(atom) => atom.format == format && atom.value == JSON.String(value)
+      | None => false
+      }
+    switch left->Array.findIndex(same) {
+    | -1 => hold({id: mintAtom(), format, value: JSON.String(value), placement: Dict.make()})
+    | index =>
+      let atom = left->Array.getUnsafe(index)->Option.getOrThrow
+      left->Array.setUnsafe(index, None)
+      hold(atom)
+    }
+  }
+  let named = Dict.make()
+  // The id of a marked atom, given at its first reading.
+  let idOf = name =>
+    switch named->Dict.get(name) {
+    | Some(id) => id
+    | None =>
+      let id = switch hits->Array.get(Int.fromString(name)->Option.getOr(-1)) {
+      | Some(Atom(found, _, _)) =>
+        let id = add(found.format, found.value)
+        spelt->Dict.set(id, found)
+        id
+      | Some(Ref(id, _)) =>
+        left->Array.forEachWithIndex((slot, index) =>
+          switch slot {
+          | Some(atom) if atom.id == id =>
+            left->Array.setUnsafe(index, None)
+            hold(atom)->ignore
+          | _ => ()
+          }
+        )
+        id
+      | _ => name
+      }
+      named->Dict.set(name, id)
+      id
+    }
+  let entries = []
   let upto = ref(0)
   // The line after the callout the last block was in, which the next block
   // outside it starts its gap from.
@@ -423,36 +956,55 @@ let read = (
     closing.contents->Option.forEach(end => upto := end)
     closing := None
   }
-  found->Array.forEachWithIndex(({start, end, kind, text, inside}, index) => {
+  found->Array.forEach(({start, end, kind, text, inside}) => {
     if !inside {
       leave()
     }
-    let id = `b${Int.toString(index)}`
-    let own = lines->Array.slice(~start, ~end)
-    let source = own->Array.map(clean)->Array.join("\n")
-    blocks->Dict.set(id, {gap: lines->Array.slice(~start=upto.contents, ~end=start), lines: own, kind, inside})
-    upto := end
+    let own = source->Array.slice(~start=origin(start), ~end=origin(end))
+    let code = own->Array.map(clean)->Array.join("\n")
+    let gap = source->Array.slice(~start=upto.contents, ~end=origin(start))
+    upto := origin(end)
+    let whole = {gap, lines: own, kind, inside, refs: own, atoms: []}
     switch kind {
     | Start({upto: after}) =>
-      closing := Some(after)
-      rows->Array.push((id, source))
+      closing := Some(origin(after))
+      entries->Array.push((whole, code))
+    | Text(Code(_)) => entries->Array.push((whole, inside ? Storage.quoted(code) : code))
     | Text(form) =>
-      let row = switch form {
-      | Code(_) => source
-      | Table(_) | Row => escape(source)
+      let marked = switch form {
+      | Table(_) | Row => escape(text)
       | _ => Form.write(form, escape(text))
       }
-      rows->Array.push((id, inside ? Storage.quoted(row) : row))
-    | Opaque(format) =>
-      let atom = `a${Int.toString(atoms->Array.length + 1)}`
-      atoms->Array.push({Section.id: atom, format, value: JSON.String(source), placement: Dict.make()})
-      rows->Array.push((id, `:: {{${atom}}}`))
+      let row = swap(marked, name => "{{" ++ idOf(name) ++ "}}")
+      let refs =
+        lines
+        ->Array.slice(~start, ~end)
+        ->Array.map(line => swap(clean(line), name => mark(idOf(name))))
+      let kept = {...whole, refs, atoms: refs->Array.flatMap(marks)}
+      entries->Array.push((kept, inside ? Storage.quoted(row) : row))
+    | Opaque(format) => entries->Array.push((whole, `:: {{${add(format, code)}}}`))
+    | Noted({format, value}) => entries->Array.push((whole, `:: {{${add(format, value)}}}`))
     }
   })
   leave()
-  let section: Section.t = {id: "page", blocks: rows, atoms, uses: []}
-  let given = Storage.write(Storage.read(section), ~id="page").blocks->Dict.fromArray
-  {front, blocks, tail: lines->Array.slice(~start=upto.contents), section, given}
+  let texts = entries->Array.map(Pair.second)
+  let ids = switch base {
+  | Some(base) => Identity.read(~base, texts, ~mint=mintBlock).blocks->Array.map(Pair.first)
+  | None => texts->Array.map(_ => mintBlock())
+  }
+  let blocks = Dict.make()
+  entries->Array.forEachWithIndex(((kept, _), index) =>
+    blocks->Dict.set(ids->Array.getUnsafe(index), kept)
+  )
+  let id = base->Option.mapOr("page", base => base.id)
+  let section: Section.t = {
+    id,
+    blocks: texts->Array.mapWithIndex((row, index) => (ids->Array.getUnsafe(index), row)),
+    atoms,
+    uses: base->Option.mapOr([], base => base.uses),
+  }
+  let given = Storage.write(Storage.read(section), ~id).blocks->Dict.fromArray
+  {front, blocks, tail: source->Array.slice(~start=upto.contents), section, given, rules, spelt}
 }
 
 // ── Writing back ────────────────────────────────────────────────────────
@@ -482,7 +1034,8 @@ let opener = /^([-+*>]|\d+[.)]|#{1,6}|:{3,}|`{3,}|~{3,}|=+)$/
 
 /** The edited text, broken into lines after the same words as `before`. */
 let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
-  let lines = before->Array.mapWithIndex((line, i) => parts(line, ~marked=i == 0 && form != Paragraph))
+  let lines =
+    before->Array.mapWithIndex((line, i) => parts(line, ~marked=i == 0 && form != Paragraph))
   let old = lines->Array.flatMap(Pair.second)
   let fresh = Diff.words(text)
   let found = matched(old, fresh)
@@ -527,23 +1080,91 @@ let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
   out
 }
 
-let display = /^:: \{\{([^{}]+)\}\}$/
+let shown = /^:: \{\{([^{}]+)\}\}$/
 
 /** The text of a block the editor wrote, as the lines of the file. */
-let fresh = (form: Doc.form, text) => [Form.lead(form) ++ unescape(text)]
+let fresh = (form: Doc.form, text) => [Form.lead(form) ++ text]
 
-/** The lines of a block whose row is its lines: nothing rebreaks them. */
-let plainLines = (form: Doc.form, row: string) =>
-  switch form {
-  | Callout(_) | Code(_) => Some(row->String.split("\n"))
-  | Table(_) | Row => Some(unescape(row)->String.split("\n"))
-  | _ => None
-  }
+let reference = /\{\{([^{}\s]+)\}\}/g
 
-/** The file's text, from the section the editor holds. */
+/** The text with each reference outside code replaced by what `change` gives for its id, when it gives one. A reference behind a backslash is text. */
+let references = (text: string, change: string => option<string>) =>
+  text->outsideCode(part => {
+    let out = ref("")
+    let at = ref(0)
+    reference->RegExp.setLastIndex(0)
+    let rec go = () =>
+      switch reference->RegExp.exec(part) {
+      | Some(found) =>
+        let start = found->RegExp.Result.index
+        let whole = found->RegExp.Result.fullMatch
+        let escaped = start > 0 && part->String.charAt(start - 1) == "\\"
+        let changed = escaped ? None : change(capture(found, 0))
+        out :=
+          out.contents ++
+          part->String.slice(~start=at.contents, ~end=start) ++
+          changed->Option.getOr(whole)
+        at := start + whole->String.length
+        go()
+      | None => ()
+      }
+    go()
+    out.contents ++ part->String.slice(~start=at.contents)
+  })
+
+/**
+ The file's text, from the section the editor holds. An inline atom whose
+ value is a string is written as the file spelled it, or in its notation, or
+ as `{{format value}}`. A display atom is written in its block notation.
+*/
 let write = (page: t, section: Section.t): string => {
   let doc = Storage.read(section)
-  let sources = section.atoms->Array.map(atom => (atom.id, atom.value))->Dict.fromArray
+  let atoms = section.atoms->Array.map(atom => (atom.id, atom))->Dict.fromArray
+  let named =
+    page.rules.formats->Array.length +
+    page.rules.notations->Array.length +
+    page.rules.ids->Array.length > 0
+  // A host that names no form of an atom reads no reference back, so its text needs no guard.
+  let rules = {...page.rules, ids: named ? section.atoms->Array.map(atom => atom.id) : []}
+  // Whether the atom is as the file spelled it.
+  let same = id =>
+    switch (page.spelt->Dict.get(id), atoms->Dict.get(id)) {
+    | (Some(spelt), Some({format, value: String(value)})) =>
+      spelt.format == format && spelt.value == value
+    | (Some(_), _) => false
+    | (None, _) => true
+    }
+  let spelling = id =>
+    switch (atoms->Dict.get(id), page.spelt->Dict.get(id)) {
+    | (Some({value: String(_)}), Some(spelt)) if same(id) => Some(spelt.source)
+    | (Some({format, value: String(value)}), _) => Some(inline(~format, ~value, rules))
+    | (Some(_), _) => Some("{{" ++ id ++ "}}")
+    | (None, _) => None
+    }
+  // A row's text as the file holds it, with a mark in place of each atom.
+  let spell = text =>
+    references(text, id => spelling(id)->Option.map(_ => mark(id)))
+    ->unescape
+    ->scan(rules, ~atom=None, ~ref=id => "\\{{" ++ id ++ "}}")
+    ->Pair.first
+  let expand = lines =>
+    lines
+    ->Array.join("\n")
+    ->swap(id => spelling(id)->Option.getOr("{{" ++ id ++ "}}"))
+    ->String.split("\n")
+  let plainLines = (form: Doc.form, row: string) =>
+    switch form {
+    | Callout(_) | Code(_) => Some(row->String.split("\n"))
+    | Table(_) | Row => Some(expand(spell(row)->String.split("\n")))
+    | _ => None
+    }
+  let display = (format, value) =>
+    switch rules.notations->Array.find(notation =>
+      notation.format == format && notation.block == Some(true)
+    ) {
+    | Some(notation) => [notation.start, ...value->String.split("\n"), notation.end]
+    | None => value->String.split("\n")
+    }
   let out = []
   let push = lines => lines->Array.forEach(line => out->Array.push(line))
   let previous = ref(None)
@@ -568,7 +1189,7 @@ let write = (page: t, section: Section.t): string => {
     let first = started.contents
     let own = inside ? Storage.inside(row)->Option.getOr(row) : row
     let text = Form.read(own)->Pair.second
-    let atom = start ? None : RegExp.exec(display, own)->Option.map(found => capture(found, 0))
+    let atom = start ? None : RegExp.exec(shown, own)->Option.map(found => capture(found, 0))
     let kept = page.blocks->Dict.get(id)
     // The gap of a block that is new, or that moved into a callout or out of one.
     let made = () =>
@@ -586,19 +1207,22 @@ let write = (page: t, section: Section.t): string => {
     }
     let lines = switch (kept, atom) {
     | (_, Some(atom)) =>
-      let source = sources->Dict.get(atom)->Option.flatMap(JSON.Decode.string)->Option.getOr("")
-      switch kept {
-      | Some(kept) if kept.lines->Array.map(clean)->Array.join("\n") == source => kept.lines
-      | _ => source->String.split("\n")
+      switch (atoms->Dict.get(atom), kept) {
+      | (Some({format, value: String(value)}), Some({kind: Noted(was), lines}))
+        if was.format == format && was.value == value => lines
+      | (Some({value: String(value)}), Some({lines}))
+        if lines->Array.map(clean)->Array.join("\n") == value => lines
+      | (Some({format, value: String(value)}), _) => display(format, value)
+      | _ => [""]
       }
     | (Some(kept), None) =>
       switch (kept.kind, plainLines(form, own)) {
-      | _ if page.given->Dict.get(id) == Some(row) => kept.lines
+      | _ if page.given->Dict.get(id) == Some(row) && kept.atoms->Array.every(same) => kept.lines
       | (_, Some(lines)) => lines
-      | (Text(was), None) if was == form => rebroken(kept.lines, unescape(text), ~form)
-      | _ => fresh(form, text)
+      | (Text(was), None) if was == form => expand(rebroken(kept.refs, spell(text), ~form))
+      | _ => expand(fresh(form, spell(text)))
       }
-    | (None, None) => plainLines(form, own)->Option.getOr(fresh(form, text))
+    | (None, None) => plainLines(form, own)->Option.getOr(expand(fresh(form, spell(text))))
     }
     let gap = out->Array.length == 0 && kept->Option.isNone ? [] : gap
     push(gap)
