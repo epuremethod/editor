@@ -475,7 +475,7 @@ examples:
           Compactness
           ===
 
-  - scenario: a line of dashes is opaque
+  - scenario: a line of dashes is a rule
     file: |
       The empty set is open.
 
@@ -484,10 +484,80 @@ examples:
       X is open.
     blocks:
       - The empty set is open.
-      - ":: {{a1}}"
+      - "---"
       - X is open.
-    atoms:
-      a1: {format: markdown, value: "---"}
+
+  - scenario: a rule of asterisks or of underscores is a rule
+    file: |
+      The empty set is open.
+
+      ***
+
+      X is open.
+
+      _____
+
+      Any union of open sets is open.
+    blocks:
+      - The empty set is open.
+      - "---"
+      - X is open.
+      - "---"
+      - Any union of open sets is open.
+
+  - scenario: a rule under a frontmatter is a block
+    file: |
+      ---
+      title: Open sets
+      ---
+
+      ---
+
+      The empty set is open.
+    blocks:
+      - "---"
+      - The empty set is open.
+
+  - scenario: a callout holds a rule
+    file: |
+      ::: note
+      The empty set is open.
+
+      ---
+
+      X is open.
+      :::
+    blocks:
+      - "::: note"
+      - "> The empty set is open."
+      - "> ---"
+      - "> X is open."
+
+  - scenario: a new rule is written as three dashes between two empty lines
+    file: |
+      The empty set is open.
+
+      X is open.
+    edits:
+      - after: The empty set is open.
+        add: "---"
+    written: |
+      The empty set is open.
+
+      ---
+
+      X is open.
+
+  - scenario: a new rule at the top of a file with no frontmatter is written with asterisks
+    file: |
+      The empty set is open.
+    edits:
+      - before: The empty set is open.
+        add: "---"
+    written: |
+      ***
+
+      The empty set is open.
 
   - scenario: an indented block is opaque
     file: |
@@ -811,6 +881,30 @@ examples:
       X is open.
 
       A ball is open.
+
+  - scenario: a new paragraph that starts with a space is written with no space before it
+    file: |
+      The empty set is open.
+    edits:
+      - after: The empty set is open.
+        add: " X is open."
+    written: |
+      The empty set is open.
+
+      X is open.
+
+  - scenario: an edited paragraph that starts with four spaces is written with no space before it
+    file: |
+      The empty set is open.
+
+      X is open.
+    edits:
+      - replace: X is open.
+        with: "    X itself is open."
+    written: |
+      The empty set is open.
+
+      X itself is open.
 
   - scenario: a new item is written directly under the item before it
     file: |

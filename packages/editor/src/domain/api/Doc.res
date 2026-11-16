@@ -32,10 +32,11 @@ type table = {aligns: array<align>}
 // The form of a block: prose, a heading with its level, an item of a
 // list, a task, which is an item with a box, done when true, a display,
 // which holds one reference alone and draws it as a block, the start of a
-// callout, a code block, the header of a table, or a row of a table. On
-// the port the form is the line's prefix, `# `, `- `, `- [ ] ` or `- [x] `,
-// `:: ` or `::: `, the fence around the code, or the bars of a row; in the
-// model it is not text, so offsets count from the first letter. The text of
+// callout, a code block, the header of a table, a row of a table, or a
+// rule, which holds no text. On the port the form is the line's prefix,
+// `# `, `- `, `- [ ] ` or `- [x] `, `:: ` or `::: `, the fence around the
+// code, or the bars of a row, and a rule is the row `---`; in the model it
+// is not text, so offsets count from the first letter. The text of
 // a callout's start is its author, a newline, and its date. The text of a
 // code block is its language, a newline, and its code. The text of a header
 // or a row is its cells, each newline parting two of them.
@@ -49,6 +50,7 @@ type form =
   | Code(code)
   | Table(table)
   | Row
+  | Rule
 
 // A block marked `inCallout` sits in the callout whose start is the
 // nearest one above it, with only marked blocks between.

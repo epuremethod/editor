@@ -247,6 +247,7 @@ let style = `
   .atom:hover { background: var(--faint); }
   .atom:empty, .atom .math:empty { min-width: 1em; min-height: 1em; }
   .atom--display { display: block; text-align: center; padding: 0.5rem 0; }
+  .editor .rule { height: 1.5rem; margin: 0 0 1rem; overflow: hidden; caret-color: transparent; cursor: pointer; background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }
   .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
   .editor [data-selected]::selection, .editor [data-selected] ::selection { background: transparent; }
   .editor td[data-selected], .editor th[data-selected] { outline: none; background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }

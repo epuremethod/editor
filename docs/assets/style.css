@@ -813,6 +813,7 @@ body {
 .prose .editor .atom:hover { background: var(--faint); }
 .prose .editor .atom:empty, .prose .editor .atom .math:empty { min-width: 1em; min-height: 1em; }
 .prose .editor .atom--display { display: block; text-align: center; padding: 0.5rem 0; }
+.prose .editor .rule { height: 1.5rem; margin: 0 0 1.1rem; overflow: hidden; caret-color: transparent; cursor: pointer; background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }
 .prose .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
 .prose .editor [data-selected]::selection, .prose .editor [data-selected] ::selection { background: transparent; }
 .prose .editor td[data-selected], .prose .editor th[data-selected] { outline: none; background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }

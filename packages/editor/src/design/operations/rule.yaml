@@ -1,0 +1,108 @@
+feature: Rule
+background:
+  given: an editor
+examples:
+  - scenario: three dashes and enter make a rule, with the caret in a paragraph under it
+    before: |
+      A set is open when it is a union of open balls.
+      \---|
+    when: enter
+    after: |
+      A set is open when it is a union of open balls.
+      ---
+      |
+
+  - scenario: backspace right after a rule is made gives back what was typed
+    before: |
+      \---|
+    when: [enter, backspace]
+    after: |
+      \---|
+
+  - scenario: three dashes with a word after them stay text
+    before: |
+      \--- closed sets|
+    when: enter
+    after: |
+      \--- closed sets
+      |
+
+  - scenario: down from the block above a rule selects the rule
+    before: |
+      Every open ball is open.|
+      ---
+      Every closed ball is closed.
+    when: down
+    after: |
+      Every open ball is open.
+      ---|
+      Every closed ball is closed.
+    held: [b]
+
+  - scenario: down from a selected rule puts the caret at the start of the block below
+    before: |
+      Every open ball is open.
+      ---|
+      Every closed ball is closed.
+    when: down
+    after: |
+      Every open ball is open.
+      ---
+      |Every closed ball is closed.
+
+  - scenario: backspace at the start of the block below a rule selects the rule
+    before: |
+      Every open ball is open.
+      ---
+      |Every closed ball is closed.
+    when: backspace
+    after: |
+      Every open ball is open.
+      ---|
+      Every closed ball is closed.
+    held: [b]
+
+  - scenario: backspace over a selected rule leaves an empty paragraph
+    before: |
+      Every open ball is open.
+      ---|
+      Every closed ball is closed.
+    when: backspace
+    after: |
+      Every open ball is open.
+      |
+      Every closed ball is closed.
+
+  - scenario: enter on a selected rule puts an empty paragraph under it
+    before: |
+      ---|
+      Every closed ball is closed.
+    when: enter
+    after: |
+      ---
+      |
+      Every closed ball is closed.
+
+  - scenario: a letter typed over a selected rule changes nothing
+    before: |
+      ---|
+    when: input(X|)
+    after: |
+      ---|
+
+  - scenario: delete over a selection across a rule takes the rule and joins the two ends
+    before: |
+      Every open ball {is open.
+      ---
+      Every closed ball} is closed.
+    when: delete
+    after: |
+      Every open ball | is closed.
+
+  - scenario: copy of a selected rule writes three dashes
+    before: |
+      ---|
+    when: copy
+    after: |
+      ---|
+    copied: "---"

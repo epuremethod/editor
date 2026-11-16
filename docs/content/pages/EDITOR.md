@@ -444,6 +444,15 @@ an empty paragraph. The view outlines a selected display and draws no text
 highlight in it. `Behavior` says which forms are whole, and `Edit.held`
 names the whole blocks a selection holds.
 
+A rule is a whole block too, with no text. Its row on the port is `---`.
+Since it has no text, a caret in it holds it. The arrows, Enter and a
+typed letter then do what they do with a held display. Backspace at the start of the
+block under a rule selects the rule, and so does Delete at the end of the
+block above it. Backspace or Delete on a held rule leaves an empty
+paragraph with its id. A form key leaves a rule as it is. The view draws a
+rule as a `div` of class `rule` that holds a line break and no text, and a
+click on it selects it.
+
 The browser starts no selection from an atom, so a drag that starts on a
 display is the view's. The view follows the pointer and moves the focus to
 the point under it, where the browser would put a caret. The selection
@@ -812,9 +821,10 @@ the inline markdown reader, which follows CommonMark and never fails on a
 line, and the writer, which escapes only what would pair and fences a
 code span as CommonMark does, one backtick longer than the longest run of
 backticks inside it, the notation, every edit on the
-Operations page, and the port with its two crossings. Blocks have five
-forms, prose, heading, item, task and display, and a section holds its atoms
-beside its blocks, each named by a reference. An atom carries a placement,
+Operations page, and the port with its two crossings. Besides the forms of
+callouts, code and tables, blocks have six forms, prose, heading, item,
+task, display and rule, and a section holds its atoms beside its blocks,
+each named by a reference. An atom carries a placement,
 a JSON object the view owns and the core never reads; `embed` adds an atom
 in a display block, and `place` replaces its placement. The core holds the current
 row and the displayed document, and reads the typed text as what the
@@ -839,10 +849,13 @@ clipboard does not write a notation yet. `Frontmatter` reads and writes the
 frontmatter that `Page` keeps, through an encoder the host injects. It knows
 the fences and no format, and the core holds a JSON encoder. `Merger` is the
 default three-way merge of a section, so no host writes one: blocks, atoms
-and uses merge by key, and a text merges word by word. A display is a whole
-block, which a selection holds whole. Eight hundred and twenty scenarios pass
-with no browser. Thirty-four fail: they are the numbered lists, which are on
-hold.
+and uses merge by key, and a text merges word by word. A display and a rule
+are whole blocks, which a selection holds whole, and a caret in a rule holds
+it. Three dashes and Enter make a rule. `Page` reads a line of three or more
+`-`, `*` or `_` as a rule, and writes a new one `---`, or `***` on the first
+line of a file with no frontmatter. It writes a paragraph with no space
+before it. Eight hundred and fifty-three scenarios pass with no browser.
+Thirty-four fail: they are the numbered lists, which are on hold.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -861,8 +874,9 @@ every atom. Where the person may edit, an editor stays drawn in place of
 the drawing, and an input, a paste, a key or a mouse down inside it is the
 rule's. A click selects an atom in a sentence and shows its pane, in the
 host's slot or under the atom. A first click on a display selects it
-whole, and a second click or a double click shows its pane. A pasted atom
-shows no pane. A person
+whole, and a second click or a double click shows its pane. A click on a
+rule selects it, and the host's CSS draws its line. A pasted atom shows no
+pane. A person
 who may only read sees the pane on one click. The image rule's pane is a placement widget: it floats the
 image left or right, sets its width from four sizes or its own, and
 replaces it with a file through the host. The host gives the image of each
@@ -887,15 +901,17 @@ of its value. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A callout of a kind the host names
 removable draws a × that removes it. A drag with Alt over a table selects
-cells and draws them as selected. Two hundred and fifty-four scenarios of
+cells and draws them as selected. Two hundred and seventy-eight scenarios of
 its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. Three hundred and sixty-six
-runs of the cards pass in Chrome through the same fixtures. A block
+collaborator whose rows land through the core. Five hundred and one runs
+pass in Chrome through the same fixtures. A block
 editor's run twice, on a plan of block editors the dev page mounts at
-`/?block`, and again inside a shadow root at `/?block&shadow`. Thirty-seven are skipped
+`/?block`, and again inside a shadow root at `/?block&shadow`. Sixty-eight are skipped
 because no key drives them, or because they name shortcuts the dev page
-does not hold. Composition is wired
+does not hold. Twenty-two fail: nineteen runs of the numbered lists, and
+three of the host's `:::` blocks, whose shortcut the dev page does not
+hold. Composition is wired
 and untested, and Safari and Firefox are untouched.
 
 `@radif/editor` binds images to radif, and holds a croquis. It stores a

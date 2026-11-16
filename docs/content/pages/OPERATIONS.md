@@ -79,6 +79,9 @@ Hello world
   shows as `"|"` for the author and a lone `|` for the date. A card draws
   a callout as a frame over the rows of its start and its blocks.
 - A line that starts with `- [ ] ` or `- [x] ` is a task, open or done.
+- A line `---` alone is a rule, a block with no text. `---|` is a rule
+  with the caret, which selects it. A paragraph that starts with three
+  dashes takes a backslash: `\---`.
 - A line that starts with a number, a dot and a space is an item of a
   numbered list: `1. `. The first item of a list may hold any number, and
   each item under it holds the number before plus one. The reader refuses
@@ -496,6 +499,29 @@ never share one atom by accident, and a reference to an atom the section
 does not hold stays as it is.
 
 {{referenceOps}}
+
+## Rule
+
+A rule parts two topics of a page with a line, such as the open sets and
+the closed sets of a chapter. It is a block of its own form, with no text.
+On the port its row is `---`. In a file a line of three or more `-`, `*`
+or `_` reads as a rule and keeps its bytes. A new rule is written `---`,
+and `***` on the first line of a file with no frontmatter, so that it never
+opens one.
+
+Three dashes or more, the whole text of a paragraph, then Enter, make a
+rule and an empty paragraph under it with the caret. Backspace right after
+gives back the dashes. Dashes with a word after them stay text.
+
+A rule is a whole block, as a display is. A caret in it selects it. Up and
+Down from a block beside it select it, and Backspace at the start of the
+block under it and Delete at the end of the block above it do too. From a
+selected rule the arrows go on to the next block. Backspace or Delete on a
+selected rule leaves an empty paragraph with its id. Enter puts an empty
+paragraph under it. A typed letter and a form key change nothing. Copy
+writes `---`. A click on a rule in the editor selects it.
+
+{{ruleOps}}
 
 ## Selection
 

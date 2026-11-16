@@ -244,6 +244,19 @@ let fence: t = typed =>
   | _ => None
   }
 
+// Three dashes or more, the whole text of a paragraph, then Enter, make the
+// paragraph a rule, and a paragraph under it takes the caret.
+let rule: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | _ if Doc.isBlock(typed.doc) || typed.inserted != newline => None
+  | Some({form: Paragraph, content})
+    if typed.caret == content.text->String.length && /^-{3,}$/->RegExp.test(content.text) =>
+    let index = Edit.indexOf(typed.doc, typed.block)
+    let doc = Edit.update(typed.doc, index, here => {...here, form: Rule, content: none})
+    Some(Edit.paragraphAfter(doc, index, ~id=typed.mint()))
+  | _ => None
+  }
+
 // The paragraph at `index` made a table with these titles. `rows` come after
 // it, and the caret is the last argument's.
 let made = (doc: Doc.t, index, cells: array<Doc.text>, ~rows, ~caret) => {
@@ -294,7 +307,7 @@ let bar: t = typed =>
   | _ => None
   }
 
-let markdown = [heading, item, task, fence, table, bar, bold, italic, code]
+let markdown = [heading, item, task, fence, rule, table, bar, bold, italic, code]
 
 // A block editor's own: a block editor takes no form.
 let block = [bold, italic, code]

@@ -24,9 +24,16 @@ let blank = (section: Section.t): Page.t => {
   ->Dict.fromArray,
 }
 
+// A fragment of one line keeps the spaces before it, which part it from the
+// word before it. The file's writer drops them from a paragraph.
 let markdown = (doc: Doc.t) => {
   let section = Storage.write(doc, ~id="clipboard")
-  Page.write(blank(section), section)
+  let written = Page.write(blank(section), section)
+  switch doc.blocks {
+  | [{form: Paragraph, content: {text}}] =>
+    RegExp.exec(/^ +/, text)->Option.mapOr("", RegExp.Result.fullMatch) ++ written
+  | _ => written
+  }
 }
 
 // Selected cells as a table of their own: the first of their rows is its
@@ -90,10 +97,13 @@ let slice = (doc: Doc.t, selection: Doc.selection): Doc.t =>
   | None => blocksSlice(doc, selection)
   }
 
-// What a copy writes: the selection as markdown. A caret copies nothing.
+// What a copy writes: the selection as markdown, or the row of a rule that
+// a caret holds. Any other caret copies nothing.
 let copy = (doc: Doc.t): option<string> =>
   switch doc.selection {
-  | Some(selection) if !Edit.collapsed(selection) =>
+  | Some(selection) if Edit.collapsed(selection) =>
+    Edit.heldAlone(doc)->Option.map(id => Form.write(Edit.blockOf(doc, id).form, ""))
+  | Some(selection) =>
     let (start, stop) = Edit.ordered(doc, selection)
     let block = Edit.blockOf(doc, start.block)
     let cells = Edit.cellsOf(doc, selection) != None
@@ -102,16 +112,30 @@ let copy = (doc: Doc.t): option<string> =>
     } else {
       Some(markdown(slice(doc, selection)))
     }
-  | _ => None
+  | None => None
   }
 
 // Markdown, read into blocks. Each line of prose is a paragraph, as text
 // from another app means it. `kinds` are the host's callouts, and `blocks`
 // its own `:::` blocks with their format.
+// A fragment of one line of prose keeps the spaces before it, which part it
+// from the word before the caret. The reader drops them from a paste.
 let read = (text: string, ~kinds: array<string>, ~blocks as owned: dict<string>): pasted => {
   let page = Page.read(text, ~kinds, ~blocks=owned, ~single=true)
   let doc = Storage.read(page.section)
-  {blocks: doc.blocks, atoms: doc.atoms}
+  let line = !(text->String.trimEnd->String.includes("\n"))
+  let blocks = switch (RegExp.exec(/^( {1,3})\S/, text), doc.blocks) {
+  | (Some(found), [block]) if line && block.form == Paragraph =>
+    let spaces = found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr("")
+    [
+      {
+        ...block,
+        content: Runs.splice(block.content, ~from=0, ~to=0, ~inserted=Edit.plain(spaces)),
+      },
+    ]
+  | _ => doc.blocks
+  }
+  {blocks, atoms: doc.atoms}
 }
 
 // Pastes blocks and the atoms their references name at the caret. `mint`

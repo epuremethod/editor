@@ -307,6 +307,7 @@ type shape =
   | Comment
   | Formula
   | Bar
+  | Rule
   | Plain
   | Indented
   | Unknown
@@ -314,6 +315,7 @@ type shape =
 let titleLine = /^#{1,3} +\S/
 let colonOpen = /^:{3,}\s*\S/
 let colonClose = /^:{3,}\s*$/
+let ruleLine = /^(?:-{3,}|\*{3,}|_{3,})\s*$/
 
 let unknowns = [
   /^>/,
@@ -338,6 +340,8 @@ let shape = line =>
     Title
   } else if line->String.startsWith("<!--") {
     Comment
+  } else if RegExp.test(ruleLine, line) {
+    Rule
   } else if unknowns->Array.some(rule => RegExp.test(rule, line)) {
     Unknown
   } else if line == "-" || line->String.startsWith("- ") {
@@ -385,7 +389,7 @@ let header = (lines, index, ~to) =>
 /** Whether the line at `index` starts a block, so it ends a paragraph, a list or a table. */
 let starts = (lines, index, ~to) =>
   switch shape(at(lines, index)) {
-  | Title | Item | Fence | Colon | Comment | Formula => true
+  | Title | Item | Fence | Colon | Comment | Formula | Rule => true
   | Bar => header(lines, index, ~to)
   | _ => false
   }
@@ -591,6 +595,9 @@ let paragraphEnd = (lines, ~from, ~to) => {
       switch shape(at(lines, index)) {
       | Blank => Some(index)
       | Unknown => None
+      // Dashes under a line of a paragraph make it a heading, which the
+      // reader does not know.
+      | Rule if at(lines, index)->String.startsWith("-") => None
       | _ if starts(lines, index, ~to) => Some(index)
       | _ => go(index + 1)
       }
@@ -704,6 +711,9 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
         }
         go(end + 1)
       }
+    | Rule =>
+      push(index, index + 1, Text(Rule), "")
+      go(index + 1)
     | Comment =>
       let end =
         firstFrom(lines, ~from=index, ~to, part => part->String.includes("-->"))->Option.mapOr(
@@ -768,6 +778,13 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
         dark(index, end)
         go(end)
       }
+    // In a paste, one to three spaces before a line are no indent: the line
+    // reads as the shape after them. A file keeps them, as the source of an
+    // atom.
+    | Indented if single && RegExp.test(/^ {1,3}\S/, line) =>
+      let line = line->String.trimStart
+      lines->Array.setUnsafe(index, line)
+      plain(index, line, shape(line))
     | Unknown | Indented =>
       let end = runEnd(lines, ~from=index, ~to)
       dark(index, end)
@@ -996,7 +1013,7 @@ let parts = (line, ~marked) =>
   }
 
 // A word that would start another block when it starts a line.
-let opener = /^([-+*>]|\d+[.)]|#{1,6}|:{3,}|`{3,}|~{3,}|=+)$/
+let opener = /^([-+*>]|\d+[.)]|#{1,6}|:{3,}|`{3,}|~{3,}|=+|-{3,}|\*{3,}|_{3,})$/
 
 /** The edited text, broken into lines after the same words as `before`. */
 let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
@@ -1055,6 +1072,9 @@ let shown = (row: string) => {
       ->Option.map(Pair.first)
     : None
 }
+
+/** A rule on the first line of a file. */
+let topRule = "***"
 
 /** The text of a block the editor wrote, as the lines of the file. */
 let fresh = (form: Doc.form, text) => [Form.lead(form) ++ text]
@@ -1165,6 +1185,9 @@ let write = (page: t, section: Section.t): string => {
     let first = started.contents
     let own = inside ? Storage.inside(row)->Option.getOr(row) : row
     let text = Form.read(own)->Pair.second
+    // Spaces before a paragraph would indent its line, and the reader would
+    // keep the line as an opaque atom.
+    let text = form == Paragraph ? text->String.replaceRegExp(/^ +/, "") : text
     let atom = start ? None : shown(own)
     let kept = page.blocks->Dict.get(id)
     // The gap of a block that is new, or that moved.
@@ -1202,6 +1225,11 @@ let write = (page: t, section: Section.t): string => {
       }
     | (None, None) => plainLines(form, own)->Option.getOr(expand(fresh(form, spell(text))))
     }
+    // Dashes on the first line of a file would open a frontmatter.
+    let lines =
+      form == Rule && page.front == "" && out->Array.length == 0 && lines == fresh(Rule, "")
+        ? [topRule]
+        : lines
     push(gap)
     push(lines)
     previous := Some(atom->Option.isSome ? Doc.Display : form)

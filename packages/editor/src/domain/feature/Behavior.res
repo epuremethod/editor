@@ -116,7 +116,7 @@ let ofForm = (form: Doc.form): t =>
   | Heading(_) => Prose({unforms: true, halves: Follows, joins: true, whole: false})
   | Item => Prose({unforms: true, halves: Both, joins: true, whole: false})
   | Task(_) => Prose({unforms: true, halves: Open, joins: true, whole: false})
-  | Display => Prose({unforms: false, halves: Follows, joins: false, whole: true})
+  | Display | Rule => Prose({unforms: false, halves: Follows, joins: false, whole: true})
   | Callout(_) =>
     Fields({
       parting: First,

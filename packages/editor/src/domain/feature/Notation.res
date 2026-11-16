@@ -157,6 +157,9 @@ let readRow = (rest: string): (Doc.form, Doc.text, array<Inline.found>, bool) =>
   (header ? Table({aligns: aligns}) : Row, out.contents, markers, cornered.contents)
 }
 
+// A rule, with the markers of the selection after its dashes.
+let ruled = /^---[|{}]*$/
+
 let readLine = (entry, ~plain, ~block) =>
   switch entry {
   | Fenced({label, fence, text}) =>
@@ -166,6 +169,10 @@ let readLine = (entry, ~plain, ~block) =>
     let (label, rest) = labelOf(raw)
     let (form, text, markers, cornered) = readRow(rest)
     (label, form, text, markers, cornered)
+  | Line(raw) if !plain && !block && ruled->RegExp.test(labelOf(raw)->Pair.second) =>
+    let (label, rest) = labelOf(raw)
+    let {text, markers} = Inline.read(rest->String.slice(~start=Form.rule->String.length))
+    (label, Doc.Rule, text, markers, false)
   | Line(raw) =>
     let (label, rest) = labelOf(raw)
     let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)

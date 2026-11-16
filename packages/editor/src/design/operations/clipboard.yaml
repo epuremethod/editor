@@ -249,6 +249,94 @@ examples:
       The empty set and X are open.
       Any union of open sets is open.|
 
+  - scenario: a pasted fragment with a space before it keeps the space in a sentence
+    before: |
+      The| circle is compact.
+    when: pasteText( unit)
+    after: |
+      The unit| circle is compact.
+
+  - scenario: a pasted line of prose with one space before it keeps the space
+    before: |
+      |
+    when: pasteText( The circle is compact.)
+    after: " The circle is compact.|\n"
+
+  - scenario: a pasted line of prose with three spaces before it keeps the spaces
+    before: |
+      |
+    when: pasteText(   The real line is not compact.)
+    after: "   The real line is not compact.|\n"
+
+  - scenario: pasted lines with spaces before them lose the spaces
+    before: |
+      |
+    when: |-
+      pasteText( The circle is compact.
+         The real line is not compact.)
+    after: |
+      The circle is compact.
+      The real line is not compact.|
+
+  - scenario: a pasted title with spaces before it is a heading
+    before: |
+      |
+    when: |-
+      pasteText(  ## Finite covers)
+    after: |
+      ## Finite covers|
+
+  - scenario: a pasted line under a paragraph with a space before it is a paragraph of its own
+    before: |
+      |
+    when: |-
+      pasteText(The circle is
+       compact.)
+    after: |
+      The circle is
+      compact.|
+
+  - scenario: a pasted item keeps its indented second line
+    before: |
+      |
+    when: |-
+      pasteText(- The circle is
+        compact.)
+    after: |
+      - The circle is compact.|
+
+  - scenario: a pasted line with four spaces before it stays whole as markdown
+    before: |
+      |
+    when: pasteText(    finite(cover))
+    after: |
+      :: {{e1}}|
+    atomsAfter:
+      e1: {format: markdown, value: "    finite(cover)"}
+
+  - scenario: a pasted code block keeps the spaces of its lines
+    before: |
+      |
+    when: |-
+      pasteText(```python
+      def is_open(U, tau):
+        return U in tau
+      ```)
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau|
+      ```
+
+  - scenario: text pasted beside the atom of a display makes the block a paragraph again
+    atoms:
+      a1: {format: markdown, value: "    finite(cover)"}
+    before: |
+      :: {{a1}}|
+    when: pasteText(is a test of the cover.)
+    after: |
+      {{a1}}is a test of the cover.|
+
   - scenario: pasted blocks into a paragraph with text join its halves
     before: |
       A topology on X has three axioms: |and that is all.

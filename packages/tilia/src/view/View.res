@@ -700,6 +700,7 @@ module Block = {
     ~cells: option<(int, int)>=?,
     ~linkHint: option<string>=?,
     ~onTick: option<Doc.id => unit>=?,
+    ~onHold: option<(Doc.id, ~extend: bool) => unit>=?,
   ) => {
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
@@ -795,6 +796,22 @@ module Block = {
     // A display block holds a drawing, which may hold a list or a callout:
     // a paragraph cannot.
     | Display => <div id className="display" ref={selected(held)}> {inner} </div>
+    // A rule holds no text. The line break gives the browser a place for
+    // the caret, which an empty element does not have.
+    | Rule =>
+      <div
+        id
+        className="rule"
+        ref={selected(held)}
+        onMouseDown=?{onHold->Option.map(hold =>
+          event => {
+            ReactEvent.Mouse.preventDefault(event)
+            hold(block.id, ~extend=ReactEvent.Mouse.shiftKey(event))
+          }
+        )}
+      >
+        <br />
+      </div>
     }
   }
 }
@@ -1223,6 +1240,13 @@ let make = (
       apply(doc => Edit.selectWhole(doc, id))
       focusRoot()
     }
+
+  // A press on a rule selects it, or with Shift extends the selection
+  // through it, and may become a drag.
+  let holdRule = (id: Doc.id, ~extend) => {
+    hold(id, ~extend)
+    follow(~holds=point => point.block == id, ~onClick=() => ())
+  }
 
   // A click on an atom in a sentence puts the caret after it and shows it.
   // A first click on an atom that fills a whole block selects the block
@@ -2136,6 +2160,7 @@ let make = (
                         cells=?{cellsOf(block)}
                         linkHint=?{editable ? Some(Browser.linkHint()) : None}
                         onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
+                        onHold=?{editable ? Some(holdRule) : None}
                       />
                       {lacking(Some(block.id), ~list)}
                     </React.Fragment>,

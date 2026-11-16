@@ -355,10 +355,17 @@ let holdWhole = (doc: Doc.t, selection: Doc.selection): Doc.selection =>
     {...selection, anchor: edge(selection.anchor), focus: edge(selection.focus)}
   }
 
-// The ids of the whole blocks the selection covers from edge to edge.
+// A whole block with no text, a rule: a caret in it holds it.
+let bare = (block: Doc.block) => Behavior.whole(block.form) && block.content.text == ""
+
+// The ids of the whole blocks the selection covers from edge to edge, or
+// the bare block that holds the caret.
 let held = (doc: Doc.t): array<Doc.id> =>
   switch doc.selection {
-  | Some(selection) if !collapsed(selection) =>
+  | Some({focus} as selection) if collapsed(selection) =>
+    let block = blockOf(doc, focus.block)
+    bare(block) ? [block.id] : []
+  | Some(selection) =>
     let (start, stop) = ordered(doc, selection)
     let (from, to) = reach(doc, selection)
     doc.blocks
@@ -369,7 +376,7 @@ let held = (doc: Doc.t): array<Doc.id> =>
       (block.id != stop.block || stop.offset == block.content.text->String.length)
     )
     ->Array.map(block => block.id)
-  | _ => []
+  | None => []
   }
 
 // The whole block the selection holds alone, when it covers nothing else.
@@ -571,9 +578,10 @@ let undoes = (doc: Doc.t) =>
 // Backspace at the start of a block of prose. Right after a callout's start
 // it goes back into the start, and the only block of a callout, empty,
 // takes the callout with it and stays as an empty paragraph. A form turns
-// back into prose before the block joins, and a display joins at once. A
-// paragraph joins no block with fields: the caret goes to its end, and an
-// empty paragraph goes. Otherwise the block joins the one before.
+// back into prose before the block joins, and a display joins at once.
+// Under a rule it selects the rule. A paragraph joins no block with fields:
+// the caret goes to its end, and an empty paragraph goes. Otherwise the
+// block joins the one before.
 let backStart = (doc: Doc.t, index, prose: Behavior.prose) => {
   let here = blockAt(doc, index)
   let afterStart = startAt(doc, index - 1)
@@ -583,6 +591,7 @@ let backStart = (doc: Doc.t, index, prose: Behavior.prose) => {
     {...splice(doc, ~from=index - 1, ~to=index + 1, [paragraph]), selection: caret(here.id, 0, [])}
   | _ if prose.unforms => update(doc, index, here => {...here, form: Paragraph})
   | Some(start) if afterStart => caretOn(doc, start.id, start.content.text->String.length)
+  | Some(previous) if bare(previous) => caretOn(doc, previous.id, 0)
   | Some(previous) if here.form == Paragraph && fieldsOf(previous) != None =>
     let doc = caretOn(doc, previous.id, previous.content.text->String.length)
     here.content.text == "" ? splice(doc, ~from=index, ~to=index + 1, []) : doc
@@ -608,9 +617,15 @@ let backChar = (doc: Doc.t, index, offset) => {
   }
 }
 
-// Backspace. Over a range it removes the range. At the start of a field it
-// does what the field's form says, and at the start of a block of prose it
-// joins as the form says. Elsewhere it removes what is before the caret.
+// Backspace or Delete on a rule held by a caret: an empty paragraph takes
+// its place and its id.
+let blanked = (doc: Doc.t, id: Doc.id) =>
+  update(doc, indexOf(doc, id), block => {...block, form: Paragraph})
+
+// Backspace. Over a range it removes the range, and on a rule it leaves an
+// empty paragraph. At the start of a field it does what the field's form
+// says, and at the start of a block of prose it joins as the form says.
+// Elsewhere it removes what is before the caret.
 let deleteBackward = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | _ if undoes(doc) =>
@@ -620,6 +635,7 @@ let deleteBackward = (doc: Doc.t): Doc.t =>
     }
   | None => doc
   | Some(selection) if !collapsed(selection) => deleteRange(doc, selection)
+  | Some({focus: {block}}) if bare(blockOf(doc, block)) => blanked(doc, block)
   | Some({focus: {block, offset}}) =>
     let index = indexOf(doc, block)
     let here = blockAt(doc, index)
@@ -632,9 +648,10 @@ let deleteBackward = (doc: Doc.t): Doc.t =>
   }
 
 // Delete at the end of a block of prose joins the next block onto it. A
-// block with fields joins nothing.
+// block with fields joins nothing, and a rule is selected.
 let forwardEnd = (doc: Doc.t, index) =>
   switch doc.blocks->Array.get(index + 1) {
+  | Some(next) if bare(next) => caretOn(doc, next.id, 0)
   | Some(next) if fieldsOf(next) == None => join(doc, index + 1, ~side=First)
   | _ => doc
   }
@@ -655,13 +672,15 @@ let forwardChar = (doc: Doc.t, index, offset) => {
   }
 }
 
-// Delete. Over a range it removes the range. At the end of a field it does
-// what the field's form says, and at the end of a block of prose it joins
-// the next block onto it. Elsewhere it removes what is after the caret.
+// Delete. Over a range it removes the range, and on a rule it leaves an
+// empty paragraph. At the end of a field it does what the field's form
+// says, and at the end of a block of prose it joins the next block onto it.
+// Elsewhere it removes what is after the caret.
 let deleteForward = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | None => doc
   | Some(selection) if !collapsed(selection) => deleteRange(doc, selection)
+  | Some({focus: {block}}) if bare(blockOf(doc, block)) => blanked(doc, block)
   | Some({focus: {block, offset}}) =>
     let index = indexOf(doc, block)
     let here = blockAt(doc, index)
@@ -1731,7 +1750,7 @@ let flatten = (blocks: array<Doc.block>, ~separator, ~into: Doc.form) => {
 let pasteText = (doc: Doc.t, index, ~offset, pasted: Doc.block) => {
   let here = blockAt(doc, index)
   let content = Runs.splice(here.content, ~from=offset, ~to=offset, ~inserted=pasted.content)
-  let doc = replace(doc, index, content)
+  let doc = settle(replace(doc, index, content))
   let doc =
     here.content.text == "" && here.form == Paragraph && pasted.form != Paragraph
       ? update(doc, index, block => {...block, form: pasted.form})
@@ -1947,14 +1966,14 @@ let rec insert = (doc: Doc.t, ~id: Doc.id, ~format: string, ~value: JSON.t): Doc
 // Sets the form of every block the selection covers. Setting the form a
 // block already has turns it back into prose, so one key toggles. Only a
 // block holding one reference alone takes the display form. A block editor
-// takes no form.
+// takes no form, and a rule keeps its own.
 let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
   switch doc.selection {
   | None => doc
   | Some(_) if Doc.isBlock(doc) => doc
   | Some(selection) =>
     let (from, to) = reach(doc, selection)
-    let formless = (block: Doc.block) => Behavior.formless(block.form)
+    let formless = (block: Doc.block) => Behavior.formless(block.form) || bare(block)
     let covered =
       doc.blocks->Array.slice(~start=from, ~end=to + 1)->Array.filter(block => !formless(block))
     let already = covered->Array.every(block => block.form == form)
