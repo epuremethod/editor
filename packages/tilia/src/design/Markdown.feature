@@ -125,6 +125,29 @@ Feature: A markdown field
     And 300 ms pass
     Then the host receives nothing
 
+  Scenario: A block in another spelling that nobody edited goes when the new text has no such block
+    Given a markdown field "An *open* set holds a ball around each of its points.\n\nThe real line is not compact.\n" that pauses 300 ms
+    When the host gives the field "The real line is not compact.\n"
+    Then the field reads "The real line is not compact."
+
+  Scenario: A block in another spelling that nobody edited goes when the next new text has no such block
+    Given a markdown field "The real line is not compact.\n"
+    When the host gives the field "An *open* set holds a ball around each of its points.\n\nThe real line is not compact.\n"
+    And the host gives the field "The real line is not compact.\n"
+    Then the field reads "The real line is not compact."
+
+  Scenario: A block in another spelling takes the new text's change to its marked word
+    Given a markdown field "Every *open* ball is open.\n" that pauses 300 ms
+    When the host gives the field "Every *closed* ball is closed.\n"
+    Then the field reads "Every closed ball is closed."
+
+  Scenario: A block in another spelling that nobody edited keeps its bytes beside a merge
+    Given a markdown field "An *open* set holds a ball\naround each of its __points__.\n\nThe circle is compact.\n\nThe real line is not.\n" that pauses 300 ms
+    When the person types " unit" after "The"
+    And the host gives the field "An *open* set holds a ball\naround each of its __points__.\n\nThe circle is compact.\n\nThe real line is not compact.\n"
+    And 300 ms pass
+    Then the host receives "An *open* set holds a ball\naround each of its __points__.\n\nThe unit circle is compact.\n\nThe real line is not compact.\n"
+
   # ── The pause ──────────────────────────────────────────────────────────
 
   Scenario: The host receives nothing before the pause ends

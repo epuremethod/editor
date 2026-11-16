@@ -234,7 +234,12 @@ has. Two scenarios of the fixture test it.
 8. The exports, `index.d.ts`, `MARKDOWN.md` and "Where it stands" of
    `EDITOR.md`. Then the message to the admin session.
 
-### Built on 2026-11-16, not committed
+### Built on 2026-11-16, committed as `bf3eada`; the pen's tap as `5863d51`
+
+Anna asked for the two commits (note 84). This file was committed with
+its text of before the commit, so it says "not committed" in places. Not
+published: `0.1.0-beta.3` is Anna's decision. Still to do: a try in a
+browser, and `DECISIONS.md` at the close.
 
 Anna said "you can build" (note 80). I built it in the main session. She
 then asked for an Opus agent named Eddy for builds. Eddy does the website:
@@ -323,6 +328,44 @@ stands" of `EDITOR.md`.
     block before was removed now takes one empty line, not its own gap:
     no scenario covers a gap of two lines there.
   - minidoc and admin have the change. The commit is asked in note 84.
+- **A base that the host names, built by Eddy, not committed.** minidoc
+  runs its croquis on the engine of `bf3eada`, with 24 checks green in a
+  real Chrome. It found a gap: a text that the host received and its
+  server refused is in the base, so a landing drops its words. Now
+  `land(text, ~base=?)` takes the text that the new text was made over.
+  With none, the rule is as before. Three scenarios in
+  `Frontmatter.feature`, two red before. `packages/tilia`: 267 pass.
+  `packages/editor`: 825 pass, 34 fail. Started with no word from Anna.
+  Refused: an `accepted(text)` call, because it adds a mode. From JS, the
+  base is left out or `undefined`, never `null`. `MarkdownField` has no
+  prop for it.
+- **minidoc and admin use the engine.** minidoc found no fault in
+  `land ~base` and waits for its commit here (note 85). admin uses the
+  engine of `bf3eada` in its real app and found the same gap, which the
+  base cures. admin asks for two more things, both put to Anna and not
+  started: `---` as a horizontal rule, with a shortcut and no source box
+  (note 86), and a sign to the host when a clash drops the other side's
+  words (note 87). Not covered here: a paste of an image into a
+  `MarkdownField`, which takes no `paste`.
+- **Two faults from admin.** admin tried `land(markdown, base)` in a real
+  browser, and it works there.
+  - **Fixed by Eddy, not committed:** the merge of `land` compared the
+    base and the landed text as the file spells them (`*open*`) with the
+    shown section as the editor spells it (`_open_`). So a block that
+    nobody edited looked edited, and a deletion from the disk did not
+    land. Now the base, a named base and the landed text go through
+    `rewritten` in `Markdown.res`, which is
+    `Storage.write(Storage.read(section))`. Five scenarios in
+    `Markdown.feature` and one in `Frontmatter.feature`, four red before.
+    `packages/tilia`: 272 pass. `packages/editor`: 825 pass, 34 fail.
+    Left: a short block whose only word is marked gets a new id at a
+    landing, because `Page.read` and `Identity.read` match raw rows with
+    rewritten rows. The cure is in the core.
+  - **Not fixed:** a pasted line that starts with a space becomes an
+    atom. The cause is `Page.shape`, which calls such a line `Indented`,
+    for files and for a paste. The rule is Anna's choice (note 88). A
+    later paste into that atom wrote `:: {{markdown  pasted words}}`:
+    not reproduced.
 - **To do at the close.** `DECISIONS.md`: the injected encoder, with the
   refused YAML in the core, and the frontmatter text as the one source.
 

@@ -9,7 +9,8 @@
 // the value, in place.
 //
 // A new text from the host merges with what the host has not received.
-// The base is the text last given or received. The blocks merge as the
+// The base is the text the host names, the one the new text was made
+// over, or else the text last given or received. The blocks merge as the
 // core merges a section. The frontmatter merges key by key, and is written
 // over the new text's frontmatter, so its comments and spaces stay.
 
@@ -43,9 +44,10 @@ type t<'front> = {
   // The whole text as it stands.
   text: unit => string,
   // A new text from the host, merged with the changes the host has not
-  // received, which it then receives after the pause. A block that stays
-  // keeps its id.
-  land: string => unit,
+  // received, which it then receives after the pause. `base` is the text
+  // the new text was made over, by default the text last given or
+  // received. A block that stays keeps its id.
+  land: (string, ~base: string=?) => unit,
   // Whether the text holds a change the host has not received.
   unsaved: unit => bool,
   // Gives the host the text now.
@@ -122,6 +124,10 @@ let make = (
       ~mint=?base->Option.map(_ => View.fresh(taken)),
     )
   let page = read(markdown)
+  // A page's rows keep the file's spelling, such as `*open*`, and the editor
+  // writes its own, `_open_`. A merge compares the three sides in the
+  // editor's spelling, so a block nobody edited is unchanged on each side.
+  let rewritten = (page: Page.t) => Storage.write(Storage.read(page.section), ~id=page.section.id)
   let state = View.prepare(
     page.section,
     ~rules,
@@ -137,7 +143,7 @@ let make = (
     page,
     front: page.front,
     written: markdown,
-    base: page.section,
+    base: rewritten(page),
     baseFront: page.front,
     waiting: None,
     stops: None,
@@ -277,20 +283,25 @@ let make = (
       }
     }
 
-  let land = markdown =>
+  let land = (markdown, ~base as named: option<string>=?) =>
     if markdown != held.written {
       cancel()
+      named->Option.forEach(named => {
+        let page = read(named, ~base=shown())
+        held.base = rewritten(page)
+        held.baseFront = page.front
+      })
       let base = held.base
       let page = read(markdown, ~base)
       held.page = page
       held.front = frontOf(~remote=page.front)
       held.written = markdown
-      held.base = page.section
+      held.base = rewritten(page)
       held.baseFront = page.front
       View.land(
         state,
         {...storage, merge: (~base as _, ~local, ~remote) => storage.merge(~base, ~local, ~remote)},
-        page.section,
+        held.base,
       )->ignore
       reads()
       if text() != markdown {

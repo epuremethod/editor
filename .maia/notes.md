@@ -24,9 +24,10 @@
    - [x] The frontmatter merges key by key
    - [x] A block put before the first block of a file keeps an empty line
    - [x] Tell minidoc and admin when it is built
-7. [ ] **Still to check** waiting for note 84
+7. [ ] **Still to do**
+   - [x] Commit the editor work and the pen
    - [ ] Try the fields and the engine in a browser
-   - [ ] Commit, and publish 0.1.0-beta.3
+   - [ ] Publish 0.1.0-beta.3, at Anna's word
    - [ ] Write the decisions in DECISIONS.md at the close
 8. [x] **The pen**
    - [x] A finger tap on the page hides the tray, and the next one shows it

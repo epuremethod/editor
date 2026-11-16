@@ -109,12 +109,13 @@ the first change writes it.
 
 A new text from the host, such as the file after it changed on disk, lands
 through `land`. It merges with the changes the host has not received yet.
-The base is the text last given or received. The blocks merge as the core
-merges a section: by key, and their texts by words. The frontmatter merges
-key by key, and the merged value is written over the new text's frontmatter,
-so its comments and spaces stay. Where both sides changed one place, the
-person's change stays. The host then receives the merged text after the
-pause.
+The base is the text last given or received. A host whose save was refused
+names the base instead, the last text it saved, so the refused changes stay.
+The blocks merge as the core merges a section: by key, and their texts by
+words. The frontmatter merges key by key, and the merged value is written
+over the new text's frontmatter, so its comments and spaces stay. Where both
+sides changed one place, the person's change stays. The host then receives
+the merged text after the pause.
 
 `MarkdownField` draws its own engine, or one the host made. With its fields
 on, it shows `FrontFields` above the text: one field for each key, by the kind

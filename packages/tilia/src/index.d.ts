@@ -100,8 +100,11 @@ export type MarkdownEngine<Front = Record<string, unknown>> = {
    * received, over the text last given or received. The blocks merge by
    * key and their texts by words, and the frontmatter merges key by key.
    * Where both sides changed one place, the local change stays. The host
-   * receives the merged text after the pause when it differs. */
-  land: (markdown: string) => void;
+   * receives the merged text after the pause when it differs. `base` is the
+   * text the new text was made over, such as the last text the server
+   * saved: name it when the host received a text it did not save, or the
+   * merge drops that text's changes. */
+  land: (markdown: string, base?: string) => void;
   /** Whether the text holds a change the host has not received. */
   unsaved: () => boolean;
   /** Gives the host the text now. */

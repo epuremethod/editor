@@ -178,6 +178,9 @@ let opens = (on: given, written: string, how: how) => {
   on.step("the host gives the notes {string}", (markdown: string) =>
     act(() => engine().land(unescaped(markdown)))
   )
+  on.step("the host gives the notes {string} over {string}", (markdown: string, base: string) =>
+    act(() => engine().land(unescaped(markdown), ~base=unescaped(base)))
+  )
   on.step("the host asks for the text at once", () => act(() => engine().flush()))
   on.step("the host closes the notes", () => act(() => engine().close()))
   on.step("the host gives the field {string}", (markdown: string) =>

@@ -30,7 +30,9 @@ Feature: The frontmatter of a markdown text
   setting runs again only when that setting changes. A new text merges
   with a change the host has not received yet, key by key: a setting
   changed on one side takes that side's value, and the host's own change
-  stays where both sides changed the same setting.
+  stays where both sides changed the same setting. The base of the merge
+  is the last text the host gave or received, unless the host names
+  another one with the new text.
 
   A markdown field shows the frontmatter as fields above the text, one for
   each key, in the order of the file. A text, a number, a date and a yes
@@ -277,6 +279,33 @@ Feature: The frontmatter of a markdown text
     And the host gives the notes "---\nchapter: 2\nrevised: true\n---\n\nThe circle is compact.\n"
     And 300 ms pass
     Then the host receives "---\nchapter: 2\nrevised: true\n---\n\nThe unit circle is compact.\n"
+
+  # ── A new text over a text the host did not save ───────────────────────
+  # The host names the base when the text it received was not saved: the
+  # new text was then made over an older one.
+
+  Scenario: Words the host received and did not save stay when it names the saved text as the base
+    Given a markdown field over notes "The circle is compact.\n"
+    When the person types " unit" after "The"
+    And the host gives the notes "The circle is compact.\n\nThe real line is not.\n" over "The circle is compact.\n"
+    Then the host receives "The unit circle is compact.\n\nThe real line is not.\n"
+
+  Scenario: With no base named, the text the host received is the base
+    Given a markdown field over notes "The circle is compact.\n"
+    When the person types " unit" after "The"
+    And the host gives the notes "The circle is compact.\n\nThe real line is not.\n"
+    Then the field reads "The circle is compact.The real line is not."
+
+  Scenario: A setting the host received and did not save stays when it names the saved text as the base
+    Given notes "---\nchapter: 2\nrevised: false\n---\n\n# Compactness\n"
+    When the host sets "revised" to true
+    And the host gives the notes "---\nchapter: 3\nrevised: false\n---\n\n# Compactness\n" over "---\nchapter: 2\nrevised: false\n---\n\n# Compactness\n"
+    Then the host receives "---\nchapter: 3\nrevised: true\n---\n\n# Compactness\n"
+
+  Scenario: A block in another spelling that nobody edited goes when the host names the base
+    Given a markdown field over notes "An *open* set holds a ball around each of its points.\n\nThe real line is not compact.\n"
+    When the host gives the notes "The real line is not compact.\n" over "An *open* set holds a ball around each of its points.\n\nThe real line is not compact.\n"
+    Then the field reads "The real line is not compact."
 
   # ── The engine and the field ───────────────────────────────────────────
 
