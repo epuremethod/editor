@@ -1,22 +1,14 @@
-// Three-way merges with no drawing in them: a value whole, a placement
-// field by field, and a text by the spans each side changed. Original is
-// the version both sides started from, local the person's, and remote the
-// one that stands.
+// The three-way merges that draw nothing and that the core does not hold:
+// a placement field by field. The merge of a value whole and of a text are
+// the core's, named here for the rules that use them.
 
 open Editor
 
-type merged<'v> = Merged('v) | Conflict
+type merged<'v> = Merger.merged<'v> = Merged('v) | Conflict
 
-// A side that changed alone wins, and the same change on both sides
-// agrees.
-let whole = (~original, ~local, ~remote) =>
-  if local == original || local == remote {
-    Merged(remote)
-  } else if remote == original {
-    Merged(local)
-  } else {
-    Conflict
-  }
+let whole = Merger.whole
+
+let text = Merger.text
 
 // Each field merges whole. A field a side does not hold is missing there,
 // and a missing result removes the field.
@@ -45,41 +37,3 @@ let placement = (~original: dict<JSON.t>, ~local: dict<JSON.t>, ~remote: dict<JS
     }
   )
 }
-
-// One side's change to a text: the span of the original it replaces, and
-// what it puts there.
-type change = {start: int, stop: int, text: string}
-
-let change = (original: string, side: string) => {
-  let size = Math.Int.min(original->String.length, side->String.length)
-  let prefix = Diff.commonPrefix(original, side, ~max=size)
-  let suffix = Diff.commonSuffix(original, side, ~max=size - prefix)
-  {
-    start: prefix,
-    stop: original->String.length - suffix,
-    text: side->String.slice(~start=prefix, ~end=side->String.length - suffix),
-  }
-}
-
-// Two changes that do not overlap both land, and overlapping changes
-// conflict. Two insertions at one place land the person's first.
-let text = (~original: string, ~local: string, ~remote: string): merged<string> =>
-  switch whole(~original, ~local, ~remote) {
-  | Merged(text) => Merged(text)
-  | Conflict =>
-    let mine = change(original, local)
-    let theirs = change(original, remote)
-    if mine.start < theirs.stop && theirs.start < mine.stop {
-      Conflict
-    } else {
-      let (first, second) =
-        (theirs.start, theirs.stop) < (mine.start, mine.stop) ? (theirs, mine) : (mine, theirs)
-      Merged(
-        original->String.slice(~start=0, ~end=first.start) ++
-        first.text ++
-        original->String.slice(~start=first.stop, ~end=second.start) ++
-        second.text ++
-        original->String.slice(~start=second.stop),
-      )
-    }
-  }

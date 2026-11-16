@@ -1,0 +1,102 @@
+feature: Changes
+background:
+  given: a section changed from a base
+examples:
+  - scenario: a section equal to its base has no change
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    next: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    order: [a, b]
+
+  - scenario: a block whose text changed is a changed block
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    next: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is again open.
+    blocks: |
+      @b Any union of open sets is again open.
+    order: [a, b]
+
+  - scenario: a new block is a changed block
+    base: |
+      @a The empty set and X itself are open.
+    next: |
+      @a The empty set and X itself are open.
+      @n Any union of open sets is open.
+    blocks: |
+      @n Any union of open sets is open.
+    order: [a, n]
+
+  - scenario: a block the section no longer holds is removed
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    next: |
+      @b Any union of open sets is open.
+    removed: [a]
+    order: [b]
+
+  - scenario: a moved block changes the order alone
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    next: |
+      @b Any union of open sets is open.
+      @a The empty set and X itself are open.
+    order: [b, a]
+
+  - scenario: an atom whose value changed is a changed atom
+    base: "@a The unit circle is {{f}}."
+    next: "@a The unit circle is {{f}}."
+    order: [a]
+    was:
+      atoms: {f: {format: latex, value: 'S^1'}, g: {format: latex, value: '[0, 1]'}}
+    now:
+      atoms: {f: {format: latex, value: '\mathbb{S}^1'}, g: {format: latex, value: '[0, 1]'}}
+    atoms: {f: {format: latex, value: '\mathbb{S}^1'}}
+
+  - scenario: an atom whose placement changed is a changed atom
+    base: "@a The unit circle is {{f}}."
+    next: "@a The unit circle is {{f}}."
+    order: [a]
+    was:
+      atoms: {f: {format: latex, value: 'S^1'}}
+    now:
+      atoms: {f: {format: latex, value: 'S^1', placement: {float: right}}}
+    atoms: {f: {format: latex, value: 'S^1', placement: {float: right}}}
+
+  - scenario: an atom the section no longer holds is removed
+    base: "@a The unit circle is {{f}}."
+    next: "@a The unit circle is compact."
+    blocks: "@a The unit circle is compact."
+    order: [a]
+    was:
+      atoms: {f: {format: latex, value: 'S^1'}}
+    now:
+      atoms: {}
+    removedAtoms: [f]
+
+  - scenario: a use whose row changed is a changed use
+    base: "@a :: {{p}}"
+    next: "@a :: {{p}}"
+    order: [a]
+    was:
+      uses: {p.src: cover, p.poster: sketch}
+    now:
+      uses: {p.src: subcover, p.poster: sketch}
+    uses: {p.src: subcover}
+
+  - scenario: a use the section no longer holds is removed
+    base: "@a :: {{p}}"
+    next: "@a :: {{p}}"
+    order: [a]
+    was:
+      uses: {p.src: cover, p.poster: sketch}
+    now:
+      uses: {p.src: cover}
+    removedUses: [p.poster]

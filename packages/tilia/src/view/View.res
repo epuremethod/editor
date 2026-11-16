@@ -1137,6 +1137,18 @@ let make = (
   let focusRoot = () =>
     root.current->Nullable.toOption->Option.forEach(root => focusOn(root, doc(state), ~prefix))
 
+  // A section with no block has no place for a caret: the focus makes an
+  // empty paragraph and puts the caret in it.
+  let onFocus = _ =>
+    if editable && doc(state).blocks->Array.length == 0 {
+      let point = {Doc.block: mint(), offset: 0}
+      apply(doc => {
+        ...doc,
+        blocks: [{id: point.block, form: Paragraph, content: {text: "", marks: []}}],
+        selection: Some({anchor: point, focus: point, pending: []}),
+      })
+    }
+
   // The edge of a block away from the anchor, so a selection that ends
   // there runs through the block.
   let farEdge = (id: Doc.id) => {
@@ -2081,6 +2093,7 @@ let make = (
         onMouseDown
         onMouseUp
         onDoubleClick
+        onFocus
         onCompositionStart
         onCompositionEnd={_ => {
           state.composing = false

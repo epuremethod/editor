@@ -46,6 +46,38 @@ let typed = (state: t): Section.t => {
   }
 }
 
+// What a host sends to a store that keeps a section entry by entry.
+type changes = {
+  blocks: array<Section.block>,
+  removed: array<Doc.id>,
+  order: array<Doc.id>,
+  atoms: array<Section.atom>,
+  removedAtoms: array<Doc.id>,
+  uses: array<Doc.use>,
+  removedUses: array<string>,
+}
+
+// The entries of `next` that `base` does not hold as they are, the keys
+// `base` holds and `next` does not, and the order of the blocks.
+let changes = (~base: Section.t, next: Section.t): changes => {
+  let gone = (held, entries, ~key) =>
+    held
+    ->Array.filter(entry => !(entries->Array.some(other => key(other) == key(entry))))
+    ->Array.map(key)
+  let block = ((id, _): Section.block) => id
+  let atom = (atom: Section.atom) => atom.id
+  let use = ((key, _): Doc.use) => key
+  {
+    blocks: next.blocks->Array.filter(differs(base.blocks, _, ~key=block)),
+    removed: gone(base.blocks, next.blocks, ~key=block),
+    order: next.blocks->Array.map(block),
+    atoms: next.atoms->Array.filter(differs(base.atoms, _, ~key=atom)),
+    removedAtoms: gone(base.atoms, next.atoms, ~key=atom),
+    uses: next.uses->Array.filter(differs(base.uses, _, ~key=use)),
+    removedUses: gone(base.uses, next.uses, ~key=use),
+  }
+}
+
 // An offset in the old text, in the new one: unchanged before the common
 // prefix, shifted after the common suffix, and at the end of the changed
 // span when it was inside it.

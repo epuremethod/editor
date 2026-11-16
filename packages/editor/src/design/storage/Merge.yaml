@@ -1,0 +1,332 @@
+feature: Merge
+background:
+  given: three sections merged
+examples:
+  - scenario: a block changed here alone keeps the local text
+    base: |
+      @a A set is closed when its complement is open.
+      @b Both the empty set and X are closed.
+    local: |
+      @a A subset of X is closed when its complement is open.
+      @b Both the empty set and X are closed.
+    remote: |
+      @a A set is closed when its complement is open.
+      @b Both the empty set and X are closed.
+    merged: |
+      @a A subset of X is closed when its complement is open.
+      @b Both the empty set and X are closed.
+
+  - scenario: a block changed there alone takes the remote text
+    base: |
+      @a A set is closed when its complement is open.
+    local: |
+      @a A set is closed when its complement is open.
+    remote: |
+      @a A set is closed when its complement in X is open.
+    merged: |
+      @a A set is closed when its complement in X is open.
+
+  - scenario: a block changed at two places, one on each side, keeps both changes
+    base: |
+      @a A set is closed when its complement is open.
+    local: |
+      @a A subset of X is closed when its complement is open.
+    remote: |
+      @a A set is closed when its complement is an open set.
+    merged: |
+      @a A subset of X is closed when its complement is an open set.
+
+  - scenario: a block changed at the same place on both sides keeps the local text
+    base: |
+      @a A set is closed when its complement is open.
+    local: |
+      @a A set is closed if its complement is open.
+    remote: |
+      @a A set is closed whenever its complement is open.
+    merged: |
+      @a A set is closed if its complement is open.
+
+  - scenario: a block changed the same way on both sides holds the change once
+    base: |
+      @a A set is closed when its complement is open.
+    local: |
+      @a A set is closed when its complement in X is open.
+    remote: |
+      @a A set is closed when its complement in X is open.
+    merged: |
+      @a A set is closed when its complement in X is open.
+
+  - scenario: a block made a heading here and changed there is a heading with the change
+    base: |
+      @a Closed sets
+    local: |
+      @a ## Closed sets
+    remote: |
+      @a Closed sets and limit points
+    merged: |
+      @a ## Closed sets and limit points
+
+  - scenario: blocks moved there take the remote order
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    local: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is again open.
+      @c Any finite intersection of open sets is open.
+    remote: |
+      @c Any finite intersection of open sets is open.
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    merged: |
+      @c Any finite intersection of open sets is open.
+      @a The empty set and X itself are open.
+      @b Any union of open sets is again open.
+
+  - scenario: blocks moved here take the remote order
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    local: |
+      @b Any union of open sets is open.
+      @a The empty set and X itself are open.
+    remote: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    merged: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+
+  - scenario: a block added here follows the block it followed here
+    base: |
+      @a The empty set and X itself are open.
+      @b Any finite intersection of open sets is open.
+    local: |
+      @a The empty set and X itself are open.
+      @n Any union of open sets is open.
+      @b Any finite intersection of open sets is open.
+    remote: |
+      @b Any finite intersection of open sets is open.
+      @a The empty set and X itself are open.
+    merged: |
+      @b Any finite intersection of open sets is open.
+      @a The empty set and X itself are open.
+      @n Any union of open sets is open.
+
+  - scenario: a block added here at the top stays at the top
+    base: |
+      @a The empty set and X itself are open.
+    local: |
+      @n A topology on a set X is a collection of subsets called open sets.
+      @a The empty set and X itself are open.
+    remote: |
+      @a The empty set and X itself are open.
+      @r Any union of open sets is open.
+    merged: |
+      @n A topology on a set X is a collection of subsets called open sets.
+      @a The empty set and X itself are open.
+      @r Any union of open sets is open.
+
+  - scenario: two blocks added here follow one another
+    base: |
+      @a The empty set and X itself are open.
+    local: |
+      @a The empty set and X itself are open.
+      @n Any union of open sets is open.
+      @m Any finite intersection of open sets is open.
+    remote: |
+      @a The empty set and X itself are open.
+      @r These are the axioms of a topology.
+    merged: |
+      @a The empty set and X itself are open.
+      @n Any union of open sets is open.
+      @m Any finite intersection of open sets is open.
+      @r These are the axioms of a topology.
+
+  - scenario: a block added there takes its remote place
+    base: |
+      @a The empty set and X itself are open.
+      @b Any finite intersection of open sets is open.
+    local: |
+      @a The empty set and X itself are open.
+      @b Any finite intersection of open sets is open.
+    remote: |
+      @a The empty set and X itself are open.
+      @r Any union of open sets is open.
+      @b Any finite intersection of open sets is open.
+    merged: |
+      @a The empty set and X itself are open.
+      @r Any union of open sets is open.
+      @b Any finite intersection of open sets is open.
+
+  - scenario: a block removed there and left alone here is removed
+    base: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact.
+    local: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact.
+    remote: |
+      @a A space is compact when every open cover has a finite subcover.
+    merged: |
+      @a A space is compact when every open cover has a finite subcover.
+
+  - scenario: a block removed here and left alone there stays removed
+    base: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact.
+    local: |
+      @a A space is compact when every open cover has a finite subcover.
+    remote: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact.
+    merged: |
+      @a A space is compact when every open cover has a finite subcover.
+
+  - scenario: a block edited here and removed there is kept
+    base: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact.
+    local: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact, since the intervals (-n, n) cover it.
+    remote: |
+      @a A space is compact when every open cover has a finite subcover.
+    merged: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact, since the intervals (-n, n) cover it.
+
+  - scenario: a block removed here and edited there is kept
+    base: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact.
+    local: |
+      @a A space is compact when every open cover has a finite subcover.
+    remote: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact, since the intervals (-n, n) cover it.
+    merged: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b The real line is not compact, since the intervals (-n, n) cover it.
+
+  - scenario: an atom changed here alone keeps the local value
+    base: "@a The unit circle is {{f}}."
+    local: "@a The unit circle is {{f}}."
+    remote: "@a The unit circle is {{f}}."
+    merged: "@a The unit circle is {{f}}."
+    atoms:
+      base: {f: {format: latex, value: 'S^1'}}
+      local: {f: {format: latex, value: 'S^1 \subset \mathbb{R}^2'}}
+      remote: {f: {format: latex, value: 'S^1'}}
+      merged: {f: {format: latex, value: 'S^1 \subset \mathbb{R}^2'}}
+
+  - scenario: an atom changed there alone takes the remote value
+    base: "@a The unit circle is {{f}}."
+    local: "@a The unit circle is {{f}}."
+    remote: "@a The unit circle is {{f}}."
+    merged: "@a The unit circle is {{f}}."
+    atoms:
+      base: {f: {format: latex, value: 'S^1'}}
+      local: {f: {format: latex, value: 'S^1'}}
+      remote: {f: {format: latex, value: 'S^1', placement: {float: right}}}
+      merged: {f: {format: latex, value: 'S^1', placement: {float: right}}}
+
+  - scenario: an atom changed on both sides keeps the local atom
+    base: "@a The unit circle is {{f}}."
+    local: "@a The unit circle is {{f}}."
+    remote: "@a The unit circle is {{f}}."
+    merged: "@a The unit circle is {{f}}."
+    atoms:
+      base: {f: {format: latex, value: 'S^1'}}
+      local: {f: {format: latex, value: 'S^1 \subset \mathbb{R}^2'}}
+      remote: {f: {format: latex, value: '\mathbb{S}^1'}}
+      merged: {f: {format: latex, value: 'S^1 \subset \mathbb{R}^2'}}
+
+  - scenario: an atom added here that no other side holds is kept
+    base: "@a The unit circle is compact."
+    local: "@a The unit circle {{f}} is compact."
+    remote: "@a The unit circle is compact."
+    merged: "@a The unit circle {{f}} is compact."
+    atoms:
+      base: {}
+      local: {f: {format: latex, value: 'S^1'}}
+      remote: {}
+      merged: {f: {format: latex, value: 'S^1'}}
+
+  - scenario: an atom removed there and left alone here is removed
+    base: "@a The unit circle is {{f}}."
+    local: "@a The unit circle is {{f}}."
+    remote: "@a The unit circle is compact."
+    merged: "@a The unit circle is compact."
+    atoms:
+      base: {f: {format: latex, value: 'S^1'}}
+      local: {f: {format: latex, value: 'S^1'}}
+      remote: {}
+      merged: {}
+
+  - scenario: the atoms of the merged section are sorted by id
+    base: "@a The circle {{b}} is compact."
+    local: "@a The circle {{b}} is compact and so is {{a}}."
+    remote: "@a The circle {{b}} is compact."
+    merged: "@a The circle {{b}} is compact and so is {{a}}."
+    atoms:
+      base: {b: {format: latex, value: 'S^1'}}
+      local: {b: {format: latex, value: 'S^1'}, a: {format: latex, value: '[0, 1]'}}
+      remote: {b: {format: latex, value: 'S^1'}}
+      merged: {a: {format: latex, value: '[0, 1]'}, b: {format: latex, value: 'S^1'}}
+
+  - scenario: a use changed here alone keeps the local row
+    base: "@a :: {{p}}"
+    local: "@a :: {{p}}"
+    remote: "@a :: {{p}}"
+    merged: "@a :: {{p}}"
+    uses:
+      base: {p.src: cover}
+      local: {p.src: subcover}
+      remote: {p.src: cover}
+      merged: {p.src: subcover}
+
+  - scenario: a use changed there alone takes the remote row
+    base: "@a :: {{p}}"
+    local: "@a :: {{p}}"
+    remote: "@a :: {{p}}"
+    merged: "@a :: {{p}}"
+    uses:
+      base: {p.src: cover}
+      local: {p.src: cover}
+      remote: {p.src: torus}
+      merged: {p.src: torus}
+
+  - scenario: a use changed to two rows keeps the local row
+    base: "@a :: {{p}}"
+    local: "@a :: {{p}}"
+    remote: "@a :: {{p}}"
+    merged: "@a :: {{p}}"
+    uses:
+      base: {p.src: cover}
+      local: {p.src: subcover}
+      remote: {p.src: torus}
+      merged: {p.src: subcover}
+
+  - scenario: a use added there is taken
+    base: "@a :: {{p}}"
+    local: "@a :: {{p}}"
+    remote: "@a :: {{p}}"
+    merged: "@a :: {{p}}"
+    uses:
+      base: {p.src: cover}
+      local: {p.src: cover}
+      remote: {p.src: cover, p.poster: sketch}
+      merged: {p.src: cover, p.poster: sketch}
+
+  - scenario: a host's own merge of a text decides a block changed on both sides
+    base: |
+      @a A set is closed when its complement is open.
+    local: |
+      @a A set is closed if its complement is open.
+    remote: |
+      @a A set is closed whenever its complement is open.
+    text: remote
+    merged: |
+      @a A set is closed whenever its complement is open.

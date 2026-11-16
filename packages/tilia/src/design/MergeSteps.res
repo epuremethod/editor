@@ -70,6 +70,35 @@ given2("the versions of atom {string}", (on, id: string, table: array<array<stri
     | (Conflict, _) => panic(`Atom ${id} conflicts`)
     }
   )
+  // The three versions as sections, one block that names the atom each.
+  let sectionOf = (held: option<Conflict.held>): Editor.Section.t => {
+    id: "s",
+    blocks: [("a", `The empty set is open: {{${id}}}.`)],
+    atoms: held->Option.mapOr([], held => [held.atom]),
+    uses: held->Option.mapOr([], held => held.uses),
+  }
+  on.step("the merged section holds atom {string} as", (_: string, table: array<array<string>>) => {
+    let merged = Editor.Merger.section(
+      ~base=sectionOf(version("before")),
+      ~local=sectionOf(version("your edit")),
+      ~remote=sectionOf(version("section")),
+      ~entries=Conflict.entries(~rules),
+    )
+    switch toRecords(table) {
+    | [row: mergedRow] =>
+      let expected = heldOf(
+        id,
+        ~format=row.format,
+        ~value=row.value,
+        ~uses=row.uses,
+        ~placement=row.placement,
+      )
+      expect(
+        sectionOf(Some({atom: merged.atoms->Array.getUnsafe(0), uses: merged.uses}))->Some,
+      ).toEqual(expected->Option.map(held => sectionOf(Some(held))))
+    | _ => panic("A merged atom is one row")
+    }
+  })
   on.step("atom {string} conflicts", (_: string) => expect(merged()).toEqual(Conflict))
   on.step("atom {string} is removed", (_: string) => expect(merged()).toEqual(Merged(None)))
 })

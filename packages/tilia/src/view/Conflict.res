@@ -136,6 +136,38 @@ let atom = (~rules: dict<Rule.t>) =>
     }
   }
 
+// The entry merges of a section, for the core's merge: an atom merges over
+// the host's rules, a use whole, and a block by `text`.
+let entries = (~rules: dict<Rule.t>, ~text=Merge.text): Merger.entries => {
+  let merge = atom(~rules)
+  let held = atom => Some({atom, uses: []})
+  {
+    text,
+    atom: (~original, ~local, ~remote) =>
+      switch merge(~original=held(original), ~local=held(local), ~current=held(remote)) {
+      | Merged(Some({atom})) => Merged(atom)
+      | Merged(None) | Conflict => Conflict
+      },
+    use: Merger.whole,
+  }
+}
+
+// The merge a merge button offers when the host gives none: a block that
+// the three versions hold merges by `text`, any other block merges whole,
+// and an atom merges over the rules.
+let offers = (~rules: dict<Rule.t>, ~text=Merge.text): merge => {
+  block: (~original, ~local, ~current) =>
+    switch (original, local, current) {
+    | (Some(original), Some(local), Some(remote)) =>
+      switch text(~original, ~local, ~remote) {
+      | Merged(text) => Merged(Some(text))
+      | Conflict => Conflict
+      }
+    | _ => Merge.whole(~original, ~local, ~remote=current)
+    },
+  atom: atom(~rules),
+}
+
 type which = Original | Local
 
 let label = which =>

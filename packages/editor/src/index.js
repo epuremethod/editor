@@ -5,3 +5,5 @@ export * as Notation from "./domain/feature/Notation.mjs";
 export * as Page from "./domain/feature/Page.mjs";
 export * as Shortcut from "./domain/feature/Shortcut.mjs";
 export * as Storage from "./domain/feature/Storage.mjs";
+export * as Merger from "./domain/feature/Merger.mjs";
+export * as Typed from "./domain/feature/Typed.mjs";

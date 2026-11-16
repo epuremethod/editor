@@ -594,7 +594,7 @@ module Status = {
         ` · changed ${opened.opened.changed->Int.toString}` ++
         ` · held ${opened.opened.held->Int.toString}` ++
         ` · skipped ${opened.skipped->Int.toString}` ++ (
-          opened.opened.pending ? " · unsaved" : ""
+          Sections.pending(opened.opened) ? " · unsaved" : ""
         ),
       )}
     </p>

@@ -135,3 +135,57 @@ export declare const Storage: {
   commit: (storage: SectionStorage, id: Id, doc: Doc) => void;
   [name: string]: any;
 };
+
+/** The answer of a three-way merge of one entry: the merged value, or a
+ * conflict. */
+export type Merged<V> = { TAG: "Merged"; _0: V } | "Conflict";
+
+/** The merges of one entry that both sides changed: the row of a block, an
+ * atom, and the row of a use. */
+export type MergeEntries = {
+  text: (original: string, local: string, remote: string) => Merged<string>;
+  atom: (original: SectionAtom, local: SectionAtom, remote: SectionAtom) => Merged<SectionAtom>;
+  use: (original: string, local: string, remote: string) => Merged<string>;
+};
+
+export declare const Merger: {
+  /** A side that changed alone wins, and the same change on both sides
+   * agrees. */
+  whole: <V>(original: V, local: V, remote: V) => Merged<V>;
+  /** A text merged by its words: two changes that do not overlap both
+   * land, and overlapping changes conflict. */
+  text: (original: string, local: string, remote: string) => Merged<string>;
+  /** The entry merges with no rule to read an atom: a block by `text`, an
+   * atom and a use whole. */
+  plain: MergeEntries;
+  /** The default three-way merge of a section. The blocks, the atoms and
+   * the uses merge by key. The remote order stands, and an entry only the
+   * local holds goes after the entry it followed there. An entry both
+   * sides changed goes to its merge in `entries`, and the local entry
+   * stays on a conflict. An entry one side changed and the other removed
+   * is kept. */
+  section: (base: Section, local: Section, remote: Section, entries?: MergeEntries) => Section;
+  [name: string]: any;
+};
+
+/** What changed from one section to another, for a store that keeps a
+ * section entry by entry. */
+export type SectionChanges = {
+  /** The blocks that are new or whose row changed, in the section's order. */
+  blocks: Array<[Id, string]>;
+  /** The ids of the blocks the section no longer holds. */
+  removed: Array<Id>;
+  /** The ids of the section's blocks, in order. */
+  order: Array<Id>;
+  atoms: Array<SectionAtom>;
+  removedAtoms: Array<Id>;
+  uses: Array<[string, string]>;
+  /** The keys of the uses the section no longer holds. */
+  removedUses: Array<string>;
+};
+
+export declare const Typed: {
+  /** The changes that turn `base` into `next`. */
+  changes: (base: Section, next: Section) => SectionChanges;
+  [name: string]: any;
+};

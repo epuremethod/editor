@@ -165,3 +165,38 @@ Feature: Merging an atom
       | your edit | —      | —                  | —    | —         |
       | section   | latex  | \emptyset \in \tau |      |           |
     Then atom "e1" is removed
+
+  # ── The section ────────────────────────────────────────────────────────
+  #
+  # The default merge of a section merges an atom that both sides changed
+  # by its rule. Where the rule answers a conflict, Your edit stays.
+
+  Scenario: The merge of a section keeps both changes of a formula changed on different words
+    Given the versions of atom "e1"
+      | version   | format | value                     | uses | placement |
+      | before    | latex  | \emptyset \in \tau        |      |           |
+      | your edit | latex  | \varnothing \in \tau      |      |           |
+      | section   | latex  | \emptyset \in \mathcal{T} |      |           |
+    Then the merged section holds atom "e1" as
+      | format | value                       | uses | placement |
+      | latex  | \varnothing \in \mathcal{T} |      |           |
+
+  Scenario: The merge of a section keeps placement fields changed on different sides
+    Given the versions of atom "e1"
+      | version   | format | value              | uses | placement                         |
+      | before    | latex  | \emptyset \in \tau |      |                                   |
+      | your edit | latex  | \emptyset \in \tau |      | {"float": "right"}                |
+      | section   | latex  | \emptyset \in \tau |      | {"width": "50%"}                  |
+    Then the merged section holds atom "e1" as
+      | format | value              | uses | placement                         |
+      | latex  | \emptyset \in \tau |      | {"float": "right", "width": "50%"} |
+
+  Scenario: The merge of a section keeps Your edit of a formula changed on the same word
+    Given the versions of atom "e1"
+      | version   | format | value                | uses | placement |
+      | before    | latex  | \emptyset \in \tau   |      |           |
+      | your edit | latex  | \varnothing \in \tau |      |           |
+      | section   | latex  | \{\} \in \tau        |      |           |
+    Then the merged section holds atom "e1" as
+      | format | value                | uses | placement |
+      | latex  | \varnothing \in \tau |      |           |

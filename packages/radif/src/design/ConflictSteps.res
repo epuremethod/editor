@@ -218,16 +218,13 @@ given1("Ben's course {string}", async (on, title: string) => {
     await settled()
     landing := Some(blocksOf(table))
   })
-  // The save waits until the row has landed: its timers stop here, and the
-  // landing changes the typed text, which starts them again.
+  // The save waits until the row has landed: its pause stops here, and the
+  // landing changes the typed text, which starts it again.
   on.step("a row from Aisha lands before the save", async (table: array<array<string>>) => {
     await settled()
     let opened = ben()
-    expect(opened.pending).toBe(true)
-    opened.quiet->Option.forEach(clearTimeout)
-    opened.cap->Option.forEach(clearTimeout)
-    opened.quiet = None
-    opened.cap = None
+    expect(Sections.pending(opened)).toBe(true)
+    opened.sync.hold()
     landing := Some(blocksOf(table))
   })
   let presses = async (kind, id) => {
