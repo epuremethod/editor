@@ -72,6 +72,11 @@ type t = {
   mutable home: Ink.place,
   /** A finger tap on the page hid the tray. A reload shows it. */
   mutable trayHidden: bool,
+  /** The board of paint, under the Board. A host that loads other settings
+   * replaces it whole. */
+  mutable board: Board.t,
+  /** The paint changes in place: a view of the board watches this count. */
+  mutable painted: int,
   /** The pointer on the tray, and the ring of a well when one is open. */
   mutable tray: Tray.state,
   /** The row that Settings opens shows. */
@@ -199,8 +204,24 @@ let readTray = (saved: option<JSON.t>): (array<option<Tray.well>>, option<Ink.pl
   | _ => (Tray.first(), None)
   }
 
-/** What the host saves: the settings, with the wells and the place of the tray. */
-let saving: (Ink.settings, array<option<Tray.well>>, option<Ink.place>) => JSON.t = %raw(`(settings, wells, tray) => ({...settings, wells: wells.map(well => (well ? {...well} : null)), tray: tray ? {...tray} : null})`)
+/** The board of paint that a host saved with the settings: a pad saved
+ * before the board reads as an empty board. */
+let readBoard = (saved: option<JSON.t>): Board.t =>
+  switch saved {
+  | Some(Object(fields)) =>
+    switch fields->Dict.get("board") {
+    | Some(String(text)) => Board.decode(text)
+    | _ => Board.make()
+    }
+  | _ => Board.make()
+  }
+
+let savingAll: (Ink.settings, array<option<Tray.well>>, option<Ink.place>, option<string>) => JSON.t = %raw(`(settings, wells, tray, board) => ({...settings, wells: wells.map(well => (well ? {...well} : null)), tray: tray ? {...tray} : null, ...(board === undefined ? {} : {board})})`)
+
+/** What the host saves: the settings, with the wells and the place of the
+ * tray, and the paint of the board when it is given. */
+let saving = (settings, wells, tray, ~board: option<Board.t>=?) =>
+  savingAll(settings, wells, tray, board->Option.map(Board.encode))
 
 let spotOf = (point: Ink.point): Gesture.spot => {x: point.x, y: point.y}
 
@@ -497,12 +518,32 @@ let hasWell = (pad: t, index: int) =>
     Tray.has(well, trayPen(pad), ~same=(a, b) => sameColor(pad, a, b))
   )
 
-/** Where the tray is in the window. */
-let trayPlace = (pad: t): Ink.place => pad.trayAt->Option.getOr(pad.home)
+/** The board of paint is part of the tray while the picker is the Board. */
+let boardOn = (pad: t) => pad.settings.picker == "B"
+
+let boardShows = (pad: t) => boardOn(pad) && !pad.trayHidden
+
+/** Where the tray is in the window: the top left corner of its wells. */
+let trayPlace = (pad: t): Ink.place => {
+  let at = pad.trayAt->Option.getOr(pad.home)
+  let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel, ~board=boardOn(pad))
+  {x: inside.x, y: inside.y}
+}
+
+/** A point of the window as a point of the board. */
+let onBoard = (pad: t, at: Gesture.spot): Gesture.spot => {
+  let {x, y} = trayPlace(pad)
+  let corner = Tray.boardAt(~place={x, y}, ~hand=pad.settings.hand)
+  {x: at.x -. corner.x, y: at.y -. corner.y}
+}
 
 let trayContext = (pad: t): Tray.context => {
   hand: pad.settings.hand,
-  form: pad.settings.form,
+  place: {
+    let {x, y} = trayPlace(pad)
+    {x, y}
+  },
+  picker: pad.settings.picker,
   gaps: pad.settings.gaps,
   wet: pad.wet,
   window: pad.window,
@@ -529,6 +570,10 @@ let make = (
   ~wet: bool=false,
 ): t => {
   let (wells, trayAt) = readTray(settings)
+  let board = readBoard(settings)
+  // The paint the brush holds along a stroke on the board, or none while
+  // the eraser rubs.
+  let brush: ref<option<Color.t>> = ref(None)
   // A stroke read from a file takes its order number as its id: an id made
   // here never equals one.
   let count = ref(0)
@@ -549,7 +594,7 @@ let make = (
   let freezer = ref(Ink.freezer())
   // What the eraser cut, since it touched: the strokes before it, to undo.
   let erased: ref<option<array<stroke>>> = ref(None)
-  let tells = (pad: t) => onSettings(saving(pad.settings, pad.wells, pad.trayAt))
+  let tells = (pad: t) => onSettings(saving(pad.settings, pad.wells, pad.trayAt, ~board=pad.board))
   let keepsHistory = (pad: t) => {
     pad.undoable = past.contents->Array.length > 0
     pad.redoable = future.contents->Array.length > 0
@@ -790,9 +835,12 @@ let make = (
   let next = (all: array<string>, now: string) =>
     all->Array.getUnsafe(mod(all->Array.indexOf(now) + 1, all->Array.length))
   let places = (pad: t, at: Ink.place) => {
-    let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel)
+    let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel, ~board=boardOn(pad))
     pad.trayAt = Some({x: inside.x, y: inside.y})
   }
+  let penPaint = (pad: t) => Color.ofHex(shownColor(pad, penColor(pad)))
+  let paints = (pad: t) => pad.painted = pad.painted + 1
+  let erasing = (pad: t) => pad.settings.tool == "eraser"
   let appliesTray = (pad: t, action: Tray.action) =>
     switch action {
     | Takes(index) if fixed(pad, index) =>
@@ -842,13 +890,13 @@ let make = (
     | Acts(Eraser) => setting(pad, {...pad.settings, tool: pad.settings.tool == "eraser" ? "ink" : "eraser"})
     | Acts(Paint) => setting(pad, {...pad.settings, tool: pad.settings.tool == "paint" ? "ink" : "paint"})
     | Acts(Pressure) => setting(pad, {...pad.settings, pressure: !pad.settings.pressure})
-    | Acts(Picker) => setting(pad, {...pad.settings, picker: next(Tray.pickers, pad.settings.picker)})
+    | Acts(Picker) => ()
+    | Picks(picker) => setting(pad, {...pad.settings, picker})
     | Acts(Settings) => {
         pad.panel = !pad.panel
         pad.trayAt->Option.forEach(at => places(pad, at))
       }
     | Flips(Hand) => setting(pad, {...pad.settings, hand: flipped(pad.settings.hand, "right", "left")})
-    | Flips(Form) => setting(pad, {...pad.settings, form: flipped(pad.settings.form, "smooth", "hexagons")})
     | Flips(Theme) => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
     | Flips(Water) => setting(pad, {...pad.settings, paper: flipped(pad.settings.paper, "strokes", "wet")})
     | Flips(Drop) => setting(pad, {...pad.settings, drop: next(Tray.drops, pad.settings.drop)})
@@ -856,6 +904,55 @@ let make = (
     | Carries(dx, dy) => {
         let at = trayPlace(pad)
         places(pad, {x: at.x +. dx, y: at.y +. dy})
+      }
+    // A tap of the eraser rubs. A tap on paint takes its color. A tap of the
+    // pen on an empty place lays one touch of its color. The host hears the
+    // paint with the settings.
+    | Dabs(at, kind) => {
+        let p = onBoard(pad, at)
+        switch (Board.at(pad.board, p), kind) {
+        | (_, Pen) if erasing(pad) => {
+            Board.rub(pad.board, p, p, pad.settings.eraser)
+            paints(pad)
+            tells(pad)
+          }
+        | (Some(color), _) => takesWell(pad, {color: Color.hex(color)})
+        | (None, Pen) => {
+            Board.dab(pad.board, penPaint(pad), p)->ignore
+            paints(pad)
+            tells(pad)
+          }
+        | (None, Touch) => ()
+        }
+      }
+    // A stroke that starts on paint takes that paint, and one that starts
+    // on an empty place takes the pen's color.
+    | Begins(at) => {
+        let p = onBoard(pad, at)
+        brush := switch (erasing(pad), Board.at(pad.board, p)) {
+          | (true, _) => None
+          | (false, Some(under)) => Some(Board.dab(pad.board, under, p))
+          | (false, None) => Some(Board.dab(pad.board, penPaint(pad), p))
+          }
+        paints(pad)
+      }
+    | Smears(a, b) => {
+        let (a, b) = (onBoard(pad, a), onBoard(pad, b))
+        switch brush.contents {
+        | Some(color) => brush := Some(Board.smear(pad.board, color, a, b))
+        | None => Board.rub(pad.board, a, b, pad.settings.eraser)
+        }
+        paints(pad)
+      }
+    // The lift takes the paint under the pen, or off the board the paint of
+    // the brush.
+    | Lifts(at) => {
+        switch brush.contents {
+        | Some(color) =>
+          takesWell(pad, {color: Color.hex(Board.at(pad.board, onBoard(pad, at))->Option.getOr(color))})
+        | None => tells(pad)
+        }
+        brush := None
       }
     }
   carve(({derived}) => {
@@ -873,6 +970,8 @@ let make = (
     trayAt,
     home: {x: 16., y: 16.},
     trayHidden: false,
+    board: freeze(board),
+    painted: 0,
     tray: Idle,
     panel: false,
     window: {width: 1024., height: 768.},
@@ -898,7 +997,14 @@ let make = (
       event =>
         batch(() => {
           switch event {
-          | Gesture.Down(_) => pad.glide = None
+          | Gesture.Down(_) => {
+              pad.glide = None
+              // A touch on the page closes the hexagons of the palettes.
+              switch pad.tray {
+              | Picking({id: None}) => pad.tray = Idle
+              | _ => ()
+              }
+            }
           | _ => ()
           }
           let (next, actions) = Gesture.step(pad.gesture, event, pad.view)

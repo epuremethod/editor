@@ -11,11 +11,12 @@ This is `@epure/pen` itself. Its palette is the tray of
 on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
 press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
 A finger tap on the page hides the tray, and the next one shows it.
-The Settings cell opens the hand, the form and the theme. The Picker cell shows the Teacher
-colors in the first row. The drawing saves itself in this browser. The bar shows the size of
-its file.
+The Settings cell opens the hand and the theme. The Picker cell goes through R, P and T. Under
+P, a hold on a well opens the hexagons of All colors in place of the ring. Under T, the first
+row shows the Teacher colors. The drawing saves itself in this browser. The bar shows the size
+of its file.
 
-Not in the pen yet: Compass on the tray, the mixing surface and wet paper. The first ring
+Not in the pen yet: the rest of Compass, the mixing surface and wet paper. The first ring
 with its lanes, the ring of tools, the ring of settings and Turns left the pen on 2026-11-16.
 The sections below keep them as prototypes.
 

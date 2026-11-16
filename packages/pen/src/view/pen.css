@@ -162,19 +162,33 @@
 .scribble .tray__sign svg { display: block; width: 12px; height: 12px; }
 .scribble .tray__sign--left { left: 1px; }
 .scribble .tray__sign--right { right: 1px; }
+.scribble .tray__palettes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.scribble .tray__palettes [data-testid] { pointer-events: auto; cursor: pointer; }
+/* The board of paint, above the wells: the page under the paint, and one
+ * pixel of the canvas for each cell, smoothed as it grows. */
+.scribble .tray__board {
+  display: block;
+  width: 288px;
+  height: 144px;
+  border-top-left-radius: 6px;
+  background: var(--bg);
+  touch-action: none;
+}
+.scribble .tray__grip:first-child + .tray__rows .tray__board { border-top-left-radius: 0; border-top-right-radius: 6px; }
 .scribble .tray__grip { display: grid; place-content: center; gap: 4px; width: 18px; border-left: 1px solid var(--line); }
 .scribble .tray__grip:first-child { border-left: 0; border-right: 1px solid var(--line); }
 .scribble .tray__grip i { display: block; width: 2px; height: 2px; background: var(--muted); }
 
-/* The ring of a well, over the window. Its discs and its options contrast
- * with the page: the text color under a sign in the page's color. */
+/* The ring of a well, over the window. */
 .scribble .tray__ring { position: fixed; inset: 0; z-index: 6; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
-.scribble .tray__disc > circle { fill: var(--pen-text); }
-.scribble .tray__disc.on > circle { stroke: var(--bg); stroke-width: 2; }
 .scribble .tray__swatch { stroke: var(--bg); stroke-width: 2; }
+.scribble .tray__under { fill: none; stroke: var(--pen-text); stroke-width: 2; }
 .scribble .tray__lining rect { fill: var(--bg); stroke: var(--border); }
 .scribble .tray__lining text { fill: var(--pen-text); font: 400 12px var(--mono, ui-monospace, monospace); }
-.scribble .tray__options > polygon, .scribble .tray__option > polygon { fill: var(--pen-text); }
-.scribble .tray__option { color: var(--bg); }
-.scribble .tray__option.set > polygon { fill: var(--pen-contrast); }
-.scribble .tray__option.on > polygon { stroke: var(--bg); stroke-width: 2; }
+
+/* The hexagons of a choice, the palettes and the tools: the background color
+ * of the tray, every sign in the grey of the tray, and a thin outline. The
+ * center under the pen is transparent. */
+.scribble .tray__sober { color: var(--muted); }
+.scribble .tray__sober > polygon { fill: var(--panel, var(--bg)); stroke: var(--border); stroke-width: 1; }
+.scribble .tray__sober.center > polygon { fill: transparent; }

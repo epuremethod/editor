@@ -8,8 +8,15 @@ Feature: Tray
   A tap on a well gives the pen what the well holds. A hold of the pen on a
   well opens its ring. The pen is then in the band of hues, on the well's
   color, and the circle goes down from the pen, or up when the window has no
-  room below. Three discs inside the circle are the options: Clear, Line and
-  More.
+  room below. A hold opens only colors. A double tap of the pen on a well
+  opens its tools as hexagons around the pen: Line, the options and Clear.
+  Every choice of the tray has this one form: a hexagon under the pen, and
+  up to six hexagons glued around it. The band sets the hue. A crossing of an edge of the band, out of
+  it or toward the center, opens a new ring for the next stage: the
+  strength, then the lightness, then the hue again. The new ring has its
+  center behind the pen, on the line of the crossing, and the ring before
+  goes away. No move goes back. Each crossing keeps the color that the pen
+  reached.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
   by its grip. A hold of the pen on the page opens nothing. A finger tap on
@@ -150,11 +157,20 @@ Feature: Tray
     When the pen moves out of the band, away from the circle
     Then the ring of strength is open
 
-  Scenario: A lift inside the circle keeps the color of the well
+  Scenario: A move from the band into the circle opens the ring of strength
     Given the pen holds the "red" well
-    When the pen moves into the circle, beside the discs
+    When the pen moves back through the inner edge of the ring
+    Then the ring of strength is open
+
+  Scenario: A lift near the place of the touch keeps the color of the well
+    Given the pen holds the "red" well
+    When the pen moves 10 px along the band
     And the pen lifts
     Then the "red" well keeps what it held
+
+  Scenario: A hold shows no option
+    When the pen holds the "red" well
+    Then the ring shows no disc
 
   Scenario: The ring of an empty well starts from the pen's color
     Given the pen tapped the "blue" well
@@ -168,16 +184,132 @@ Feature: Tray
     Then the "highlighter" well holds another hue
     And the "highlighter" well holds the width 16 at 35%
 
+  # The selected color shows at the center of the ring
+
+  Scenario: The selected color shows at the center of the circle
+    Given the pen holds the "red" well
+    When the pen moves a quarter turn along the band
+    Then the selected color shows at the center of the circle
+
+  Scenario: After a crossing, the selected color shows at the center of the new ring
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    Then the selected color shows at the center of the ring of strength
+
+  # Each crossing of an edge opens a new ring, and the ring before goes away
+
+  Scenario: A move out of the band shows the ring of strength alone
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    Then the band sets the "strength"
+    And one ring is open
+
+  Scenario: A move back through the inner edge shows the ring of lightness alone
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves back through the inner edge of the ring
+    Then the band sets the "lightness"
+    And one ring is open
+
+  Scenario: A third crossing shows the ring of hue
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves back through the inner edge of the ring
+    And the pen moves on through the inner edge of the ring
+    Then the band sets the "hue"
+    And one ring is open
+
+  Scenario: After a move out, the center of the new ring is behind the pen
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    Then the center of the ring is behind the pen, on the line of the crossing
+
+  Scenario: After a move toward the center, the center of the new ring is behind the pen
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves back through the inner edge of the ring
+    Then the center of the ring is behind the pen, on the line of the crossing
+
+  Scenario: A crossing keeps the hue that the pen reached
+    Given the pen holds the "red" well
+    When the pen moves a quarter turn along the band
+    And the pen moves out of the band, away from the circle
+    And the pen moves back through the inner edge of the ring
+    And the pen lifts
+    Then the "red" well holds another hue
+
+  Scenario: A crossing keeps the strength that the pen reached
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves a quarter turn along the ring of strength
+    And the pen moves back through the inner edge of the ring
+    And the pen lifts
+    Then the "red" well holds another strength
+    And the "red" well holds the same hue
+
+  # A double tap of the pen opens the tools of the well
+
+  Scenario: A second touch within 300 ms opens the tools
+    Given the pen tapped the "red" well
+    When the pen touches the "red" well again after 200 ms
+    Then the tools of the "red" well show "Line, pressure on, pressure off, Clear, Line"
+
+  Scenario: The tools open with no color
+    Given the pen tapped the "red" well
+    When the pen touches the "red" well again after 200 ms
+    Then no ring is open
+
+  Scenario: A second touch after 300 ms opens no tools
+    Given the pen tapped the "red" well
+    When the pen touches the "red" well again after 400 ms
+    Then no tools are open
+
+  Scenario: A second touch on another well opens no tools
+    Given the pen tapped the "red" well
+    When the pen touches the "blue" well again after 200 ms
+    Then no tools are open
+
+  Scenario: A double tap with no move keeps what the well held
+    Given the pen tapped the "red" well
+    When the pen touches the "red" well again after 200 ms
+    And the pen lifts
+    Then the "red" well keeps what it held
+
+  Scenario: The tools are hexagons around the pen
+    Given the pen tapped the "red" well
+    When the pen touches the "red" well again after 200 ms
+    Then the tools are hexagons glued around the hexagon under the pen
+
+  Scenario: Clear is one of the hexagons around the pen
+    When the pen opens the tools of the "red" well
+    Then "Clear" is glued to the hexagon under the pen
+
+  Scenario: A double tap on an empty well leaves it empty
+    Given the pen tapped the "empty" well
+    When the pen touches the "empty" well again after 200 ms
+    Then the "empty" well is empty
+
+  Scenario: A double tap of a finger opens no tools
+    Given a finger tapped the "red" well
+    When a finger touches the "red" well again after 200 ms
+    Then no tools are open
+
+  Scenario: A double tap on a Teacher color opens nothing
+    Given the picker shows the Teacher colors
+    And the pen tapped the "red" well
+    When the pen touches the "red" well again after 200 ms
+    Then no tools are open
+
   # Clear empties the well
 
   Scenario: A lift on Clear removes all that the well holds
-    Given the pen holds the "highlighter" well
+    Given the pen opened the tools of the "highlighter" well
     When the pen moves to "Clear"
     And the pen lifts
     Then the "highlighter" well is empty
 
   Scenario: A move away from Clear clears nothing
-    Given the pen holds the "highlighter" well
+    Given the pen opened the tools of the "highlighter" well
     When the pen moves to "Clear"
     And the pen moves back to where it touched the well
     And the pen lifts
@@ -187,7 +319,7 @@ Feature: Tray
 
   Scenario: Line on a color well starts from the pen's brush
     Given the pen is set to the width 3 at 100%
-    And the pen holds the "red" well
+    And the pen opened the tools of the "red" well
     When the pen moves to "Line"
     And the pen lifts
     Then the "red" well holds the width 3 at 100%
@@ -195,61 +327,55 @@ Feature: Tray
 
   Scenario: Line on a well with a brush starts from that brush
     Given the pen is set to the width 3 at 100%
-    And the pen holds the "brush 8" well
+    And the pen opened the tools of the "brush 8" well
     When the pen moves to "Line"
     And the pen lifts
     Then the pen has the width 8 at 100%
 
   Scenario: The line shows where the pen touched Line
-    Given the pen holds the "red" well
+    Given the pen opened the tools of the "red" well
     When the pen moves to "Line"
     Then the line shows at the place of "Line"
 
   Scenario: The line stays there while the pen moves
-    Given the pen holds the "red" well
+    Given the pen opened the tools of the "red" well
     And the pen moved to "Line"
     When the pen moves up 48 px
     Then the line shows at the place of "Line"
 
   Scenario: Four steps up double the width
-    Given the pen holds the "brush 8" well
+    Given the pen opened the tools of the "brush 8" well
     And the pen moved to "Line"
     When the pen moves up 36 px
     And the pen lifts
     Then the "brush 8" well holds the width 16 at 100%
 
   Scenario: A move to the side sets the opacity
-    Given the pen holds the "brush 8" well
+    Given the pen opened the tools of the "brush 8" well
     And the pen moved to "Line"
     When the pen moves left 30 px
     And the pen lifts
     Then the "brush 8" well holds the width 8 at 90%
 
   Scenario: The width has no upper limit
-    Given the pen holds the "brush 8" well
+    Given the pen opened the tools of the "brush 8" well
     And the pen moved to "Line"
     When the pen moves up 324 px
     And the pen lifts
     Then the "brush 8" well holds the width 4096 at 100%
 
   Scenario: The width does not go under 0.0625
-    Given the pen holds the "brush 8" well
+    Given the pen opened the tools of the "brush 8" well
     And the pen moved to "Line"
     When the pen moves down 400 px
     And the pen lifts
     Then the "brush 8" well holds the width 0.0625 at 100%
 
-  # More puts an option on the well
-
-  Scenario: More opens the options ahead of the pen
-    Given the pen holds the "red" well
-    When the pen moves to "More"
-    Then the options show around a point 12 px ahead of the pen
+  # An option of the tools goes on the well
 
   Scenario: A lift on an option puts it on the well and on the pen
     Given the pen's pressure is set "on"
-    And the pen holds the "red" well
-    And the pen moved to "More"
+    And the pen opened the tools of the "red" well
     When the pen moves to "pressure off"
     And the pen lifts
     Then the "red" well has the pressure "off"
@@ -257,32 +383,37 @@ Feature: Tray
 
   Scenario: A lift on an option that the well has removes it from the well
     Given the "red" well is given the pressure "off"
-    And the pen holds the "red" well
-    And the pen moved to "More"
+    And the pen opened the tools of the "red" well
     When the pen moves to "pressure off"
     And the pen lifts
     Then the "red" well has no pressure
 
   Scenario: A lift beside the options changes nothing
-    Given the pen holds the "red" well
-    And the pen moved to "More"
+    Given the pen opened the tools of the "red" well
     When the pen lifts
     Then the "red" well has no pressure
 
   Scenario: A well can hold only an option
-    Given the pen holds the "empty" well
-    And the pen moved to "More"
+    Given the pen opened the tools of the "empty" well
     When the pen moves to "pressure on"
     And the pen lifts
     Then the "empty" well has the pressure "on"
     And the "empty" well holds no color
 
-  Scenario: Without wet paper, More has no drop
-    Then the options of More are "pressure on, pressure off"
+  Scenario: Without wet paper, the tools have no drop
+    When the pen opens the tools of the "red" well
+    Then the tools of the "red" well show "Line, pressure on, pressure off, Clear, Line"
 
-  Scenario: With wet paper, More has the three drops
+  Scenario: With wet paper, the tools have the drop
     Given the host allows wet paper
-    Then the options of More are "pressure on, pressure off, keep, clean, refill"
+    When the pen opens the tools of the "red" well
+    Then the tools of the "red" well show "Line, pressure on, pressure off, Clear, drop, Line"
+
+  Scenario: A move to the drop opens its choices around it
+    Given the host allows wet paper
+    And the pen opened the tools of the "red" well
+    When the pen moves to "drop"
+    Then the hexagons around the pen show "keep, clean, refill"
 
   # A well shows what it holds
 
@@ -327,6 +458,12 @@ Feature: Tray
   Scenario: The tools of the tray
     Then the tools are "undo, redo, eraser, paint, pressure, picker, settings"
 
+  Scenario: Settings is the last cell of the row
+    Then the tool "settings" is in the last column of the tray
+
+  Scenario: Settings shows a circle of six dots
+    Then the sign of "settings" is a circle of 6 dots
+
   Scenario: A tap on the eraser chooses it
     When the pen taps the tool "eraser"
     Then the tool is "eraser"
@@ -360,27 +497,23 @@ Feature: Tray
   Scenario: The row is closed at the start
     Then the row of settings is closed
 
-  Scenario: A tap on Settings opens the hand and the form
+  Scenario: A tap on Settings opens the hand
     When the pen taps the tool "settings"
-    Then the row of settings holds "hand, form"
+    Then the row of settings holds "hand"
 
   Scenario: The row holds the theme when the host gives its switch
     Given the host gives the theme switch
     When the pen taps the tool "settings"
-    Then the row of settings holds "hand, form, theme"
+    Then the row of settings holds "hand, theme"
 
   Scenario: With wet paper, the row holds the water and the drop
     Given the host allows wet paper
     When the pen taps the tool "settings"
-    Then the row of settings holds "hand, form, water, drop"
+    Then the row of settings holds "hand, water, drop"
 
   Scenario: A tap on the hand changes the hand
     When the pen taps the switch "hand"
     Then the hand is "left"
-
-  Scenario: A tap on the form changes the form
-    When the pen taps the switch "form"
-    Then the form is "hexagons"
 
   Scenario: Wet paper is off at the start
     Given the host allows wet paper
@@ -391,25 +524,144 @@ Feature: Tray
     When the pen taps the switch "water"
     Then the paper is "wet"
 
-  # The Teacher colors
+  # The Picker cell opens the hexagons of the palettes
 
-  Scenario: A tap on the picker shows the Teacher colors
+  Scenario: The Picker cell shows the sign of the ring at the start
+    Then the Picker cell shows the sign "ring"
+
+  Scenario: A tap on the Picker cell opens the hexagons of the palettes
     When the pen taps the tool "picker"
+    Then the hexagons of the palettes show "teacher, ring, hexagon, palette"
+
+  Scenario: The hexagons stay open after the tap
+    When the pen taps the tool "picker"
+    Then the hexagons of the palettes are open
+
+  Scenario: The hexagons of the palettes are around the pen
+    When the pen taps the tool "picker"
+    Then the hexagons of the palettes are glued around the hexagon under the pen
+
+  Scenario: A tap on a hexagon chooses its palette
+    Given the pen tapped the tool "picker"
+    When the pen taps the palette "hexagon"
+    Then the picker is "P"
+
+  Scenario: A tap on a hexagon closes the hexagons
+    Given the pen tapped the tool "picker"
+    When the pen taps the palette "hexagon"
+    Then the hexagons of the palettes are closed
+
+  Scenario: The Picker cell shows the sign of the chosen palette
+    Given the pen tapped the tool "picker"
+    When the pen taps the palette "teacher"
+    Then the Picker cell shows the sign "teacher"
+
+  Scenario: A move from the Picker cell to a hexagon and a lift chooses its palette
+    When the pen touches the tool "picker"
+    And the pen moves to the palette "teacher"
+    And the pen lifts
     Then the picker is "T"
 
-  Scenario: A tap on a Teacher color gives a color that follows the theme
+  Scenario: A tap beside the hexagons closes them and keeps the palette
     Given the pen tapped the tool "picker"
+    When the pen taps the "red" well
+    Then the hexagons of the palettes are closed
+    And the picker is "R"
+
+  Scenario: A finger chooses a palette too
+    Given a finger tapped the tool "picker"
+    When a finger taps the palette "hexagon"
+    Then the picker is "P"
+
+  # The hexagons of a choice are sober
+
+  Scenario: The hexagons of the palettes have the background color of the tray
+    When the pen taps the tool "picker"
+    Then the hexagons of the palettes have the look "sober"
+
+  Scenario: The hexagons of the tools have the background color of the tray
+    When the pen opens the tools of the "red" well
+    Then the hexagons of the tools have the look "sober"
+
+  # All colors (P): hexagons open under the pen
+
+  Scenario: Under All colors, a hold opens six hexagons around the pen
+    Given the picker shows All colors
+    When the pen holds the "red" well
+    Then six hexagons are open around the pen
+    And the hexagon under the pen shows the color of the "red" well
+
+  Scenario: A stroke to a hexagon gives its color to the well and to the pen
+    Given the picker shows All colors
+    And the pen holds the "red" well
+    When the pen moves to the hexagon at the top
+    And the pen lifts
+    Then the "red" well holds the color of that hexagon
+    And the pen has the color of the "red" well
+
+  Scenario: The hexagons open again around the hexagon that the pen reached
+    Given the picker shows All colors
+    And the pen holds the "red" well
+    When the pen moves to the hexagon at the top
+    Then six hexagons are open around the pen
+
+  Scenario: Two opposite hexagons move one value in two directions
+    Given the picker shows All colors
+    And the pen holds the "red" well
+    Then the hexagon at the top is lighter than the "red" well
+    And the hexagon at the bottom is darker than the "red" well
+
+  Scenario: Under All colors, a lift with no move is a tap
+    Given the picker shows All colors
+    And the pen tapped the "blue" well
+    When the pen holds the "red" well
+    And the pen lifts
+    Then the pen has the color of the "red" well
+    And the "red" well keeps what it held
+
+  Scenario: Under All colors, a hold shows no option
+    Given the picker shows All colors
+    When the pen holds the "highlighter" well
+    Then the ring shows no disc
+
+  Scenario: Under All colors, an empty well opens the six start colors
+    Given the picker shows All colors
+    When the pen holds the "empty" well
+    Then the six hexagons show "red, yellow, green, cyan, blue, magenta"
+
+  Scenario: A stroke to a start color gives it to the empty well
+    Given the picker shows All colors
+    And the pen holds the "empty" well
+    When the pen moves to the hexagon at the top
+    And the pen lifts
+    Then the "empty" well holds the start color "red"
+
+  Scenario: The hexagons around a start color move it by one value
+    Given the picker shows All colors
+    And the pen holds the "empty" well
+    When the pen moves to the hexagon at the top
+    Then the hexagon at the top is lighter than the start color "red"
+
+  Scenario: A reload keeps All colors
+    Given the picker shows All colors
+    When the host loads the pad again from its settings
+    Then the picker is "P"
+
+  # The Teacher colors
+
+  Scenario: A tap on a Teacher color gives a color that follows the theme
+    Given the picker shows the Teacher colors
     When the pen taps the "red" well
     And the pen draws a line on the page
     Then the line has place 2 of Teacher
 
   Scenario: A hold on a Teacher color opens nothing
-    Given the pen tapped the tool "picker"
+    Given the picker shows the Teacher colors
     When the pen stays 400 ms on the "red" well
     Then no ring is open
 
   Scenario: The second row keeps its wells under Teacher
-    Given the pen tapped the tool "picker"
+    Given the picker shows the Teacher colors
     When the pen taps the "brush 8" well
     Then the pen has the width 8 at 100%
 
@@ -465,7 +717,7 @@ Feature: Tray
     Then the tray is at (500,316)
 
   Scenario: The wells stay across a reload
-    Given the pen held the "red" well
+    Given the pen opened the tools of the "red" well
     And the pen moved to "Clear"
     And the pen lifted
     When the host loads the pad again from its settings
@@ -501,8 +753,8 @@ Feature: Tray
 
   Scenario: A left hand mirrors the options of a well
     Given a left hand
-    When the pen holds the "red" well
-    Then More is at the left of Line, and Clear at its right
+    When the pen opens the tools of the "red" well
+    Then the tools are the mirror of the tools of a right hand
 
   # The first tray
 
@@ -528,7 +780,7 @@ Feature: Tray
 
   Scenario: One step up from 1 gives 1.25
     Given the pen is set to the width 1 at 100%
-    And the pen holds the "red" well
+    And the pen opened the tools of the "red" well
     And the pen moved to "Line"
     When the pen moves up 9 px
     And the pen lifts
@@ -536,7 +788,7 @@ Feature: Tray
 
   Scenario: One step down from 1 gives 0.875
     Given the pen is set to the width 1 at 100%
-    And the pen holds the "red" well
+    And the pen opened the tools of the "red" well
     And the pen moved to "Line"
     When the pen moves down 9 px
     And the pen lifts
@@ -544,7 +796,7 @@ Feature: Tray
 
   Scenario: A width between two steps starts from the nearest
     Given the pen is set to the width 1.1 at 100%
-    And the pen holds the "red" well
+    And the pen opened the tools of the "red" well
     And the pen moved to "Line"
     When the pen moves up 9 px
     And the pen lifts
@@ -569,7 +821,7 @@ Feature: Tray
     Then the line has the color of the "red" well
 
   Scenario: A Teacher stroke takes the color of the page
-    Given the pen tapped the tool "picker"
+    Given the picker shows the Teacher colors
     And the pen tapped the "red" well
     And the pen drew 1 lines on the page
     When the page gives the purple "#112233ff"

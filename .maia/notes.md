@@ -1,36 +1,44 @@
-::: plan Engine for a markdown text
-1. [x] **The frontmatter, in the core beside Page**
-   - [x] Read a frontmatter through an injected encoder
-   - [x] Write a new value between the fences
-   - [x] A JSON encoder
-2. [x] **The YAML encoder, in @tilia/editor**
-   - [x] Read YAML as JSON
-   - [x] Write only the bytes of a changed value
-3. [x] **The engine**
-   - [x] An engine with no React holds the text, the pause and the save
-   - [x] Expose the frontmatter and the host's value as tilia objects
-   - [x] Write a change of the value into the text
-   - [x] Expose the host's default value, and write it at the first change
-   - [x] MarkdownField draws an engine, its own or the host's
-4. [x] **The views of the frontmatter**
-   - [x] Default fields above the text: text, number, date, yes or no
-   - [x] Read-only fields for a person who may only read
-5. [x] **The docs**
-   - [x] A Frontmatter group on the Operations page
-   - [x] Bring MARKDOWN.md and EDITOR.md level
-   - [x] Send the admin session the final props and the import path
-6. [x] **A new text merges, for minidoc**
+::: plan Editor: engine, rule, white space
+1. [x] **An engine for a markdown text, with its frontmatter**
+   - [x] The frontmatter in the core, through an injected encoder
+   - [x] The YAML encoder, the engine and the default fields
+   - [x] The Frontmatter group on the Operations page
    - [x] A new text merges with the typed words
-   - [x] The frontmatter merges key by key
-   - [x] A block put before the first block of a file keeps an empty line
-   - [x] Tell minidoc and admin when it is built
-7. [ ] **Still to do**
-   - [x] Commit the editor work and the pen
-   - [ ] Try the fields and the engine in a browser
+   - [x] A host names the base of a new text
+   - [x] The merge compares its three sides in one spelling
+2. [x] **Faults from admin** built, not committed
+   - [x] A pasted line with one to three leading spaces is prose
+   - [x] A paste into an opaque atom writes no atom source into the file
+   - [x] The writer drops the leading spaces of a paragraph
+3. [/] **A horizontal rule as a block form** Anna tries it
+   - [x] Three dashes and Enter make a rule
+   - [x] A rule is a whole block for the keys
+   - [x] A file's rule reads as a block and keeps its bytes
+   - [x] The view draws a line
+   - [x] A Rule group on the Operations page
+   - [ ] Try a click and the look of the line in a browser
+4. [ ] **A click in white space**
+   - [ ] A click under the text makes empty paragraphs down to its height
+   - [ ] The file keeps the empty lines, and the view draws them
+5. [ ] **Still to do**
    - [ ] Publish 0.1.0-beta.3, at Anna's word
    - [ ] Write the decisions in DECISIONS.md at the close
-8. [x] **The pen**
+6. [/] **The pen** Anna tries it, not committed
    - [x] A finger tap on the page hides the tray, and the next one shows it
+   - [x] P, the hexagons of All colors, on the tray
+   - [x] The form switch and the hexagon form leave the pen
+   - [x] One ring at a time: each crossing opens a new ring behind the pen
+   - [x] The selected color shows at the center of the ring
+   - [x] A wide dot is round
+   - [x] A hold opens only colors, under R and under P
+   - [x] A double tap of the pen opens the tools as hexagons round the pen
+   - [x] The Picker cell opens the hexagons of the palettes, with signs
+   - [x] Settings at the far right, with a circle of six dots
+   - [x] The Board (B) in the pen
+   - [x] A sober look for the hexagons of a choice
+   - [ ] A ring or a hexagon near the edge of the window is cut
+   - [ ] lea and maia follow the new pen
+   - [ ] Try all of it with the pen on the iPad
 :::
 
 # Todo

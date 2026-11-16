@@ -23,7 +23,6 @@ let depth = 56.
  * hue once. */
 let turns = 1.
 let halfTurn = Math.Constants.pi /. turns
-let ringSteps = 12
 
 let grey = 0.02
 let tint = 0.15
@@ -130,8 +129,7 @@ let wave = (now, lo, hi, f) => {
   }
 }
 
-let around = (color: Color.t, param, f, stepped) => {
-  let f = stepped > 0 ? Math.round(f *. Int.toFloat(stepped)) /. Int.toFloat(stepped) : f
+let around = (color: Color.t, param, f) =>
   switch param {
   | H => {
       let h = Float.mod(Float.mod(color.h +. f *. 360., 360.) +. 360., 360.)
@@ -145,23 +143,21 @@ let around = (color: Color.t, param, f, stepped) => {
       {...color, c: wave(Color.fit(color.l, color.c, color.h), 0., high, f)}
     }
   }
-}
 
 /** The f closest to the given one where the value fits. */
-let nearestFit = (color, param, f, stepped) =>
+let nearestFit = (color, param, f) =>
   switch param {
   | C => f
   | _ => {
-      let step = 1. /. (stepped > 0 ? Int.toFloat(stepped) : 720.)
-      let from = stepped > 0 ? Math.round(f *. Int.toFloat(stepped)) /. Int.toFloat(stepped) : f
-      let ok = x => Color.inRange(around(color, param, x, stepped))
+      let step = 1. /. 720.
+      let ok = x => Color.inRange(around(color, param, x))
       let found = ref(None)
       let index = ref(0.)
       while found.contents == None && index.contents *. step <= 1. {
-        if ok(from +. index.contents *. step) {
-          found := Some(from +. index.contents *. step)
-        } else if ok(from -. index.contents *. step) {
-          found := Some(from -. index.contents *. step)
+        if ok(f +. index.contents *. step) {
+          found := Some(f +. index.contents *. step)
+        } else if ok(f -. index.contents *. step) {
+          found := Some(f -. index.contents *. step)
         }
         index := index.contents +. 1.
       }
@@ -169,12 +165,9 @@ let nearestFit = (color, param, f, stepped) =>
     }
   }
 
-let valueAt = (color, param, f, stepped, gaps) =>
-  around(color, param, gaps ? nearestFit(color, param, f, stepped) : f, stepped)
+let valueAt = (color, param, f, gaps) => around(color, param, gaps ? nearestFit(color, param, f) : f)
 
 type ring = {apex: spot, dir: spot, param: param, base: Color.t, reach: float}
-
-let ringCells = (form: string) => form == "hexagons" ? ringSteps : 0
 
 type inRing = {forward: float, a: float, f: float}
 
@@ -185,39 +178,47 @@ let inRing = (ring: ring, p: spot) => {
   {forward: r -. apexBack, a, f: a *. turns /. (2. *. pi)}
 }
 
-let insideRing = (ring: ring, p: spot) => {
-  let at = inRing(ring, p)
-  at.forward >= 0. && at.forward < depth -. 6. && Math.abs(at.a) <= ring.reach
-}
-
-let afterRing = (ring: ring, at: inRing, ~form, ~gaps) => {
+let afterRing = (ring: ring, at: inRing, ~gaps) => {
   let dir = turned(ring.dir, at.a)
   let exit = add(ring.apex, scale(dir, apexBack +. depth))
   {
     apex: sub(exit, scale(dir, apexBack)),
     dir,
     param: nextParam(ring.param),
-    base: valueAt(ring.base, ring.param, at.f, ringCells(form), gaps),
+    base: valueAt(ring.base, ring.param, at.f, gaps),
     reach: halfTurn,
   }
 }
 
-/** The value where the finger is in the rings: out of a ring keeps its
- * value and opens the next, and back through the inner edge goes to the
- * ring before. Answers the new stack and the value. */
-let rec rings = (stack: array<ring>, p: spot, ~form, ~gaps): (array<ring>, Color.t) => {
-  let last = stack->Array.length - 1
-  let ring = stack->Array.getUnsafe(last)
+/** The mirror of `afterRing`: the center is behind the pen on the side it
+ * comes from, and the pen at the inner edge moves toward the center it
+ * left. */
+let innerRing = (ring: ring, at: inRing, ~gaps) => {
+  let out = turned(ring.dir, at.a)
+  let entry = add(ring.apex, scale(out, apexBack))
+  {
+    apex: add(entry, scale(out, apexBack)),
+    dir: scale(out, -1.),
+    param: nextParam(ring.param),
+    base: valueAt(ring.base, ring.param, at.f, gaps),
+    reach: halfTurn,
+  }
+}
+
+/** The ring under the pen and the value there. One ring shows at a time.
+ * Each crossing of an edge of its band opens a new ring for the next stage,
+ * with the value the pen reached as its base: out through the outer edge,
+ * or in through the inner edge. */
+let rec rings = (ring: ring, p: spot, ~gaps): (ring, Color.t) => {
   let at = inRing(ring, p)
   let reach = Math.max(ring.reach, Math.min(pi, Math.abs(at.a) +. halfTurn /. 2.))
   let ring = {...ring, reach}
-  let stack = stack->Array.mapWithIndex((one, index) => index == last ? ring : one)
   if at.forward > depth {
-    rings([...stack, afterRing(ring, at, ~form, ~gaps)], p, ~form, ~gaps)
-  } else if last > 0 && at.forward < 0. && insideRing(stack->Array.getUnsafe(last - 1), p) {
-    rings(stack->Array.slice(~start=0, ~end=last), p, ~form, ~gaps)
+    rings(afterRing(ring, at, ~gaps), p, ~gaps)
+  } else if at.forward < 0. {
+    rings(innerRing(ring, at, ~gaps), p, ~gaps)
   } else {
-    (stack, at.forward < 0. ? ring.base : valueAt(ring.base, ring.param, at.f, ringCells(form), gaps))
+    (ring, valueAt(ring.base, ring.param, at.f, gaps))
   }
 }
 
@@ -241,6 +242,23 @@ let compassNext = (group: group, i: int) => {
   ({l, c: Color.fit(l, clamp(group.color.c +. dc *. k, 0., 0.37), h), h}: Color.t)
 }
 
+/** The start colors of All colors, clockwise from the top: red, yellow,
+ * green, cyan, blue and magenta, each at the full strength of its hue. */
+let starts: array<Color.t> = [
+  {l: 0.6491, c: 0.2367, h: 27.},
+  {l: 0.8863, c: 0.1801, h: 95.},
+  {l: 0.8817, c: 0.2226, h: 150.},
+  {l: 0.8707, c: 0.1481, h: 200.},
+  {l: 0.6065, c: 0.1998, h: 255.},
+  {l: 0.6652, c: 0.3033, h: 330.},
+]
+
+/** The color of the hexagon in direction i of a group. A group at level 0
+ * opens on a well with no color: it gives the start colors, and the group
+ * that a stroke opens from it is at level 1. */
+let compassColor = (group: group, i: int) =>
+  group.level == 0 ? starts->Array.getUnsafe(mod(i, starts->Array.length)) : compassNext(group, i)
+
 let rec compass = (stack: array<group>, p: spot): (array<group>, Color.t) => {
   let top = stack->Array.getUnsafe(stack->Array.length - 1)
   if dist(p, top.at) > strokeAt {
@@ -251,12 +269,12 @@ let rec compass = (stack: array<group>, p: spot): (array<group>, Color.t) => {
         {
           at: add(top.at, scale(compassDir(pick), hop)),
           level: top.level + 1,
-          color: compassNext(top, pick),
+          color: compassColor(top, pick),
         },
       ],
       p,
     )
   } else {
-    (stack, compassCell(top.at, p)->Option.mapOr(top.color, cell => compassNext(top, cell)))
+    (stack, compassCell(top.at, p)->Option.mapOr(top.color, cell => compassColor(top, cell)))
   }
 }

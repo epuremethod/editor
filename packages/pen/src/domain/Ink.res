@@ -44,8 +44,6 @@ type settings = {
    * the speed. */
   cutoff: float,
   beta: float,
-  /** The shape of a ring: "smooth" or "hexagons". */
-  form: string,
   /** A ring shows the values that do not fit sRGB. */
   gaps: bool,
   /** The hand that holds the pen: "right" or "left". */
@@ -57,8 +55,9 @@ type settings = {
   /** The pen's color: "text" for the text color of the theme, "teacher:2"
    * for a place of the Teacher colors, or "#rrggbbaa". */
   color: string,
-  /** What changes the color of a well: "R" for the rings, "T" for the
-   * fixed Teacher colors. */
+  /** What changes the color of a well: "R" for the rings, "P" for All
+   * colors, "T" for the fixed Teacher colors, "B" for the rings with a
+   * board of paint above the wells. */
   picker: string,
   /** What the brush has after a stroke on wet paper: "keep", "clean" or
    * "refill". */
@@ -79,7 +78,6 @@ let defaults = {
   window: 12.,
   cutoff: 1.,
   beta: 0.02,
-  form: "smooth",
   gaps: false,
   hand: "right",
   eraser: 12.,

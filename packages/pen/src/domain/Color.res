@@ -69,11 +69,11 @@ let toLinear = byte => {
   value <= 0.04045 ? value /. 12.92 : Math.pow((value +. 0.055) /. 1.055, ~exp=2.4)
 }
 
-/** A color from "#rrggbb" or "#rrggbbaa". */
-let ofHex = (text: string) => {
-  let r = toLinear(channel(text, 1))
-  let g = toLinear(channel(text, 3))
-  let b = toLinear(channel(text, 5))
+/** A color from its three sRGB bytes. */
+let ofBytes = (red, green, blue) => {
+  let r = toLinear(red)
+  let g = toLinear(green)
+  let b = toLinear(blue)
   let big = Math.cbrt(0.4122214708 *. r +. 0.5363325363 *. g +. 0.0514459929 *. b)
   let mid = Math.cbrt(0.2119034982 *. r +. 0.6806995451 *. g +. 0.1073969566 *. b)
   let small = Math.cbrt(0.0883024619 *. r +. 0.2817188376 *. g +. 0.6299787005 *. b)
@@ -83,3 +83,6 @@ let ofHex = (text: string) => {
   let h = Math.atan2(~y=bb, ~x=a) *. 180. /. pi
   {l, c: Math.hypot(a, bb), h: h < 0. ? h +. 360. : h}
 }
+
+/** A color from "#rrggbb" or "#rrggbbaa". */
+let ofHex = (text: string) => ofBytes(channel(text, 1), channel(text, 3), channel(text, 5))

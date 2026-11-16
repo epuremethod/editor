@@ -135,10 +135,27 @@ let triangle = (mesh: mesh, a, b, c) => {
   mesh.count = at + 3
 }
 
+/** The chord stays within this many pad units of the curve, and a side of a
+ * fan within this many pad units of its circle: under 0.25 px on the screen
+ * up to zoom 12.5, past the largest zoom of 8. */
+let tolerance = 0.02
+
+/** A step of a fan turns by at most 15 degrees, and a whole turn takes at
+ * most 720 steps. */
+let widestStep = Math.Constants.pi /. 12.
+let narrowestStep = Math.Constants.pi /. 360.
+
+/** The turn of each side of a fan of this radius, in pad units: a side
+ * stays within `tolerance` of the circle. */
+let stepOf = (radius: float) =>
+  radius <= tolerance
+    ? widestStep
+    : Math.max(narrowestStep, Math.min(widestStep, 2. *. Math.acos(1. -. tolerance /. radius)))
+
 /** A fan around a point: its rim turns by `turn` radians from the angle
- * `from`, in steps of at most 15 degrees. */
+ * `from`, in steps that keep the rim on its circle at its half width. */
 let fan = (mesh: mesh, look: look, x, y, ~from, ~turn) => {
-  let steps = Math.Int.max(1, Math.ceil(Math.abs(turn) /. (Math.Constants.pi /. 12.))->Float.toInt)
+  let steps = Math.Int.max(1, Math.ceil(Math.abs(turn) /. stepOf(look.half))->Float.toInt)
   grows(mesh, ~vertices=steps + 2, ~indices=steps * 3)
   let center = vertex(mesh, look, ~x, ~y, ~dx=0., ~dy=0., ~side=0.)
   let rim = index => {
@@ -308,10 +325,6 @@ let rec flattens = (c: Ink.cubic, tolerance, depth, out: array<Gesture.spot>) =>
     flattens({...c, p0: middle, c1: bcd, c2: cd}, tolerance, depth + 1, out)
   }
 }
-
-/** The chord stays within this many pad units of the curve: smooth at the
- * largest zoom. */
-let tolerance = 0.02
 
 /** A line as points in pad units. */
 let pointsOf = (line: Ink.line) =>

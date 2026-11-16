@@ -34,6 +34,12 @@ Feature: Painting
     Then the ribbon covers (104,100)
     And the ribbon does not cover (104,104)
 
+  Scenario: A wide dot is round
+    Given I set the width to 768
+    When the pen taps (500,500)
+    Then the ribbon covers (879.7,550)
+    And the ribbon does not cover (881.7,550.3)
+
   Scenario: A line keeps its width
     When the pen draws through "100,100 200,100"
     Then the ribbon covers (150,104.8)

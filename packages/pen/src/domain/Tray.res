@@ -1,10 +1,18 @@
 // The tray: the pen's palette, as a pure state machine. Sixteen wells in two
-// rows and one row of tools float over the page. A well holds a color, a
-// brush, or the two, and it can hold options. A tap gives the pen what the
-// well holds. A hold opens the ring of the well: the pen is in the band of
-// hues on the well's color, and three discs inside the circle clear the
-// well, set its line, or show more options. The view's timers send `Held`
-// and `Again`, so the machine needs no clock.
+// rows and one row of tools float over the page. Under the Board, a board of
+// paint sits above the wells. A well holds a color, a brush, or the two, and
+// it can hold options. A tap gives the pen what the well holds. A second
+// touch of the pen on the same well, soon after the tap, opens the tools of
+// the well: hexagons glued around the pen set its line, put an option on it,
+// or clear it. A hold opens only colors: the ring of
+// the well, with the pen in the band of hues on the well's color. Each
+// crossing of an edge of the band, out of it or toward its center, opens a
+// new ring for the next stage with the color the pen reached, and the ring
+// before goes away. Under All colors, a hold opens glued hexagons in place of
+// the ring. The Picker cell opens a hexagon for each palette around the pen,
+// and they stay open until the next touch. Every choice has the one form of
+// `Around`. The view's timers send `Held` and
+// `Again`, and the pointers carry their time, so the machine needs no clock.
 
 type spot = Gesture.spot
 
@@ -24,15 +32,16 @@ type pen = {color: string, width: float, opacity: float, pressure: bool}
 type tool = Undo | Redo | Eraser | Paint | Pressure | Picker | Settings
 
 /** The cells of the row that Settings opens. */
-type extra = Hand | Theme | Form | Water | Drop
+type extra = Hand | Theme | Water | Drop
 
-type cell = Well(int) | Tool(tool) | Extra(extra) | Grip
+type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board
 
-/** An option of More. */
+/** An option that a well can hold. */
 type opt = PressureOn | PressureOff | Keep | Clean | Refill
 
-/** A disc inside the circle. */
-type choice = Clear | Line | More
+/** A hexagon of the tools of a well. Drop opens the options of the drop
+ * around it. */
+type choice = Line | Opt(opt) | Clear | Drop
 
 type size = {width: float, height: float}
 
@@ -57,9 +66,9 @@ let holdOf = (cell: cell, kind: Gesture.kind) =>
 /** The ms between two steps of undo or redo while its cell is held. */
 let again = 170
 
-let disc = 15.
-let discFrom = 40.
-let discApart = 0.9
+/** The ms after the lift of a tap within which a touch of the pen on the
+ * same well opens its tools. */
+let twice = 300.
 
 /** The room that the circle needs under the pen, in pixels. */
 let room = 2. *. Rings.apexBack +. 1.5 *. Rings.depth +. 20.
@@ -75,29 +84,89 @@ let tools = [Undo, Redo, Eraser, Paint, Pressure, Picker, Settings]
  * switch, and the water and the drop with wet paper. */
 let extras = (~wet, ~themeSwitch) => [
   Hand,
-  Form,
   ...(themeSwitch ? [Theme] : []),
   ...(wet ? [Water, Drop] : []),
 ]
 
-let options = (~wet) => [PressureOn, PressureOff, ...(wet ? [Keep, Clean, Refill] : [])]
+/** The tools of a well, in their order. */
+let choices = (~wet) => [Line, Opt(PressureOn), Opt(PressureOff), Clear, ...(wet ? [Drop] : [])]
+
+let dropChoices = [Opt(Keep), Opt(Clean), Opt(Refill)]
+
+/** The look of every hexagon of a choice, the palettes and the tools: the
+ * grey of the theme, the sign in the text color, and a thin outline. The view
+ * names its class after it. */
+let look = "sober"
 
 let drops = ["keep", "clean", "refill"]
 
-/** The pickers of a color: the rings, and the fixed Teacher colors. */
-let pickers = ["R", "T"]
+/** A palette of the Picker cell: the letter that the settings save, its
+ * sign, and its direction around the pen for a right hand. */
+type palette = {picker: string, sign: string, direction: int}
+
+let palettes = [
+  {picker: "T", sign: "teacher", direction: 4},
+  {picker: "R", sign: "ring", direction: 0},
+  {picker: "P", sign: "hexagon", direction: 1},
+  {picker: "B", sign: "palette", direction: 5},
+]
+
+let pickers = palettes->Array.map(palette => palette.picker)
+
+/** Settings is in the last column, under the last well. */
+let columnOf = (tool: tool) => tool == Settings ? cols - 1 : tools->Array.indexOf(tool)
+
+/** The dots of the circle that Settings shows. */
+let dots = 6
+
+let signOf = (tool: tool, ~picker) =>
+  switch tool {
+  | Undo => "undo"
+  | Redo => "redo"
+  | Eraser => "eraser"
+  | Paint => "paint"
+  | Pressure => "pressure on"
+  | Picker => palettes->Array.find(palette => palette.picker == picker)->Option.mapOr("ring", palette => palette.sign)
+  | Settings => "dots"
+  }
+
+let choiceSign = (choice: choice) =>
+  switch choice {
+  | Line => "line"
+  | Opt(PressureOn) => "pressure on"
+  | Opt(PressureOff) => "pressure off"
+  | Opt(Keep) => "keep"
+  | Opt(Clean) => "clean"
+  | Opt(Refill) => "refill"
+  | Clear => "clear"
+  | Drop => "drop"
+  }
+
+/** The middle of a cell in the window, from the place of the tray. */
+let middleOf = (~column, ~row, ~place: spot, ~hand): spot => {
+  x: place.x +. (hand == "left" ? grip : 0.) +. (Int.toFloat(column) +. 0.5) *. side,
+  y: place.y +. (Int.toFloat(row) +. 0.5) *. side,
+}
+
+/** The top left corner of the board of paint: above the wells. */
+let boardAt = (~place: spot, ~hand): spot => {
+  x: place.x +. (hand == "left" ? grip : 0.),
+  y: place.y -. Board.height,
+}
 
 let size = (~panel): size => {
   width: side *. Int.toFloat(cols) +. grip,
   height: side *. Int.toFloat(rows + 1 + (panel ? 1 : 0)),
 }
 
-/** The tray inside the window. */
-let placed = (at: spot, ~window: size, ~panel): spot => {
+/** The tray inside the window, with the board above it when it shows. The
+ * place is the top left corner of the wells. */
+let placed = (at: spot, ~window: size, ~panel, ~board=false): spot => {
   let {width, height} = size(~panel)
+  let top = board ? Board.height : 0.
   {
     x: Rings.clamp(at.x, 0., Math.max(0., window.width -. width)),
-    y: Rings.clamp(at.y, 0., Math.max(0., window.height -. height)),
+    y: Rings.clamp(at.y, top, Math.max(top, window.height -. height)),
   }
 }
 
@@ -204,14 +273,20 @@ let stepWidth = (width: float, steps: int) => {
 type line = {at: spot, base: float, alpha: float, width: float, opacity: float}
 
 type phase =
-  /** The rings of hue, strength and lightness. `value` is the color the pen
-   * reached, or none where the well keeps its color. `on` is the disc under
-   * the pen. */
-  | Coloring({rings: array<Rings.ring>, value: option<Color.t>, on: option<choice>})
-  /** Line: the line shows at `at`, where the pen touched the disc. */
+  /** The ring of hue, strength or lightness. `value` is the color the pen
+   * reached, or none where the well keeps its color: near the touch, before
+   * any crossing. `crossed` says the pen crossed an edge of a band. */
+  | Coloring({ring: Rings.ring, value: option<Color.t>, crossed: bool})
+  /** All colors: the groups of hexagons that the pen opened, the last one
+   * around the hexagon it reached. `value` is the color the pen reached, or
+   * none while it is in the first hexagon. */
+  | Hexagons({groups: array<Rings.group>, value: option<Color.t>})
+  /** The tools of a well around the hexagon where the pen touched it, or
+   * the options of the drop around the drop. `on` is the choice under the
+   * pen. */
+  | Tools({form: Around.t<choice>, on: option<choice>})
+  /** Line: the line shows at `at`, where the pen entered its hexagon. */
   | Lining(line)
-  /** More: the options around a center ahead of the pen. */
-  | Choosing({center: spot, on: option<opt>})
 
 type menu = {
   well: int,
@@ -219,7 +294,6 @@ type menu = {
   origin: spot,
   /** 1 when the circle goes down from the pen, -1 when it goes up. */
   way: float,
-  discs: array<(choice, spot)>,
   /** Where the pen is. */
   at: spot,
   phase: phase,
@@ -230,7 +304,9 @@ type menu = {
  * the Teacher colors. */
 type context = {
   hand: string,
-  form: string,
+  /** The place of the tray in the window. */
+  place: spot,
+  picker: string,
   gaps: bool,
   wet: bool,
   window: size,
@@ -242,87 +318,131 @@ type context = {
 
 let wellAt = (context: context, index) => context.wells[index]->Option.flatMap(well => well)
 
-/** The place of each option of More around its center, as a direction of
- * the six hexagons from the top. A left hand mirrors them. */
-let directionOf = (opt: opt, ~hand) => {
-  let right = switch opt {
-  | PressureOn => 0
-  | Refill => 1
-  | Keep => 3
-  | Clean => 4
-  | PressureOff => 5
+/** A direction of the six hexagons from the top, for the hand that writes:
+ * a left hand mirrors it. */
+let mirrored = (direction, ~hand) => hand == "left" ? mod(6 - direction, 6) : direction
+
+/** The direction of a choice around the pen for a right hand. No pressure
+ * sits under the pressure. The options of the drop open past the drop, away
+ * from the side the pen came from. */
+let directionOf = (choice: choice) =>
+  switch choice {
+  | Line | Opt(Refill) => 0
+  | Opt(PressureOn) => 1
+  | Opt(PressureOff) => 2
+  | Clear | Opt(Keep) => 4
+  | Drop | Opt(Clean) => 5
   }
-  hand == "left" ? mod(6 - right, 6) : right
+
+let formOf = (center: spot, choices, ~hand): Around.t<choice> => {
+  center,
+  items: choices->Array.map(choice => (choice, mirrored(directionOf(choice), ~hand))),
 }
 
+/** The tools of a well around the pen. Line is above the pen and under it:
+ * a move that goes on up makes the line wider, and one that goes on down
+ * makes it thinner. */
+let toolsAround = (center: spot, ~wet, ~hand) => {
+  let form = formOf(center, choices(~wet), ~hand)
+  {...form, items: [...form.items, (Line, 3)]}
+}
+
+/** The hexagons of the palettes around the pen. */
+let palettesAround = (center: spot, ~hand): Around.t<palette> => {
+  center,
+  items: palettes->Array.map(palette => (palette, mirrored(palette.direction, ~hand))),
+}
+
+/** The hexagons of All colors around a group: the color of each direction
+ * fills its hexagon. */
+let colorsAround = (group: Rings.group): Around.t<Color.t> => {
+  center: group.at,
+  items: Array.fromInitializer(~length=6, direction => (Rings.compassColor(group, direction), direction)),
+}
+
+/** 1 when the circle goes down from the pen, -1 when the window has no room
+ * below. */
+let wayOf = (at: spot, context: context) => at.y +. room < context.window.height ? 1. : -1.
+
+/** The center of the circle of the first ring. */
+let centerOf = (at: spot, way) => ({x: at.x, y: at.y +. way *. (Rings.apexBack +. Rings.depth /. 2.)}: spot)
+
+/** A hold opens only colors: the ring of the well, or under All colors the
+ * hexagons. */
 let opens = (well: int, at: spot, context: context): menu => {
-  let way = at.y +. room < context.window.height ? 1. : -1.
-  let center: spot = {x: at.x, y: at.y +. way *. (Rings.apexBack +. Rings.depth /. 2.)}
-  let mirror = context.hand == "left" ? -1. : 1.
-  let discs = [Clear, Line, More]->Array.mapWithIndex((choice, index) => {
-    let angle = Int.toFloat(index - 1) *. discApart *. mirror
-    (
-      choice,
-      (
-        {
-          x: center.x +. Math.sin(angle) *. discFrom,
-          y: center.y -. way *. Math.cos(angle) *. discFrom,
-        }: spot
-      ),
-    )
-  })
+  let way = wayOf(at, context)
+  let level = wellAt(context, well)->Option.flatMap(well => well.color) == None ? 0 : 1
   {
     well,
     origin: at,
     way,
-    discs,
     at,
-    phase: Coloring({
-      rings: [
-        {
-          apex: center,
-          dir: {x: 0., y: -.way},
-          param: H,
-          base: context.color(well),
-          reach: Math.Constants.pi,
-        },
-      ],
-      value: None,
-      on: None,
-    }),
+    phase: context.picker == "P"
+      ? Hexagons({groups: [{at, level, color: context.color(well)}], value: None})
+      : Coloring({
+          ring: {
+            apex: centerOf(at, way),
+            dir: {x: 0., y: -.way},
+            param: H,
+            base: context.color(well),
+            reach: Math.Constants.pi,
+          },
+          value: None,
+          crossed: false,
+        }),
   }
+}
+
+/** The tools of a well, around the hexagon where the pen touched it. */
+let opensTools = (well: int, at: spot, context: context): menu => {
+  well,
+  origin: at,
+  way: wayOf(at, context),
+  at,
+  phase: Tools({form: toolsAround(at, ~wet=context.wet, ~hand=context.hand), on: None}),
+}
+
+/** The choices that show around the pen, if the tools are open. */
+let toolsOf = (menu: menu) =>
+  switch menu.phase {
+  | Tools({form}) => Some(form)
+  | _ => None
+  }
+
+/** Line starts from the brush of the well, or from the pen's. */
+let lining = (menu: menu, p: spot, context: context) => {
+  let (width, opacity) = switch wellAt(context, menu.well) {
+  | Some({width} as well) => (width, opacityOf(well))
+  | _ => (context.pen.width, context.pen.opacity)
+  }
+  Lining({at: p, base: width, alpha: opacity, width, opacity})
 }
 
 let moves = (menu: menu, p: spot, context: context): menu => {
   let phase = switch menu.phase {
-  | Coloring({rings}) => {
-      let disc =
-        rings->Array.length == 1
-          ? menu.discs->Array.find(((_, at)) => Rings.dist(p, at) < disc +. 2.)
-          : None
-      switch disc {
-      | Some((More, _)) =>
-        Choosing({
-          center: Rings.add(p, Rings.scale(Rings.unit(Rings.sub(p, menu.origin)), Rings.ahead)),
-          on: None,
-        })
-      | Some((Line, _)) => {
-          let (width, opacity) = switch wellAt(context, menu.well) {
-          | Some({width} as well) => (width, opacityOf(well))
-          | _ => (context.pen.width, context.pen.opacity)
+  | Coloring({ring, crossed}) => {
+      let (next, value) = Rings.rings(ring, p, ~gaps=context.gaps)
+      let crossed = crossed || next.apex != ring.apex
+      let keeps = !crossed && Rings.dist(p, menu.origin) < Rings.keep
+      Coloring({ring: next, value: keeps ? None : Some(value), crossed})
+    }
+  | Hexagons({groups}) => {
+      let (groups, color) = Rings.compass(groups, p)
+      let first = groups->Array.getUnsafe(0)
+      let kept =
+        groups->Array.length == 1 &&
+          switch Around.at(colorsAround(first), p) {
+          | Some((Center, _)) => true
+          | _ => false
           }
-          Lining({at: p, base: width, alpha: opacity, width, opacity})
-        }
-      | Some((Clear, _)) => Coloring({rings, value: None, on: Some(Clear)})
-      | None => {
-          let (rings, value) = Rings.rings(rings, p, ~form=context.form, ~gaps=context.gaps)
-          let keeps =
-            rings->Array.length == 1 &&
-              (Rings.dist(p, menu.origin) < Rings.keep ||
-                Rings.inRing(rings->Array.getUnsafe(0), p).forward < 0.)
-          Coloring({rings, value: keeps ? None : Some(value), on: None})
-        }
-      }
+      Hexagons({groups, value: kept ? None : Some(color)})
+    }
+  | Tools({form}) =>
+    switch Around.at(form, p) {
+    | Some((Item(Line), _)) => lining(menu, p, context)
+    | Some((Item(Drop), at)) => Tools({form: formOf(at, dropChoices, ~hand=context.hand), on: None})
+    | Some((Item(on), _)) => Tools({form, on: Some(on)})
+    | _ => Tools({form, on: None})
     }
   | Lining({at, base, alpha}) => {
       let width = stepWidth(base, Math.trunc((at.y -. p.y) /. widthStep)->Float.toInt)
@@ -334,22 +454,14 @@ let moves = (menu: menu, p: spot, context: context): menu => {
         ) /. 100.
       Lining({at, base, alpha, width, opacity})
     }
-  | Choosing({center}) => {
-      let v = Rings.sub(p, center)
-      let on = switch Rings.compassCell(center, p) {
-      | Some(direction) if Rings.hexOffset(v.x, v.y) < Rings.hop +. 1. =>
-        options(~wet=context.wet)->Array.find(opt => directionOf(opt, ~hand=context.hand) == direction)
-      | _ => None
-      }
-      Choosing({center, on})
-    }
   }
   {...menu, at: p, phase}
 }
 
 // The machine.
 
-type pointer = {id: int, kind: Gesture.kind, x: float, y: float}
+/** `t` is the time of the event in ms, where the host gives it. */
+type pointer = {id: int, kind: Gesture.kind, x: float, y: float, t?: float}
 
 type event =
   | Down(pointer, cell)
@@ -363,12 +475,21 @@ type event =
 
 type state =
   | Idle
+  /** The pen tapped a well and lifted at `t`. `filled` says the tap put the
+   * pen's color in an empty well. */
+  | Tapped({well: int, t: float, filled: bool})
   | Pressing({id: int, kind: Gesture.kind, cell: cell, start: spot})
   | Carrying({id: int, last: spot})
   | Repeating({id: int, tool: tool})
   | Open({id: int, menu: menu})
   /** The pointer left its cell: it does nothing until it lifts. */
   | Spent({id: int})
+  /** The hexagons of the palettes around `center`, where the pointer touched
+   * the Picker cell. `id` is the pointer down on the cell or on a hexagon,
+   * and `on` the palette under it. */
+  | Picking({id: option<int>, center: spot, on: option<string>})
+  /** The pen paints on the board, and was last at `last`. */
+  | Painting({id: int, last: spot})
 
 type action =
   /** A tap: the pen takes what the well holds, or an empty well takes the
@@ -383,33 +504,76 @@ type action =
   | Options(int, opt)
   | Acts(tool)
   | Flips(extra)
+  /** The picker becomes this palette. */
+  | Picks(string)
   /** The tray moves by this much, in pixels. */
   | Carries(float, float)
+  /** A tap on the board, by the pen or a finger. */
+  | Dabs(spot, Gesture.kind)
+  /** The pen starts a stroke on the board. */
+  | Begins(spot)
+  /** The stroke on the board goes from one point to the next. */
+  | Smears(spot, spot)
+  /** The pen lifts from a stroke on the board. */
+  | Lifts(spot)
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 
 let lifts = (menu: menu) =>
   switch menu.phase {
-  | Coloring({on: Some(Clear)}) => [Clears(menu.well)]
-  | Coloring({value: Some(color)}) => [Colors(menu.well, color)]
-  // A lift with no move is a tap.
-  | Coloring(_) => Rings.dist(menu.at, menu.origin) < Rings.keep ? [Takes(menu.well)] : []
+  | Coloring({value: Some(color)}) | Hexagons({value: Some(color)}) => [Colors(menu.well, color)]
+  // A lift near the touch is a tap.
+  | Coloring(_) => [Takes(menu.well)]
+  | Hexagons(_) => Rings.dist(menu.at, menu.origin) < Rings.keep ? [Takes(menu.well)] : []
+  | Tools({on: Some(Clear)}) => [Clears(menu.well)]
+  | Tools({on: Some(Opt(opt))}) => [Options(menu.well, opt)]
+  | Tools(_) => []
   | Lining({width, opacity}) => [Brushes(menu.well, width, opacity)]
-  | Choosing({on: Some(opt)}) => [Options(menu.well, opt)]
-  | Choosing(_) => []
   }
 
 let step = (state: state, event: event, context: context): (state, array<action>) =>
   switch (state, event) {
-  | (Idle, Down(pointer, cell)) => (
+  // A double tap on an empty well opens its tools with the well empty again.
+  | (Tapped({well, t, filled}), Down({kind: Pen, t: now} as pointer, Well(index)))
+    if index == well && now -. t <= twice && !context.fixed(index) => (
+      Open({id: pointer.id, menu: opensTools(index, spotOf(pointer), context)}),
+      filled ? [Clears(index)] : [],
+    )
+  | (Idle | Tapped(_), Down(pointer, Tool(Picker))) => (
+      Picking({id: Some(pointer.id), center: spotOf(pointer), on: None}),
+      [],
+    )
+  | (Picking({id: None, center}), Down(pointer, Palette(picker))) => (
+      Picking({id: Some(pointer.id), center, on: Some(picker)}),
+      [],
+    )
+  | (Picking({id: None}), Down(pointer, Tool(Picker))) => (Spent({id: pointer.id}), [])
+  | (Idle | Tapped(_) | Picking({id: None}), Down(pointer, cell)) => (
       Pressing({id: pointer.id, kind: pointer.kind, cell, start: spotOf(pointer)}),
       [],
     )
+  | (Picking({id: Some(id), center}), Move(pointer)) if pointer.id == id => (
+      Picking({
+        id: Some(id),
+        center,
+        on: palettesAround(center, ~hand=context.hand)
+        ->Around.itemAt(spotOf(pointer))
+        ->Option.map(palette => palette.picker),
+      }),
+      [],
+    )
+  | (Picking({id: Some(id), center, on}), Up(pointer)) if pointer.id == id =>
+    switch on {
+    | Some(picker) => (Idle, [Picks(picker)])
+    | None => (Picking({id: None, center, on: None}), [])
+    }
   | (Pressing({id, kind, cell, start}), Move(pointer)) if pointer.id == id =>
     if Rings.dist(spotOf(pointer), start) <= slop {
       (state, [])
     } else if kind == Touch || cell == Grip {
       (Carrying({id, last: spotOf(pointer)}), [Carries(pointer.x -. start.x, pointer.y -. start.y)])
+    } else if cell == Board {
+      (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
     } else {
       (Spent({id: id}), [])
     }
@@ -424,32 +588,73 @@ let step = (state: state, event: event, context: context): (state, array<action>
     | _ => (state, [])
     }
   | (Repeating({id, tool}), Again(held)) if held == id => (state, [Acts(tool)])
+  | (Painting({id, last}), Move(pointer)) if pointer.id == id => (
+      Painting({id, last: spotOf(pointer)}),
+      [Smears(last, spotOf(pointer))],
+    )
+  | (Painting({id, last}), Up(pointer)) if pointer.id == id => {
+      let p = spotOf(pointer)
+      (Idle, p == last ? [Lifts(p)] : [Smears(last, p), Lifts(p)])
+    }
   | (Open({id, menu}), Move(pointer)) if pointer.id == id => (
       Open({id, menu: moves(menu, spotOf(pointer), context)}),
       [],
     )
   | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu))
-  | (Pressing({id, cell}), Up(pointer)) if pointer.id == id => (
-      Idle,
+  | (Pressing({id, kind, cell, start}), Up(pointer)) if pointer.id == id => (
+      switch (cell, kind, pointer.t) {
+      | (Well(well), Pen, Some(t)) =>
+        Tapped({well, t, filled: wellAt(context, well) == None && !context.fixed(well)})
+      | _ => Idle
+      },
       switch cell {
       | Well(index) => [Takes(index)]
       | Tool(tool) => [Acts(tool)]
       | Extra(extra) => [Flips(extra)]
-      | Grip => []
+      | Board => [Dabs(start, kind)]
+      | Grip | Palette(_) => []
       },
     )
   | (Carrying({id}) | Repeating({id}) | Spent({id}), Up(pointer)) if pointer.id == id => (Idle, [])
   | (
-      Pressing({id}) | Carrying({id}) | Repeating({id}) | Open({id}) | Spent({id}),
+      Pressing({id})
+      | Carrying({id})
+      | Repeating({id})
+      | Open({id})
+      | Spent({id})
+      | Picking({id: Some(id)})
+      | Painting({id}),
       Cancel(pointer),
     ) if pointer.id == id => (Idle, [])
   | _ => (state, [])
   }
 
-/** The open ring, if one is. */
+/** The open ring, hexagons or tools, if one is. */
 let menuOf = (state: state) =>
   switch state {
   | Open({menu}) => Some(menu)
+  | _ => None
+  }
+
+/** Where the selected color shows under R: the center of the ring. None
+ * when no color is selected, or under P, which has no ring. */
+let swatch = (menu: menu): option<spot> =>
+  switch menu.phase {
+  | Coloring({ring, value: Some(_)}) => Some(ring.apex)
+  | _ => None
+  }
+
+/** The hexagons of the palettes, if they are open. */
+let palettesOf = (state: state, ~hand) =>
+  switch state {
+  | Picking({center}) => Some(palettesAround(center, ~hand))
+  | _ => None
+  }
+
+/** The palette under the pointer, while the hexagons are open. */
+let paletteOn = (state: state) =>
+  switch state {
+  | Picking({on}) => on
   | _ => None
   }
 

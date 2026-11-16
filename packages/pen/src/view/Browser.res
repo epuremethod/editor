@@ -85,6 +85,13 @@ let cellOf: pointerEvent => option<string> = %raw(`event => {
   return cell ? cell.dataset.testid : undefined
 }`)
 
+/** Puts the bytes of an RGBA picture of this size into a canvas, one byte
+ * for each channel of each pixel. */
+let putsPixels: (Dom.element, Uint8ClampedArray.t, int, int) => unit = %raw(`(canvas, rgba, width, height) => {
+  const context = canvas.getContext("2d")
+  if (context) context.putImageData(new ImageData(rgba, width, height), 0, 0)
+}`)
+
 type windowSize = {width: float, height: float}
 
 let windowSize: unit => windowSize = %raw(`() => ({width: window.innerWidth, height: window.innerHeight})`)
