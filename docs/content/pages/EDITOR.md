@@ -835,9 +835,14 @@ and pastes over, and a pasted table fills cells from the caret's.
 page editor uses it. A file keeps its atoms: an inline atom is written as
 `{{`format value`}}` or in a notation the host adds, a block atom in its block
 notation, and a read over the section it was written from keeps the ids. The
-clipboard does not write a notation yet. A display is a whole block, which a
-selection holds whole. Seven hundred and seventy-two scenarios pass with no
-browser.
+clipboard does not write a notation yet. `Frontmatter` reads and writes the
+frontmatter that `Page` keeps, through an encoder the host injects. It knows
+the fences and no format, and the core holds a JSON encoder. `Merger` is the
+default three-way merge of a section, so no host writes one: blocks, atoms
+and uses merge by key, and a text merges word by word. A display is a whole
+block, which a selection holds whole. Eight hundred and twenty scenarios pass
+with no browser. Thirty-four fail: they are the numbered lists, which are on
+hold.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -871,12 +876,18 @@ versions are equal, a merge button where the host's merge offers a value,
 and prev, next and Done for several conflicts. A version's atom draws
 with `render`, and a click on it shows its pane with no change. A rule's
 data may merge its value. `Conflict.atom` merges an atom as radif merges
-its compound, over the rules, and `Merge` holds the placement merge and a
-span merge for a text. `Block` edits one paragraph for a host's short
+its compound, over the rules, and `Merge` holds the placement merge beside
+the core's merges. `Markdown` is the engine of a markdown text, with no
+React: the text, the pause, the flush and the frontmatter, which it exposes
+as a tilia object read through an encoder, YAML by default. A change to the
+frontmatter is an edit, and a YAML write changes only the bytes of the
+changed value. `MarkdownField` draws its own engine or one the host made,
+and shows `FrontFields` above the text: one field for each key, by the kind
+of its value. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A callout of a kind the host names
 removable draws a × that removes it. A drag with Alt over a table selects
-cells and draws them as selected. A hundred and fifty-three scenarios of
+cells and draws them as selected. Two hundred and fifty-four scenarios of
 its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. Three hundred and sixty-six
@@ -941,6 +952,7 @@ format, and keeps a conflict as three rows on the device.
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
+| The frontmatter: read and written through an encoder, edited in fields | done in the core and the view; not yet in minidoc's page editor |
 | Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |
 | Radif: text diff3, the sequence merge, rows through the port | prose diff3, the sequence merge, rows through the port, and atoms merged by their rule's data done |
 

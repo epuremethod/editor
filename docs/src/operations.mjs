@@ -519,24 +519,50 @@ const argument = (name, shown) =>
   `<div class="op__argument"><kbd class="op__act-name">${name}</kbd><span class="op__argument-text">${escape(shown)}</span></div>`
 
 function editRow(edit) {
+  const place = edit.after !== undefined ? `after ${edit.after}` : `before ${edit.before}`
   if (edit.replace !== undefined) return argument("replace", `${edit.replace}  →  ${edit.with}`)
-  if (edit.after !== undefined) return argument("add", `${edit.add}\nafter ${edit.after}`)
+  if (edit.move !== undefined) return argument("move", `${edit.move}\n${place}`)
+  if (edit.add !== undefined) return argument("add", `${edit.add}\n${place}`)
   if (edit.remove !== undefined) return argument("remove", edit.remove)
-  throw new Error(`An edit is replace, after or remove: ${JSON.stringify(edit)}`)
+  throw new Error(`An edit is replace, add, move or remove: ${JSON.stringify(edit)}`)
 }
+
+// The value an encoder reads from a frontmatter: one row for each key, its
+// value as JSON. `none` is no value.
+function valueRows(value) {
+  if (value === "none") return '<p class="op__same">No value</p>'
+  const rows = Object.entries(value).map(
+    ([key, field]) =>
+      `<div class="op__argument"><span class="op__act-name">${escape(key)}</span><span class="op__argument-text">${escape(JSON.stringify(field))}</span></div>`,
+  )
+  return `<div class="op__value">${rows.join("")}</div>`
+}
+
+const spelt = value => JSON.stringify(value, null, 1).replace(/\n\s*/g, " ")
 
 // A file scenario: the file beside the editor's blocks, the file beside the
 // file an edit writes, or, with neither, the file that writes back as it was.
+// A frontmatter scenario names its encoder: the file beside the value it
+// reads, or beside the file that a new value writes.
 function fileCard(example, feature) {
-  const {scenario, file, blocks, atoms, edits, written, own} = example
+  const {scenario, file, blocks, atoms, edits, written, own, encoder, value, write} = example
   const left = fileLines(file)
   const same = '<p class="op__same">The same bytes</p>'
+  const writes = edits ?? write
   const plates = [
     blocks !== undefined ? plate(left, "⇄", side("Editor blocks", fileBlocks(blocks, atoms), "after")) : "",
-    edits !== undefined ? plate(left, "✎", side("Written", fileLines(written, file), "after")) : "",
-    blocks === undefined && edits === undefined ? plate(left, "⇄", side("Written", same, "after")) : "",
+    value !== undefined ? plate(left, "⇄", side("Value", valueRows(value), "after")) : "",
+    writes !== undefined ? plate(left, "✎", side("Written", fileLines(written, file), "after")) : "",
+    blocks === undefined && writes === undefined && value === undefined
+      ? plate(left, "⇄", side("Written", same, "after"))
+      : "",
   ]
-  const rows = [...(own ? [argument("host", own.join(", "))] : []), ...(edits ?? []).map(editRow)]
+  const rows = [
+    ...(own ? [argument("host", own.join(", "))] : []),
+    ...(encoder ? [argument("encoder", encoder)] : []),
+    ...(edits ?? []).map(editRow),
+    ...(write ? [argument("write", spelt(write))] : []),
+  ]
   return [
     `<figure class="op" id="${slugify(scenario)}">`,
     `<figcaption class="op__head"><span class="op__title">${escape(scenario)}</span><span class="op__feature">${escape(feature)}</span></figcaption>`,

@@ -305,6 +305,35 @@ written lines that the first file does not hold have a color.
 
 {{fileOps}}
 
+## Frontmatter
+
+A file may start with a frontmatter: a few settings of the page between two
+`---` lines, such as its chapter and whether it is revised. `Page` keeps the
+frontmatter as text. The cards of this group come from
+`packages/editor/src/design/storage/Frontmatter.yaml`.
+
+The core knows the fences and no format. The host injects an encoder: a
+`read` that turns the text between the fences into JSON, and a `write` that
+turns a value back into text. `write` also gets the old text, so an encoder
+can keep what the value does not say, such as a comment or the order of the
+keys. `Frontmatter.read` gives the value when it is a map. A file with no
+frontmatter, a text the encoder does not read and a list give no value.
+`Frontmatter.write` puts the new text between the fences and keeps every
+byte under them. A file with no frontmatter gets its fences and an empty
+line.
+
+The core holds one encoder, `json`, which writes with an indent of two
+spaces. `@tilia/editor` holds a YAML encoder, its default. A change there
+writes only the bytes of the changed value, so a comment, the order of the
+keys and the spaces stay. The cards also use `lines`, a format of the tests:
+one `key = value` on each line, and a comment after `;`.
+
+A card shows the file beside the value it reads, or beside the file that a
+new value writes. The written lines that the first file does not hold have a
+color.
+
+{{frontmatterOps}}
+
 ## Heading
 
 A block has a form: prose, a heading with its level, or an item of a list.

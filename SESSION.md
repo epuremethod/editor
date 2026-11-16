@@ -5,6 +5,337 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Intention (2026-11-16, night): an engine for a markdown text, with its frontmatter (not agreed)
+
+The handoff below is stale on one point: the editor API and the lost
+contact are committed, as `7e2f300` and `f793b37`. The tree is clean.
+
+**The gap.** `MarkdownField` is a React component, and all its mechanism
+is inside it. A host has no object to hold: it cannot read the text, flush
+it, or change a part of it from a button. The frontmatter of the text is
+kept as bytes, and nobody can edit it. `SectionEditor` does not have this
+gap: `Sync` is its engine, with no React.
+
+**What changes, and for whom.** A person keeps notes of the course as
+markdown texts, each with a few settings at the top: the chapter, the
+level, whether the notes are revised. The app that shows the notes knows
+the shape of these settings. It draws its own buttons for them, and the
+editor edits the text under them. The app writes no parser of a file, no
+watch and no save.
+
+- **Two parts.** An engine, made with tilia and with no React, and a
+  component that draws it. The engine takes the text, the options and the
+  host's `onChange`. `MarkdownField` keeps its props and makes its own
+  engine, or draws an engine that the host made.
+- **The engine holds the frontmatter.** It reads the frontmatter of the
+  text into JSON. The host gives a parser, from JSON to an optional value
+  of its own type. The engine exposes this value as a tilia object.
+- **A change to the value is an edit.** The engine watches the value. A
+  change writes the frontmatter again and gives the host the whole text
+  through `onChange`, after the same pause as a typed letter.
+- **The rest of the frontmatter stays.** A key that the value does not
+  hold, the order of the keys and a comment keep their bytes. A
+  frontmatter that the parser refuses gives no value, and is written back
+  as it was.
+- **A new text from the host** gives the value its new fields in place,
+  so a widget that reads one field draws again only when that field
+  changes.
+- **A default view of the frontmatter** (Anna, 2026-11-16). With no work
+  from the host, `MarkdownField` shows the frontmatter as fields above the
+  text. The fields follow the structure: a field for each key, by the kind
+  of its value. A text, a number, a date and a yes or no each have a field.
+  A list or a map shows as its YAML, in a text field. The default view
+  needs no parser: it reads the JSON of the frontmatter.
+- **A custom view.** The host turns the default fields off, gives its
+  parser, and receives the tilia object. It draws the value where it
+  wants, in the page or out of it.
+- **The text stays where it is.** The engine reads a string and gives a
+  string. The host reads and writes the file, on the server or in the
+  client.
+
+**Anna decided on 2026-11-16:** the engine reads YAML, with the `yaml`
+package as a dependency of `@tilia/editor`. The core still depends on
+nothing.
+
+**Anna decided on 2026-11-16:** the host gives a default value. The engine
+exposes the default when the text has no frontmatter, and writes the
+frontmatter at the first change of the value. With no default and no
+frontmatter, there is no value, and the default view shows no field.
+
+**Anna accepted the intention on 2026-11-16** (note 75).
+
+**The fixture** is `packages/tilia/src/design/Frontmatter.feature`, 51
+scenarios, and `packages/editor/src/design/storage/Frontmatter.yaml`, 9
+scenarios. Anna agreed to the first 47 (note 76). The 4 new ones and the
+core's 9 follow her decisions on the encoder, and are not agreed yet. No
+step is bound and no code is written. The choices that Anna did not make:
+
+- A default never replaces a frontmatter that the parser refused.
+- A frontmatter that is no map gives no value.
+- The first change writes all the keys of the default, then an empty
+  line, then the text.
+- A date is a text of the form `2026-12-01`.
+- A list or a map shows as its YAML, read-only.
+- A number field with no number in it changes nothing.
+- A text field writes a text that reads as a number in quotes.
+- The default fields show every key of the file, with or without a
+  parser.
+- A field that the person may only read has read-only fields.
+
+**Anna agreed to the fixture on 2026-11-16** (note 76). The technical
+part and the steps below are not agreed yet. No code before "you can
+build".
+
+**Anna said on 2026-11-16:** the frontmatter lives where the markdown
+parser is. The parser is `Page`, in the core. So the technical part below
+is wrong on one point: `Frontmatter` goes to the core. The core depends on
+nothing, so the question was who reads YAML there (note 78).
+
+**Anna decided on 2026-11-16:** the host injects the encoder,
+`{read, write}`. The core holds the mechanism of the frontmatter and knows
+no format. A host can use JSON or any other format. So the core reads no
+YAML. She then decided (note 79): YAML is the default encoder of
+`MarkdownField`, in `@tilia/editor`, and the core has a `Json` encoder.
+The technical part below is level with these decisions. Open: her
+agreement to it and to the new scenarios (note 80).
+
+**The pen, same day (built, not committed).** Anna has the new pen in lea,
+and a tap did not hide the tray. The croquis had this rule and the package
+did not. Now a finger tap on the page hides the tray, and the next one
+shows it. A tap that clears a selection keeps the tray. The hidden state
+is not saved, so a reload shows the tray, and `Pad.saving` keeps its
+signature. `pad.trayHidden`, in `Pad.res` and `TrayView.res`; six
+scenarios, one red before the fix; 203 pass. The demo is built. Not
+checked in a browser or on the iPad. lea compiles the pen in source and
+must build again.
+
+### Technical
+
+The mechanism of the frontmatter is in the core, beside `Page`. The
+formats, the engine and the fields are in `packages/tilia`.
+
+- **`Frontmatter` (new, in the core).** It knows the fences and no format.
+
+  ```rescript
+  type encoder = {
+    // The text between the fences, as JSON. Nothing when it does not read.
+    read: string => option<JSON.t>,
+    // The new text between the fences. `over` is the text as it was.
+    write: (JSON.t, ~over: string) => string,
+  }
+  let json: encoder
+  // The value of a file's frontmatter: a map, or nothing.
+  let read: (string, encoder) => option<dict<JSON.t>>
+  // The frontmatter with a new value. An empty one gets its fences and
+  // an empty line.
+  let write: (string, encoder, dict<JSON.t>) => string
+  ```
+
+  Both take `page.front`, which `Page.read` gives today. `Page` does not
+  change. `json` writes with an indent of two spaces and ignores `over`.
+- **`Yaml` (new, in `@tilia/editor`): the default encoder.** It binds
+  `parseDocument` of `yaml`, which moves from the dev dependencies to the
+  dependencies. `write` reads `over` as a document and changes only the
+  keys whose value differs.
+- **`Yaml` writes only the bytes of a changed value.** Each node of a
+  `yaml` document has a range in the source. `write` puts the new value in
+  the place of that range. A key that `over` does not hold is a new line
+  at the end. A key that the value no longer holds loses its lines.
+  Probed on 2026-11-16: `set` and `toString` of the document keep comments
+  and order, but they write `chapter:   2` again as `chapter: 2`. The
+  range keeps all the bytes.
+- **`Markdown` (new, no React): the engine.** It takes what
+  `MarkdownField` holds today: the read of the page, the view's state, the
+  silent port, the watch, the pause and `tell`.
+
+  ```rescript
+  type t<'front> = {
+    state: View.state,
+    storage: Section.storage,
+    // The frontmatter as it reads, a tilia object. Empty with none.
+    json: dict<JSON.t>,
+    // A tilia holder of the host's value.
+    front: {mutable value: option<'front>},
+    text: unit => string,
+    land: string => unit,
+    unsaved: unit => bool,
+    flush: unit => unit,
+    close: unit => unit,
+  }
+  let make: (
+    ~markdown: string,
+    ~onChange: string => unit,
+    ~options: options=?,
+    ~pause: int=?,
+    ~encoder: Frontmatter.encoder=Yaml.encoder,
+    ~front: JSON.t => option<'front>=?,
+    ~default: 'front=?,
+  ) => t<'front>
+  ```
+
+- **The frontmatter text is the one source.** The engine watches `json`
+  and the host's value. A change goes to `Frontmatter.write`. Then the
+  engine reads the new frontmatter and puts its fields into the two
+  objects in place. So a host's button and a default field show the same
+  value. A new text from the host goes the same way.
+- **The host's value is an object that reads as JSON.** The engine writes
+  its keys as they are. So the host gives a parser and no encoder. A host
+  with another shape keeps its own object and writes into `json`.
+- **The whole text** is `Page.write({...page, front}, section)`: the
+  engine holds the frontmatter and puts it in the page.
+- **The default** is exposed as the value while the text has no
+  frontmatter. The first change calls `Frontmatter.write` on an empty
+  frontmatter.
+- **`MarkdownField`** becomes a view of an engine. Its props are
+  `markdown?`, `onChange?`, `options?`, `pause?`, `engine?`,
+  `fields: bool=true` and `editable: bool=true`. With no `engine` it makes
+  one from `markdown` and `onChange`, as today. It still waits for the end
+  of a composition before it lands a new text.
+- **`FrontFields` (new, React).** `<FrontFields engine editable />` draws
+  one labelled field for each key of `engine.json`: a text input, a number
+  input, a date input, a box, or a `<pre>` with the YAML. Each field is a
+  leaf that reads one key. It has no look of its own: bare inputs with
+  `data-front` and `data-kind`. `MarkdownField` draws it above the text
+  when `fields` is true. The host can also draw it in another place.
+- **The packages export** `Frontmatter` from the core, and `Markdown`,
+  `Yaml` and `FrontFields` beside `MarkdownField`.
+- **The core's fixture** is `storage/Frontmatter.yaml`, 9 scenarios. Its
+  steps hold a second encoder, `lines`, for lines `key = value` with `;`
+  comments. It changes only the lines whose value changed, so it proves
+  that an encoder gets the old text. The steps of `@tilia/editor` use the
+  same format as "the host's encoder".
+
+**Rejected.** YAML in the core, and a YAML reader of the core's own: Anna
+chose an injected encoder. `set` and `toString` of the `yaml` document for
+a change: they do not keep the spaces. A second function from the host,
+from its value to JSON: the value reads as JSON. Two components,
+`MarkdownField` and a `MarkdownView` over an engine: Anna accepted one
+component with an optional engine. A frontmatter for `SectionEditor`: the
+settings of a section are fields of its row.
+
+**Not proven.** That tilia tells no reader when a key takes the value it
+has. Two scenarios of the fixture test it.
+
+### Steps
+
+1. The core: bind `storage/Frontmatter.yaml`, run it red, then write
+   `Frontmatter` with `json`, and export it.
+2. Bind the scenarios of `Frontmatter.feature` in `FrontmatterSteps.res`,
+   and run them red. Then `Yaml`: the binding and the write by range.
+3. `Markdown`: move the mechanism out of `MarkdownField`, with no
+   frontmatter yet. The 15 scenarios of `Markdown.feature` stay green.
+4. The value: `json`, the parser, the watch, the write, the landing in
+   place. Groups "The value", "A change to the value", "The pause", "A
+   frontmatter the parser refuses" and "A new text".
+5. The default. Group "A default".
+6. `MarkdownField` over an engine, with `fields` and `editable`. Group
+   "The engine and the field".
+7. `FrontFields`. Group "The fields".
+8. The exports, `index.d.ts`, `MARKDOWN.md` and "Where it stands" of
+   `EDITOR.md`. Then the message to the admin session.
+
+### Built on 2026-11-16, not committed
+
+Anna said "you can build" (note 80). I built it in the main session. She
+then asked for an Opus agent named Eddy for builds. Eddy does the website:
+a Frontmatter group on the Operations page, `MARKDOWN.md` and "Where it
+stands" of `EDITOR.md`.
+
+- **Checks.** `packages/editor`: 820 pass, 34 fail, the same numbered
+  lists. `packages/tilia`: 254 pass, from 203. All in jsdom or with no
+  browser. Nothing was tried in Chrome.
+- **Not run red.** The code of the core and of the engine was written
+  before the first run of its steps. 50 of the 51 scenarios passed at
+  their first run. So no scenario is proven to fail on its path.
+- **New files.** Core: `Frontmatter.res`, `storage/Frontmatter.yaml` (9),
+  `FrontmatterSteps.res`. Binding: `Yaml.res`, `Markdown.res`,
+  `FrontFields.res`, `Frontmatter.feature` (51), `FrontmatterSteps.res`.
+  `MarkdownField.res` is now a view of an engine.
+- **Differs from the technical part.**
+  - The engine has `start`, `kinds`, `opaque` and `encoder` too. `start`
+    watches again after a `close`, for React's double effect.
+  - The data attributes are on the label of a field, not on its input.
+  - `Yaml` writes a text that needs quotes with single quotes: the step
+    parser reads no `\"` in a text. The scenario says `'2'`.
+  - A date scenario writes its date in quotes, for the same parser.
+  - The core's given is "a frontmatter read through its encoder": the
+    first name, with "an encoder", matched no given.
+  - With a default and no frontmatter, `json` holds the default too, so
+    the default fields show it.
+  - `rescript.json` of `packages/tilia` now names `Markdown`,
+    `MarkdownField`, `FrontFields` and `Yaml` as public. `SectionEditor`
+    and `Sync` are still not in that list.
+- **`dist`** of the two packages is built with `node esbuild.js`
+  (git-ignored), so the admin session can import `@tilia/editor`.
+- **Open.** Anna hopes that the scenarios are YAML "like the others". The
+  core's 9 are. The 51 of the binding are a `.feature`, as each fixture of
+  `packages/tilia` is. Asked in note 81. She answered with a question: do
+  we need to test the YAML parser. My answer: not the parser, which is the
+  `yaml` package's, but our write by range, which 7 scenarios of the
+  `.feature` test through the engine. So the `.feature` stays as it is,
+  unless she says otherwise.
+- **The website, by Eddy.** The Operations page has a Frontmatter group
+  of 9 cards from `storage/Frontmatter.yaml`, through an extended
+  `fileCard` in `docs/src/operations.mjs`. `MARKDOWN.md` has a section
+  "The frontmatter", and "Where it stands" of `EDITOR.md` is level, on
+  `Merger` too. The docs tests pass, 6 of 6, run again in the main
+  session. Eddy looked at five cards in Chrome. `MARKDOWN.md` is not in
+  `docs/content/config.yaml`, so the site does not show it.
+- **The page cannot show** the rules of the 51 scenarios of the
+  `.feature`: the bytes that the YAML encoder keeps, the default, the
+  parser, the pause, a new text, and the fields.
+- **A weakness of `storage/FrontmatterSteps.res`:** a scenario with no
+  `value` and no `write` tests nothing. No scenario is such a one today.
+- **A build trap.** A rescript build in `packages/tilia` removes the
+  core's compiled steps. `pnpm test` in `packages/editor` builds them
+  again.
+- **minidoc** (`minidoc-92`) will move to the engine, at Anna's request.
+  It asks for three things. One: `land` must merge three ways, because a
+  word typed and not yet received is lost when a file changes on disk.
+  Ten scenarios are written, 6 in `Markdown.feature` and 4 in
+  `Frontmatter.feature`; 9 are red, and `packages/tilia` is red until the
+  build. Proposed in note 82, not agreed. The change is small:
+  `Typed.land` already merges against its row, and `Markdown.land` turns
+  that off with a merge where the remote wins. The frontmatter needs a
+  merge by key against the value at the last text given or received. Eddy
+  builds it. Two: a commit and a published `0.1.0-beta.3`, asked in note
+  83. Three: tables, answered: `Page.read` reads a table as blocks.
+- **The merged landing, built by Eddy** (Anna agreed, note 82).
+  `packages/tilia`: 264 pass. `packages/editor`: 825 pass, 34 fail, the
+  same numbered lists. `docs`: 6 pass. Run again in the main session.
+  - The base is the text that the host last gave or received: the engine
+    keeps it in `held.base` and `held.baseFront`. `Typed`'s row is not
+    that text, because the silent port saves nothing.
+  - The frontmatter merges key by key, and the local value stays where
+    both sides changed a key. The merged value is written over the remote
+    text. When both sides changed it and one does not read, the remote
+    text is taken.
+  - One scenario of mine was a wrong example: two insertions at one place
+    are no clash in the core. I changed it to a real clash ("non" before
+    "compact", against "closed").
+  - **A fault of `Page.write`, fixed in the core**, started with no word
+    from Anna because the last red scenario needed it. A kept block keeps
+    its gap only after the block it followed in the file. Elsewhere it
+    takes the gap of a new block. The first block written takes the blank
+    lines at the top of the body. Five scenarios in `storage/Page.yaml`,
+    four red before. `PageSteps.res` has two new fields, `move` and
+    `before`, and `docs/src/operations.mjs` draws them. A block whose
+    block before was removed now takes one empty line, not its own gap:
+    no scenario covers a gap of two lines there.
+  - minidoc and admin have the change. The commit is asked in note 84.
+- **To do at the close.** `DECISIONS.md`: the injected encoder, with the
+  refused YAML in the core, and the frontmatter text as the one source.
+
+**The admin session** (`admin-46`) has the built API, the props and the
+import path (sent on 2026-11-16). It also asks for a
+flush at page close, which the engine gives, and for a read-only prop. Its
+other asks are not in this session: `---` as a horizontal rule, a
+placeholder, and an entry that a host can import.
+
+**Not in this session.** A frontmatter for `SectionEditor`: a section is a
+row, and its settings are fields of the row. Undo of a change to the
+value.
+
 ## Handoff (2026-11-16, evening): read this first
 
 **The tree.** `main` is at `4051b59` (the pen) over `aa8faca` (the Page

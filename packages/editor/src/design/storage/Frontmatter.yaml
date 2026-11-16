@@ -1,0 +1,114 @@
+feature: Frontmatter
+background:
+  given: a frontmatter read through its encoder
+examples:
+  - scenario: an encoder reads a frontmatter as its value
+    encoder: json
+    file: |
+      ---
+      {"chapter": 2, "revised": false}
+      ---
+
+      # Compactness
+    value:
+      chapter: 2
+      revised: false
+
+  - scenario: a file with no frontmatter has no value
+    encoder: json
+    file: |
+      # Compactness
+
+      The circle is compact.
+    value: none
+
+  - scenario: a frontmatter that its encoder does not read has no value
+    encoder: json
+    file: |
+      ---
+      chapter: 2
+      ---
+
+      # Compactness
+    value: none
+
+  - scenario: a frontmatter that is a list has no value
+    encoder: json
+    file: |
+      ---
+      ["compact", "connected"]
+      ---
+
+      # Compactness
+    value: none
+
+  - scenario: a new value is written between its fences
+    encoder: json
+    file: |
+      ---
+      {"chapter": 2, "revised": false}
+      ---
+
+      # Compactness
+    write:
+      chapter: 2
+      revised: true
+    written: |
+      ---
+      {
+        "chapter": 2,
+        "revised": true
+      }
+      ---
+
+      # Compactness
+
+  - scenario: a write keeps each byte under its frontmatter
+    encoder: json
+    file: "---\n{\"chapter\": 2}\n---\n\n\nA space is compact when every open cover\nhas a finite subcover.\n\n\n"
+    write:
+      chapter: 3
+    written: "---\n{\n  \"chapter\": 3\n}\n---\n\n\nA space is compact when every open cover\nhas a finite subcover.\n\n\n"
+
+  - scenario: a value written into a file with no frontmatter makes its fences and an empty line
+    encoder: json
+    file: |
+      The circle is compact.
+    write:
+      chapter: 1
+    written: |
+      ---
+      {
+        "chapter": 1
+      }
+      ---
+
+      The circle is compact.
+
+  - scenario: an encoder writes over its old frontmatter
+    encoder: lines
+    file: |
+      ---
+      chapter = 2
+      ; Heine-Borel is in chapter 3.
+      revised = false
+      ---
+
+      # Compactness
+    write:
+      chapter: 2
+      revised: true
+    written: |
+      ---
+      chapter = 2
+      ; Heine-Borel is in chapter 3.
+      revised = true
+      ---
+
+      # Compactness
+
+  - scenario: an encoder reads a frontmatter with Windows line ends
+    encoder: json
+    file: "---\r\n{\"chapter\": 2}\r\n---\r\n\r\nThe circle is compact.\r\n"
+    value:
+      chapter: 2

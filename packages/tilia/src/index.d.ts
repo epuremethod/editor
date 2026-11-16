@@ -69,19 +69,100 @@ export type MarkdownOptions = {
   shortcuts?: Array<(typed: any) => any>;
 };
 
-/** The props of a `MarkdownField`: one markdown text edited in place. A new
- * `markdown` replaces the content. `onChange` gives the whole text, only
- * when it differs from the last text given or received, after `pause`
- * milliseconds without an edit (300 by default). */
+/** What reads and writes the text between the two `---` lines of a
+ * frontmatter. `over` is the text as it was. */
+export type FrontmatterEncoder = {
+  read: (text: string) => unknown | undefined;
+  write: (value: unknown, over: string) => string;
+};
+
+/** The encoder of a frontmatter written as YAML. A write changes only the
+ * bytes of a value that differs, so a comment, the order of the keys and
+ * the spaces stay. */
+export declare const Yaml: {
+  encoder: FrontmatterEncoder;
+  [name: string]: any;
+};
+
+/** The engine of one markdown text, with no drawing: the text, the pause,
+ * and the frontmatter as a value. */
+export type MarkdownEngine<Front = Record<string, unknown>> = {
+  /** The frontmatter as its encoder reads it, a tilia object. Empty when
+   * the text has none, or when it does not read. A write to a key is an
+   * edit. */
+  json: Record<string, unknown>;
+  /** The host's value, a tilia object: what its parser answers, or the
+   * frontmatter itself with no parser. A write to a key is an edit. */
+  front: { value: Front | undefined };
+  /** The whole text as it stands. */
+  text: () => string;
+  /** A new text from the host, merged with the changes the host has not
+   * received, over the text last given or received. The blocks merge by
+   * key and their texts by words, and the frontmatter merges key by key.
+   * Where both sides changed one place, the local change stays. The host
+   * receives the merged text after the pause when it differs. */
+  land: (markdown: string) => void;
+  /** Whether the text holds a change the host has not received. */
+  unsaved: () => boolean;
+  /** Gives the host the text now. */
+  flush: () => void;
+  /** Watches again after a close. */
+  start: () => void;
+  /** Gives the host a waiting text and stops the watch and the pause. */
+  close: () => void;
+  [name: string]: any;
+};
+
+export declare const Markdown: {
+  /** Makes the engine of a text. `onChange` gives the whole text, only
+   * when it differs from the last text given or received, `pause`
+   * milliseconds after the last edit (300 by default). `encoder` reads
+   * the frontmatter, YAML by default. `front` parses its JSON into the
+   * host's value, an object that reads as JSON; a frontmatter it refuses
+   * gives no value and stays as it was. `default` is the value of a text
+   * with no frontmatter, written at the first change. ReScript callers
+   * pass these as labelled arguments. */
+  make: <Front = Record<string, unknown>>(
+    markdown: string,
+    onChange: (markdown: string) => void,
+    options?: MarkdownOptions,
+    pause?: number,
+    encoder?: FrontmatterEncoder,
+    front?: (json: unknown) => Front | undefined,
+    defaultValue?: Front,
+  ) => MarkdownEngine<Front>;
+  [name: string]: any;
+};
+
+/** The props of a `MarkdownField`: one markdown text edited in place, with
+ * its frontmatter as fields above the text. Either the host gives
+ * `markdown` and `onChange`, and the field makes its own engine: a new
+ * `markdown` replaces the content, and `onChange` gives the whole text
+ * after `pause` milliseconds without an edit (300 by default). Or the host
+ * gives the `engine` it made with `Markdown.make`. `fields: false` draws
+ * no field of the frontmatter. `editable: false` is for a person who may
+ * only read. */
 export type MarkdownFieldProps = {
-  markdown: string;
-  onChange: (markdown: string) => void;
+  markdown?: string;
+  onChange?: (markdown: string) => void;
   options?: MarkdownOptions;
   pause?: number;
+  engine?: MarkdownEngine<any>;
+  fields?: boolean;
+  editable?: boolean;
 };
 
 export declare const MarkdownField: {
   make: (props: MarkdownFieldProps) => ReactElement;
+  [name: string]: any;
+};
+
+/** The frontmatter of an engine as fields, one for each key: a text, a
+ * number, a date, a yes or no. A list or a map shows as its encoder writes
+ * it, read-only. Each field is a label with `data-front` and `data-kind`
+ * around a bare input. */
+export declare const FrontFields: {
+  make: (props: { engine: MarkdownEngine<any>; editable?: boolean }) => ReactElement;
   [name: string]: any;
 };
 

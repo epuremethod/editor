@@ -189,3 +189,23 @@ export declare const Typed: {
   changes: (base: Section, next: Section) => SectionChanges;
   [name: string]: any;
 };
+
+/** What reads and writes the text between the two `---` lines of a
+ * frontmatter. `over` is the text as it was, so an encoder can keep what
+ * the value does not say, such as a comment. */
+export type FrontmatterEncoder = {
+  read: (text: string) => unknown | undefined;
+  write: (value: unknown, over: string) => string;
+};
+
+export declare const Frontmatter: {
+  /** The encoder of a frontmatter written as JSON. */
+  json: FrontmatterEncoder;
+  /** The value of a frontmatter, as `Page.read` gives it in `front`: a
+   * map, or nothing. */
+  read: (front: string, encoder: FrontmatterEncoder) => Record<string, unknown> | undefined;
+  /** The frontmatter with a new value. An empty one gets its fences and an
+   * empty line under them. */
+  write: (front: string, encoder: FrontmatterEncoder, value: Record<string, unknown>) => string;
+  [name: string]: any;
+};

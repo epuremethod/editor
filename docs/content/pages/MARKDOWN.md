@@ -20,9 +20,9 @@ already markdown, and writes it. It reads no block and no atom.
 ## Reading a file
 
 `Page.read` of `@epure/editor` takes the text of a file and gives one section.
-A file is a frontmatter and a body. The frontmatter is the YAML between the two
-`---` lines at the top. The editor keeps it as text and writes it back as it
-was. Editing it is for later.
+A file is a frontmatter and a body. The frontmatter is the text between the two
+`---` lines at the top. `Page` keeps it as text and writes it back as it was.
+The section below says how it is read and edited.
 
 The reader gives each line a shape. It knows a short list of shapes, and it
 does not apply all the CommonMark block rules.
@@ -88,6 +88,41 @@ page read from an empty text writes a section that has no file yet.
 Reading a file and writing it back with no act gives the same bytes. The tests
 of minidoc check this on every page of its documentation.
 
+## The frontmatter
+
+`Frontmatter` of `@epure/editor` reads the frontmatter that `Page` keeps, and
+writes it again. It knows the fences and no format. The host injects an
+encoder, `{read, write}`: `read` turns the text into JSON, and `write` turns a
+value back into text, over the old text. The value is a map, or nothing. The
+core holds a JSON encoder. The Frontmatter cards of the Operations page show
+these rules.
+
+`@tilia/editor` adds the rest. `Yaml` is its default encoder. A write changes
+only the bytes of a changed value, so a comment, the order of the keys and the
+spaces stay. `Markdown` is an engine with no React. It takes the text, the
+host's `onChange`, an encoder, a parser and a default. It exposes the
+frontmatter as a tilia object, `json`, and the parser's answer as
+`front.value`. A write to either is an edit: the host receives the whole text
+after the same pause as a typed letter. A frontmatter the parser refuses gives
+no value and stays as it was. A default stands for a missing frontmatter, and
+the first change writes it.
+
+A new text from the host, such as the file after it changed on disk, lands
+through `land`. It merges with the changes the host has not received yet.
+The base is the text last given or received. The blocks merge as the core
+merges a section: by key, and their texts by words. The frontmatter merges
+key by key, and the merged value is written over the new text's frontmatter,
+so its comments and spaces stay. Where both sides changed one place, the
+person's change stays. The host then receives the merged text after the
+pause.
+
+`MarkdownField` draws its own engine, or one the host made. With its fields
+on, it shows `FrontFields` above the text: one field for each key, by the kind
+of its value. A text, a number, a date and a yes or no each have a field. A
+list or a map shows as its YAML, and is not changed there. A host may turn the
+fields off and draw the value itself. minidoc's page editor reads the file
+with `Page` alone, so it still keeps the frontmatter as text.
+
 ## Saving in dev mode
 
 The dev build adds one script to the page and names the page's file on the
@@ -125,9 +160,10 @@ It needs two small, general additions.
 
 ## Not yet
 
-- Editing the frontmatter.
+- Editing the frontmatter in minidoc's page editor.
 - Quotes, numbered and nested lists as blocks the editor edits.
-- A merge with a file that changed on disk while the page was open. The
-  port's `merge` can take it, with the text on disk as the row that landed.
+- A merge with a file that changed on disk while the page was open, in
+  minidoc's page editor. The `Markdown` engine merges a new text now. The
+  page editor does not use it yet.
 - Ids kept across reloads in minidoc's page editor. `Page.read` takes a base now.
 - Editing on the published site.

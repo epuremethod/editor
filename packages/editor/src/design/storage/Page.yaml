@@ -858,6 +858,73 @@ examples:
 
       A ball is open.
 
+  - scenario: a first block moved down keeps an empty line before it
+    file: |
+      The circle is compact.
+
+      The real line is not.
+    edits:
+      - move: The circle is compact.
+        after: The real line is not.
+    written: |
+      The real line is not.
+
+      The circle is compact.
+
+  - scenario: a block moved to the top of a file writes no empty line above it
+    file: |
+      The circle is compact.
+
+      The real line is not.
+    edits:
+      - move: The real line is not.
+        before: The circle is compact.
+    written: |
+      The real line is not.
+
+      The circle is compact.
+
+  - scenario: a block added before the first block is parted from it by an empty line
+    file: |
+      The real line is not.
+    edits:
+      - before: The real line is not.
+        add: The circle is compact.
+    written: |
+      The circle is compact.
+
+      The real line is not.
+
+  - scenario: a block added before the first block keeps the empty line under the frontmatter
+    file: |
+      ---
+      title: Compactness
+      ---
+
+      The real line is not.
+    edits:
+      - before: The real line is not.
+        add: The circle is compact.
+    written: |
+      ---
+      title: Compactness
+      ---
+
+      The circle is compact.
+
+      The real line is not.
+
+  - scenario: an item moved down in its list stays in the list
+    file: |
+      - The circle is compact.
+      - The real line is not.
+    edits:
+      - move: The circle is compact.
+        after: The real line is not.
+    written: |
+      - The real line is not.
+      - The circle is compact.
+
   - scenario: an edited line of code changes that line only
     file: |
       ~~~~python

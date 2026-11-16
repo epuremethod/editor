@@ -52,7 +52,8 @@
   "dependencies": {
     "@epure/editor": "workspace:^",
     "@floating-ui/dom": "^1.8.0",
-    "katex": "^0.18.9"
+    "katex": "^0.18.9",
+    "yaml": "^2.9.0"
   },
   "devDependencies": {
     "@epure/vitest": "2.0.0",
@@ -68,8 +69,7 @@
     "rescript": "^12.3.0",
     "tilia": "6.0.2",
     "vite": "^7.1.0",
-    "vitest": "^3.2.7",
-    "yaml": "2.9.0"
+    "vitest": "^3.2.7"
   },
   "peerDependencies": {
     "@rescript/react": "^0.15.0",

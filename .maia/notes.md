@@ -1,37 +1,35 @@
-::: plan The tray is the pen's palette
-1. [x] **Wells and a tap**
-   - [x] `Tray` types and the first tray
-   - [x] A tap gives the pen what the well holds
-   - [x] The pen's color in the settings
-   - [x] The picture, the line and the number of a well
-2. [x] **The ring of a well**
-   - [x] The hold of 150 ms, with the pen in the band
-   - [x] The color along the band
-   - [x] Clear, Line and More
-3. [/] **The tools**
-   - [x] Undo, redo, eraser, paint, pressure
-   - [x] The Settings cell with the hand, the form and the theme
-   - [x] The Teacher colors under the Picker cell
-   - [x] The wet option of the host, off by default
-   - [ ] Compass (P) under the Picker cell
-   - [ ] A way to set the eraser's width
-4. [x] **The place of the tray**
-   - [x] Anywhere in the window, never out of it
-   - [x] A drag draws no well again
-5. [/] **The tray in HTML** tried with a mouse
-   - [x] `TrayView` with one leaf for each well
-   - [x] The two themes
-   - [x] The dot at the press
-   - [x] One turn of hues round the circle
-   - [ ] A try with the pen on the iPad
-6. [x] **The first ring leaves the pen**
-   - [x] `Rings`, `RingsView`, `Pad`, `Gesture`
-   - [x] The scenarios of Colors and Width, with 13 rewritten on the tray
-7. [/] **The demo and the page**
-   - [x] The demo uses the tray
-   - [x] The Pen page says what is built
-   - [ ] The lab uses the tray
-   - [ ] lea and maia build again against the pen
+::: plan Engine for a markdown text
+1. [x] **The frontmatter, in the core beside Page**
+   - [x] Read a frontmatter through an injected encoder
+   - [x] Write a new value between the fences
+   - [x] A JSON encoder
+2. [x] **The YAML encoder, in @tilia/editor**
+   - [x] Read YAML as JSON
+   - [x] Write only the bytes of a changed value
+3. [x] **The engine**
+   - [x] An engine with no React holds the text, the pause and the save
+   - [x] Expose the frontmatter and the host's value as tilia objects
+   - [x] Write a change of the value into the text
+   - [x] Expose the host's default value, and write it at the first change
+   - [x] MarkdownField draws an engine, its own or the host's
+4. [x] **The views of the frontmatter**
+   - [x] Default fields above the text: text, number, date, yes or no
+   - [x] Read-only fields for a person who may only read
+5. [x] **The docs**
+   - [x] A Frontmatter group on the Operations page
+   - [x] Bring MARKDOWN.md and EDITOR.md level
+   - [x] Send the admin session the final props and the import path
+6. [x] **A new text merges, for minidoc**
+   - [x] A new text merges with the typed words
+   - [x] The frontmatter merges key by key
+   - [x] A block put before the first block of a file keeps an empty line
+   - [x] Tell minidoc and admin when it is built
+7. [ ] **Still to check** waiting for note 84
+   - [ ] Try the fields and the engine in a browser
+   - [ ] Commit, and publish 0.1.0-beta.3
+   - [ ] Write the decisions in DECISIONS.md at the close
+8. [x] **The pen**
+   - [x] A finger tap on the page hides the tray, and the next one shows it
 :::
 
 # Todo

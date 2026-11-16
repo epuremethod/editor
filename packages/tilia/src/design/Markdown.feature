@@ -15,6 +15,13 @@ Feature: A markdown field
   When the host gives a new text, the field shows it. A block that stays
   keeps the caret.
 
+  A new text merges with what the person typed and the host has not
+  received yet. The base is the last text the host gave. A block changed
+  on both sides merges by its words, and the person's words stay where
+  both sides changed the same ones. A block edited here and removed there
+  stays. The host then receives the merged text, when it differs from the
+  text it gave.
+
   The host receives the text once the person pauses. The scenarios pause
   for no time unless they say so.
 
@@ -75,6 +82,48 @@ Feature: A markdown field
     When the host gives the field "The circle is compact.\n\nThe real line is not.\n"
     And the person types " unit" after "The"
     Then the host receives "The unit circle is compact.\n\nThe real line is not.\n"
+
+  # ── A new text over typed words ────────────────────────────────────────
+
+  Scenario: A typed word and a new text for another block both show
+    Given a markdown field "The circle is compact.\n\nThe real line is not.\n" that pauses 300 ms
+    When the person types " unit" after "The"
+    And the host gives the field "The circle is compact.\n\nThe real line is not compact.\n"
+    Then the field reads "The unit circle is compact.The real line is not compact."
+
+  Scenario: The host receives the merged text when the pause ends
+    Given a markdown field "The circle is compact.\n\nThe real line is not.\n" that pauses 300 ms
+    When the person types " unit" after "The"
+    And the host gives the field "The circle is compact.\n\nThe real line is not compact.\n"
+    And 300 ms pass
+    Then the host receives "The unit circle is compact.\n\nThe real line is not compact.\n"
+
+  Scenario: A typed word and a new text for the same block merge by words
+    Given a markdown field "The circle is compact.\n" that pauses 300 ms
+    When the person types " unit" after "The"
+    And the host gives the field "The circle is compact and connected.\n"
+    And 300 ms pass
+    Then the host receives "The unit circle is compact and connected.\n"
+
+  Scenario: The person's words stay where the new text changed the same ones
+    Given a markdown field "The circle is compact.\n" that pauses 300 ms
+    When the person types "non" after "is "
+    And the host gives the field "The circle is closed.\n"
+    And 300 ms pass
+    Then the host receives "The circle is noncompact.\n"
+
+  Scenario: A block the person edited stays when the new text has no such block
+    Given a markdown field "The circle is compact.\n\nThe real line is not.\n" that pauses 300 ms
+    When the person types " unit" after "The"
+    And the host gives the field "The real line is not.\n"
+    And 300 ms pass
+    Then the host receives "The unit circle is compact.\n\nThe real line is not.\n"
+
+  Scenario: A new text over no typed word gives the host nothing
+    Given a markdown field "The circle is compact.\n" that pauses 300 ms
+    When the host gives the field "The circle is compact and connected.\n"
+    And 300 ms pass
+    Then the host receives nothing
 
   # ── The pause ──────────────────────────────────────────────────────────
 

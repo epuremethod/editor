@@ -1135,6 +1135,19 @@ let write = (page: t, section: Section.t): string => {
   let open_ = ref(None)
   // Whether the last block is a callout's start.
   let started = ref(false)
+  // The block each block follows in the file, and the one written last.
+  let follows = Dict.make()
+  page.section.blocks->Array.forEachWithIndex(((id, _), index) =>
+    page.section.blocks
+    ->Array.get(index - 1)
+    ->Option.forEach(((before, _)) => follows->Dict.set(id, before))
+  )
+  let last = ref(None)
+  // The blank lines at the top of the body, which the first block takes.
+  let top =
+    page.section.blocks[0]
+    ->Option.flatMap(((id, _)) => page.blocks->Dict.get(id))
+    ->Option.mapOr([], kept => kept.gap)
   let close = () =>
     open_.contents->Option.forEach(lines => {
       push(lines)
@@ -1154,7 +1167,7 @@ let write = (page: t, section: Section.t): string => {
     let text = Form.read(own)->Pair.second
     let atom = start ? None : shown(own)
     let kept = page.blocks->Dict.get(id)
-    // The gap of a block that is new, or that moved into a callout or out of one.
+    // The gap of a block that is new, or that moved.
     let made = () =>
       switch (previous.contents, form) {
       | _ if first => []
@@ -1163,9 +1176,11 @@ let write = (page: t, section: Section.t): string => {
       | (Some(Table(_) | Row), Row) => []
       | _ => [""]
       }
+    // A block keeps its gap only after the block it followed in the file.
     let gap = switch kept {
     | _ if first && inside => kept->Option.mapOr([], kept => kept.inside ? kept.gap : [])
-    | Some(kept) if kept.inside == inside => kept.gap
+    | _ if out->Array.length == 0 => top
+    | Some(kept) if kept.inside == inside && follows->Dict.get(id) == last.contents => kept.gap
     | _ => made()
     }
     let lines = switch (kept, atom) {
@@ -1187,10 +1202,10 @@ let write = (page: t, section: Section.t): string => {
       }
     | (None, None) => plainLines(form, own)->Option.getOr(expand(fresh(form, spell(text))))
     }
-    let gap = out->Array.length == 0 && kept->Option.isNone ? [] : gap
     push(gap)
     push(lines)
     previous := Some(atom->Option.isSome ? Doc.Display : form)
+    last := Some(id)
     started := start
     if start {
       open_ :=

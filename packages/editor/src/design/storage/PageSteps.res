@@ -5,14 +5,18 @@ open EpureVitest
 // fences and the `:::` blocks that the host owns, each with its name as its
 // format. `formats` names the formats the host knows for an atom in braces,
 // and `notations` its shorter spellings. Each of the `edits` changes the
-// section as the editor hands it on, and an added block brings its `atoms`.
+// section as the editor hands it on: a block added or moved goes `after` or
+// `before` the block that holds that text, and an added block brings its
+// `atoms`. A moved block keeps its id.
 // The file written after the last one must be `written`, or the `file`
 // itself when no `written` is given.
 type edit = {
   replace?: string,
   @as("with") with_?: string,
   after?: string,
+  before?: string,
   add?: string,
+  move?: string,
   atoms?: dict<JSON.t>,
   remove?: string,
 }
@@ -58,6 +62,22 @@ let rowHolding = (section: Section.t, text) =>
   | index => index
   }
 
+let put = (section: Section.t, edit: edit, block: Section.block): Section.t => {
+  let index = switch (edit.after, edit.before) {
+  | (Some(after), _) => rowHolding(section, after) + 1
+  | (None, Some(before)) => rowHolding(section, before)
+  | (None, None) => panic("A block added or moved goes after or before a block")
+  }
+  {
+    ...section,
+    blocks: [
+      ...section.blocks->Array.slice(~start=0, ~end=index),
+      block,
+      ...section.blocks->Array.slice(~start=index),
+    ],
+  }
+}
+
 let changed = (section: Section.t, edit: edit): Section.t =>
   switch edit {
   | {replace: from, with_: to} =>
@@ -84,21 +104,24 @@ let changed = (section: Section.t, edit: edit): Section.t =>
         )),
       }
     }
-  | {after, add} =>
-    let index = rowHolding(section, after) + 1
-    {
-      ...section,
-      atoms: [...section.atoms, ...StorageSteps.pairs(edit.atoms)],
-      blocks: [
-        ...section.blocks->Array.slice(~start=0, ~end=index),
-        (`new${Int.toString(section.blocks->Array.length)}`, add),
-        ...section.blocks->Array.slice(~start=index),
-      ],
-    }
+  | {move} =>
+    let index = rowHolding(section, move)
+    let block = section.blocks->Array.getUnsafe(index)
+    put(
+      {...section, blocks: section.blocks->Array.filterWithIndex((_, at) => at != index)},
+      edit,
+      block,
+    )
+  | {add} =>
+    put(
+      {...section, atoms: [...section.atoms, ...StorageSteps.pairs(edit.atoms)]},
+      edit,
+      (`new${Int.toString(section.blocks->Array.length)}`, add),
+    )
   | {remove} =>
     let index = rowHolding(section, remove)
     {...section, blocks: section.blocks->Array.filterWithIndex((_, at) => at != index)}
-  | _ => panic("An edit is replace with with, after with add, or remove")
+  | _ => panic("An edit is replace with with, add or move with after or before, or remove")
   }
 
 given1("a file read into a section", (_on, example: page) => {

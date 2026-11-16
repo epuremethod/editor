@@ -465,6 +465,8 @@ body {
 
 .prose .op__same { margin: 0; color: var(--grey); }
 
+.op__value { display: grid; gap: 0.4rem; }
+
 /* The tree of blocks: a black square holds each id, the text runs beside
    it on a rule, and the caret is a red stroke. */
 

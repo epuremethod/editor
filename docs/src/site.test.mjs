@@ -28,6 +28,13 @@ test("the operations page draws a file beside its blocks", () => {
   assert.match(html, /op__line--changed/)
 })
 
+test("the operations page draws a frontmatter beside its value", () => {
+  const html = page("index.html")
+  assert.match(html, /<p class="op__label">Value<\/p><div class="op__value">/)
+  assert.match(html, /<kbd class="op__act-name">encoder<\/kbd><span class="op__argument-text">lines<\/span>/)
+  assert.match(html, /<p class="op__same">No value<\/p>/)
+})
+
 test("the editor page draws its schemas and flows", () => {
   const html = page("editor.html")
   assert.match(html, /<figure class="schema">/)
