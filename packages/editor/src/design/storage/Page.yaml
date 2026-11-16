@@ -1351,6 +1351,31 @@ examples:
     blocks:
       - "Write `$U$` for an open set."
 
+  - scenario: a backtick behind a backslash opens no code span
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The ball \`B of radius $r$ ` is open.
+    blocks:
+      - "The ball \\`B of radius {{a1}} \\` is open."
+    atoms:
+      a1: {format: latex, value: r}
+    edits:
+      - replace: is open
+        with: is convex
+    written: |
+      The ball \`B of radius $r$ \` is convex.
+
+  - scenario: two backticks with one after them open no code span
+    notations:
+      - {format: latex, start: "$", end: "$"}
+    file: |
+      The ball ``B of radius $r$ ` is open.
+    blocks:
+      - "The ball ``B of radius {{a1}} ` is open."
+    atoms:
+      a1: {format: latex, value: r}
+
   - scenario: a code block keeps a formula as text
     notations:
       - {format: latex, start: "$", end: "$"}

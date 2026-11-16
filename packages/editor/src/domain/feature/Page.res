@@ -67,33 +67,52 @@ type t = {
 
 let frontmatter = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/
 
-// The editor reads double braces as one of its references. In a file they
-// are text, and a code span keeps its text.
-let atomRefs = /(^|[^\\])\{\{/g
-let escapedRefs = /\\\{\{/g
+type step =
+  /** This text in place of the characters up to the index. */
+  | Put(string, int)
+  /** This many characters, as they are. */
+  | Keep(int)
+  | Halt
 
-let span = /(`+)[\s\S]*?[^`]\1(?!`)|(`+)\2(?!`)/g
-
-let outsideCode = (text: string, change: string => string) => {
-  span->RegExp.setLastIndex(0)
+/**
+ The text outside code, with the step that `read` gives at each index. A
+ code span keeps its text, by the rule of `Inline`. A backslash keeps the
+ character after it as text, unless `escaped` gives another step for the
+ index of the backslash. A `Halt` ends the walk, which gives its index
+ beside the text before it.
+*/
+let outside = (text: string, ~escaped: int => step=_ => Keep(2), read: int => step) => {
+  let length = text->String.length
   let out = ref("")
-  let at = ref(0)
-  let rec go = () =>
-    switch span->RegExp.exec(text) {
-    | Some(found) =>
-      let start = found->RegExp.Result.index
-      let whole = found->RegExp.Result.fullMatch
-      out := out.contents ++ change(text->String.slice(~start=at.contents, ~end=start)) ++ whole
-      at := start + whole->String.length
-      go()
-    | None => ()
+  let rec go = index =>
+    if index >= length {
+      None
+    } else {
+      let step = switch text->String.charAt(index) {
+      | "\\" => escaped(index)
+      | "`" => Keep(Inline.codeEnd(text, index) - index)
+      | _ => read(index)
+      }
+      switch step {
+      | Put(part, after) =>
+        out := out.contents ++ part
+        go(after)
+      | Keep(size) =>
+        out := out.contents ++ text->String.slice(~start=index, ~end=index + size)
+        go(index + size)
+      | Halt => Some(index)
+      }
     }
-  go()
-  out.contents ++ change(text->String.slice(~start=at.contents))
+  let halt = go(0)
+  (out.contents, halt)
 }
 
-let escape = text => text->outsideCode(part => part->String.replaceRegExp(atomRefs, "$1\\{{"))
-let unescape = text => text->outsideCode(part => part->String.replaceRegExp(escapedRefs, "{{"))
+// The editor reads double braces as one of its references. In a file they
+// are text.
+let escape = text =>
+  outside(text, index =>
+    text->String.startsWithFrom("{{", index) ? Put("\\{{", index + 2) : Keep(1)
+  )->Pair.first
 
 let clean = line => line->String.endsWith("\r") ? line->String.slice(~start=0, ~end=-1) : line
 
@@ -242,67 +261,17 @@ let starting = (text: string, at: int, rules: rules, ~from=0): start => {
 }
 
 /**
- The text with each atom outside code replaced by what `atom` gives, and
- each reference by what `ref` gives. A backslash keeps the character after
- it as text. With no `atom`, the start of each atom takes a backslash, so
- the reader takes it as text. Braces with no close in the text are text,
- unless `stop` says that lines under the text close them: the scan then ends
- there, and gives the index of the braces beside the text before them.
+ The step for a start that a row holds as text. It takes a backslash when
+ the reader would take it as an atom, a reference or open braces.
 */
-let scan = (
-  text: string,
-  rules: rules,
-  ~atom: option<spelt => string>,
-  ~ref as kept: string => string,
-  ~stop: unit => bool=() => false,
-) => {
-  let length = text->String.length
-  let out = ref("")
-  let add = (from, to) => out := out.contents ++ text->String.slice(~start=from, ~end=to)
-  let code = index => {
-    span->RegExp.setLastIndex(index)
-    switch span->RegExp.exec(text) {
-    | Some(found) if found->RegExp.Result.index == index =>
-      Some(index + found->RegExp.Result.fullMatch->String.length)
-    | _ => None
-    }
+let guarded = (text: string, index: int, rules: rules) =>
+  switch starting(text, index, rules) {
+  | Atom(_, _, size) | Open(size) =>
+    Put("\\" ++ text->String.slice(~start=index, ~end=index + size), index + size)
+  | Ref(id, after) => Put("\\{{" ++ id ++ "}}", after)
+  | Skip(size) => Keep(size)
+  | No => Keep(1)
   }
-  let rec go = index =>
-    if index >= length {
-      None
-    } else if text->String.charAt(index) == "\\" {
-      add(index, index + 2)
-      go(index + 2)
-    } else {
-      switch (text->String.charAt(index) == "`" ? code(index) : None, atom) {
-      | (Some(after), _) =>
-        add(index, after)
-        go(after)
-      | (None, atom) =>
-        switch (starting(text, index, rules), atom) {
-        | (Atom(found, after, _), Some(atom)) =>
-          out := out.contents ++ atom(found)
-          go(after)
-        | (Open(_), Some(_)) if stop() => Some(index)
-        | (Atom(_, _, size) | Open(size), None) =>
-          out := out.contents ++ "\\"
-          add(index, index + size)
-          go(index + size)
-        | (Ref(id, after), _) =>
-          out := out.contents ++ kept(id)
-          go(after)
-        | (Skip(size) | Open(size), _) =>
-          add(index, index + size)
-          go(index + size)
-        | (No, _) =>
-          add(index, index + 1)
-          go(index + 1)
-        }
-      }
-    }
-  let open_ = go(0)
-  (out.contents, open_)
-}
 
 /** The atom that a text spells from its first character to its last. */
 let whole = (text: string, rules: rules) =>
@@ -390,23 +359,24 @@ let at = (lines, index) => lines->Array.getUnsafe(index)->clean
 let space = /\s+/g
 let joined = text => text->String.replaceRegExp(space, " ")->String.trim
 
-/** The first line in the range that passes `test`. */
+/** The first line in the range that passes `test`. With `fenced`, a fence keeps its lines from the test. */
 let rec firstFrom = (lines, ~from, ~to, ~fenced=false, test) => {
   let rec go = index =>
     if index >= to {
       None
     } else {
-      let line = at(lines, index)
-      switch fenced ? Code.opens(line) : None {
-      | Some((fence, _)) =>
-        firstFrom(lines, ~from=index + 1, ~to, Code.closes(_, ~fence))->Option.flatMap(end =>
-          go(end + 1)
-        )
-      | None => test(line) ? Some(index) : go(index + 1)
+      switch fenced ? fenceEnd(lines, index, ~to) : None {
+      | Some(end) => end->Option.flatMap(end => go(end + 1))
+      | None => test(at(lines, index)) ? Some(index) : go(index + 1)
       }
     }
   go(from)
 }
+/** When a fence opens at `index`, the line that closes it, if any. */
+and fenceEnd = (lines, index, ~to) =>
+  Code.opens(at(lines, index))->Option.map(((fence, _)) =>
+    firstFrom(lines, ~from=index + 1, ~to, Code.closes(_, ~fence))
+  )
 
 /** Whether a table's header starts at `index`: a bar line with a delimiter line under it. */
 let header = (lines, index, ~to) =>
@@ -495,16 +465,9 @@ let marking = (source: array<string>, rules: rules): marked => {
       lines->Array.push(source->Array.getUnsafe(index))
       first->Array.push(index)
     }
-  let fenced = index =>
-    Code.opens(at(source, index))->Option.map(((fence, _)) =>
-      firstFrom(source, ~from=index + 1, ~to=total, Code.closes(_, ~fence))->Option.mapOr(
-        total,
-        end => end + 1,
-      )
-    )
   let block = index =>
-    switch fenced(index) {
-    | Some(end) => Some(end)
+    switch fenceEnd(source, index, ~to=total) {
+    | Some(end) => Some(end->Option.mapOr(total, end => end + 1))
     | None => noted(source, index, ~to=total, rules.notations)->Option.map(((_, _, end)) => end + 1)
     }
   let rec go = index =>
@@ -526,13 +489,17 @@ let marking = (source: array<string>, rules: rules): marked => {
           found->Array.push(hit)
           mark(Int.toString(found->Array.length - 1))
         }
+        // Braces with no close in the text are text, unless `stop` says that
+        // lines under the text close them: the walk then ends at the braces.
         let scanned = (text, ~stop) =>
-          scan(
-            text,
-            rules,
-            ~atom=Some(atom => name(Atom(atom, 0, 0))),
-            ~ref=id => name(Ref(id, 0)),
-            ~stop,
+          outside(text, index =>
+            switch starting(text, index, rules) {
+            | Atom(atom, after, _) => Put(name(Atom(atom, 0, 0)), after)
+            | Ref(id, after) => Put(name(Ref(id, 0)), after)
+            | Open(_) if stop() => Halt
+            | Open(size) | Skip(size) => Keep(size)
+            | No => Keep(1)
+            }
           )
         // The text from `line` on, where `head` is what is left of that line.
         // Braces that stay open at the end of its run take the lines down to
@@ -704,8 +671,7 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
       push(index, index + 1, Text(form), text->String.trim)
       go(index + 1)
     | Fence =>
-      let (fence, _) = Code.opens(line)->Option.getOrThrow
-      switch firstFrom(lines, ~from=index + 1, ~to, Code.closes(_, ~fence)) {
+      switch fenceEnd(lines, index, ~to)->Option.flatMap(end => end) {
       | None =>
         dark(index, to)
         go(to)
@@ -1080,37 +1046,18 @@ let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
   out
 }
 
-let shown = /^:: \{\{([^{}]+)\}\}$/
+/** The id of the atom that a row shows as a block. */
+let shown = (row: string) => {
+  let lead = Form.lead(Display)
+  row->String.startsWith(lead)
+    ? Inline.referenceAt(row, lead->String.length)
+      ->Option.filter(((_, after)) => after == row->String.length)
+      ->Option.map(Pair.first)
+    : None
+}
 
 /** The text of a block the editor wrote, as the lines of the file. */
 let fresh = (form: Doc.form, text) => [Form.lead(form) ++ text]
-
-let reference = /\{\{([^{}\s]+)\}\}/g
-
-/** The text with each reference outside code replaced by what `change` gives for its id, when it gives one. A reference behind a backslash is text. */
-let references = (text: string, change: string => option<string>) =>
-  text->outsideCode(part => {
-    let out = ref("")
-    let at = ref(0)
-    reference->RegExp.setLastIndex(0)
-    let rec go = () =>
-      switch reference->RegExp.exec(part) {
-      | Some(found) =>
-        let start = found->RegExp.Result.index
-        let whole = found->RegExp.Result.fullMatch
-        let escaped = start > 0 && part->String.charAt(start - 1) == "\\"
-        let changed = escaped ? None : change(capture(found, 0))
-        out :=
-          out.contents ++
-          part->String.slice(~start=at.contents, ~end=start) ++
-          changed->Option.getOr(whole)
-        at := start + whole->String.length
-        go()
-      | None => ()
-      }
-    go()
-    out.contents ++ part->String.slice(~start=at.contents)
-  })
 
 /**
  The file's text, from the section the editor holds. An inline atom whose
@@ -1142,11 +1089,27 @@ let write = (page: t, section: Section.t): string => {
     | (None, _) => None
     }
   // A row's text as the file holds it, with a mark in place of each atom.
+  // A reference to an atom takes its mark. Braces behind a backslash are
+  // text in the row: the file holds them bare, or guarded.
   let spell = text =>
-    references(text, id => spelling(id)->Option.map(_ => mark(id)))
-    ->unescape
-    ->scan(rules, ~atom=None, ~ref=id => "\\{{" ++ id ++ "}}")
-    ->Pair.first
+    outside(
+      text,
+      ~escaped=index =>
+        if text->String.startsWithFrom("{{", index + 1) {
+          switch guarded(text, index + 1, rules) {
+          | Keep(size) =>
+            Put(text->String.slice(~start=index + 1, ~end=index + 1 + size), index + 1 + size)
+          | step => step
+          }
+        } else {
+          Keep(2)
+        },
+      index =>
+        switch Inline.referenceAt(text, index) {
+        | Some((id, after)) if spelling(id)->Option.isSome => Put(mark(id), after)
+        | _ => guarded(text, index, rules)
+        },
+    )->Pair.first
   let expand = lines =>
     lines
     ->Array.join("\n")
@@ -1189,7 +1152,7 @@ let write = (page: t, section: Section.t): string => {
     let first = started.contents
     let own = inside ? Storage.inside(row)->Option.getOr(row) : row
     let text = Form.read(own)->Pair.second
-    let atom = start ? None : RegExp.exec(shown, own)->Option.map(found => capture(found, 0))
+    let atom = start ? None : shown(own)
     let kept = page.blocks->Dict.get(id)
     // The gap of a block that is new, or that moved into a callout or out of one.
     let made = () =>

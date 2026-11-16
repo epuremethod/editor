@@ -47,7 +47,46 @@ type piece =
 
 // A reference: an id between double braces. Read before the markers, so
 // `{{{a}}}` is a selected reference.
-let reference = /^\{\{([A-Za-z0-9_-]+)\}\}/
+let reference = /\{\{([A-Za-z0-9_-]+)\}\}/y
+
+/** The reference that starts at `at`: its id and the index after it. */
+let referenceAt = (source: string, at: int) => {
+  reference->RegExp.setLastIndex(at)
+  reference
+  ->RegExp.exec(source)
+  ->Option.map(found => (
+    found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr(""),
+    at + found->RegExp.Result.fullMatch->String.length,
+  ))
+}
+
+/**
+ The run of backticks at `at`: the index after it, and the start of the run
+ that closes its code span. Only a run of the same size closes it. With no
+ such run, the backticks are text.
+*/
+let backticks = (source: string, at: int) => {
+  let length = source->String.length
+  let rec stop = end => end < length && source->String.charAt(end) == "`" ? stop(end + 1) : end
+  let end = stop(at)
+  let rec look = from =>
+    if from >= length {
+      None
+    } else if source->String.charAt(from) == "`" {
+      let after = stop(from)
+      after - from == end - at ? Some(from) : look(after)
+    } else {
+      look(from + 1)
+    }
+  (end, look(end))
+}
+
+/** The index after the code span that starts at `at`, or after its backticks when nothing closes them. */
+let codeEnd = (source: string, at: int) =>
+  switch backticks(source, at) {
+  | (end, Some(close)) => close + end - at
+  | (end, None) => end
+  }
 
 let punctuation = /^[!-\/:-@\[-`{-~\p{P}\p{S}]$/u
 let ascii = /^[!-\/:-@\[-`{-~]$/
@@ -141,7 +180,7 @@ let parse = (source: string, ~notation: bool, ~references=true): (read, array<in
     notation &&
     switch char(at) {
     | "|" => true
-    | "{" => !(reference->RegExp.test(source->String.slice(~start=at)))
+    | "{" => referenceAt(source, at)->Option.isNone
     | "}" => char(at - 1) != "}" && char(at + 1) != "}"
     | _ => false
     }
@@ -170,20 +209,6 @@ let parse = (source: string, ~notation: bool, ~references=true): (read, array<in
       | _ => None
       }
     )
-  // A closing run of exactly `size` backticks after `from`, if any.
-  let closing = (from, size) => {
-    let rec look = at =>
-      if at >= length {
-        None
-      } else if char(at) == "`" {
-        let rec stop = end => end < length && char(end) == "`" ? stop(end + 1) : end
-        let end = stop(at)
-        end - at == size ? Some(at) : look(end)
-      } else {
-        look(at + 1)
-      }
-    look(from)
-  }
   // An href in parentheses right after `at`: its text and the index of
   // its closing parenthesis.
   let href = at =>
@@ -210,12 +235,11 @@ let parse = (source: string, ~notation: bool, ~references=true): (read, array<in
     | "\\" if ascii->RegExp.test(char(at + 1)) =>
       push(Escaped(char(at + 1), at))
       index := at + 2
-    | "{" if reference->RegExp.test(source->String.slice(~start=at)) =>
-      let found = reference->RegExp.exec(source->String.slice(~start=at))->Option.getUnsafe
-      let id = found->RegExp.Result.matches->Array.getUnsafe(0)->Option.getOr("")
-      let whole = found->RegExp.Result.fullMatch
+    | "{" if referenceAt(source, at)->Option.isSome =>
+      let (id, after) = referenceAt(source, at)->Option.getUnsafe
+      let whole = source->String.slice(~start=at, ~end=after)
       push(references ? Ref(id, whole) : Text(whole))
-      index := at + whole->String.length
+      index := after
     | "|" | "{" | "}" if notation =>
       push(
         Marker(
@@ -228,10 +252,9 @@ let parse = (source: string, ~notation: bool, ~references=true): (read, array<in
       )
       index := at + 1
     | "`" =>
-      let rec stop = end => end < length && char(end) == "`" ? stop(end + 1) : end
-      let end = stop(at)
+      let (end, close) = backticks(source, at)
       let size = end - at
-      switch closing(end, size) {
+      switch close {
       | Some(close) =>
         let id = mint()
         push(Start(id, Code, range(at, size)))
