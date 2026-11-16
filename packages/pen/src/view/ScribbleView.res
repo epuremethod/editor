@@ -1,7 +1,7 @@
 open TiliaReact
 
 // The pad on the screen: the ink on one canvas under the page, the
-// selection and the rings in SVG over it, and the pointer events sent to the
+// selection in SVG over it, the tray, and the pointer events sent to the
 // pad. A host hears the raw events, and adds its own signs. The host gives
 // the theme: `theme`, or the page's own background when it gives none.
 
@@ -99,8 +99,6 @@ module Eraser = {
   )
 }
 
-/** A press this long, in milliseconds, opens the rings. */
-let long = Rings.hold
 
 /** The canvas of the ink, painted by the painter. A browser with no WebGL2
  * shows no ink. */
@@ -279,14 +277,6 @@ let make = leaf((
         let gliding = ref(false)
         // A pointer that went down on a control is the control's, until it lifts.
         let controls: Set.t<int> = Set.make()
-        // A pen down starts a timer: if it is still the gesture's pen then,
-        // and has stayed still, the gestures open the rings.
-        let holds = Dict.make()
-        let unholds = (event: Browser.pointerEvent) => {
-          let key = event.pointerId->Int.toString
-          holds->Dict.get(key)->Option.forEach(clearTimeout)
-          holds->Dict.delete(key)
-        }
         let down = (event: Browser.pointerEvent) =>
           if Browser.onControl(event) {
             controls->Set.add(event.pointerId)
@@ -300,20 +290,9 @@ let make = leaf((
             }
             let at = pointer(event)
             onPoint("down", event, at)
+            // A hold on the page opens nothing: the tray holds the tools, so
+            // no timer says that the pen was held.
             pad.takes(Down(at))
-            if at.kind == Pen {
-              // The timer of a contact whose up never came must not fire on
-              // this one.
-              unholds(event)
-              let id = event.pointerId
-              holds->Dict.set(
-                id->Int.toString,
-                setTimeout(() => {
-                  holds->Dict.delete(id->Int.toString)
-                  pad.takes(Held(id))
-                }, long),
-              )
-            }
           }
         let move = (event: Browser.pointerEvent) =>
           if !(controls->Set.has(event.pointerId)) {
@@ -337,7 +316,6 @@ let make = leaf((
           if controls->Set.delete(event.pointerId) {
             ()
           } else {
-            unholds(event)
             onEvent("up", event)
             event->Browser.preventDefault
             let at = pointer(event)
@@ -357,7 +335,6 @@ let make = leaf((
           if controls->Set.delete(event.pointerId) {
             ()
           } else {
-            unholds(event)
             onEvent("cancel", event)
             let at = pointer(event)
             onPoint("cancel", event, at)
@@ -387,7 +364,7 @@ let make = leaf((
         <Eraser pad />
       </Paper>
     </div>
-    <RingsView pad />
+    <TrayView pad />
     tools
   </main>
 })

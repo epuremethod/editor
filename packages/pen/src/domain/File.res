@@ -353,7 +353,7 @@ let prepares = (strokes: array<Pad.stroke>, settings: Ink.settings) => {
       order: stroke.order->Option.getOr((index + 1) * 16),
       line,
       brush: Pad.brushOf(stroke),
-      ink: stroke.ink->Option.getOr(Ink.laneInk(0, ~settings)),
+      ink: stroke.ink->Option.getOr(Ink.textInk),
       width: Math.round(Pad.widthOf(stroke, settings) *. 100.)->Float.toInt,
       box: Ink.lineBox(line),
     }

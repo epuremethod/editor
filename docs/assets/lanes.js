@@ -28,20 +28,25 @@ const SAMPLE = 1.5      // px between the points of a stroke the eraser cuts
 const CRUMB = 2         // px under which a piece the eraser leaves goes away
 const KEEP = 16         // px around the entry where the lift keeps the color
 const SWATCH = {x: 190, y: 170} // px from the center to the color's preview
-const GAUGE = {w: 132, h: 62, margin: 14} // the width's preview, in a corner, at its smallest
+const GAUGE = {w: 132, h: 62, margin: 14, most: 200} // the width's preview, in a corner, at its smallest
 const DOUBLE = 36       // px up that double the width, and down that halve it
 const FADE = {dead: 12, step: 9, by: 0.05, least: 0.05} // on the width cell, each 9 px sideways after 12 px moves the opacity by 5%
-const MAX_WIDTH = 192   // the widest line
+const MAX_WIDTH = 192   // the widest line of the table of widths on the page
 
 // The widths of the width cell: four equal steps in each octave from 0.0625,
-// so a step grows with the width, up to MAX_WIDTH.
+// so a step grows with the width. The table of the page stops at MAX_WIDTH.
+// The pen has no widest line: the steps go on.
 const WIDTHS = Array.from({length: 12}, (_, octave) => 0.0625 * 2 ** octave)
   .flatMap(low => [low, low * 1.25, low * 1.5, low * 1.75])
   .filter(width => width <= MAX_WIDTH)
+const widthAt = n => 0.0625 * 2 ** Math.floor(n / 4) * (1 + (((n % 4) + 4) % 4) / 4)
 function stepWidth(width, steps) {
-  const nearest = WIDTHS.reduce((best, one, i) => (Math.abs(one - width) < Math.abs(WIDTHS[best] - width) ? i : best), 0)
-  return WIDTHS[clamp(nearest + steps, 0, WIDTHS.length - 1)]
+  const near = Math.round(4 * Math.log2(Math.max(width, 0.0625) / 0.0625))
+  const nearest = [-2, -1, 0, 1, 2].map(k => near + k).reduce((best, n) => (Math.abs(widthAt(n) - width) < Math.abs(widthAt(best) - width) ? n : best))
+  return widthAt(Math.max(0, nearest + steps))
 }
+// A width in few characters, for a small place: .0625, 1.25, 32, 800, 1.6k.
+const shortWidth = width => (width >= 1000 ? `${+(width / 1000).toPrecision(2)}k` : `${+width.toPrecision(3)}`.replace(/^0\./, "."))
 
 // Rings: each ring is a whole circle around an apex behind its entry, open
 // from the start. The angle picks the value; leaving the ring keeps it, and
@@ -122,7 +127,32 @@ const BOARD = {
 // brush into the paint that is there, and takes some of that paint. The load
 // runs out along the way: the brush then lays nothing on bare paper and only
 // mixes. A full brush takes little, and an empty brush takes most.
-const OUT = 400         // px past the paper, on each side, where the rings and the board still show
+// The tray of Wells (W): rows of square cells that float over the page, with
+// the paint of the board above them when its B cell is on.
+const TRAY = {
+  cell: 36,             // px of one cell
+  cols: 8,              // cells in a row
+  grip: 18,             // px of the grip, on the side of the hand that writes
+  rows: 2,              // rows of wells, above the row of tools
+  tools: ["undo", "redo", "eraser", "paper", "pressure", "release", "surface", "picker"],
+  pickers: ["R", "P", "T"], // what changes the color of a well: the rings, Compass, or the fixed Teacher colors
+  line: {thin: 1, thick: 14, finest: 0.5, widest: 1600}, // px of the line that a well shows: thin up to a width of 0.5, thick from a width of 1600
+  hold: 150,            // ms still on a well before its ring opens: a well has no stroke to wait for
+  again: 170,           // ms between two steps of undo while its cell is held
+}
+// The ring of a well opens with the pen in the middle of its band, on the
+// well's color, and the circle goes down, or up when the window has no room
+// below. Its three options are discs inside the circle, near the pen, for a
+// right hand from the left. More opens six hexagons, clockwise from the top;
+// its own place stays empty.
+const WELL = {
+  options: ["clear", "line", "more"],
+  from: 40,             // px from the center of the circle to an option
+  apart: 0.9,           // rad between two options, seen from the center
+  disc: 15,             // px of the radius of an option
+  past: 82,             // px from the pen to the options under Compass, past its hexagons
+}
+const WELL_MORE = [{presses: true}, {release: "refill"}, null, {release: "keep"}, {release: "clean"}, {presses: false}]
 const LARGE = 500000    // cells of paint over which the paper is not stored and keeps 3 steps of undo
 const WET = {
   cell: 2,              // px of one cell: 2, or one pixel of the screen, by the choice of the bar
@@ -151,7 +181,7 @@ const RELEASES = ["keep", "clean", "refill"] // what the brush has after a strok
 const gamma = v => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))
 
 const LABELS = {
-  board: "Board", mix: "Mix", wet: "wet paper", strokes: "strokes", rings: "Ring", smooth: "smooth", hexagons: "hexagons", light: "light", dark: "dark",
+  board: "Board", wells: "Wells", mix: "Mix", wet: "wet paper", strokes: "strokes", rings: "Ring", smooth: "smooth", hexagons: "hexagons", light: "light", dark: "dark",
   right: "right hand", left: "left hand",
 }
 const PARAMS = ["h", "c", "l"]
@@ -204,10 +234,10 @@ const RINGS = [
   [{hue: 0}, "palette", "width", "more", {hue: 1}, {hue: 2}, {hue: 3}, {hue: 4}],
 ]
 const COMPASS_RING = 3  // the first ring under Compass: five colors of the palette, the Palette cell, the width and More
-// The palette selector: All colors at the top, Mix at the upper right, Board at the lower right, Steps at the bottom, Teacher at the lower left and Ring at the upper left.
+// The palette ring: All colors at the top, Mix at the upper right, Board at the lower right, Wells at the bottom, Teacher at the lower left and Ring at the upper left. Steps (N) has no cell.
 const PALETTES_PAGE = RINGS.length
 const paletteNamed = name => PALETTES.findIndex(palette => palette.name === name)
-RINGS.push([{palette: paletteNamed("All colors")}, {mix: true}, {board: true}, {palette: paletteNamed("Steps")}, {palette: paletteNamed("Teacher")}, {lanes: true}])
+RINGS.push([{palette: paletteNamed("All colors")}, {mix: true}, {board: true}, {wells: true}, {palette: paletteNamed("Teacher")}, {lanes: true}])
 const opensRing = item => item === "more" || item === "palette"
 function nextPage(item, page) {
   if (item === "palette") return PALETTES_PAGE
@@ -460,8 +490,9 @@ function compassCell(node, p) {
 
 function mount(root) {
   // The palette selector chooses the rings of the lanes or a palette of Compass.
-  let design = ["compass", "mix", "board"].includes(prefs.design) ? prefs.design : "rings"
-  const picks = () => design === "compass" || design === "board"
+  let design = ["compass", "mix", "board", "wells"].includes(prefs.design) ? prefs.design : "rings"
+  const picks = () => design === "compass" || floats()
+  const floats = () => design === "board" || design === "wells"
   let form = prefs.form || "smooth"
   let theme = prefs.theme === "dark" ? "dark" : "light"
   let paperKind = prefs.paper === "wet" ? "wet" : "strokes"
@@ -476,6 +507,7 @@ function mount(root) {
   root.innerHTML = `<div class="lanes__bar">
     <span class="lanes__settings"></span>
     <span>ink <span class="lanes__now"></span></span>
+    <button class="lanes__wells">W</button>
     <button class="lanes__reset">reset</button>
     <button class="lanes__fine"></button>
     <button class="lanes__full"></button>
@@ -484,12 +516,13 @@ function mount(root) {
   </div><div class="lanes__stage"><canvas></canvas><canvas></canvas><canvas></canvas></div>`
   root.dataset.theme = theme
   // The ink takes the touches of the paper. The board has a canvas of its
-  // own, so it can leave the paper. The last canvas shows the rings and the
-  // selection: it reaches OUT px past the paper on each side and takes no
-  // touch, so the rings of a board that left the paper still show.
+  // own, fixed in the window, so it can leave the paper and a scroll does
+  // not move it. The last canvas shows the rings and the selection: it
+  // covers the window and takes no touch, so the rings show at every place
+  // of the board.
   const [inkCanvas, boardCanvas, canvas] = root.querySelectorAll("canvas")
-  boardCanvas.style.cssText = "inset:auto;display:none;z-index:2;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,0.18)"
-  canvas.style.cssText = `inset:-${OUT}px;width:calc(100% + ${2 * OUT}px);height:calc(100% + ${2 * OUT}px);pointer-events:none;z-index:3`
+  boardCanvas.style.cssText = "position:fixed;inset:auto;display:none;z-index:2;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,0.18)"
+  canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:3"
   const bx = boardCanvas.getContext("2d")
   const listen = (type, fn, options) => [inkCanvas, boardCanvas].forEach(c => c.addEventListener(type, fn, options))
   const ink = inkCanvas.getContext("2d")
@@ -505,6 +538,13 @@ function mount(root) {
   const ringValue = (ring, a, inCells = cells()) => ringPick(ring.base, ring.param, a, inCells, hand === "left")
 
   let slots, current, picked, pickedCell, width, alpha, brushes, brush, loaded, release, presses, strokes, tool, past, future, selection
+  const tray = {wells: [], surface: false, picker: "R"}
+  // The wells at the start: the five colors, three brushes and a highlighter.
+  const freshWells = () => [
+    ...slots.map(({l, c, h}) => ({color: {l, c, h}})), null, null, null,
+    {brush: {width: 1.5, alpha: 1}}, {brush: {width: 3, alpha: 1}}, {brush: {width: 8, alpha: 1}},
+    {color: {l: slots[4].l, c: slots[4].c, h: slots[4].h}, brush: {width: 16, alpha: 0.35}}, null, null, null, null,
+  ]
   let paletteChoice = Number.isInteger(prefs.palette) && PALETTES[prefs.palette] ? prefs.palette : 0
   const colorsOf = p => {
     const palette = PALETTES[p]
@@ -519,6 +559,7 @@ function mount(root) {
     alpha = 1
     brushes = new Array(BOARD.brushes).fill(null)
     brush = null
+    Object.assign(tray, {wells: freshWells(), surface: false, picker: "R"})
     loaded = null
     release = "refill"
     presses = true
@@ -811,26 +852,156 @@ function mount(root) {
   board.picture.height = BOARD.rows
   const paintHeight = BOARD.rows * BOARD.cell
   const boardSize = {w: BOARD.cols * BOARD.cell, h: paintHeight + BOARD.grip + BOARD.box}
+  // Under Wells the paint is as wide as a row of cells, so its cells are larger.
+  const paintCell = () => (design === "wells" ? (TRAY.cell * TRAY.cols) / BOARD.cols : BOARD.cell)
+  const surfaceHeight = () => (tray.surface ? BOARD.rows * paintCell() : 0)
+  const size = () => (design === "wells" ? {w: TRAY.cell * TRAY.cols + TRAY.grip, h: surfaceHeight() + (TRAY.rows + 1) * TRAY.cell} : boardSize)
+  // The top left corner of the paint.
+  const paintOrigin = () => (design === "wells" ? {x: board.x + (hand === "left" ? TRAY.grip : 0), y: board.y} : {x: board.x, y: board.y + BOARD.grip})
 
-  // The board starts in the top corner on the side of the hand. It can leave
-  // the paper on each side, by its whole size and a gap, so the paper is
-  // free. It stays that near, so its rings show.
+  // The board starts in the top corner of the paper on the side of the hand.
+  // Its place is a place of the window: it goes anywhere in the window and
+  // never out of it, and it stays there when the page scrolls.
   function placeBoard(x, y) {
-    const box = inkCanvas.getBoundingClientRect(), gap = 20
-    if (x === null) x = hand === "left" ? 16 : box.width - boardSize.w - 16
-    board.x = clamp(x, -boardSize.w - gap, box.width + gap)
-    board.y = clamp(y, -boardSize.h - gap, box.height + gap)
+    const box = inkCanvas.getBoundingClientRect(), {w, h} = size()
+    if (x === null) x = hand === "left" ? 16 : box.width - w - 16
+    board.fx = clamp(box.left + x, 0, Math.max(0, innerWidth - w))
+    board.fy = clamp(box.top + y, 0, Math.max(0, innerHeight - h))
+    board.x = board.fx - box.left
+    board.y = board.fy - box.top
   }
 
   // What a pointer touches of the board: its grip, its paint, a box of a brush, or nothing.
   function boardAt(p) {
-    if (design !== "board" || board.hidden || board.x === null) return null
+    if (!floats() || board.hidden || board.x === null) return null
     const x = p.x - board.x, y = p.y - board.y
+    if (design === "wells") {
+      const {w, h} = size(), left = x - (hand === "left" ? TRAY.grip : 0)
+      if (x < 0 || y < 0 || x > w || y > h) return null
+      if (left < 0 || left >= TRAY.cell * TRAY.cols) return "grip"
+      if (y < surfaceHeight()) return "paint"
+      return {cell: cellKind(Math.min(TRAY.rows, Math.floor((y - surfaceHeight()) / TRAY.cell)), Math.floor(left / TRAY.cell))}
+    }
     if (x < 0 || y < 0 || x > boardSize.w || y > boardSize.h) return null
     if (y < BOARD.grip) return "grip"
     if (y < BOARD.grip + paintHeight) return "paint"
     const i = Math.min(BOARD.boxes - 1, Math.floor((x / boardSize.w) * BOARD.boxes))
     return i < BOARD.brushes ? {box: i} : [{pressure: true}, {clean: true}, {toggle: true}][i - BOARD.brushes]
+  }
+
+  // ── The tray of Wells ────────────────────────────────────────────────────
+
+  // A well holds a color, a brush, or the two. It can also hold options: the
+  // pressure, and what the brush has after a stroke. A tool does its action.
+  const cellKind = (row, i) => (row < TRAY.rows ? {well: row * TRAY.cols + i} : {tool: TRAY.tools[i]})
+  const TEACHER = paletteNamed("Teacher")
+  // Under T, the first row shows the fixed Teacher colors in place of its wells.
+  const fixed = cell => tray.picker === "T" && cell.well < TRAY.cols
+  const penColor = () => copy(shown(inkColor()))
+  const sameColor = (a, b) => !!a && !!b && Math.abs(a.l - b.l) < 1e-3 && Math.abs(a.c - b.c) < 1e-3 && (Math.abs(a.h - b.h) < 0.05 || a.c < 1e-3)
+  const wellColor = i => (tray.wells[i] && tray.wells[i].color) || penColor()
+  const moreOption = cell => WELL_MORE[hand === "left" ? (6 - cell) % 6 : cell]
+
+  // A well with nothing left in it is empty.
+  function setWell(i, values) {
+    const well = {...tray.wells[i], ...values}
+    for (const key of Object.keys(well)) if (well[key] === undefined) delete well[key]
+    tray.wells[i] = Object.keys(well).length ? well : null
+  }
+
+  // The pen takes what the well holds, and keeps the rest.
+  function take(well) {
+    if (well.color) pick(copy(well.color), null)
+    if (well.brush) {
+      ;({width, alpha} = well.brush)
+      brush = null
+    }
+    if (well.presses !== undefined) presses = well.presses
+    if (well.release) {
+      release = well.release
+      released()
+    }
+  }
+
+  // A tap selects: the pen takes what the well holds. An empty well takes
+  // the pen's color.
+  function trayTap(g) {
+    const cell = g.board.cell
+    if (cell.well !== undefined) {
+      const well = tray.wells[cell.well]
+      if (fixed(cell)) { if (cell.well < 5) pickCell(TEACHER, cell.well) }
+      else if (well) take(well)
+      else setWell(cell.well, {color: penColor()})
+    } else if (cell.tool === "undo" || cell.tool === "redo") {
+      act(cell.tool)
+      g.quiet = true
+    } else if (cell.tool === "eraser") tool = tool === "eraser" ? "ink" : "eraser"
+    else if (cell.tool === "paper") setPaper(paperKind === "wet" ? "strokes" : "wet")
+    else if (cell.tool === "pressure") presses = !presses
+    else if (cell.tool === "release") {
+      release = RELEASES[(RELEASES.indexOf(release) + 1) % RELEASES.length]
+      released()
+    } else if (cell.tool === "surface") tray.surface = !tray.surface
+    else if (cell.tool === "picker") {
+      tray.picker = TRAY.pickers[(TRAY.pickers.indexOf(tray.picker) + 1) % TRAY.pickers.length]
+      if (tray.picker !== "T" && pickedCell) pick(copy(picked), null)
+    }
+  }
+
+  // Whether a hold does something on this cell.
+  const holds = cell => (cell.well !== undefined ? !fixed(cell) : cell.tool === "undo" || cell.tool === "redo")
+
+  // A hold on a well opens its ring under the pen. A hold on undo repeats it.
+  function trayHold(g) {
+    const cell = g.board.cell
+    if (!holds(cell)) return
+    if (cell.tool) {
+      const again = () => { act(cell.tool); draw() }
+      again()
+      g.repeat = setInterval(again, TRAY.again)
+      g.phase = "idle"
+      g.quiet = true
+      return
+    }
+    // The circle goes down from the pen, or up when the window has no room below.
+    const way = inkCanvas.getBoundingClientRect().top + g.start.y + 2 * APEX + 1.5 * DEPTH + 20 < innerHeight ? 1 : -1
+    const compass = tray.picker === "P", color = shown(wellColor(cell.well))
+    const center = add(g.start, {x: 0, y: way * (APEX + DEPTH / 2)})
+    const options = WELL.options.map((name, k) => {
+      const a = (k - 1) * WELL.apart * (hand === "left" ? -1 : 1)
+      const at = compass ? {x: g.start.x + Math.sin(a) * 2 * WELL.from, y: g.start.y + way * WELL.past} : {x: center.x + Math.sin(a) * WELL.from, y: center.y - way * Math.cos(a) * WELL.from}
+      return {name, at}
+    })
+    g.phase = "menu"
+    g.menu = {
+      center: g.start, lane: null, trail: [g.start], swatch: corner(g.start), page: 0, value: null, well: cell.well, more: false, options,
+      entered: {at: g.start, well: cell.well, base: null, compass},
+      stack: [compass ? {node: g.start, level: 1, pick: null, color} : {apex: center, dir: {x: 0, y: -way}, param: "h", base: color}],
+    }
+    draw()
+  }
+
+  // A move in the ring of a well. An option under the pen takes the move:
+  // Clear waits for the lift, Line enters the width, and More opens its
+  // hexagons ahead of the pen. True when the move is not for the color.
+  function wellMove(menu, p) {
+    if (menu.more) {
+      const v = sub(p, menu.center), cell = compassCell(menu.center, p)
+      menu.lane = cell !== null && Math.hypot(...snap(v.x, v.y, CELL)) < HOP + 1 && moreOption(cell) ? cell : null
+      return true
+    }
+    const e = menu.entered
+    if (e.width) return false
+    const option = e.compass || menu.stack.length === 1 ? menu.options.find(one => dist(p, one.at) < WELL.disc + 2) : null
+    menu.lane = option ? option.name : null
+    if (!option) return false
+    menu.value = null
+    if (option.name === "more") Object.assign(menu, {center: add(p, scale(unit(sub(p, e.at)), AHEAD)), more: true, lane: null, entered: null, stack: null})
+    else if (option.name === "line") {
+      const one = (tray.wells[menu.well] && tray.wells[menu.well].brush) || {width, alpha}
+      Object.assign(menu, {entered: {at: p, base: one.width, alpha: one.alpha, width: true, well: menu.well}, value: one.width, alpha: one.alpha, stack: null})
+    }
+    return true
   }
 
   // A tap on a box: an empty box takes the pen's brush, a full box gives its
@@ -842,7 +1013,7 @@ function mount(root) {
   }
 
   const cellOf = p => {
-    const cx = Math.floor((p.x - board.x) / BOARD.cell), cy = Math.floor((p.y - board.y - BOARD.grip) / BOARD.cell)
+    const o = paintOrigin(), cx = Math.floor((p.x - o.x) / paintCell()), cy = Math.floor((p.y - o.y) / paintCell())
     return cx < 0 || cy < 0 || cx >= BOARD.cols || cy >= BOARD.rows ? -1 : cy * BOARD.cols + cx
   }
   const paintAt = p => board.cells[cellOf(p)] || null
@@ -861,7 +1032,7 @@ function mount(root) {
   function dab(brush, p) {
     const under = paintAt(p)
     if (under) brush.color = blend(brush.color, under, BOARD.pickup)
-    const x = (p.x - board.x) / BOARD.cell, y = (p.y - board.y - BOARD.grip) / BOARD.cell, r = BOARD.brush / BOARD.cell
+    const o = paintOrigin(), x = (p.x - o.x) / paintCell(), y = (p.y - o.y) / paintCell(), r = BOARD.brush / paintCell()
     for (let cy = Math.max(0, Math.floor(y - r)); cy <= Math.min(BOARD.rows - 1, Math.ceil(y + r)); cy++) {
       for (let cx = Math.max(0, Math.floor(x - r)); cx <= Math.min(BOARD.cols - 1, Math.ceil(x + r)); cx++) {
         const d = Math.hypot(cx + 0.5 - x, cy + 0.5 - y)
@@ -874,14 +1045,14 @@ function mount(root) {
 
   // The eraser takes the paint off the cells of the board in its band.
   function rub(a, b) {
-    const reach = Math.max(width / 2, BOARD.cell)
-    const left = board.x, top = board.y + BOARD.grip
-    const x0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach - left) / BOARD.cell)), x1 = Math.min(BOARD.cols - 1, Math.ceil((Math.max(a.x, b.x) + reach - left) / BOARD.cell))
-    const y0 = Math.max(0, Math.floor((Math.min(a.y, b.y) - reach - top) / BOARD.cell)), y1 = Math.min(BOARD.rows - 1, Math.ceil((Math.max(a.y, b.y) + reach - top) / BOARD.cell))
+    const reach = Math.max(width / 2, paintCell())
+    const {x: left, y: top} = paintOrigin(), cell = paintCell()
+    const x0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach - left) / cell)), x1 = Math.min(BOARD.cols - 1, Math.ceil((Math.max(a.x, b.x) + reach - left) / cell))
+    const y0 = Math.max(0, Math.floor((Math.min(a.y, b.y) - reach - top) / cell)), y1 = Math.min(BOARD.rows - 1, Math.ceil((Math.max(a.y, b.y) + reach - top) / cell))
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         const i = cy * BOARD.cols + cx
-        if (!board.cells[i] || toSegment({x: left + (cx + 0.5) * BOARD.cell, y: top + (cy + 0.5) * BOARD.cell}, a, b) > reach) continue
+        if (!board.cells[i] || toSegment({x: left + (cx + 0.5) * cell, y: top + (cy + 0.5) * cell}, a, b) > reach) continue
         board.cells[i] = null
         board.pixels.data[4 * i + 3] = 0
         board.dirty = true
@@ -898,6 +1069,7 @@ function mount(root) {
   // empty place lays one touch of its color. A tap of the eraser takes the
   // paint off.
   function boardTap(g) {
+    if (g.board.cell) return trayTap(g)
     if (g.board.box !== undefined) return boxTap(g.board.box)
     if (g.board.pressure) { presses = !presses; return }
     if (g.board.clean) {
@@ -921,7 +1093,8 @@ function mount(root) {
     const data = {
       slots, current, picked, pickedCell, width, alpha, brushes, brush, release, presses, tool: tool === "eraser" ? "ink" : tool,
       strokes: strokes.map(s => ({...s, points: s.points.map(q => (q.w === undefined ? {x: round(q.x, 10), y: round(q.y, 10)} : {x: round(q.x, 10), y: round(q.y, 10), w: round(q.w, 1000)}))})),
-      board: {x: board.x, y: board.y, hidden: !!board.hidden, cells: board.cells.map(flat)},
+      board: {x: board.fx, y: board.fy, hidden: !!board.hidden, cells: board.cells.map(flat)},
+      tray,
       paint: packPaint(),
     }
     try { localStorage.setItem(TRY, JSON.stringify(data)) } catch {}
@@ -946,29 +1119,182 @@ function mount(root) {
     tool = data.tool
     strokes = data.strokes
     if (data.board && data.board.cells.length === board.cells.length) {
-      board.x = data.board.x
-      board.y = data.board.y
+      board.x = board.fx = data.board.x
+      board.y = board.fy = data.board.y
       board.hidden = !!data.board.hidden
       data.board.cells.forEach((c, i) => c && setCell(i, {l: c[0], c: c[1], h: c[2]}))
     }
     if (data.paint) try { unpackPaint(data.paint) } catch {}
+    const kept = data.tray
+    if (kept && Array.isArray(kept.wells)) {
+      // A tray kept before the wells were alike: a row of colors, the brushes, and the brushes with a color.
+      const old = kept.wells.length === TRAY.cols && Array.isArray(kept.loads)
+      const wells = old
+        ? [...kept.wells.map(c => c && {color: c}), ...brushes.map(b => b && {brush: b}), ...kept.loads.map(one => one && {color: one.color, brush: {width: one.width, alpha: one.alpha}})]
+        : kept.wells
+      if (wells.length === TRAY.rows * TRAY.cols) Object.assign(tray, {wells, surface: !!kept.surface, picker: TRAY.pickers.includes(kept.picker) ? kept.picker : "R"})
+    }
   }
 
-  function drawBoard() {
+  // The floating canvas at its place and size, clear, with the paint ready.
+  function float() {
+    const paper = inkCanvas.getBoundingClientRect()
+    // The first place waits until the top of the paper is in the window, so the window does not push it away.
+    const waits = board.x === null && (paper.top + 16 < 0 || paper.top + 16 + size().h > innerHeight)
+    if (waits) {
+      boardCanvas.style.display = "none"
+      return false
+    }
     if (board.x === null) placeBoard(null, 16)
-    else placeBoard(board.x, board.y)
+    else placeBoard(board.fx - paper.left, board.fy - paper.top)
     if (board.dirty) {
       board.picture.getContext("2d").putImageData(board.pixels, 0, 0)
       board.dirty = false
     }
-    const dark = theme === "dark", ratio = devicePixelRatio || 1
-    Object.assign(boardCanvas.style, {display: "block", left: `${board.x}px`, top: `${board.y}px`, width: `${boardSize.w}px`, height: `${boardSize.h}px`})
-    if (boardCanvas.width !== Math.round(boardSize.w * ratio)) {
-      boardCanvas.width = Math.round(boardSize.w * ratio)
-      boardCanvas.height = Math.round(boardSize.h * ratio)
+    const ratio = devicePixelRatio || 1, {w, h} = size()
+    // The board goes away with the paper, when a scroll takes the paper out of the window.
+    Object.assign(boardCanvas.style, {display: paper.bottom < 0 || paper.top > innerHeight ? "none" : "block", left: `${board.fx}px`, top: `${board.fy}px`, width: `${w}px`, height: `${h}px`})
+    if (boardCanvas.width !== Math.round(w * ratio) || boardCanvas.height !== Math.round(h * ratio)) {
+      boardCanvas.width = Math.round(w * ratio)
+      boardCanvas.height = Math.round(h * ratio)
     }
     bx.setTransform(ratio, 0, 0, ratio, -board.x * ratio, -board.y * ratio)
-    bx.clearRect(board.x, board.y, boardSize.w, boardSize.h)
+    bx.clearRect(board.x, board.y, w, h)
+    return true
+  }
+
+  // The tray is under the eyes all the time: flat, with thin lines and grey
+  // symbols. Only the paint has color. A symbol is dark while its switch is on.
+  function drawTray() {
+    if (!float()) return
+    const dark = theme === "dark", {w, h} = size(), C = TRAY.cell
+    const look = dark
+      ? {body: "#232327", line: "#35353b", soft: "#8b8b93", strong: "#f2f2f2", paint: "#1b1b1e"}
+      : {body: "#fbfaf7", line: "#e4e1da", soft: "#8a877f", strong: "#17171a", paint: "#ffffff"}
+    boardCanvas.style.boxShadow = `0 0 0 1px ${look.line}, 0 1px 5px rgba(0,0,0,${dark ? 0.4 : 0.1})`
+    const o = paintOrigin(), top = board.y + surfaceHeight(), wide = C * TRAY.cols
+    bx.save()
+    bx.beginPath()
+    bx.roundRect(board.x, board.y, w, h, 6)
+    bx.clip()
+    bx.fillStyle = look.body
+    bx.fillRect(board.x, board.y, w, h)
+    if (tray.surface) {
+      bx.fillStyle = look.paint
+      bx.fillRect(o.x, o.y, wide, surfaceHeight())
+      bx.imageSmoothingEnabled = true
+      bx.drawImage(board.picture, o.x, o.y, wide, surfaceHeight())
+    }
+    // The grip: three dots on the side of the hand that writes.
+    const gripX = hand === "left" ? board.x : o.x + wide
+    bx.fillStyle = look.soft
+    for (let k = -1; k <= 1; k++) bx.fillRect(gripX + TRAY.grip / 2 - 1, board.y + h / 2 + k * 6 - 1, 2, 2)
+    bx.strokeStyle = look.line
+    bx.lineWidth = 1
+    const rule = (x0, y0, x1, y1) => { bx.beginPath(); bx.moveTo(x0, y0); bx.lineTo(x1, y1); bx.stroke() }
+    rule(hand === "left" ? o.x - 0.5 : o.x + wide + 0.5, board.y, hand === "left" ? o.x - 0.5 : o.x + wide + 0.5, board.y + h)
+    for (let row = tray.surface ? 0 : 1; row <= TRAY.rows; row++) rule(o.x, top + row * C + 0.5, o.x + wide, top + row * C + 0.5)
+    const pen = shown(inkColor()), erases = tool === "eraser"
+    const outline = (x, y) => {
+      bx.strokeStyle = look.strong
+      bx.lineWidth = 1.5
+      bx.beginPath()
+      bx.roundRect(x + 3, y + 3, C - 6, C - 6, 5)
+      bx.stroke()
+    }
+    // The line of a well is a sign of its width, not the width: its
+    // thickness grows with the logarithm of the width, so the thinnest line
+    // shows and the widest still looks like a line. A brush with a color is
+    // horizontal. A brush with no color is a grey diagonal.
+    const sampleLine = (x, y, one, color) => {
+      const {thin, thick, finest, widest} = TRAY.line
+      const t = clamp(mix(thin, thick, Math.log(one.width / finest) / Math.log(widest / finest)), thin, thick)
+      const inset = 7 + t / 2, slant = color ? 0 : C / 2 - inset
+      bx.save()
+      bx.globalAlpha = one.alpha
+      bx.strokeStyle = color || look.soft
+      bx.lineWidth = t
+      bx.lineCap = "round"
+      bx.beginPath()
+      bx.moveTo(x + inset, y + C / 2 + slant)
+      bx.lineTo(x + C - inset, y + C / 2 - slant)
+      bx.stroke()
+      bx.restore()
+    }
+    const empty = (x, y) => {
+      bx.fillStyle = look.line
+      bx.fillRect(x + C / 2 - 1, y + C / 2 - 1, 2, 2)
+    }
+    const square = (x, y, fill) => {
+      bx.fillStyle = fill
+      bx.beginPath()
+      bx.roundRect(x + 6, y + 6, C - 12, C - 12, 3)
+      bx.fill()
+    }
+    // An option of a well shows in a corner of it: the pressure at the left, the brush after a stroke at the right.
+    const tag = (x, y, name) => {
+      bx.fillStyle = look.body
+      bx.beginPath()
+      bx.roundRect(x, y, 12, 12, 3)
+      bx.fill()
+      g = bx
+      bx.save()
+      bx.translate(x + 6, y + 6)
+      bx.scale(0.55, 0.55)
+      icon(name, 0, 0, look.strong)
+      bx.restore()
+      g = ctx
+    }
+    // The width of the brush of a well, in small numbers at its bottom right,
+    // with no background: the well already shows much.
+    const number = (x, y, width) => {
+      bx.font = "8px ui-monospace, monospace"
+      bx.textAlign = "right"
+      bx.textBaseline = "alphabetic"
+      bx.fillStyle = look.strong
+      bx.fillText(shortWidth(width), x + C - 5, y + C - 5)
+    }
+    const taken = well => (!!well.color || !!well.brush) && (!well.color || (sameColor(well.color, pen) && !erases)) && (!well.brush || (well.brush.width === width && well.brush.alpha === alpha))
+    tray.wells.forEach((well, k) => {
+      const x = o.x + (k % TRAY.cols) * C, y = top + Math.floor(k / TRAY.cols) * C
+      if (fixed({well: k})) {
+        if (k >= 5) return
+        square(x, y, css(colorsOf(TEACHER)[k]))
+        if (!erases && pickedCell && pickedCell.palette === TEACHER && pickedCell.choice === k) outline(x, y)
+        return
+      }
+      if (!well) return empty(x, y)
+      if (well.brush) sampleLine(x, y, well.brush, well.color ? css(well.color) : null)
+      else if (well.color) square(x, y, css(well.color))
+      else empty(x, y)
+      if (well.brush) number(x, y, well.brush.width)
+      if (well.presses !== undefined) tag(x + 1, y + 1, well.presses ? "pressure" : "flat")
+      if (well.release) tag(x + C - 13, y + 1, well.release)
+      if (taken(well)) outline(x, y)
+    })
+    for (let i = 0; i < TRAY.cols; i++) {
+      const x = o.x + i * C
+      const name = TRAY.tools[i], cx = x + C / 2, cy = top + TRAY.rows * C + C / 2
+      const on = name === "eraser" ? erases : name === "pressure" ? presses : name === "surface" ? tray.surface : name === "paper" ? paperKind === "wet" : false
+      const idle = (name === "undo" && !past.length) || (name === "redo" && !future.length)
+      g = bx
+      bx.save()
+      if (idle) bx.globalAlpha = 0.35
+      icon(name === "paper" ? paperKind : name === "release" ? release : name === "surface" ? "B" : name === "picker" ? tray.picker : name, cx, cy, on ? look.strong : look.soft)
+      bx.restore()
+      g = ctx
+      if (on) {
+        bx.fillStyle = look.strong
+        bx.fillRect(cx - 6, top + (TRAY.rows + 1) * C - 5, 12, 1.5)
+      }
+    }
+    bx.restore()
+  }
+
+  function drawBoard() {
+    if (!float()) return
+    const dark = theme === "dark"
+    boardCanvas.style.boxShadow = "0 2px 10px rgba(0,0,0,0.18)"
     bx.save()
     bx.fillStyle = dark ? "#26262b" : "#fff"
     bx.beginPath()
@@ -1062,10 +1388,9 @@ function mount(root) {
       c.width = box.width * ratio
       c.height = box.height * ratio
     }
-    canvas.width = (box.width + 2 * OUT) * ratio
-    canvas.height = (box.height + 2 * OUT) * ratio
+    canvas.width = innerWidth * ratio
+    canvas.height = innerHeight * ratio
     for (const c of [ink, lctx]) c.setTransform(ratio, 0, 0, ratio, 0, 0)
-    ctx.setTransform(ratio, 0, 0, ratio, OUT * ratio, OUT * ratio)
     sizePaper()
     draw()
   }
@@ -1092,9 +1417,33 @@ function mount(root) {
     const sign = signOf()
     if (sign && dist(p, sign) < SIGN) return deletes()
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
-    gesture = {id: e.pointerId, finger, start: p, at: p, phase: "press", points: [p], before: strokes.slice(), board: boardAt(p), press: pressOf(e), pressed: pressOf(e), time: e.timeStamp, placeholder: e.pointerType === "pen" ? e.pressure : null}
+    gesture = {id: e.pointerId, finger, start: p, at: p, phase: "press", points: [p], before: strokes.slice(), board: boardAt(p), since: performance.now(), press: pressOf(e), pressed: pressOf(e), time: e.timeStamp, placeholder: e.pointerType === "pen" ? e.pressure : null}
     document.documentElement.classList.add("lanes-active")
+    // Under Wells a hold on the page opens nothing, so the pen has nothing to
+    // wait for: its dot shows at the press, and the line goes on from it.
+    if (design === "wells" && !finger && !gesture.board) {
+      const g = gesture
+      g.phase = "draw"
+      g.last = p
+      if (tool === "eraser") erase(p, p)
+      else if (wets()) {
+        g.wet = true
+        wetStroke(g, p, p)
+      } else {
+        g.stroke = newStroke([p, {...p, x: p.x + 0.01}])
+        strokes.push(g.stroke)
+      }
+      draw()
+      return
+    }
+    // The pen on a well has no stroke to wait for, so its hold is short. A finger may still drag the tray.
+    const well = !finger && gesture.board && gesture.board.cell && gesture.board.cell.well !== undefined
     gesture.timer = setTimeout(() => {
+      // Under Wells, only a hold on a cell of the tray does something.
+      if (gesture && design === "wells") {
+        if (gesture.phase === "press" && gesture.board && gesture.board.cell) trayHold(gesture)
+        return
+      }
       // Under Board, the tools open from a hold on the board only: a hold on the paper opens nothing.
       if (gesture && design === "board" && !gesture.board) return
       if (gesture && gesture.phase === "press") {
@@ -1108,7 +1457,7 @@ function mount(root) {
         }
         draw()
       }
-    }, HOLD)
+    }, well ? TRAY.hold : HOLD)
   })
 
   listen("pointermove", e => {
@@ -1175,20 +1524,21 @@ function mount(root) {
   const ends = e => {
     if (!gesture || e.pointerId !== gesture.id) return
     clearTimeout(gesture.timer)
+    clearInterval(gesture.repeat)
     if (gesture.phase === "menu") choose(gesture.menu)
     // The lift of a stroke on the board takes the paint under the pen, or else the paint of the brush.
     if (gesture.phase === "smear" && !gesture.rubs) pick(copy(paintAt(gesture.at) || gesture.brush.color), null)
     if (gesture.phase === "press" && e.type === "pointerup") {
       if (gesture.board) boardTap(gesture)
       // Under Board, a finger tap on the paper hides the board, or shows it. With a selection, it clears the selection first.
-      else if (gesture.finger && design === "board" && !selection.size) board.hidden = !board.hidden
-      else if (gesture.finger && design === "board") selection = new Set()
+      else if (gesture.finger && floats() && !selection.size) board.hidden = !board.hidden
+      else if (gesture.finger && floats()) selection = new Set()
       else if (gesture.finger) taps(gesture.start)
       else if (tool === "eraser") erase(gesture.start, gesture.start)
       else if (wets()) wetStroke(gesture, gesture.start, gesture.start)
       else if (tool === "ink") strokes.push(newStroke(mark(gesture.points)))
     }
-    if (gesture.phase !== "menu" && (changed(gesture.before) || gesture.painted)) {
+    if (gesture.phase !== "menu" && !gesture.quiet && (changed(gesture.before) || gesture.painted)) {
       if (gesture.painted) gesture.before.paint = gesture.paintBefore
       past.push(gesture.before)
       future = []
@@ -1202,7 +1552,7 @@ function mount(root) {
     draw()
   }
 
-  const newStroke = points => ({points, slot: current, color: copy(inkColor()), cell: design === "compass" ? pickedCell : null, width, alpha, paint: tool === "paint", cuts: []})
+  const newStroke = points => ({points, slot: current, color: copy(inkColor()), cell: design === "compass" || design === "wells" ? pickedCell : null, width, alpha, paint: tool === "paint", cuts: []})
 
   // A tap, or a touch that never moved: a dot needs two points apart to draw.
   const mark = points => (points.some(q => dist(q, points[0]) > 0) ? points : [points[0], {x: points[0].x + 0.01, y: points[0].y}])
@@ -1431,6 +1781,7 @@ function mount(root) {
 
   function navigate(menu, p) {
     menu.trail.push(p)
+    if (menu.well !== undefined && wellMove(menu, p)) return
     if (!menu.entered) {
       const v = sub(p, menu.center)
       const r = Math.hypot(v.x, v.y)
@@ -1491,6 +1842,8 @@ function mount(root) {
     }
     menu.value = e.mix ? mixes(menu.stack, p) : rings(menu.stack, p)
     if (menu.stack.length === 1 && dist(p, e.at) < KEEP) menu.value = null
+    // Inside the circle of a well, the well keeps its color.
+    if (e.well !== undefined && menu.stack.length === 1 && inRing(menu.stack[0], p).forward < 0) menu.value = null
   }
 
   // Mix: a ring on the blob, with the colors to add around it. The blobs are
@@ -1585,6 +1938,8 @@ function mount(root) {
       theme = theme === "dark" ? "light" : "dark"
       root.dataset.theme = theme
       if (slots[0].l === TEXT[before]) slots[0] = {...slots[0], l: TEXT[theme]}
+      const text = tray.wells[0] && tray.wells[0].color
+      if (text && text.c === 0 && text.l === TEXT[before]) setWell(0, {color: {...text, l: TEXT[theme]}})
       remember({theme})
     } else if (item === "paper") {
       setPaper(paperKind === "wet" ? "strokes" : "wet")
@@ -1613,6 +1968,22 @@ function mount(root) {
   // The lift: in a lane, it chooses the lane. In a selector, it keeps the
   // color the finger reached, and the lane keeps it for the next time.
   function choose(menu) {
+    // The ring of a well: a lift with no move is a tap, Clear empties the
+    // well, and an option of More goes on the well and the pen, or off the well.
+    if (menu.well !== undefined && !(menu.entered && menu.entered.width)) {
+      if (menu.more) {
+        const option = menu.lane === null ? null : moreOption(menu.lane)
+        if (!option) return
+        const [key, value] = Object.entries(option)[0], had = tray.wells[menu.well] && tray.wells[menu.well][key]
+        setWell(menu.well, {[key]: had === value ? undefined : value})
+        if (had !== value) take(option)
+      } else if (menu.lane === "clear") tray.wells[menu.well] = null
+      else if (menu.value) {
+        setWell(menu.well, {color: copy(shown(menu.value))})
+        pick(copy(shown(menu.value)), null)
+      } else if (dist(gesture.at, menu.entered.at) < KEEP) trayTap(gesture)
+      return
+    }
     if (menu.entered) {
       const e = menu.entered
       if (e.width) {
@@ -1620,6 +1991,7 @@ function mount(root) {
         alpha = menu.alpha
         brush = e.box ?? null
         if (brush !== null) brushes[brush] = {width, alpha}
+        if (e.well !== undefined) setWell(e.well, {brush: {width, alpha}})
         return
       }
       if (e.compass) { pick(shown(menu.value), null); return }
@@ -1634,8 +2006,13 @@ function mount(root) {
     if (menu.lane === null) return
     const item = itemOf(menu.page, menu.lane)
     if (!item || opensRing(item) || isSwitch(item)) return
-    if (item.board) board.hidden = false
-    if (item.lanes || item.mix || item.board) { design = item.mix ? "mix" : item.board ? "board" : "rings"; remember({design}) }
+    if (item.board || item.wells) board.hidden = false
+    if (item.wells) {
+      beforeWells = design
+      design = "wells"
+      remember({design})
+      showWells()
+    } else if (item.lanes || item.mix || item.board) { design = item.mix ? "mix" : item.board ? "board" : "rings"; remember({design}) }
     else if (item.palette !== undefined) {
       paletteChoice = item.palette
       design = "compass"
@@ -1700,11 +2077,19 @@ function mount(root) {
       layDown(s.alpha)
     })
     ink.globalAlpha = 1
-    if (design === "board" && !board.hidden) drawBoard()
+    if (design === "wells" && !board.hidden) drawTray()
+    else if (design === "board" && !board.hidden) drawBoard()
     else boardCanvas.style.display = "none"
     const menu = gesture && gesture.phase === "menu" ? gesture.menu : null
-    ctx.clearRect(-OUT, -OUT, box.width + 2 * OUT, box.height + 2 * OUT)
+    const ratio = devicePixelRatio || 1
+    ctx.setTransform(ratio, 0, 0, ratio, box.left * ratio, box.top * ratio)
+    ctx.clearRect(-box.left, -box.top, innerWidth, innerHeight)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, box.width, box.height)
+    ctx.clip()
     drawSelection()
+    ctx.restore()
     if (menu) drawMenu(menu)
     else if (gesture && !gesture.finger && tool === "eraser") {
       ctx.beginPath()
@@ -1721,6 +2106,10 @@ function mount(root) {
       : `${felt.type} · pressure ${felt.now.toFixed(2)} · most ${felt.most.toFixed(2)}` + (paperKind === "wet" ? ` · brush ${(width * pressWidth(gesture ? gesture.press : pressOf({pointerType: felt.type, pressure: felt.now}))).toFixed(1)} px · most ${(width * pressWidth(pressOf({pointerType: felt.type, pressure: felt.most}))).toFixed(1)} px` : "")
     hint.textContent = !menu
       ? "hold still, then move · drag to draw"
+      : menu.well !== undefined && !menu.entered
+        ? "move to an option, then lift"
+      : menu.well !== undefined && !menu.entered.width
+        ? "move along the circle for the color · the discs clear, set the line, and show more"
       : !menu.entered
         ? (menu.page === COMPASS_RING ? "move into a hue" : menu.page > 0 ? "move to a hexagon, then lift" : "move into a lane")
         : menu.entered.width
@@ -1771,7 +2160,7 @@ function mount(root) {
   // The settings in the bar, each with its icon from the rings.
   let settingsKey = ""
   function showSettings() {
-    const list = [design === "compass" ? PALETTES[paletteChoice].symbol : design, ...(design === "rings" || design === "board" ? [form] : []), hand, theme, paperKind]
+    const list = [design === "compass" ? PALETTES[paletteChoice].symbol : design, ...(design === "rings" || floats() ? [form] : []), hand, theme, paperKind]
     const key = list.join()
     if (key === settingsKey) return
     settingsKey = key
@@ -1840,6 +2229,7 @@ function mount(root) {
     if (item.lanes) return {name: "rings", active: design === "rings"}
     if (item.mix) return {name: "mix", active: design === "mix"}
     if (item.board) return {name: "board", active: design === "board"}
+    if (item.wells) return {name: "wells", active: design === "wells"}
     if (item.palette !== undefined) {
       const palette = PALETTES[item.palette]
       return {...cell(palette.colors[0], palette.symbol), active: design === "compass" && paletteChoice === item.palette}
@@ -1855,7 +2245,41 @@ function mount(root) {
     }
   }
 
+  // The ring of a well, with its three options as discs inside the circle.
+  // The options contrast with the page, so the eye finds them at once: dark
+  // on a light page, light on a dark page, each sign in its own color. More
+  // shows its hexagons: an option that the well holds has the accent.
+  function drawWellMenu(menu) {
+    const e = menu.entered, well = tray.wells[menu.well] || {}
+    const look = theme === "dark"
+      ? {body: "#ecebe6", ink: "#17171a", edge: "#ffffff", accent: "#1b57c4", on: "#ffffff", clear: "#c2261b", line: "#17171a", more: "#1b57c4"}
+      : {body: "#26262b", ink: "#f5f4f0", edge: "#000000", accent: "#ffc94d", on: "#17171a", clear: "#ff7d6e", line: "#ffffff", more: "#8fc4ff"}
+    if (menu.more) {
+      hexagon(menu.center, CELL + 0.4, 0, look.body)
+      for (let i = 0; i < 6; i++) {
+        const option = moreOption(i)
+        if (!option) continue
+        const at = add(menu.center, scale(compassDir(i), HOP))
+        const set = option.presses !== undefined ? well.presses === option.presses : well.release === option.release
+        hexagon(at, CELL + 0.4, 0, set ? look.accent : look.body, menu.lane === i ? look.edge : null)
+        icon(option.release || (option.presses ? "pressure" : "flat"), at.x, at.y, set ? look.on : look.ink)
+      }
+      return
+    }
+    if (e.width) return drawWidth(menu.value, e.at, well.color ? css(well.color) : "#000")
+    drawSelectors(menu.stack, gesture.at, true)
+    if (e.compass || menu.stack.length === 1) {
+      for (const {name, at} of menu.options) {
+        const on = menu.lane === name
+        disc(at.x, at.y, WELL.disc + (on ? 2 : 0), look.body, on ? look.edge : null)
+        icon(name === "line" ? "width" : name, at.x, at.y, look[name])
+      }
+    }
+    if (menu.value) drawSwatch(menu.value)
+  }
+
   function drawMenu(menu) {
+    if (menu.well !== undefined) return drawWellMenu(menu)
     const c = menu.center
     const e = menu.entered
     ctx.save()
@@ -1903,7 +2327,7 @@ function mount(root) {
   // The selectors passed, faint, and the one under the finger. A ring also
   // shows a piece of the next one, where the finger would leave it.
   function drawSelectors(stack, p, entered) {
-    if (design === "compass") return entered && drawCompass(stack, p)
+    if (design === "compass" || (gesture.menu.entered && gesture.menu.entered.compass)) return entered && drawCompass(stack, p)
     if (design === "mix") return drawMix(stack, p)
     const last = stack[stack.length - 1]
     faded(0.3, () => stack.slice(0, -1).forEach(x => drawRing(x, 0, true)))
@@ -1984,7 +2408,8 @@ function mount(root) {
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = alpha
-    ctx.drawImage(layer, OUT * (devicePixelRatio || 1), OUT * (devicePixelRatio || 1))
+    const paper = inkCanvas.getBoundingClientRect()
+    ctx.drawImage(layer, paper.left * (devicePixelRatio || 1), paper.top * (devicePixelRatio || 1))
     ctx.restore()
   }
 
@@ -2037,6 +2462,7 @@ function mount(root) {
     if (name === "rings") name = "R"
     if (name === "mix") name = "M"
     if (name === "board") name = "B"
+    if (name === "wells") name = "W"
     g.save()
     g.translate(x, y)
     g.fillStyle = g.strokeStyle = ink
@@ -2051,6 +2477,10 @@ function mount(root) {
       g.beginPath(); g.arc(0, 0, 7, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill()
     } else if (name === "pressure") {
       g.beginPath(); g.moveTo(-8, 0); g.quadraticCurveTo(0, -1, 8, -4); g.lineTo(8, 4); g.quadraticCurveTo(0, 1, -8, 0); g.fill()
+    } else if (name === "flat") {
+      g.fillRect(-8, -1.5, 16, 3)
+    } else if (name === "clear") {
+      g.beginPath(); g.moveTo(-5.5, -5.5); g.lineTo(5.5, 5.5); g.moveTo(5.5, -5.5); g.lineTo(-5.5, 5.5); g.stroke()
     } else if (name === "keep" || name === "refill") {
       const drop = () => { g.beginPath(); g.moveTo(0, -8); g.bezierCurveTo(7, 0, 6, 7, 0, 7); g.bezierCurveTo(-6, 7, -7, 0, 0, -8) }
       if (name === "keep") {
@@ -2107,13 +2537,15 @@ function mount(root) {
 
   // The width's preview stays in the top corner of the stage away from the
   // hand: top left for a right hand, top right for a left hand. It grows
-  // from its corner to hold the line.
-  function drawWidth(value) {
+  // from its corner to hold the line. The Line of a well shows it under the
+  // pen instead: the line stays where the pen touched Line, in the well's color.
+  function drawWidth(value, at, color = "#000") {
     const box = inkCanvas.getBoundingClientRect()
-    const w = Math.max(GAUGE.w, value + 60)
-    const h = Math.max(GAUGE.h, value + 44)
-    const x = hand === "right" ? GAUGE.margin : box.width - w - GAUGE.margin
-    const y = GAUGE.margin
+    // The panel grows with the line up to GAUGE.most, and then cuts it.
+    const w = Math.max(GAUGE.w, Math.min(value, GAUGE.most) + 60)
+    const h = Math.max(GAUGE.h, Math.min(value, GAUGE.most) + 44)
+    const x = at ? at.x - w / 2 : hand === "right" ? GAUGE.margin : box.width - w - GAUGE.margin
+    const y = at ? at.y - (h - 18) / 2 - 2 : GAUGE.margin
     const mid = y + (h - 18) / 2 + 2
     ctx.fillStyle = "#fff"
     ctx.strokeStyle = "#d9d9d9"
@@ -2123,17 +2555,21 @@ function mount(root) {
     ctx.fill()
     ctx.stroke()
     const fade = gesture.menu.alpha
-    ctx.strokeStyle = "#000"
+    ctx.strokeStyle = color
     ctx.lineWidth = value
     ctx.lineCap = "round"
     const inset = 22 + value / 2
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(x + 1, y + 1, w - 2, h - 20, 7)
+    ctx.clip()
     ctx.globalAlpha = fade
-    ctx.beginPath(); ctx.moveTo(x + Math.min(inset, w / 2), mid); ctx.lineTo(x + Math.max(w - inset, w / 2), mid); ctx.stroke()
-    ctx.globalAlpha = 1
+    ctx.beginPath(); ctx.moveTo(x + Math.min(inset, w / 2), mid); ctx.lineTo(x + Math.max(w - inset, w / 2 + 0.01), mid); ctx.stroke()
+    ctx.restore()
     ctx.font = "12px ui-monospace, monospace"
     ctx.fillStyle = "#000"
     ctx.textAlign = "center"
-    ctx.fillText(`width ${value}${fade < 1 ? ` · ${Math.round(fade * 100)}%` : ""}`, x + w / 2, y + h - 10)
+    ctx.fillText(`width ${shortWidth(value)}${fade < 1 ? ` · ${Math.round(fade * 100)}%` : ""}`, x + w / 2, y + h - 10)
   }
 
   // The place of the color's preview, fixed while the lanes are open: far
@@ -2149,7 +2585,7 @@ function mount(root) {
   // The color, and a short line of ink in it.
   function drawSwatch(color) {
     const {x, y} = gesture.menu.swatch
-    ctx.fillStyle = "rgba(255,255,255,0.92)"
+    ctx.fillStyle = theme === "dark" ? "rgba(35,35,39,0.92)" : "rgba(255,255,255,0.92)"
     ctx.beginPath()
     ctx.roundRect(x - 30, y - 22, 120, 44, 22)
     ctx.fill()
@@ -2184,13 +2620,38 @@ function mount(root) {
     draw()
   })
   showFine()
+  // W enters Wells with its tray. A second click shows a hidden tray, or else goes back to the palette before.
+  const wellsButton = root.querySelector(".lanes__wells")
+  let beforeWells = "rings"
+  const showWells = () => wellsButton.classList.toggle("on", design === "wells")
+  wellsButton.addEventListener("click", () => {
+    if (design !== "wells") {
+      beforeWells = design
+      design = "wells"
+      board.hidden = false
+    } else if (board.hidden) board.hidden = false
+    else design = beforeWells
+    remember({design})
+    showWells()
+    save()
+    draw()
+  })
+  showWells()
   root.querySelector(".lanes__reset").addEventListener("click", () => {
-    board.x = null
+    board.x = board.fx = null
     board.hidden = false
     reset()
     save()
   })
   new ResizeObserver(resize).observe(inkCanvas)
+  // The rings and the board are fixed in the window, so a scroll draws them again at the paper.
+  let scrolled = false
+  addEventListener("resize", resize)
+  addEventListener("scroll", () => {
+    if (scrolled) return
+    scrolled = true
+    requestAnimationFrame(() => { scrolled = false; draw() })
+  }, {passive: true, capture: true})
   reset()
   restore()
   resize()

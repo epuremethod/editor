@@ -1,6 +1,6 @@
 open Tilia
 
-// The pad: my strokes, the selection, the view, the rings and the settings.
+// The pad: my strokes, the selection, the view, the tray and the settings.
 // Pointer events go through the gestures, and their actions change the pad.
 // The host gives the settings it saved as JSON and hears each change of them,
 // and it gives the theme: the pad keeps no storage, and a reload starts a
@@ -26,8 +26,6 @@ type stroke = {
 type hand = Lifted | Moving | Undecided | Circling | Scrolling
 
 type size = {width: float, height: float}
-
-type picked = Ink.picked
 
 /** The frame of a picture of a rectangle of the pad: its corner in pad
  * units, the pixels for one pad unit, and its size in pixels. */
@@ -64,8 +62,22 @@ type t = {
   /** The middle of the delete cross on the screen, while a selection shows. */
   crossAt: option<Gesture.spot>,
   mutable view: Gesture.view,
-  /** The rings a held pen opened, or none. */
-  mutable menu: option<Rings.t>,
+  /** The sixteen wells of the tray. A change replaces one well, so a view
+   * of a well hears only its own. */
+  wells: array<option<Tray.well>>,
+  /** The place of the tray in the window: none until a drag puts it, and
+   * the tray then is at `home`. */
+  mutable trayAt: option<Ink.place>,
+  /** The first place of the tray, as the view gives it. */
+  mutable home: Ink.place,
+  /** The pointer on the tray, and the ring of a well when one is open. */
+  mutable tray: Tray.state,
+  /** The row that Settings opens shows. */
+  mutable panel: bool,
+  /** The window's size in CSS pixels, as the view gives it. */
+  mutable window: Tray.size,
+  /** The host allows wet paper: the tray then has its water and its drop. */
+  wet: bool,
   mutable settings: Ink.settings,
   /** "light" or "dark", as the host gives it. */
   mutable theme: string,
@@ -101,6 +113,10 @@ type t = {
   themeSwitch: bool,
   /** The pad takes a pointer event. */
   takes: Gesture.event => unit,
+  /** The tray takes a pointer event. */
+  trays: Tray.event => unit,
+  /** The window has this size now: the tray stays inside it. */
+  fits: Tray.size => unit,
   /** The glide runs for that many ms. */
   glides: float => unit,
   deletes: unit => unit,
@@ -152,49 +168,37 @@ let merged: (Ink.settings, Ink.settings) => Ink.settings = %raw(`(defaults, save
 external json: 'a => JSON.t = "%identity"
 external cast: JSON.t => 'a = "%identity"
 
-/** A saved Compass choice, of any shape: a wrong color reads as none, and
- * so does a cell outside the palettes. */
-let readPicked = (value: JSON.t): option<picked> =>
-  switch value {
-  | Object(fields) =>
-    let cell = switch fields->Dict.get("cell") {
-    | Some(Array([Number(f), Number(p), Number(place)])) =>
-      let (f, p, place) = (f->Float.toInt, p->Float.toInt, place->Float.toInt)
-      Palette.families[f]
-      ->Option.flatMap(family => family.palettes[p])
-      ->Option.flatMap(palette => palette.colors[place])
-      ->Option.map(_ => (f, p, place))
-    | _ => None
-    }
-    switch (fields->Dict.get("color"), fields->Dict.get("wash")) {
-    | (Some(Object(color)), wash) =>
-      switch (color->Dict.get("l"), color->Dict.get("c"), color->Dict.get("h")) {
-      | (Some(Number(l)), Some(Number(c)), Some(Number(h))) =>
-        Some({color: {l, c, h}, cell, wash: wash == Some(Boolean(true))})
-      | _ => None
-      }
-    | _ => None
-    }
-  | _ => None
-  }
-
 /** The settings a host saved, as JSON: a missing or wrong setting reads as
- * its default, and so does a wrong free color. */
+ * its default. */
 let read = (saved: JSON.t): Ink.settings =>
   switch saved {
   | Object(_) =>
     let settings = merged(Ink.defaults, saved->cast)
     {
       ...settings,
-      colors: Ink.readColors(json(settings.colors)),
-      tips: Ink.readTips(json(settings.tips)),
       eraser: Ink.readEraser(json(settings.eraser)),
-      lane: Ink.readLane(json(settings.lane)),
       tool: Ink.readTool(json(settings.tool)),
-      picked: readPicked(json(settings.picked)),
+      color: Tray.isColor(settings.color) ? settings.color : Tray.text,
+      picker: Tray.pickers->Array.includes(settings.picker) ? settings.picker : "R",
+      drop: Tray.drops->Array.includes(settings.drop) ? settings.drop : "refill",
+      paper: settings.paper == "wet" ? "wet" : "strokes",
     }
   | _ => Ink.defaults
   }
+
+/** The wells and the place of the tray that a host saved with the
+ * settings: a pad saved before the tray reads as the first tray. */
+let readTray = (saved: option<JSON.t>): (array<option<Tray.well>>, option<Ink.place>) =>
+  switch saved {
+  | Some(Object(fields)) => (
+      fields->Dict.get("wells")->Option.mapOr(Tray.first(), Tray.readWells),
+      fields->Dict.get("tray")->Option.flatMap(Tray.readPlace),
+    )
+  | _ => (Tray.first(), None)
+  }
+
+/** What the host saves: the settings, with the wells and the place of the tray. */
+let saving: (Ink.settings, array<option<Tray.well>>, option<Ink.place>) => JSON.t = %raw(`(settings, wells, tray) => ({...settings, wells: wells.map(well => (well ? {...well} : null)), tray: tray ? {...tray} : null})`)
 
 let spotOf = (point: Ink.point): Gesture.spot => {x: point.x, y: point.y}
 
@@ -407,29 +411,16 @@ let cuts = (stroke: stroke, a: Ink.point, b: Ink.point, width: float, settings: 
 
 let flipped = (value, a, b) => value == a ? b : a
 
-/** The six lanes as they show: lanes 0 and 1 follow the theme, the others
- * come from the settings. */
-let slots = (settings: Ink.settings, theme: string) =>
-  Array.fromInitializer(~length=6, index => {
-    let (light, dark) = Ink.lane(index, ~settings)
-    Color.ofHex(theme == "dark" ? dark : light)
-  })
+/** The family and the palette of the Teacher colors. */
+let teacher = (0, 1)
 
-/** The alpha of each of the six lanes as they show. */
-let alphas = (settings: Ink.settings, theme: string) =>
-  Array.fromInitializer(~length=6, index => {
-    let (light, dark) = Ink.lane(index, ~settings)
-    Ink.alphaOfColor(theme == "dark" ? dark : light)
-  })
-
-let paletteOf = (settings: Ink.settings) => {
-  let f = settings.palette[0]->Option.getOr(0)
-  let p = settings.palette[1]->Option.getOr(0)
-  let family = Palette.families[f]->Option.getOr(Palette.families->Array.getUnsafe(0))
-  let palette = family.palettes[p]->Option.getOr(family.palettes->Array.getUnsafe(0))
-  (family, palette)
+let teacherPalette = () => {
+  let (family, palette) = teacher
+  (Palette.families->Array.getUnsafe(family)).palettes->Array.getUnsafe(palette)
 }
 
+/** The colors of a palette as they show: its dark colors on a dark theme,
+ * and the page's own color where the page gives one. */
 let colorsOf = (palette: Palette.palette, pad: t) => {
   let colors = switch palette.dark {
   | Some(dark) if pad.theme == "dark" => dark
@@ -443,46 +434,13 @@ let colorsOf = (palette: Palette.palette, pad: t) => {
   )
 }
 
-let context = (pad: t): Rings.context => {
-  let settings = pad.settings
-  let (_, palette) = paletteOf(settings)
-  {
-    hand: settings.hand,
-    design: settings.design,
-    form: settings.form,
-    gaps: settings.gaps,
-    width: pad.settings.tool == "eraser" ? settings.eraser : settings.width,
-    opacity: pad.settings.tool == "eraser" ? 1. : settings.opacity,
-    slots: slots(settings, pad.theme),
-    alphas: alphas(settings, pad.theme),
-    colors: colorsOf(palette, pad),
-    fixedPalette: palette.dark != None,
-  }
-}
-
-/** The key of the tip that the current choice keeps: its lane, or its
- * Teacher place. A Compass color has none. */
-let tipKey = (pad: t) =>
-  switch (pad.settings.design, pad.settings.picked) {
-  | ("compass", Some({cell: Some((f, p, place))})) => {
-      let family = Palette.families->Array.getUnsafe(f)
-      let palette = family.palettes->Array.getUnsafe(p)
-      Some(`${palette.name}:${Int.toString(place)}`)
-    }
-  | ("compass", Some(_)) => None
-  | _ => Some(`lane:${Int.toString(pad.settings.lane)}`)
-  }
-
-/** The tip a lane keeps, if it has one. */
-let tipOf = (settings: Ink.settings, slot: int) => settings.tips->Dict.get(`lane:${Int.toString(slot)}`)
-
-/** What a new stroke is drawn with: a Compass choice, or the current lane. */
-let inkNow = (pad: t): Ink.ink => {
-  let ink: Ink.ink = switch (pad.settings.design, pad.settings.picked) {
-  | ("compass", Some({cell: Some((f, p, place))})) => {
-      let family = Palette.families->Array.getUnsafe(f)
-      let palette = family.palettes->Array.getUnsafe(p)
-      let hexOf = colors => Color.hex(colors->Array.getUnsafe(place))
+/** The color of the pen's ink, with no opacity. The text color and a
+ * Teacher color follow the theme and the page. */
+let inkOf = (pad: t): Ink.ink =>
+  switch Tray.teacherOf(pad.settings.color) {
+  | Some(place) => {
+      let palette = teacherPalette()
+      let hexOf = colors => colors[place]->Option.mapOr(Ink.accent, Color.hex)
       Cell({
         palette: palette.name,
         place,
@@ -490,17 +448,70 @@ let inkNow = (pad: t): Ink.ink => {
         dark: hexOf(palette.dark->Option.getOr(palette.colors)),
       })
     }
-  | ("compass", Some({color})) => Plain(Color.hex(color))
-  | _ => Ink.laneInk(pad.settings.lane, ~settings=pad.settings)
+  | None => pad.settings.color == Tray.text ? Ink.textInk : Plain(pad.settings.color)
   }
-  ink->Ink.faded(pad.settings.opacity)
+
+/** What a new stroke is drawn with. */
+let inkNow = (pad: t): Ink.ink => inkOf(pad)->Ink.faded(pad.settings.opacity)
+
+let brushNow = (_pad: t) => Brush.pen
+
+/** A color of the tray as it shows, as "#rrggbbaa". */
+let shownColor = (pad: t, color: string) =>
+  switch Tray.teacherOf(color) {
+  | Some(place) => colorsOf(teacherPalette(), pad)[place]->Option.mapOr(Ink.accent, Color.hex)
+  | None =>
+    if color == Tray.text {
+      let (light, dark) = Ink.text
+      pad.tokens.main == "" ? pad.theme == "dark" ? dark : light : pad.tokens.main
+    } else {
+      color
+    }
+  }
+
+/** The pen's color as a well holds one. */
+let penColor = (pad: t) => pad.settings.color
+
+let sameColor = (pad: t, a: string, b: string) =>
+  Ink.opaque(shownColor(pad, a)) == Ink.opaque(shownColor(pad, b))
+
+let trayPen = (pad: t): Tray.pen => {
+  color: penColor(pad),
+  width: pad.settings.width,
+  opacity: pad.settings.opacity,
+  pressure: pad.settings.pressure,
 }
 
-let brushNow = (pad: t) =>
-  switch (pad.settings.design, pad.settings.picked) {
-  | ("compass", Some({wash: true})) => Brush.watercolor
-  | _ => Brush.pen
-  }
+/** Under the Teacher picker, the first row shows the fixed Teacher colors
+ * in place of its wells. */
+let fixed = (pad: t, index: int) => pad.settings.picker == "T" && index < Tray.cols
+
+let wellOf = (pad: t, index: int) => pad.wells[index]->Option.flatMap(well => well)
+
+/** The pen has all that the well holds. */
+let hasWell = (pad: t, index: int) =>
+  pad.settings.tool != "eraser" &&
+  wellOf(pad, index)->Option.mapOr(false, well =>
+    Tray.has(well, trayPen(pad), ~same=(a, b) => sameColor(pad, a, b))
+  )
+
+/** Where the tray is in the window. */
+let trayPlace = (pad: t): Ink.place => pad.trayAt->Option.getOr(pad.home)
+
+let trayContext = (pad: t): Tray.context => {
+  hand: pad.settings.hand,
+  form: pad.settings.form,
+  gaps: pad.settings.gaps,
+  wet: pad.wet,
+  window: pad.window,
+  wells: pad.wells,
+  pen: trayPen(pad),
+  color: index =>
+    Color.ofHex(
+      shownColor(pad, wellOf(pad, index)->Option.flatMap(well => well.color)->Option.getOr(penColor(pad))),
+    ),
+  fixed: index => fixed(pad, index),
+}
 
 /** The picture the mounted painter draws of a rectangle of the pad. */
 let shoot = (pad: t, ~x, ~y, ~width, ~height, ~scale) =>
@@ -513,7 +524,9 @@ let make = (
   ~settings: option<JSON.t>=?,
   ~onSettings: JSON.t => unit=_ => (),
   ~onTheme: option<string => unit>=?,
+  ~wet: bool=false,
 ): t => {
+  let (wells, trayAt) = readTray(settings)
   // A stroke read from a file takes its order number as its id: an id made
   // here never equals one.
   let count = ref(0)
@@ -532,11 +545,9 @@ let make = (
   let past: ref<array<array<stroke>>> = ref([])
   let future: ref<array<array<stroke>>> = ref([])
   let freezer = ref(Ink.freezer())
-  // The stroke of a held pen: a lift that entered no cell leaves it as a dot.
-  let held: ref<option<stroke>> = ref(None)
   // What the eraser cut, since it touched: the strokes before it, to undo.
   let erased: ref<option<array<stroke>>> = ref(None)
-  let tells = (pad: t) => onSettings(json(pad.settings))
+  let tells = (pad: t) => onSettings(saving(pad.settings, pad.wells, pad.trayAt))
   let keepsHistory = (pad: t) => {
     pad.undoable = past.contents->Array.length > 0
     pad.redoable = future.contents->Array.length > 0
@@ -579,126 +590,14 @@ let make = (
     let pieceId = () => fresh()
     stores(pad, pad.strokes->Array.flatMap(stroke => cuts(stroke, a, b, pad.settings.eraser, pad.settings, ~pieceId)))
   }
-  let flips = (pad: t, which: Rings.switchItem) => {
-    let settings = pad.settings
-    switch which {
-    | Hand => setting(pad, {...settings, hand: flipped(settings.hand, "right", "left")})
-    | Form => setting(pad, {...settings, form: flipped(settings.form, "smooth", "hexagons")})
-    | Gaps => setting(pad, {...settings, gaps: !settings.gaps})
-    | ThemeSwitch => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
-    }
-  }
-  let eraseIsOver = (pad: t) =>
-    if pad.settings.tool == "eraser" {
-      setting(pad, {...pad.settings, tool: "ink"})
-    }
-  let setsLaneColor = (pad: t, slot: int, color: Color.t) => {
-    let settings = pad.settings
-    let hex = Color.hex(color)
-    if slot >= 2 {
-      let colors = settings.colors->Array.mapWithIndex((one, index) => index == slot - 2 ? hex : one)
-      setting(pad, {...settings, colors})
-    } else {
-      let themeLanes = Array.fromInitializer(~length=2, index =>
-        index == slot ? hex : settings.themeLanes[index]->Option.getOr("")
-      )
-      setting(pad, {...settings, themeLanes})
-    }
-  }
-  let takesTip = (pad: t) =>
-    switch tipKey(pad) {
-    | None => ()
-    | Some(key) =>
-      switch pad.settings.tips->Dict.get(key) {
-      | Some({width, opacity}) => setting(pad, {...pad.settings, width, opacity})
-      | None => {
-          let tips = pad.settings.tips->Dict.copy
-          tips->Dict.set(key, {width: pad.settings.width, opacity: pad.settings.opacity})
-          setting(pad, {...pad.settings, tips})
-        }
-      }
-    }
-  let choosesWidth = (pad: t, width, opacity) =>
-    if pad.settings.tool == "eraser" {
-      setting(pad, {...pad.settings, eraser: width})
-    } else {
-      let tips = pad.settings.tips->Dict.copy
-      tipKey(pad)->Option.forEach(key => tips->Dict.set(key, {width, opacity}))
-      setting(pad, {...pad.settings, width, opacity, tips})
-    }
-  let picksCell = (pad: t, f, p, place) => {
-    let family = Palette.families->Array.getUnsafe(f)
-    let palette = family.palettes->Array.getUnsafe(p)
-    let color = colorsOf(palette, pad)->Array.getUnsafe(place)
-    let picked = Some({
-      Ink.color,
-      cell: palette.dark == None ? None : Some((f, p, place)),
-      wash: family.transparent,
-    })
-    setting(pad, {...pad.settings, picked})
-    eraseIsOver(pad)
-    takesTip(pad)
-  }
-  let choosesPalette = (pad: t, f, p) => setting(pad, {...pad.settings, palette: [f, p]})
-  let lifts = (pad: t, menu: Rings.t) => {
-    switch Rings.choose(menu, context(pad)) {
-    | Nothing => ()
-    | ChoosesWidth(width, opacity) => choosesWidth(pad, width, opacity)
-    | ChoosesSlot(slot, value) => {
-        setting(pad, {...pad.settings, lane: slot})
-        eraseIsOver(pad)
-        value->Option.forEach(color => setsLaneColor(pad, slot, color))
-        takesTip(pad)
-      }
-    | ChoosesCompass(color) => {
-        let (family, _) = paletteOf(pad.settings)
-        setting(pad, {...pad.settings, picked: Some({color, cell: None, wash: family.transparent})})
-        eraseIsOver(pad)
-      }
-    | ChoosesPalette(f, p) => choosesPalette(pad, f, p)
-    | ChoosesCell(f, p, place) => {
-        choosesPalette(pad, f, p)
-        picksCell(pad, f, p, place)
-      }
-    | ChoosesHue(hue) => {
-        let f = pad.settings.palette[0]->Option.getOr(0)
-        let p = pad.settings.palette[1]->Option.getOr(0)
-        picksCell(pad, f, p, hue)
-      }
-    | ChoosesInput(design) => setting(pad, {...pad.settings, design})
-    | ChoosesTool(tool) =>
-      switch tool {
-      | Undo => undo(pad)
-      | Redo => redo(pad)
-      | Pen => setting(pad, {...pad.settings, tool: "ink"})
-      | Paint => setting(pad, {...pad.settings, tool: "paint"})
-      | Eraser => setting(pad, {...pad.settings, tool: "eraser"})
-      }
-    }
-    pad.menu = None
-  }
-  let endsRings = (pad: t, menu: Rings.t) => {
-    switch held.contents {
-    | Some(stroke) if !menu.acted => {
-        let before = pad.strokes
-        pad.outcome = "added: a hold with no action"
-        stores(pad, [...before, stroke])
-        remembers(pad, before)
-      }
-    | _ => ()
-    }
-    held := None
-  }
   let applies = (pad: t, action: Gesture.action) =>
     switch action {
     | Starts(point) if pad.settings.tool == "eraser" => {
-        pad.menu = None
         pad.erasing = Some(point)
         erased := Some(pad.strokes)
         erases(pad, point, point)
       }
     | Starts(point) => {
-        pad.menu = None
         freezer := Ink.freezer()
         pad.tail = 0
         pad.points = 1
@@ -735,20 +634,6 @@ let make = (
             }
           }
         )
-      }
-    | Discards => {
-        pad.outcome = "discarded by the hold"
-        held :=
-          pad.live->Option.flatMap(live =>
-            isArea(live) ? None : live.raw[0]->Option.map(first => {...live, raw: [first], line: Single(first)})
-          )
-        // The eraser cut at its first touch: a held pen leaves no change.
-        erased.contents->Option.forEach(before => stores(pad, before))
-        erased := None
-        pad.erasing = None
-        pad.live = None
-        pad.tail = 0
-        pad.points = 0
       }
     | Ends if pad.erasing != None => {
         pad.outcome = "no ink: eraser"
@@ -791,7 +676,6 @@ let make = (
     // starts from there, and a loop keeps the path from where the finger
     // touched. A touch never selects a stroke.
     | Grabs(at) =>
-      pad.menu = None
       pad.hand = if pad.selection->Array.length > 0 {
         Moving
       } else {
@@ -875,21 +759,96 @@ let make = (
         }
       }
     | Views(view) => pad.view = view
-    | Rings(at) => pad.menu = Some(Rings.opens(at, context(pad)))
-    | Navigates(at, t) =>
-      pad.menu->Option.forEach(menu => {
-        let (next, flip) = Rings.navigate(menu, at, context(pad), ~t)
-        pad.menu = Some(next)
-        flip->Option.forEach(which => flips(pad, which))
-      })
-    | Chooses =>
-      pad.menu->Option.forEach(menu => {
-        endsRings(pad, menu)
-        lifts(pad, menu)
-      })
-    | Closes => {
-        pad.menu->Option.forEach(menu => endsRings(pad, menu))
-        pad.menu = None
+    }
+  let setsWell = (pad: t, index, well: option<Tray.well>) => {
+    pad.wells->Array.setUnsafe(index, well)
+    tells(pad)
+  }
+  // The pen takes what a well holds, and keeps the rest.
+  let takesWell = (pad: t, well: Tray.well) => {
+    let settings = pad.settings
+    setting(
+      pad,
+      {
+        ...settings,
+        color: well.color->Option.getOr(settings.color),
+        tool: well.color != None && settings.tool == "eraser" ? "ink" : settings.tool,
+        width: well.width->Option.getOr(settings.width),
+        opacity: well.width == None ? settings.opacity : Tray.opacityOf(well),
+        pressure: well.pressure->Option.getOr(settings.pressure),
+        drop: well.drop->Option.getOr(settings.drop),
+      },
+    )
+  }
+  let next = (all: array<string>, now: string) =>
+    all->Array.getUnsafe(mod(all->Array.indexOf(now) + 1, all->Array.length))
+  let places = (pad: t, at: Ink.place) => {
+    let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel)
+    pad.trayAt = Some({x: inside.x, y: inside.y})
+  }
+  let appliesTray = (pad: t, action: Tray.action) =>
+    switch action {
+    | Takes(index) if fixed(pad, index) =>
+      if index < 5 {
+        takesWell(pad, {color: Tray.teacher(index)})
+      }
+    | Takes(index) =>
+      switch wellOf(pad, index) {
+      | Some(well) => takesWell(pad, well)
+      | None => setsWell(pad, index, Some({color: penColor(pad)}))
+      }
+    | Colors(index, color) => {
+        let color = Color.hex(color)
+        setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), color}))
+        takesWell(pad, {color: color})
+      }
+    | Brushes(index, width, opacity) => {
+        setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), width, opacity}))
+        takesWell(pad, {width, opacity})
+      }
+    | Clears(index) => setsWell(pad, index, None)
+    | Options(index, opt) => {
+        let well = wellOf(pad, index)->Option.getOr({})
+        let (next, taken): (Tray.well, option<Tray.well>) = switch opt {
+        | PressureOn | PressureOff => {
+            let on = opt == PressureOn
+            well.pressure == Some(on)
+              ? ({...well, pressure: ?None}, None)
+              : ({...well, pressure: on}, Some({pressure: on}))
+          }
+        | Keep | Clean | Refill => {
+            let drop = switch opt {
+            | Keep => "keep"
+            | Clean => "clean"
+            | _ => "refill"
+            }
+            well.drop == Some(drop)
+              ? ({...well, drop: ?None}, None)
+              : ({...well, drop}, Some({drop: drop}))
+          }
+        }
+        setsWell(pad, index, Tray.kept(next))
+        taken->Option.forEach(well => takesWell(pad, well))
+      }
+    | Acts(Undo) => undo(pad)
+    | Acts(Redo) => redo(pad)
+    | Acts(Eraser) => setting(pad, {...pad.settings, tool: pad.settings.tool == "eraser" ? "ink" : "eraser"})
+    | Acts(Paint) => setting(pad, {...pad.settings, tool: pad.settings.tool == "paint" ? "ink" : "paint"})
+    | Acts(Pressure) => setting(pad, {...pad.settings, pressure: !pad.settings.pressure})
+    | Acts(Picker) => setting(pad, {...pad.settings, picker: next(Tray.pickers, pad.settings.picker)})
+    | Acts(Settings) => {
+        pad.panel = !pad.panel
+        pad.trayAt->Option.forEach(at => places(pad, at))
+      }
+    | Flips(Hand) => setting(pad, {...pad.settings, hand: flipped(pad.settings.hand, "right", "left")})
+    | Flips(Form) => setting(pad, {...pad.settings, form: flipped(pad.settings.form, "smooth", "hexagons")})
+    | Flips(Theme) => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
+    | Flips(Water) => setting(pad, {...pad.settings, paper: flipped(pad.settings.paper, "strokes", "wet")})
+    | Flips(Drop) => setting(pad, {...pad.settings, drop: next(Tray.drops, pad.settings.drop)})
+    // A drag changes only the place. The host hears it at the lift.
+    | Carries(dx, dy) => {
+        let at = trayPlace(pad)
+        places(pad, {x: at.x +. dx, y: at.y +. dy})
       }
     }
   carve(({derived}) => {
@@ -903,7 +862,13 @@ let make = (
     pane: {width: 1000., height: 800.},
     crossAt: derived(crossOf),
     view: origin,
-    menu: None,
+    wells,
+    trayAt,
+    home: {x: 16., y: 16.},
+    tray: Idle,
+    panel: false,
+    window: {width: 1024., height: 768.},
+    wet,
     settings: settings->Option.mapOr(Ink.defaults, read),
     theme: "light",
     effect: [],
@@ -931,6 +896,28 @@ let make = (
           let (next, actions) = Gesture.step(pad.gesture, event, pad.view)
           pad.gesture = next
           actions->Array.forEach(action => applies(pad, action))
+        })
+    ),
+    trays: derived(pad =>
+      event =>
+        batch(() => {
+          let carried = switch pad.tray {
+          | Carrying(_) => true
+          | _ => false
+          }
+          let (next, actions) = Tray.step(pad.tray, event, trayContext(pad))
+          pad.tray = next
+          actions->Array.forEach(action => appliesTray(pad, action))
+          if carried && next == Idle {
+            tells(pad)
+          }
+        })
+    ),
+    fits: derived(pad =>
+      window =>
+        batch(() => {
+          pad.window = window
+          pad.trayAt->Option.forEach(at => places(pad, at))
         })
     ),
     glides: derived(pad =>
@@ -995,7 +982,6 @@ let make = (
           pad.scrub = []
           pad.scrubTip = None
           pad.gesture = Idle
-          pad.menu = None
           pad.erasing = None
           past := []
           future := []

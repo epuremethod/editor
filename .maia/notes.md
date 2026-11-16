@@ -1,38 +1,37 @@
-::: plan Palettes
-1. [x] **Reach every color**
-   - [x] Find why strong colors are out of reach
-   - [x] Make strength a share of the maximum in the playground
-   - [x] Add the reach analysis to the Pen page
-   - [x] Keep the halving ladder for Compass
-2. [x] **One small palette selector**
-   - [x] Put Ring, Teacher and All colors in the selector
-   - [x] Remove Watercolor and the art palettes
-   - [x] Update the Palettes and Compass sections
-   - [x] Keep five lanes and align the Storage text
-   - [x] Remove Fan from the playground and the page
-   - [x] Show the letters P, R and N in the selector
-3. [x] **Rings that follow perception**
-   - [x] Make light and dark relative to the strongest color of each hue
-   - [x] Keep the kind of a strong color and the lightness of a weak color on the hue ring
-   - [x] Keep the lightness when the strength moves
-   - [x] Make each ring of R a whole circle that holds its range once
-   - [x] Update the Reach section and its numbers
-4. [x] **Snapshot for lea**
-   - [x] Give a picture of a rectangle of the pad: paper, backdrop and ink
-   - [x] Add the snapshot button to the playground and the section to the Pen page
-5. [/] **An intuitive palette like P** waiting for your try with a pen
-   - [x] Remove the Wheel
-   - [x] Move one value by one regular notch for each stroke
-   - [x] Halve a value's notch when a stroke goes back
-   - [x] Draw an empty cell where nothing changes
-   - [x] Measure the strokes and document the palette
-   - [ ] Decide on P's second layer: white, black, grey and a repeat
-6. [ ] **Pen package** waiting for your review of the website
-   - [ ] Mirror the share, the tone, the selector, N and the five lanes in `Rings.res`
-   - [ ] Remove Fan, Gaps and the Color settings level
-   - [ ] Keep the `watercolor@1` brush readable for older files
-7. [ ] **Pencil contact with no ink** waiting for lea's journal
-   - [ ] Find why a pencil contact left no ink after a delete
+::: plan The tray is the pen's palette
+1. [x] **Wells and a tap**
+   - [x] `Tray` types and the first tray
+   - [x] A tap gives the pen what the well holds
+   - [x] The pen's color in the settings
+   - [x] The picture, the line and the number of a well
+2. [x] **The ring of a well**
+   - [x] The hold of 150 ms, with the pen in the band
+   - [x] The color along the band
+   - [x] Clear, Line and More
+3. [/] **The tools**
+   - [x] Undo, redo, eraser, paint, pressure
+   - [x] The Settings cell with the hand, the form and the theme
+   - [x] The Teacher colors under the Picker cell
+   - [x] The wet option of the host, off by default
+   - [ ] Compass (P) under the Picker cell
+   - [ ] A way to set the eraser's width
+4. [x] **The place of the tray**
+   - [x] Anywhere in the window, never out of it
+   - [x] A drag draws no well again
+5. [/] **The tray in HTML** tried with a mouse
+   - [x] `TrayView` with one leaf for each well
+   - [x] The two themes
+   - [x] The dot at the press
+   - [x] One turn of hues round the circle
+   - [ ] A try with the pen on the iPad
+6. [x] **The first ring leaves the pen**
+   - [x] `Rings`, `RingsView`, `Pad`, `Gesture`
+   - [x] The scenarios of Colors and Width, with 13 rewritten on the tray
+7. [/] **The demo and the page**
+   - [x] The demo uses the tray
+   - [x] The Pen page says what is built
+   - [ ] The lab uses the tray
+   - [ ] lea and maia build again against the pen
 :::
 
 # Todo

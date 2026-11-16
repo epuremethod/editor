@@ -73,3 +73,25 @@ let setTheme: string => unit = %raw(`name => { document.documentElement.dataset.
 let opensPicker: Dom.element => unit = %raw(`element => {
   try { if (element.showPicker) element.showPicker(); else element.click() } catch { element.click() }
 }`)
+
+/** The cell of the tray that the pointer went down on: the `data-testid` of
+ * the nearest element that has one. ReScript's JSX types no other data
+ * attribute. */
+let cellOf: pointerEvent => option<string> = %raw(`event => {
+  const target = event.target
+  const cell = target && target.closest ? target.closest("[data-testid]") : null
+  return cell ? cell.dataset.testid : undefined
+}`)
+
+type windowSize = {width: float, height: float}
+
+let windowSize: unit => windowSize = %raw(`() => ({width: window.innerWidth, height: window.innerHeight})`)
+
+/** Calls back when the window's size changes. Answers a stop. */
+let windowResizes: (unit => unit) => (unit => unit) = %raw(`callback => {
+  window.addEventListener("resize", callback)
+  return () => window.removeEventListener("resize", callback)
+}`)
+
+/** The element's parent. */
+@get external parent: Dom.element => Dom.element = "parentElement"

@@ -6,11 +6,17 @@ The inputs are built in `@epure/pen`.
 
 ## Demo
 
-This is `@epure/pen` itself, with every input, palette and brush. Press the pen and hold it
-still to open the rings. A finger does not open them, because it is not precise enough to
-choose a color. The mouse counts as the pen. On the width cell, a vertical move sets the width and a horizontal
-move sets the transparency, each after 12 px. The drawing saves itself in this browser. The bar
-shows the size of its file.
+This is `@epure/pen` itself. Its palette is the tray of
+[Wells](#wells-w-a-tray-of-tools): tap a well to take its color or its brush, and hold the pen
+on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
+press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
+The Settings cell opens the hand, the form and the theme. The Picker cell shows the Teacher
+colors in the first row. The drawing saves itself in this browser. The bar shows the size of
+its file.
+
+Not in the pen yet: Compass on the tray, the mixing surface and wet paper. The first ring
+with its lanes, the ring of tools, the ring of settings and Turns left the pen on 2026-11-16.
+The sections below keep them as prototypes.
 
 [**Open the demo**](./pen-demo/index.html) on a page of its own, or use it here.
 
@@ -62,7 +68,7 @@ cuts the area as it cuts a line.
 The width works the same in every proposal. Touch its cell to enter it,
 then move up
 for a wider line and down for a thinner one. Each 36 px doubles or halves
-the width, in four steps, up to 192. The pen's path shows as a line in the
+the width, in four steps, with no widest line. The pen's path shows as a line in the
 current color, at the width and the opacity it is choosing, and the lift erases
 it. The width shows in black on
 white in the top corner away from the hand: top left for a right hand, top
@@ -303,7 +309,8 @@ color that a selector gives fits the screen.
 
 ## Width
 
-The width cell steps through a table of widths, from 0.0625 up to 192. Each
+The width cell steps through widths from 0.0625, with no upper limit. The
+table below stops at 192, and the steps go on after it in the same way. Each
 octave holds four equal steps, so a step grows with the width: 0.125 from 0.5,
 0.25 from 1, 0.5 from 2, and on. The pen moves 9 px for one step, after 12 px
 that change nothing, and 36 px doubles the width. Up is wider and down is
@@ -476,12 +483,13 @@ they share the width you have.
 
 A touch on the Palette cell opens the palette selector, from the lanes or from
 Compass. It holds six cells: All colors (P) at the top, Mix (M) at the upper
-right, Board (B) at the lower right, Ring (R) at the upper left, Teacher at the lower left and Steps (N) at
+right, Board (B) at the lower right, Ring (R) at the upper left, Teacher (T) at the lower left and Wells (W) at
 the bottom. A left hand mirrors them. Lift
 on a cell to choose it, or in the center to keep what you have. Ring brings back
 the lanes and their rings. Mix keeps the lanes and changes their rings: see
 [Mix](#mix-m-a-painters-palette). Board keeps the lanes and their rings, and
-shows a board of paint: see [Board](#board-b-paint-on-the-page). All colors, Steps and Teacher bring Compass with their
+shows a board of paint: see [Board](#board-b-paint-on-the-page). Wells shows a
+tray of tools: see [Wells](#wells-w-a-tray-of-tools). All colors and Teacher bring Compass with their
 five colors.
 The next hold shows the choice. A Teacher stroke remembers its cell, so it changes
 with the theme.
@@ -528,6 +536,9 @@ steps did, and almost as much in five. Numbers cannot say how a path feels: this
 needs a test on the iPad.
 
 ## Steps (N): Compass by notches
+
+Steps has no cell in the ring of the Palette cell now: Wells (W) took its
+place. The code of Steps stays, and this section keeps its measures.
 
 All colors reaches far in few strokes, but its cells change size at every stroke,
 and the second layer offers white, black, grey and the same color. Steps has the
@@ -636,10 +647,10 @@ It starts empty.
 
 - **A finger moves the board.** Drag it from any place on it. The pen and
   the mouse move it by the grip at its top.
-- **The board can leave the paper.** It goes past each side of the paper, by
-  its whole size and 20 px, so the paper stays free. There it lies over the
-  bar or over the text of the page. Its rings show there too, up to 400 px
-  from the paper.
+- **The board has a place in the window.** It goes anywhere in the window,
+  also far from the paper, over the bar or over the text of the page. It
+  cannot go out of the window, and a scroll of the page does not move it.
+  Its rings show at every place.
 - **A finger tap on the paper hides the board.** A second tap shows it
   again, at the same place. This is the same on strokes paper and on wet
   paper. A tap on the board itself does not hide it. The choice of Board in
@@ -894,168 +905,224 @@ it on the clipboard as JSON, and **download the record** saves it as a file.
 Give the JSON to the session that works on the curve. **Remove the last
 one** and **clear** act only on what the first button shows, lines or dots.
 
-## Tray: a proposal for the floating tools
-
-This section is a proposal. Nothing of it is built.
+## Wells (W): a tray of tools
 
 The hold on the page that opens the tools is not pleasant enough. The board
 shows a better way: a small thing that floats, that a finger moves, and that
-a finger tap hides. The proposal puts all the tools on such a thing, and the
-page keeps one use: to draw.
-
-The page calls it the **tray**. "Palette" already means a set of colors, so
+a finger tap hides. Wells puts the tools on such a thing, the **tray**, and
+the page keeps one use: to draw. "Palette" already means a set of colors, so
 the tray takes another word.
+
+Choose **W** in the ring of the Palette cell, at the bottom, then try it in
+[Try it](#try-it). Under Wells no ring opens on the page, so the **W** button
+of the bar leaves Wells: a click shows a hidden tray, or else goes back to
+the palette before. The button also enters Wells.
 
 **Two needs, one tray.**
 
 1. **Tools and brushes.** Colors to take, brushes to take, undo, switches
-   and modes. This is the tray itself. It is small and it always has the
-   same rows.
-2. **A painter's palette.** A place to mix paint. This is the board of
-   [Board](#board-b-paint-on-the-page). It becomes a surface that the tray
-   shows above its rows under the B mode.
+   and modes. This is the tray itself. It is small: two rows of wells and
+   one row of tools.
+2. **A painter's palette.** A place to mix paint. This is the paint of
+   [Board](#board-b-paint-on-the-page). The tray shows it above its rows
+   while the B cell is on.
 
 ```
 ┌───────────────────────────────────────────────┬──┐
 │                                               │  │
-│            mixing surface (B mode)            │  │
+│              mixing surface (B)               │  │
 │                                               │  │
 ├─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┤  │
-│ ███ │ ███ │ ███ │ ███ │ ███ │ ███ │ ███ │ ███ │ g│  wells
+│ ███ │ ███ │ ███ │ ███ │ ███ │  ·  │  ·  │  ·  │ g│  wells
 ├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ r│
-│  ·  │  •  │  ●  │  ━  │     │ red │ blue│     │ i│  brushes, loaded brushes
+│  ╱  │  ╱  │  ╱  │ ▬▬▬ │  ·  │  ·  │  ·  │  ·  │ i│  wells
 ├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ p│
 │undo │redo │erase│water│press│ drop│  B  │  R  │  │  tools
 └─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┴──┘
 ```
 
-A cell is a square of 36 px. A row has eight cells. The tray is 306 px
-wide and 108 px high, and the mixing surface adds 150 px above it.
+A cell is a square of 36 px. A row has eight cells. The tray is 306 px wide
+and 108 px high, and the mixing surface adds 180 px above it.
 
-### The gestures
+**The tray is sober.** It is under the eyes all the time. It is flat, with
+thin lines and grey symbols, in the light theme and in the dark theme. Only
+the paint has color. A symbol is dark, with a short line under it, while its
+switch is on. An empty cell shows one small dot.
 
-The tray knows four gestures, and each cell obeys the same ones.
+### The wells
 
-- **A tap selects.** The pen takes what the cell holds, or the cell does its
-  action.
-- **A hold sets.** The cell takes what the pen holds. The cell fills from
-  its edge during the hold, so the change is visible before it occurs.
-- **A hold, then a move, changes the value.** The move starts from the value
-  that the hold set.
+The sixteen wells all work the same. A well holds a color, a brush, or the
+two. One rule says what a well gives: **a well gives what it shows.**
+
+| The well holds | It shows | A tap |
+| --- | --- | --- |
+| a color | a square of the color | the pen takes the color and keeps its brush |
+| a brush | a grey diagonal line, with its opacity, and the width in small numbers | the pen takes the brush and keeps its color |
+| a color and a brush | a horizontal line in the color, and the width in small numbers | the pen takes the color and the brush |
+| nothing | one small dot | the well takes the pen's color |
+
+**The line is a sign of the width.** Its thickness grows with the logarithm
+of the width: 1 px up to a width of 0.5, 14 px for a width of 1600 and for
+each wider one. So the thinnest line shows, and the widest still looks like
+a line, diagonal or horizontal.
+
+A well with a brush writes the width at its bottom right, in few
+characters: `.0625`, `1.25`, `32`, `800`, `1.6k`. The number has no
+background. It is dark on the light tray and white on the dark tray.
+
+The eye sees the difference before the tap. A well has an outline when the
+pen has all that the well holds.
+
+The tray starts with the five colors of the lanes, three grey brushes and
+one highlighter: a wide amber line at 35%.
+
+### The ring of a well
+
+A hold of the pen on a well opens the ring of hues at once. The hold is
+short, 150 ms: the pen on a well has no stroke to wait for. A lift with no
+move is a tap, so a slow tap also selects.
+
+The pen is in the middle of the band of the ring, on the well's color. The
+circle goes down from the pen. It goes up when the window has no room below.
+So no first move chooses a direction.
+
+```
+              ╭──── pen ────╮
+            ╭─┴─────────────┴─╮
+            │    ✕   ━   ⋯    │      clear, line, more
+            │                 │
+            ╰─╮             ╭─╯
+              ╰─────────────╯
+```
+
+- **A move along the band changes the color.** A move out of the band keeps
+  the hue and opens the next ring, as under [Ring](#ring-forking). An empty
+  well and a grey brush start from the pen's color. The lift sets the well
+  and the pen. A lift inside the circle keeps the well's color.
+- **Three discs inside the circle are the options.** They are near the pen.
+  They contrast with the page: dark discs on a light page, light discs on a
+  dark page, and each sign has its own color.
+  1. **Clear**, a red cross, removes all that the well holds. The lift on it
+     empties the well.
+  2. **Line** gives the well a brush. The line shows at once under the pen,
+     in the well's color, and it stays where the pen touched Line. Up or
+     down then sets the width, and a move to the side sets the opacity. The
+     lift sets the well and the pen.
+  3. **More**, in blue, opens six hexagons ahead of the pen. The lift on a
+     hexagon puts its option on the well and on the pen. The lift on an
+     option that the well has removes it from the well. A hexagon has the
+     accent color while the well holds its option.
+
+A left hand mirrors the options: Clear and More change places.
+
+**The options of More.** A well can hold the pressure and the drop, with or
+without a color and a brush. A tap gives them to the pen with the rest.
+
+- **Pressure on, pressure off.** The pressure of the pen sets the width, or
+  not.
+- **Keep, clean, refill.** What the brush has after a stroke of paint.
+
+**The well shows its options.** Each option is a small sign in a top corner
+of the well. The pressure is at the left: a wedge for on, a bar for off. The
+drop is at the right, with the same sign as in the tools. A well with no
+sign leaves the pen's pressure and drop as they are.
+
+### The other gestures
+
+- **A tap on a tool** does its action or changes its switch.
+- **A hold on Undo or Redo** repeats the step, after 330 ms.
 - **A finger drag moves the tray.** The pen and the mouse move it by the
-  grip. The grip is on the side of the hand that does not write.
+  grip. The grip is on the side of the hand that writes, so the pen reaches
+  it and does not cross the cells.
 
 A finger tap on the page hides the tray, and a second tap shows it at the
-same place, as the board does today. A hold on the page opens nothing, under
-each mode.
+same place. A hold on the page opens nothing. So the pen has nothing to wait
+for: its dot shows at the press, and the line goes on from it.
 
-### The cells
+**The tray has a place in the window.** It goes anywhere in the window, also
+far from the paper, over the text of the page. It cannot go out of the
+window. A scroll of the page does not move it. It goes away only while the
+whole paper is out of the window. The board of Board (B) has the same rule.
 
-One rule says what a cell does: **a cell gives what it shows.**
+### The picker and the tools
 
-| Cell | It shows | A tap | A hold | A hold, then a move |
-| --- | --- | --- | --- | --- |
-| **Well** | a square of color | the pen takes the color and keeps its brush | the well takes the pen's color | the picker opens around the well; the lift sets the well and the pen |
-| **Brush** | a grey line, with its width and opacity | the pen takes the brush and keeps its color | the cell takes the pen's brush | up or down sets the width, a move to the side sets the opacity |
-| **Loaded brush** | a line in its color | the pen takes the color and the brush | the cell takes the pen's color and brush | as on a brush cell |
-| **Switch** | its state | the state changes | its choices open in a line beside the cell | the move chooses one |
-| **Action** | a symbol | the action occurs | the action repeats | nothing |
-| **Mode** | a letter | the mode starts or stops | nothing | nothing |
+The picker cell, the last of the tools, names what changes the color of a
+well:
 
-This rule answers "a color with its own brush, or a color with the pen's
-brush". A well shows only a color, so it changes only the color. A brush
-cell is grey, so it changes only the brush. A loaded brush shows a line in a
-color, so it changes the two. The eye sees the difference before the tap.
+- **R** opens the rings of [Ring](#ring-forking). They open toward the first
+  move away from the well.
+- **P** opens a group of [Compass](#compass-muscle-memory) at the pen, from
+  the well's color. The three discs are past the group.
+- **T** shows the five Teacher colors in place of the first row of wells.
+  They are fixed: a hold opens nothing on them. A stroke of a Teacher color
+  follows the theme. The wells come back with R or P. The second row keeps
+  its wells, with the rings.
 
-A tap on an empty cell sets it, as a hold does. The cell of the pen's color
-has a dark outline, and so has the cell of the pen's brush. A loaded brush
-has the outline when the pen has its color and its brush.
+**Tools.** From the left:
 
-### The rows
-
-**Wells.** Eight squares of paint, as in a box of watercolors. They replace
-the lanes. The picker of a well is the one that the picker cell names:
-
-- **R** opens the rings of [Ring](#ring-forking) around the well.
-- **P** opens [Compass](#compass-muscle-memory) from the well's color.
-- **T** makes the wells the five Teacher colors. They are fixed, so a hold
-  does not change them.
-
-A well is the only place where a hold opens a picker.
-
-**Brushes.** Five brush cells, then three loaded brushes after a small
-space. The five boxes of the board become the five brush cells.
-
-**Tools.** Actions, switches and modes, in this order:
-
-1. **Undo** and **Redo.** A hold repeats the action.
-2. **Eraser.** A switch. A tap on a well brings the pen back.
-3. **Water.** A switch between strokes of ink and wet paper.
-4. **Pressure.** A switch.
+1. **Undo** and **Redo.** A hold repeats the step.
+2. **Eraser.** A second tap, or a tap on a well with a color, brings the pen
+   back.
+3. **Water.** The Paper switch: strokes of ink, or wet paper.
+4. **Pressure.** The pressure of the pen sets the width, or not. This is the
+   state of the pen: a well with a pressure sign changes it.
 5. **Drop.** The brush after a stroke: keep, clean or refill. A tap goes to
-   the next one, and a hold shows the three.
-6. **B.** The mode that shows the mixing surface.
+   the next one. A well with a drop sign changes it.
+6. **B.** Shows the mixing surface, or hides it.
 7. **Picker.** R, P or T. A tap goes to the next one.
 
 ### The mixing surface
 
-Under the B mode, the board's paint is a surface above the rows. It moves
-and hides with the tray. Its rules do not change: the pen lays paint, a
-stroke mixes, and the lift takes the color. A hold on a well then keeps the
-mix. Without the B mode, the tray is three rows and hides little of the
-page.
+While B is on, the paint of the board is above the rows. It moves and hides
+with the tray. Its rules do not change: the pen lays paint, a stroke between
+two colors mixes them, and the lift takes the color. A tap on an empty well
+then keeps the mix. A hold on the paint opens nothing. Without B, the tray is
+three rows and hides little of the page.
 
 ### More cells later
 
 The tray is data: a place, a list of surfaces and a list of rows. A row is
 a list of cells, and a cell has a kind and a value.
 
-```
-tray
-  place, hidden
-  surfaces: mix
-  rows
-    wells:   8 × well
-    brushes: 5 × brush, 3 × loaded brush
-    tools:   undo, redo, eraser, water, pressure, drop, B, picker
-```
-
-- **A new tool** is a new cell of a known kind. Its kind gives it the four
+- **A new tool** is a new cell of a known kind. Its kind gives it the
   gestures.
+- **A new option of a well** is a new hexagon of More and a new sign.
 - **A new kind of cell** says four things: how it draws, and what a tap, a
   hold and a move do.
-- **A new surface** is a new mode: a second letter beside B, and a surface
-  above the rows.
-- **A new row** goes under the others. A host can remove a row: lea can
-  show only the wells with T and the tools.
+- **A new surface** is a new switch beside B, and a surface above the rows.
+- **A host can remove a row:** lea can show only the wells with T and the
+  tools.
 
-The tray is kept in the browser with the try, as the board is today.
+The room is the limit: the tools row is full, and each new row hides 36 px
+more of the page. Three cures are possible, and none is built: a row that
+folds to a thin line, a row with pages that a finger swipe turns, and rows
+that the person puts in order.
 
-### What goes away
+### Not built
 
-- The hold on the page, and the lanes with their rings around the pen.
-- The cell More and the rings of tools.
-- The palette selector. The picker cell and the B mode replace it. Mix (M)
-  and Steps (N) have no cell in this proposal.
-- The board as a thing of its own, and its boxes.
+- Undo does not change the tray: a well that Clear emptied does not come
+  back.
+- A full well cannot take the pen's color in one gesture: Clear, then a tap.
+- A hold on a switch does not show its choices.
+- Mix (M) and Steps (N) have no cell on the tray.
+- The lanes, the rings of tools and the palette selector stay under the
+  other palettes. Wells does not use them.
+- A real pen and a finger have not tried the tray. A mouse did.
 
 ### Open
 
-- **Loaded brushes.** Three cells in the brush row is one answer. Another is
-  a well that can keep a brush, shown by a line in the well.
-- **A hold that sets at once** can replace a value by accident. Undo brings
-  it back. A hold could instead set only an empty cell, and a full cell
-  would need the move.
+- **The signs** are 7 px wide. A well may need a larger sign, or fewer
+  options.
+- **A tray that docks.** The tray could stick to the top or to the bottom
+  edge of the window. Today it only stays where the person puts it.
 - **Ink.** Water chooses between ink and paint here. A separate ink switch
   could put a line of ink over wet paper.
 - **The size of a cell.** 36 px is good for the pen. A finger is surer on
   44 px.
-- **The mouse.** A hidden tray needs a key or a small tab at the edge of the
-  paper, because a mouse has no finger tap.
 
 ## Palettes
 
-The Palette cell opens six choices: All colors (P), Ring (R), Mix (M), Board (B), Steps (N) and Teacher. A palette has
+The Palette cell opens a ring of six choices: All colors (P), Mix (M), Board (B), Wells (W), Teacher (T) and Ring (R). Wells took the place of Steps (N), which has no cell now. A palette has
 five colors and a symbol. The symbol helps a person who cannot see the color.
 
 All colors starts Compass from the strongest color of five hues: red, magenta,

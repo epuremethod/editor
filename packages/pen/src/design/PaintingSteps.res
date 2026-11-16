@@ -36,12 +36,9 @@ given("a blank pad", ({step}) => {
 
   step("I set the width to {number}", width => pad.sets({...pad.settings, width}))
   step("the theme is dark", () => pad.theme = "dark")
-  step("the brush is watercolor", () => {
-    pad.sets({...pad.settings, design: "compass"})
-    pad.sets({
-      ...pad.settings,
-      picked: Some({color: {l: 0.6, c: 0.2, h: 320.}, cell: None, wash: true}),
-    })
+  step("the host loads a watercolor stroke through {string}", text => {
+    pad.loads([{id: "1", order: 16, raw: Fixture.points(text), brush: Brush.watercolor}])
+    follows()
   })
 
   step("the pen taps ({number},{number})", (x, y) => {

@@ -103,8 +103,7 @@ Feature: Painting
     Then the ribbon has the dark theme's text color
 
   Scenario: A watercolor stroke keeps its brush's opacity
-    Given the brush is watercolor
-    When the pen draws through "100,100 200,100"
+    When the host loads a watercolor stroke through "100,100 200,100"
     Then the ribbon's opacity is 0.45
 
   Scenario: The live stroke has a ribbon before the lift

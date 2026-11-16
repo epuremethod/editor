@@ -224,11 +224,10 @@ module Debug = {
   let phase = (gesture: Gesture.state) =>
     switch gesture {
     | Idle => "idle"
-    | Writing({pen, still}) => `writing #${pen->Int.toString}${still ? " still" : ""}`
+    | Writing({pen}) => `writing #${pen->Int.toString}`
     | Pressing({finger, moved}) => `finger #${finger->Int.toString}${moved ? " dragging" : ""}`
     | Pinching(_) => "pinch"
     | Lingering({finger}) => `lingering #${finger->Int.toString}`
-    | Holding({holder}) => `rings #${holder->Int.toString}`
     }
 
   @react.component

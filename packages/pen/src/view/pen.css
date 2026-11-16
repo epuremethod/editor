@@ -110,3 +110,71 @@
 }
 .scribble input[type="range"]::-moz-range-track { height: 1px; background: var(--border); }
 .scribble input[type="range"]::-moz-range-thumb { width: 3px; height: 22px; border: 0; border-radius: 0; background: var(--pen-text); }
+
+/* The tray: flat, with thin lines and grey signs. Only the paint has color.
+ * It is fixed in the window, and a drag changes only its transform. */
+.scribble .tray {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  border-radius: 6px;
+  background: var(--panel, var(--bg));
+  box-shadow: 0 0 0 1px var(--border), 0 1px 5px rgba(0, 0, 0, .12);
+  color: var(--muted);
+  touch-action: none;
+  will-change: transform;
+}
+.scribble .tray__rows { display: flex; flex-direction: column; }
+.scribble .tray__row { display: flex; width: 288px; height: 36px; border-top: 1px solid var(--line); }
+.scribble .tray__row:first-child { border-top: 0; }
+.scribble .tray__cell { position: relative; display: grid; place-items: center; width: 36px; height: 36px; }
+.scribble .tray__cell.on::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1.5px solid var(--pen-text);
+  border-radius: 5px;
+}
+.scribble .tray__tool.on { color: var(--pen-text); }
+.scribble .tray__tool.on::after { inset: auto 12px 3px; height: 1.5px; border: 0; border-radius: 0; background: var(--pen-text); }
+.scribble .tray__tool.idle { opacity: .35; }
+.scribble .tray__square { display: block; width: 24px; height: 24px; border-radius: 3px; }
+.scribble .tray__dot { display: block; width: 2px; height: 2px; background: var(--border); }
+.scribble .tray__line { position: absolute; inset: 0; }
+.scribble .tray__number {
+  position: absolute;
+  right: 5px;
+  bottom: 4px;
+  color: var(--pen-text);
+  font: 400 8px/1 var(--mono, ui-monospace, monospace);
+}
+.scribble .tray__sign {
+  position: absolute;
+  top: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--panel, var(--bg));
+  color: var(--pen-text);
+}
+.scribble .tray__sign svg { display: block; width: 12px; height: 12px; }
+.scribble .tray__sign--left { left: 1px; }
+.scribble .tray__sign--right { right: 1px; }
+.scribble .tray__grip { display: grid; place-content: center; gap: 4px; width: 18px; border-left: 1px solid var(--line); }
+.scribble .tray__grip:first-child { border-left: 0; border-right: 1px solid var(--line); }
+.scribble .tray__grip i { display: block; width: 2px; height: 2px; background: var(--muted); }
+
+/* The ring of a well, over the window. Its discs and its options contrast
+ * with the page: the text color under a sign in the page's color. */
+.scribble .tray__ring { position: fixed; inset: 0; z-index: 6; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
+.scribble .tray__disc > circle { fill: var(--pen-text); }
+.scribble .tray__disc.on > circle { stroke: var(--bg); stroke-width: 2; }
+.scribble .tray__swatch { stroke: var(--bg); stroke-width: 2; }
+.scribble .tray__lining rect { fill: var(--bg); stroke: var(--border); }
+.scribble .tray__lining text { fill: var(--pen-text); font: 400 12px var(--mono, ui-monospace, monospace); }
+.scribble .tray__options > polygon, .scribble .tray__option > polygon { fill: var(--pen-text); }
+.scribble .tray__option { color: var(--bg); }
+.scribble .tray__option.set > polygon { fill: var(--pen-contrast); }
+.scribble .tray__option.on > polygon { stroke: var(--bg); stroke-width: 2; }

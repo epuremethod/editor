@@ -5,19 +5,243 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
-## Handoff (2026-11-15): the tray, a proposal (waiting for Anna)
+## Intention (2026-11-16): two entries over the editor (a sub-agent builds, not committed)
+
+The admin session asked for a one-component way to edit markdown in a
+field. Anna asked for two cases: a markdown field, quick, and a two-way
+sync editor, granular and with merge. A fresh agent reviewed my first
+shape against `@radif/editor`, and Anna accepted its shape on 2026-11-16.
+The same agent builds it, scenarios first.
+
+- `MarkdownField({markdown, onChange, options?, pause?})` and
+  `SectionEditor({section, version, onUpdate(section, over), rules?,
+  text?, conflicts?, onDone?})` in `@tilia/editor`. The end user passes no
+  merge.
+- The editor ships one default merge of a section. **Anna decided on
+  2026-11-16:** the pure merge of blocks, order and uses is in the core,
+  and the merge of an atom by its rule is in `@tilia/editor`. This changes
+  the rule that the core merges nothing: write it in `DECISIONS.md` and
+  bring `EDITOR.md` level when the session closes.
+- A pure `changes(base, next)` in the core gives a patch to an HTTP host.
+- `@radif/editor` becomes a thin wrapper over `SectionEditor`.
+- **Anna decided on 2026-11-16:** the default merge keeps a block that was
+  edited here and removed there. `@radif/editor` dropped it before, so its
+  behavior changes on this case.
+- **Open:** packaging and publishing (points C and D of admin).
+- The admin session has my first answer, not the accepted shape yet.
+
+## Intention (2026-11-16): the tray is the pen's palette (built in part, not committed)
+
+Anna tried Wells (W) in the croquis and found it good. She asked to make it
+the official palette of `@epure/pen`. She said "you can build" on
+2026-11-16, and answered the two questions: one Settings cell opens the
+hand, the theme and the form, and the Picker cell keeps R, P and T.
+
+**State.** `packages/pen`: 192 scenarios pass, 101 of them in
+`src/design/Tray.feature`. The steps and the code were written together:
+the scenarios were never run red.
+
+- **Built:** `domain/Tray.res` (the machine, the ring, the pictures),
+  the wells and the tray in `Pad` (`wells`, `trayAt`, `tray`, `panel`,
+  `trays`, `fits`, `~wet`), `view/TrayView.res` in HTML with its CSS in
+  `pen.css`, `design/TraySteps.res`. The demo is built in
+  `docs/dist/pen-demo`.
+- **The first ring left the pen** (Anna, 2026-11-16). `Colors.feature` and
+  `Width.feature` are deleted, with their steps: 49 scenarios. 13 new
+  scenarios on the tray say the rules that still stand: the width steps, a
+  stroke keeps what it was drawn with, a Teacher stroke takes the color of
+  the page, and what a reload keeps. `Rings` went from 812 to 262 lines and
+  keeps the rings of color and Compass. `RingsView` went from 625 to 87
+  and keeps one ring. `Gesture` lost `Held`, `Holding`, `still` and five
+  actions. `Pad` lost `menu`, the lanes, the tips and the Compass choice.
+- **The settings.** `Ink.settings` lost `colors`, `design`, `palette`,
+  `themeLanes`, `tips`, `lane` and `picked`, and has `color`, `picker`,
+  `drop` and `paper`. `color` is "text", "teacher:2" or "#rrggbbaa". A
+  pad saved before reads its old fields as nothing: it starts with the
+  text color and the first tray. The ink kinds `Lane` and `Cell` stay, so
+  an old file draws as before.
+- **The band shows each hue once** round the circle: `Rings.turns` is 1.
+- **Checked** in headless Chrome with a mouse, in the two themes: the dot
+  at the press, a tap, the ring down and up, a color, Line, More, the row
+  of Settings, a carry by the grip, the saved place. Not checked: a pen, a
+  finger, the iPad, a left hand, the Teacher row on the screen, the lab.
+- **Differs from the intention below.** The wells and the place are not
+  in `Ink.settings`: they are `pad.wells` and `pad.trayAt`, so a view of a
+  well hears only its own well, and a drag tells nothing but the place.
+  The host saves them with the settings (`Pad.saving`, `Pad.readTray`).
+- **Not built:**
+  1. P (Compass) on the tray: the Picker cell goes through R and T only.
+     The Compass code of `Rings` has no user and no scenario now.
+  2. Wet paper and the mixing surface (B). `~wet` only shows the water and
+     the drop.
+  3. Nothing sets the eraser's width: the width cell did it. It stays 12,
+     or what the host saved.
+  4. The watercolor brush has no choice in the pen: a Compass family gave
+     it. A stroke of a file still draws with it.
+  5. Undo does not change the tray.
+- **A host must know:** `Gesture.Held` is gone, and `Pad.make` no longer
+  reads the lanes. lea and maia compile the pen in source, so they must
+  build again against it.
+
+**What changes, and for whom.** The person who writes with the pen in lea
+and in maia chooses colors and brushes on the tray. The hold of the pen on
+the page opens nothing more, so the page has one use: to draw.
+
+- The tray has sixteen wells and one row of tools. A well holds a color, a
+  brush, or the two, and options. A tap gives the pen what the well holds.
+- A hold of 150 ms on a well opens its ring, with the pen in the band of
+  hues on the well's color. The circle goes down, or up with no room below.
+  Three discs in the circle are Clear, Line and More.
+- The tray is HTML. A drag changes only its place, with a CSS transform.
+  The croquis draws the tray on a canvas and draws it again at each move:
+  that is the jitter Anna saw.
+- Wet paper is an option of the host, off by default. Only "Try it" of the
+  Pen page has wet paper today, and it stays there: the pen package has no
+  wet paper yet. The option decides which tools and which options show
+  (water, drop). The paint itself is a later session, for its speed.
+- The full window is a button of the demo. The pen package has none, and
+  gets none.
+- The website is not cleaned: Anna archives it first.
+
+**What leaves the pen.** The first ring with its lanes, the ring of tools,
+the ring of settings and the ring of palettes, with Compass and Turns. The
+rings of hue, strength and lightness stay: the ring of a well uses them.
+The scenarios of `Colors.feature`, `Width.feature` and a part of
+`Gestures.feature` go through the first ring: the session rewrites them on
+the tray, or removes them with the rule they test.
+
+**Open, asked in maia.** Where the hand, the theme and the form are set,
+now that the ring of settings leaves. Whether the Teacher colors and
+Compass keep a place on the tray.
+
+### Technical
+
+- **`Tray` (domain, new).** A pure module, as `Gesture` and `Rings` are.
+  Types: `well = {color?, width?, opacity?, pressure?, drop?}`, a `place`
+  in window pixels, and a state machine for one pointer on the tray:
+  `Idle`, `Pressing(cell)`, `Carrying`, `Ring(menu)`. `Tray.step(state,
+  event, context)` answers the new state and actions (`Takes(well)`,
+  `Fills(index)`, `Sets(index, well)`, `Clears(index)`, `Places(place)`,
+  `Acts(tool)`). The pad applies them. No clock in the domain: the view's
+  timer sends `Held`, as it does for the pen today.
+- **The ring of a well** is `Rings.ring` (hue, then strength, then
+  lightness) with `Rings.inRing` and `Rings.afterRing`. `Tray` places the
+  first ring so that the pen is in the middle of its band. The discs and
+  the hexagons of More are `Tray` geometry. `Rings` loses its pages, its
+  items, the fans and Compass.
+- **Settings.** `Ink.settings` gets `wells: array<option<well>>`, `tray:
+  {x, y}` and keeps `width`, `opacity`, `pressure`, `eraser`, `tool`,
+  `hand`, `form`, `gaps`. A new `color` holds the pen's color. It loses
+  `colors`, `design`, `palette`, `themeLanes`, `tips`, `lane`, `picked`.
+  A saved pad of before reads its lanes as the first wells. The ink kinds
+  `Lane` and `Cell` stay readable, so an old file draws as before. The
+  text color well writes `Lane({lane: 0})`, so its strokes follow the
+  theme.
+- **Wet paper** is `~wet: bool=false` of `Pad.make`. It only gives the
+  tools and the options of More. `Tray` takes it in its context.
+- **`TrayView` (view, new), in HTML.** One `leaf` for the frame, which
+  reads only `settings.tray` and the hand, and writes a `transform`. One
+  `leaf` for each well, which reads only `settings.wells[i]` and whether
+  the pen has what it holds, through `useComputed`. One `leaf` for each
+  tool. The ring is an SVG layer of its own, fixed in the window, which
+  reads only `pad.tray` (the open menu). So a drag draws no well again,
+  and a new color draws one well again. The scenarios "no well draws
+  again" and "only the red well draws again" count the renders through
+  tilia's `observe` on the same reads.
+- **The pen's pointer.** The tray is a `data-control` over the surface, so
+  the surface lets its pointers be. `TrayView` listens on the tray and
+  sends `pad.trays(event)`.
+- **The dot at the press** (Anna, 2026-11-16). The pen waited for a move
+  or a lift, because a hold opened the rings. With no hold on the page,
+  `Gesture` loses `still`, `Held`, `Discards` and `Holding`, and the pad
+  loses `held`. The painter draws a live stroke of one point as a dot. The
+  croquis does it under Wells since 2026-11-16.
+- **Rejected.** A canvas for the tray, as in the croquis: it draws all
+  again at each move. The tray inside `ScribbleView`'s gesture machine:
+  the tray has its own pointer and no stroke, so its hold is 150 ms and
+  not 330.
+
+### Steps
+
+1. `Tray` types, the first tray, a tap, and the pen's color in the
+   settings. Scenarios of "A tap", "The first tray", "A well shows".
+2. The hold, the ring, the color, Clear, Line and More. Scenarios of the
+   five rules of the ring.
+3. The tools and the wet option.
+4. The place of the tray, and the count of renders.
+5. `TrayView` in HTML, with its CSS in `pen.css`, in the two themes.
+6. The first ring leaves: `Rings`, `RingsView`, `Pad`, `Gesture`
+   (`Holding`), and their scenarios.
+7. The demo and the lab use the tray. The Pen page says what is built.
+
+## Handoff (2026-11-15): Wells (W), the tray of tools (built, not committed)
 
 Anna does not like the hold on the page that opens the tools. She asked
-for a proposal of a floating palette with the tools and the colors: tap
-selects, a long tap sets. The proposal is the section "Tray: a proposal for
-the floating tools" of `docs/content/pages/PEN.md`. Nothing is built. The
-section ends with five open points for Anna.
+for a floating palette with the tools and the colors: a tap selects, a long
+tap sets. The proposal was committed as `f1da8a6`. Then she asked for the
+build as mode W in the croquis, sober, in the light and the dark theme.
 
-## Handoff (2026-11-15): review of `Page` against `Inline` (waiting)
+- **Where:** `docs/assets/lanes.js` (`TRAY`, `WELL_LANES`, `WELL_MORE`,
+  `tray`, `cellKind`, `take`, `setWell`, `trayTap`, `trayHold`, `wellMove`,
+  `drawWellMenu`, `drawTray`, `float`, `size`, `paintOrigin`, `paintCell`,
+  the `.lanes__wells` button). `design` is "wells". The tray uses the
+  board's canvas, place and paint (`board.x`, `board.hidden`,
+  `board.cells`), so the board and the tray have one place.
+- **The page:** section "Wells (W): a tray of tools" of
+  `docs/content/pages/PEN.md`, with "Not built" and "Open".
+- **2026-11-16, the wells are alike** (Anna's request, built, not
+  committed). Sixteen wells each hold a color, a brush, or the two, with
+  options (pressure, drop). A tap takes what the well holds. A hold of
+  150 ms opens a ring under the pen: a move to a side changes the color, and
+  three lanes below hold Clear, Line and More. More opens hexagons for the
+  pressure and the drop. A well shows its options as signs in its top
+  corners. A lift with no move is a tap. A tray kept by the browser before
+  this change is converted at the restore.
+- **2026-11-16, second pass** (Anna's dictation, built, not committed).
+  The hold opens the hue ring at once, with the pen in the middle of its
+  band on the well's color. The circle goes down, or up with no room below
+  in the window. Clear, Line and More are three discs inside the circle
+  (`WELL`), in contrast with the page, each sign in a color. The board and
+  the tray have a place in the window (`board.fx`, `board.fy`,
+  `position: fixed`): anywhere in the window, never out of it, and a scroll
+  does not move them. The canvas of the rings covers the window. Anna also
+  spoke of a tray that sticks to the top or the bottom: not built, in
+  "Open".
+- **2026-11-16, later** (built, not committed): Line shows its line under
+  the pen. The width has no upper limit, and a well writes it in small
+  numbers. The line of a well has a logarithmic thickness, diagonal with no
+  color. Under Wells the pen draws its dot at the press.
+- **Checked** in headless Chrome with a mouse, in the two themes, for a
+  right hand: a tap on each kind of well, the ring down and up, the color,
+  Line, each option of More, Clear, the signs, a carry past the paper, a
+  scroll. Not checked: a left hand, the pickers P
+  and T after the change, a pen, a finger, the iPad.
+- **Known:** the bar wraps to one more line when the paper is wet, so the
+  stage moves 22 px down under the pen at a tap on Water. This fault is
+  older than the tray.
+
+## Handoff (2026-11-15): review of `Page` against `Inline` (built, not committed)
 
 Anna asked why `Page` is half of the editor, and then for a review. She
-said to wait with the build. Nothing is changed in the code. maia note 62
-holds the findings and the proposal.
+said "you can build" on 2026-11-16. A sub-agent built the four points
+below, scenarios first: the two faults were red, then green.
+`packages/editor`: 774 pass and 34 fail, all on numbered lists as before.
+`Page.res` went from 1245 to 1208 lines, `Inline.res` from 624 to 647.
+
+- **The names:** `Inline.backticks`, `Inline.codeEnd`, `Inline.reference`
+  with `Inline.referenceAt`, `Page.outside` (one walk, with `Put`, `Keep`,
+  `Halt`), `Page.guarded`, `Page.fenceEnd`. `scan`, `unescape`,
+  `references`, `outsideCode` and the regexp `span` are gone.
+- **Behavior that changed beyond the two faults:** an id is
+  `[A-Za-z0-9_-]+` everywhere, so `{{a.b}}` is no reference for `Page`.
+  `\\{{a1}}` in a row is a backslash and then the reference. On read,
+  `{{{{` gets a guard on each pair. An edited line writes a lone backtick
+  as `` \` ``, as before the build.
+- **Not proven:** `spell` now looks for atoms in the row text itself, and
+  not after the earlier passes. No scenario changed.
+- `pnpm format` is not applied: it changes 10 other files.
+
+The text below is the review as it was.
 
 **The size.** `Page` and the modules it needs have 3269 of the 6759
 ReScript lines, and 34 kB of the 73 kB minified bundle. `Page` had 621
@@ -66,9 +290,11 @@ package has no `exports` map, as tilia, because ReScript consumers compile
 in source with their own extension. A ReScript consumer compiles
 `Editor.Page`, with no JS import. Plain Node cannot import a name from the
 package (`main` is the CJS file, with no export names for Node); tilia has
-the same fault. A cure, tested in the scratchpad and waiting for Anna in
-maia note 61: `platform: "node"` on the CJS build in `esbuild.js`. Until
-then lea's Node server imports `@epure/editor/dist/index.mjs`.
+the same fault. A cure was tested in the scratchpad: `platform: "node"` on the CJS build
+in `esbuild.js`. Anna refused it on 2026-11-16: the build of
+`packages/editor` does not change, and lea's Node server keeps the import
+of `@epure/editor/dist/index.mjs`. This goes to `DECISIONS.md` when the
+session closes.
 `"sideEffects": false` changes nothing, because `dist` is one file.
 
 ## Intention (2026-11-15): atoms in a file, for lea (built and committed)

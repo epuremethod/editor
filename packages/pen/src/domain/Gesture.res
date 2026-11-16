@@ -1,8 +1,7 @@
 // The gestures, as a pure state machine: a pointer event and the view in,
 // a new state and the pad's actions out. The pen writes. One finger taps
-// or drags, and from empty paper it chooses to scroll or to loop. The pen
-// held still opens the rings. Two fingers pan
-// and zoom. A touch while the pen writes is a palm, and is ignored until it
+// or drags, and from empty paper it chooses to scroll or to loop. A hold of
+// the pen opens nothing: the tray holds the tools. Two fingers pan and zoom. A touch while the pen writes is a palm, and is ignored until it
 // lifts.
 
 type kind = Pen | Touch
@@ -20,9 +19,8 @@ type pointer = {
 }
 
 /** Cancel: the browser took the pointer back, as Safari can do with the
- * pen. Held: the pen has been down long enough, as the view's timer says, so
- * the machine needs no clock. */
-type event = Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer) | Held(int)
+ * pen. */
+type event = Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer)
 
 type view = {x: float, y: float, zoom: float}
 
@@ -34,8 +32,8 @@ type pinch = {a: int, b: int, a0: spot, b0: spot, a1: spot, b1: spot, view: view
 
 type state =
   | Idle
-  /** The pen writes. `still` is true until it leaves the hold's tolerance. */
-  | Writing({pen: int, start: spot, still: bool})
+  /** The pen writes. */
+  | Writing({pen: int})
   /** One finger is down: a tap until it moves farther than a few pixels.
    * `at` is the time of `last`, and `speed` the finger's, in CSS pixels per
    * ms. `decided` is true once the finger chose to scroll or to loop. */
@@ -52,8 +50,6 @@ type state =
   | Pinching(pinch)
   /** A finger stays after a pinch: it does nothing until it lifts. */
   | Lingering({finger: int})
-  /** A pen held still opened the rings: it moves in them until it lifts. */
-  | Holding({holder: int})
 
 /** What a drag from empty paper does. */
 type choice = Scroll | Loop
@@ -74,22 +70,9 @@ type action =
   | Drops(spot)
   /** The view the fingers ask for. */
   | Views(view)
-  /** The pen was held still: the stroke of that contact goes away. */
-  | Discards
-  /** A pen held still opens the rings around it, in CSS pixels. */
-  | Rings(spot)
-  /** That pen moves in the rings, in CSS pixels, and lifts to choose. A
-   * cancel closes them with no choice. */
-  | Navigates(spot, float)
-  | Chooses
-  | Closes
 
 /** A finger moves farther than this, in CSS pixels, to drag and not tap. */
 let slop = 6.
-
-/** A pen that stays this close to its first contact, in CSS pixels, is still
- * held: a resting Apple Pencil shakes by a pixel or two. */
-let penHold = 5.
 
 /** A move is mostly up or down when it is this many times its move sideways. */
 let upright = 2.
@@ -152,7 +135,7 @@ let liftSpeed = (speed, at, t) =>
   | _ => still
   }
 
-let writes = (pen: pointer) => Writing({pen: pen.id, start: spotOf(pen), still: true})
+let writes = (pen: pointer) => Writing({pen: pen.id})
 
 let moves = (state: state, event: event, view: view): (state, array<action>) =>
   switch (state, event) {
@@ -161,16 +144,8 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
   // not come yet: Safari can send it late, or as a cancel.
   | (Writing(_), Down({kind: Pen} as pen)) => (writes(pen), [Ends, Starts(pointOf(view, pen))])
   | (Pressing({moved: true}), Down({kind: Pen} as pen)) => (writes(pen), [Drops(still), Starts(pointOf(view, pen))])
-  | (Holding(_), Down({kind: Pen} as pen)) => (writes(pen), [Closes, Starts(pointOf(view, pen))])
   | (_, Down({kind: Pen} as pen)) => (writes(pen), [Starts(pointOf(view, pen))])
-  | (Writing({pen, start, still}), Move(pointer)) if pointer.id == pen => {
-      let stays = still && Math.hypot(pointer.x -. start.x, pointer.y -. start.y) <= penHold
-      (stays == still ? state : Writing({pen, start, still: stays}), [Extends(pointOf(view, pointer))])
-    }
-  // Only a timer from the first contact comes here: a pause in the middle of
-  // a stroke opens nothing.
-  | (Writing({pen, start, still: true}), Held(id)) if id == pen =>
-    (Holding({holder: pen}), [Discards, Rings(start)])
+  | (Writing({pen}), Move(pointer)) if pointer.id == pen => (state, [Extends(pointOf(view, pointer))])
   | (Writing({pen}), Up(pointer)) if pointer.id == pen => (Idle, [Ends])
   | (Writing(_), _) => (state, [])
 
@@ -212,11 +187,6 @@ let moves = (state: state, event: event, view: view): (state, array<action>) =>
         (state, [])
       }
     }
-  | (Holding({holder}), Move(pointer)) if pointer.id == holder => (
-      state,
-      [Navigates(spotOf(pointer), pointer.t->Option.getOr(0.))],
-    )
-  | (Holding({holder}), Up(pointer)) if pointer.id == holder => (Idle, [Chooses])
   | (Pressing({finger, start, moved, at, speed}), Up(pointer)) if pointer.id == finger =>
     (Idle, moved ? [Drops(liftSpeed(speed, at, pointer.t))] : [Taps(toPad(view, start.x, start.y))])
   | (Pressing({finger, last, moved}), Down({kind: Touch} as second)) => {
@@ -252,7 +222,6 @@ let cancels = (state: state, pointer: pointer) =>
   | Pinching({a, b}) if pointer.id == a => (Lingering({finger: b}), [])
   | Pinching({a, b}) if pointer.id == b => (Lingering({finger: a}), [])
   | Lingering({finger}) if pointer.id == finger => (Idle, [])
-  | Holding({holder}) if pointer.id == holder => (Idle, [Closes])
   | _ => (state, [])
   }
 

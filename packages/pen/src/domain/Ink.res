@@ -9,19 +9,16 @@
 // Béziers are fitted between them (Schneider, "An Algorithm for
 // Automatically Fitting Digitized Curves", 1990).
 
+/** A well of the tray. A color is "#rrggbbaa", or "text" for the text color
+ * of the theme. A well with a width holds a brush: its opacity is 1 when it
+ * gives none. */
+type well = {color?: string, width?: float, opacity?: float, pressure?: bool, drop?: string}
+
+/** A place in the window, in CSS pixels. */
+type place = {x: float, y: float}
+
 /** Altitude and azimuth, in radians, exist only when a brush asks for tilt. */
 type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
-
-/** The width and the opacity a lane or a Teacher place keeps. */
-type tip = {width: float, opacity: float}
-
-/** A Compass choice: its color, and the brush. */
-type picked = {
-  color: Color.t,
-  /** The family, palette and place of a color that follows the theme. */
-  cell: option<(int, int, int)>,
-  wash: bool,
-}
 
 type settings = {
   /** The tolerance of the fit, as a part of the stroke's diagonal. */
@@ -47,31 +44,27 @@ type settings = {
    * the speed. */
   cutoff: float,
   beta: float,
-  /** The free colors of lanes 2 to 5, as "#rrggbbaa": for every drawing. */
-  colors: array<string>,
-  /** How a color is chosen: "rings", "turns" or "compass". */
-  design: string,
-  /** The Ring and Fan shape: "smooth" or "hexagons". */
+  /** The shape of a ring: "smooth" or "hexagons". */
   form: string,
-  /** Ring and Fan show the values that do not fit sRGB. */
+  /** A ring shows the values that do not fit sRGB. */
   gaps: bool,
   /** The hand that holds the pen: "right" or "left". */
   hand: string,
-  /** The chosen palette: a family and a palette, each from 0 to 5. */
-  palette: array<int>,
-  /** The colors chosen for lanes 0 and 1; empty is the theme's. */
-  themeLanes: array<string>,
-  /** The width and the opacity kept by each lane, as "lane:2", and by each
-   * Teacher place, as "Teacher:3". */
-  tips: dict<tip>,
   /** The eraser's width, in pad units. */
   eraser: float,
-  /** The lane a new stroke takes. */
-  lane: int,
   /** "ink", "paint" or "eraser". */
   tool: string,
-  /** The color and the brush a Compass choice gave, if any. */
-  picked: option<picked>,
+  /** The pen's color: "text" for the text color of the theme, "teacher:2"
+   * for a place of the Teacher colors, or "#rrggbbaa". */
+  color: string,
+  /** What changes the color of a well: "R" for the rings, "T" for the
+   * fixed Teacher colors. */
+  picker: string,
+  /** What the brush has after a stroke on wet paper: "keep", "clean" or
+   * "refill". */
+  drop: string,
+  /** "strokes" or "wet". */
+  paper: string,
 }
 
 let defaults = {
@@ -86,18 +79,15 @@ let defaults = {
   window: 12.,
   cutoff: 1.,
   beta: 0.02,
-  colors: ["#e5484dff", "#3e8ef7ff", "#30a46cff", "#f5a524ff"],
-  design: "compass",
   form: "smooth",
   gaps: false,
   hand: "right",
-  palette: [0, 0],
-  themeLanes: [],
-  tips: Dict.make(),
   eraser: 12.,
-  lane: 0,
   tool: "ink",
-  picked: None,
+  color: "text",
+  picker: "R",
+  drop: "refill",
+  paper: "strokes",
 }
 
 /** What gives a stroke its color. A cell is a place of a palette, by name:
@@ -114,21 +104,10 @@ let text = (
   Color.hex({l: 0.93, c: 0., h: 0.}),
 )
 let accent = Color.hex({l: 0.534, c: 0.097, h: 224.})
-let lane = (index: int, ~settings: settings) => {
-  let (light, dark) = switch index {
-  | 0 => text
-  | 1 => (accent, accent)
-  | _ => {
-      let color = settings.colors[index - 2]->Option.getOr(accent)
-      (color, color)
-    }
-  }
-  let chosen = settings.themeLanes[index]->Option.getOr("")
-  chosen == "" ? (light, dark) : (chosen, chosen)
-}
-let laneInk = (index: int, ~settings: settings) => {
-  let (light, dark) = lane(index, ~settings)
-  Lane({lane: index, light, dark})
+/** The ink of the text color: it follows the theme. */
+let textInk = {
+  let (light, dark) = text
+  Lane({lane: 0, light, dark})
 }
 
 /** A color's alpha, from its "#rrggbbaa". */
@@ -201,58 +180,13 @@ let rgb = (text: string) => RegExp.fromString("^#[0-9a-fA-F]{6}$")->RegExp.test(
 /** A color the page gives, as "#rrggbbaa". Any other form counts as none. */
 let readToken = (text: string) => rgb(text) ? `${text}ff` : hex(text) ? text : ""
 
-/** Saved free colors, of any shape: a color that is not "#rrggbbaa" reads
- * as its default, and anything but a list as the defaults. */
-let readColors = (value: JSON.t): array<string> =>
-  switch value {
-  | JSON.Array(saved) =>
-    defaults.colors->Array.mapWithIndex((fallback, index) =>
-      switch saved[index] {
-      | Some(JSON.String(color)) if hex(color) => color
-      | _ => fallback
-      }
-    )
-  | _ => defaults.colors
-  }
-
-/** Saved tips, of any shape: a tip with a wrong width or opacity reads as
- * none. */
-let readTips = (value: JSON.t): dict<tip> =>
-  switch value {
-  | JSON.Object(saved) =>
-    saved
-    ->Dict.toArray
-    ->Array.filterMap(((key, tip)) =>
-      switch tip {
-      | JSON.Object(fields) =>
-        switch (fields->Dict.get("width"), fields->Dict.get("opacity")) {
-        | (Some(Number(width)), Some(Number(opacity))) if width > 0. && opacity > 0. && opacity <= 1. =>
-          Some((key, {width, opacity}))
-        | _ => None
-        }
-      | _ => None
-      }
-    )
-    ->Dict.fromArray
-  | _ => Dict.make()
-  }
-
-/** A saved eraser width that is not a positive number reads as the default. */
 let readEraser = (value: JSON.t) =>
   switch value {
   | JSON.Number(width) if width > 0. => width
   | _ => defaults.eraser
   }
 
-/** A saved lane that is not one of the six reads as lane 0. */
-let readLane = (value: JSON.t) =>
-  switch value {
-  | JSON.Number(lane) if Math.floor(lane) == lane && lane >= 0. && lane <= 5. => lane->Float.toInt
-  | _ => defaults.lane
-  }
-
-/** A saved tool reads as the pen's ink, unless it is the paint: an eraser
- * ends with the reload. */
+/** A saved eraser reads as the pen: a reload ends the eraser. */
 let readTool = (value: JSON.t) =>
   switch value {
   | JSON.String("paint") => "paint"
