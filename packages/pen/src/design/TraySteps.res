@@ -303,6 +303,11 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen draws a line on the page", () => draws(1))
   step("the pen drew {number} lines on the page", (count: int) => draws(count))
   let touches = () => pad.contents.takes(Down(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=300., ~y=400.)))
+  let fingerTaps = () => Fixture.taps(pad.contents, 300., 400.)
+  step("one finger taps the page", fingerTaps)
+  step("one finger tapped the page", fingerTaps)
+  step("the tray is hidden", () => expect(pad.contents.trayHidden).toBe(true))
+  step("the tray shows", () => expect(pad.contents.trayHidden).toBe(false))
   step("the pen touches the page", touches)
   step("the pen touched the page", touches)
   step("the pen moves {number} px on the page and lifts", distance => {

@@ -192,6 +192,7 @@ given("a blank pad", ({step}) => {
     expect(pad.selection->Array.map(nameOf)->Array.join(" ")).toBe(names)
   )
   step("nothing is selected", () => expect(pad.selection).toEqual([]))
+  step("the tray shows", () => expect(pad.trayHidden).toBe(false))
   step("the stroke {string} goes through {string}", (name, text) =>
     expect(stroke(name).raw->Fixture.written).toBe(Fixture.points(text)->Fixture.written)
   )

@@ -10,6 +10,7 @@ This is `@epure/pen` itself. Its palette is the tray of
 [Wells](#wells-w-a-tray-of-tools): tap a well to take its color or its brush, and hold the pen
 on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
 press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
+A finger tap on the page hides the tray, and the next one shows it.
 The Settings cell opens the hand, the form and the theme. The Picker cell shows the Teacher
 colors in the first row. The drawing saves itself in this browser. The bar shows the size of
 its file.

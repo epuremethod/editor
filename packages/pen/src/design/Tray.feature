@@ -12,7 +12,9 @@ Feature: Tray
   More.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
-  by its grip. A hold of the pen on the page opens nothing.
+  by its grip. A hold of the pen on the page opens nothing. A finger tap on
+  the page hides the tray, and the next one shows it. A tap that clears a
+  selection keeps the tray.
 
   The first tray holds the text color, the accent, red, blue and amber, then
   three brushes of width 1.5, 3 and 8, and a highlighter: amber, 16 wide, at
@@ -468,6 +470,34 @@ Feature: Tray
     And the pen lifted
     When the host loads the pad again from its settings
     Then the "red" well is empty
+
+  # A finger tap on the page hides the tray
+
+  Scenario: A finger tap on the page hides the tray
+    When one finger taps the page
+    Then the tray is hidden
+
+  Scenario: A second finger tap shows the tray
+    Given one finger tapped the page
+    When one finger taps the page
+    Then the tray shows
+
+  Scenario: A shown tray is at the place it had
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And a finger dragged from the "red" well by (-200,300)
+    And one finger tapped the page
+    When one finger taps the page
+    Then the tray is at (500,316)
+
+  Scenario: The pen on the page keeps the tray
+    Given the pen touched the page
+    When the pen lifts from the page
+    Then the tray shows
+
+  Scenario: A reload shows a hidden tray
+    Given one finger tapped the page
+    When the host loads the pad again from its settings
+    Then the tray shows
 
   Scenario: A left hand mirrors the options of a well
     Given a left hand

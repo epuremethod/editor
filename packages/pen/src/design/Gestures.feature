@@ -46,6 +46,11 @@ Feature: Gestures
     When one finger taps (400,400)
     Then nothing is selected
 
+  Scenario: A tap that clears the selection keeps the tray
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When one finger taps (400,400)
+    Then the tray shows
+
   Scenario: One finger drags a selected stroke
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (150,100) to (150,150)

@@ -70,6 +70,8 @@ type t = {
   mutable trayAt: option<Ink.place>,
   /** The first place of the tray, as the view gives it. */
   mutable home: Ink.place,
+  /** A finger tap on the page hid the tray. A reload shows it. */
+  mutable trayHidden: bool,
   /** The pointer on the tray, and the ring of a well when one is open. */
   mutable tray: Tray.state,
   /** The row that Settings opens shows. */
@@ -669,8 +671,13 @@ let make = (
         remembers(pad, before)
       })
     // A tap clears a selection, wherever it lands, and selects nothing: a
-    // loop selects.
-    | Taps(_) => pad.selection = []
+    // loop selects. With no selection, it hides the tray or shows it.
+    | Taps(_) =>
+      if pad.selection->Array.length > 0 {
+        pad.selection = []
+      } else {
+        pad.trayHidden = !pad.trayHidden
+      }
     // While something is selected, any drag moves the selection. Any other
     // drag, on ink or not, records its path until it chooses: a scroll
     // starts from there, and a loop keeps the path from where the finger
@@ -865,6 +872,7 @@ let make = (
     wells,
     trayAt,
     home: {x: 16., y: 16.},
+    trayHidden: false,
     tray: Idle,
     panel: false,
     window: {width: 1024., height: 768.},
