@@ -162,6 +162,19 @@ given("a blank pad", ({step}) => {
     pad.takes(Move(at))
     pad.takes(Cancel(at))
   })
+  // A contact that Safari gives with no pointerdown has a pointer id of its own.
+  let lost = 900
+  step("a contact of the pen moves with pressure through {string}, with no down", text =>
+    Fixture.points(text)->Array.forEach(point =>
+      pad.takes(Move(Fixture.pointer(~id=lost, ~kind=Pen, ~x=point.x, ~y=point.y)))
+    )
+  )
+  let hovers = (x, y) => pad.takes(Move(Fixture.pointer(~id=lost, ~kind=Pen, ~x, ~y, ~pressure=0.)))
+  step("a contact of the pen moves with no pressure to ({number},{number})", hovers)
+  step("that contact moves with no pressure to ({number},{number})", hovers)
+  step("that contact lifts at ({number},{number})", (x, y) =>
+    pad.takes(Up(Fixture.pointer(~id=lost, ~kind=Pen, ~x, ~y)))
+  )
   step("the pen draws {number} dashes in a row, each with a new pointer", (count: int) =>
     for index in 1 to count {
       let id = pens.contents + index

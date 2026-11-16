@@ -5,6 +5,74 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Handoff (2026-11-16, evening): read this first
+
+**The tree.** `main` is at `4051b59` (the pen) over `aa8faca` (the Page
+refactor). Two works are in the working tree, not committed:
+
+1. **The editor API** (`packages/editor`, `packages/tilia`,
+   `packages/radif`): `MarkdownField`, `SectionEditor`, `Sync`, the default
+   merge `Merger` in the core, `Typed.changes`. A sub-agent built it. See
+   "two entries over the editor" below.
+2. **The lost pencil contact** (`packages/pen`: `Gesture.res`,
+   `ScribbleView.res`, `Browser.res`, `Gestures.feature`,
+   `GesturesSteps.res`). See "A contact with no down" in the pen section
+   below. `docs/dist/pen-demo` is built with it.
+
+Anna commits when she asks. She asked for the pen and the Page refactor,
+and they are in.
+
+**Checks, as last run.** `packages/pen`: 197 pass. `packages/editor`: 811
+pass, 34 fail (numbered lists, on hold, as before). `packages/tilia`: 203
+pass. `packages/radif`: not verified, its suite needs a local radif server
+and is flaky.
+
+**Waiting for Anna.**
+
+- A try of the tray with the pen on the iPad. Nothing of the pen was tried
+  with a pen or a finger, only with a mouse in headless Chrome.
+- Whether to commit the editor API and the lost contact fix.
+- Packaging and publishing of `@tilia/editor` (points C and D of the admin
+  session). Not decided.
+- Whether to build the horizontal rule (point B of admin). She has not
+  answered.
+- The choices that the sub-agent made alone in the editor API: the list is
+  in the section below.
+
+**Waiting for other sessions.**
+
+- **admin** (`/Users/anna/git/vs/admin`) has my first answer on
+  `MarkdownField`, with `initial` and `ref.load`. That answer is out of
+  date: the accepted shape is `{markdown, onChange, options?, pause?}`.
+  Send it the accepted shape and the built signatures.
+- **lea** (`lea-b8`) has the fix of the lost contact and the list of what
+  changed in the pen. I asked it to record `pressure` and `buttons` in
+  `~/.config/lea/freezes.log`: until then, the cause is not proven. lea
+  and maia compile the pen in source and do not compile against it until
+  they adapt (`Gesture.Held`, `pad.menu` and seven settings are gone).
+
+**Next work on the pen**, in the order I would take it:
+
+1. Compass (P) under the Picker cell: the Compass code of `Rings` has no
+   user now.
+2. A way to set the eraser's width.
+3. The lab on the tray.
+4. Wet paper and the mixing surface: Anna wants the speed worked on first.
+5. Undo for the tray.
+
+**When this session closes:** write in `DECISIONS.md` the tray as the
+pen's palette with the first ring refused, the core's default merge (the
+core no longer "merges nothing"), the kept block that was edited here and
+removed there, and the refused change of the build of `packages/editor`.
+Bring "Where it stands" of `EDITOR.md` level: it is stale on `Merge`.
+
+**Tools that worked.** The scratchpad of this session held Playwright
+scripts that drive the croquis (`try.mjs`) and the pen demo (`pen.mjs`,
+`hover.mjs`) in headless Chrome, from
+`node_modules/.pnpm/playwright@1.63.0`. They are gone after a clear:
+write them again from the same idea. `@epure/vitest` finds no test in a
+feature that uses the `Rule:` keyword.
+
 ## Intention (2026-11-16): two entries over the editor (a sub-agent builds, not committed)
 
 The admin session asked for a one-component way to edit markdown in a
@@ -13,6 +81,29 @@ sync editor, granular and with merge. A fresh agent reviewed my first
 shape against `@radif/editor`, and Anna accepted its shape on 2026-11-16.
 The same agent builds it, scenarios first.
 
+- **Built on 2026-11-16, not committed.** `packages/editor`: 811 pass,
+  34 fail, the same numbered lists. `packages/tilia`: 203 pass, from 160.
+  `packages/radif`: it builds, but its suite needs a local radif server
+  and fails differently at each run, before and after, so its part is
+  not verified. All ran in jsdom, not in a browser.
+  - New: `Merger.res`, `Merge.yaml` (27), `Changes.yaml` (10) and
+    `Typed.changes` in the core; `MarkdownField.res`, `SectionEditor.res`,
+    `Sync.res`, `Port.res`, `Markdown.feature` (15), `Sync.feature` (25) in
+    tilia. `Sections.res` of radif went from 340 to 236 lines.
+  - `Sync` holds the mechanism with no React, and `SectionEditor` draws
+    it: radif's steps open a section with no rendering.
+  - A focus on a section with no block now makes an empty paragraph, in
+    `View`, for every editor.
+  - Choices that Anna did not make: the text merge is by words now, not
+    by characters; a block removed here and edited there is kept too; two
+    sides that add the same key keep the local entry; `SectionEditor`
+    does not restart its pause, and `MarkdownField` does; a version is
+    compared by value; the core module is `Merger`.
+  - radif changes: an edited block that another device removed stays; a
+    block changed on two sides merges by words on the screen.
+  - Still there: the demo's own merge in `Course.res`, the fixture merge
+    in `TypedSteps.res`, the stubs of maia and minidoc. `EDITOR.md` is
+    stale on `Merge`.
 - `MarkdownField({markdown, onChange, options?, pause?})` and
   `SectionEditor({section, version, onUpdate(section, over), rules?,
   text?, conflicts?, onDone?})` in `@tilia/editor`. The end user passes no
@@ -79,6 +170,16 @@ the scenarios were never run red.
   4. The watercolor brush has no choice in the pen: a Compass family gave
      it. A stroke of a file still draws with it.
   5. Undo does not change the tray.
+- **A contact with no down** (lea's report, 2026-11-16, built, not
+  committed). On the iPad the pen sometimes gets the moves of a pencil
+  contact with no `pointerdown`, and it drew nothing. Now a move of the pen
+  with pressure, from a pen that does not write, starts the stroke, and
+  the stroke ends when the pressure goes. `ScribbleView` gives pressure 0
+  to a pointer that hovers, a mouse too. Five scenarios in
+  `Gestures.feature`, four of them red before the fix. 197 pass. Checked
+  in Chrome with synthetic pen events. Not checked on the iPad: the
+  journal of lea has no pressure, so a hover is not yet told from a
+  contact there.
 - **A host must know:** `Gesture.Held` is gone, and `Pad.make` no longer
   reads the lanes. lea and maia compile the pen in source, so they must
   build again against it.

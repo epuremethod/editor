@@ -137,8 +137,23 @@ let liftSpeed = (speed, at, t) =>
 
 let writes = (pen: pointer) => Writing({pen: pen.id})
 
-let moves = (state: state, event: event, view: view): (state, array<action>) =>
+/** The pen touches the paper: a move of the pen with no pressure is a hover. */
+let touches = (pointer: pointer) => pointer.kind == Pen && pointer.pressure > 0.
+
+let rec moves = (state: state, event: event, view: view): (state, array<action>) =>
   switch (state, event) {
+  // Safari on the iPad sometimes gives the moves of a pencil contact with no
+  // down. A move of the pen with pressure, from a pen that does not write,
+  // is that contact's down, so its ink is not lost. The stroke ends when
+  // the pressure goes, since its up may never come either.
+  | (Writing({pen}), Move(pointer)) if pointer.id == pen && pointer.kind == Pen && !touches(pointer) => (
+      Idle,
+      [Ends],
+    )
+  | (Writing({pen}), Move(pointer)) if pointer.id != pen && touches(pointer) =>
+    moves(state, Down(pointer), view)
+  | (Idle | Pressing(_) | Pinching(_) | Lingering(_), Move(pointer)) if touches(pointer) =>
+    moves(state, Down(pointer), view)
   // The pen always writes, and ends whatever the fingers did. A new touch
   // of the pen ends the stroke before it, even when that stroke's up has
   // not come yet: Safari can send it late, or as a cancel.

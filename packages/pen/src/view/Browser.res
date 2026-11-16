@@ -6,6 +6,8 @@ type pointerEvent = {
   clientX: float,
   clientY: float,
   pressure: float,
+  /** The buttons that are down: not 0 while a mouse or a pen touches. */
+  buttons: int,
   /** Milliseconds since the page loaded, when the event happened. */
   timeStamp: float,
   /** The pen's tilt in radians, where the browser gives it. */

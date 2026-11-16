@@ -125,6 +125,37 @@ Feature: Gestures
     And Safari cancels the pen at (350,300)
     Then the pad has 2 strokes
 
+  Scenario: A contact of the pen with no down draws
+    When a contact of the pen moves with pressure through "300,300 350,300 400,300", with no down
+    And that contact lifts at (400,300)
+    Then the pad has 2 strokes
+    And the last stroke keeps the raw points "300,300 350,300 400,300"
+
+  Scenario: A contact with no down ends when its pressure goes
+    When a contact of the pen moves with pressure through "300,300 350,300", with no down
+    And that contact moves with no pressure to (400,300)
+    Then the pad has 2 strokes
+    And the last stroke keeps the raw points "300,300 350,300"
+
+  Scenario: A hover of the pen draws nothing
+    When a contact of the pen moves with no pressure to (300,300)
+    And that contact moves with no pressure to (350,300)
+    Then the pad has 1 stroke
+
+  Scenario: A contact with no down ends a stroke whose up never came
+    When the pen starts a stroke at (300,300)
+    And a contact of the pen moves with pressure through "400,300 450,300", with no down
+    And that contact lifts at (450,300)
+    Then the pad has 3 strokes
+    And the last stroke keeps the raw points "400,300 450,300"
+
+  Scenario: The pen writes again after a cancel
+    When the pen starts a stroke at (300,300)
+    And Safari cancels the pen at (350,300)
+    And a contact of the pen moves with pressure through "400,300 450,300", with no down
+    And that contact lifts at (450,300)
+    Then the pad has 3 strokes
+
   Scenario: One finger circling strokes selects them
     Given the pen drew a stroke "c" through "100,400 200,400"
     And the pen drew a stroke "d" through "500,100 600,100"

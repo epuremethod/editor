@@ -253,7 +253,14 @@ let make = leaf((
             kind: event.pointerType == "touch" ? Touch : Pen,
             x: event.clientX -. origin.left,
             y: event.clientY -. origin.top,
-            pressure: event.pointerType == "mouse" ? 0.5 : event.pressure,
+            // A pointer with no pressure and no button hovers: the gestures
+            // read a pen's pressure to know that it touches. A mouse gives
+            // no pressure of its own.
+            pressure: event.pointerType == "mouse"
+              ? event.buttons != 0 ? 0.5 : 0.
+              : event.pressure > 0. || event.buttons == 0
+              ? event.pressure
+              : 0.5,
             t: event.timeStamp,
             altitude: ?(tilted ? event.altitudeAngle : None),
             azimuth: ?(tilted ? event.azimuthAngle : None),
