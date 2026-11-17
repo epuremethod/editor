@@ -57,6 +57,19 @@ Feature: Ink
     When the pen draws through (0,0) at pressure 0.163 and (10,0) at pressure 0.245
     Then the stroke is 2 wide at (0,0) and 4 wide at (10,0)
 
+  Scenario: A stroke keeps its pressure through a file
+    Given the setting "pressure" is on
+    And the setting "width" is 2
+    When the pen draws through (0,0) at pressure 0.01 and (10,0) at pressure 0.5
+    And the strokes are written to a file and read
+    Then the stroke paints 0.125 wide at (0,0) and 8 wide at (10,0)
+
+  Scenario: A stroke without pressure keeps one width through a file
+    Given the setting "width" is 2
+    When the pen draws through (0,0) at pressure 0.01 and (10,0) at pressure 0.5
+    And the strokes are written to a file and read
+    Then the stroke paints 2 wide at (0,0) and 2 wide at (10,0)
+
   Scenario: A light touch draws a sixteenth of the width
     Given the setting "pressure" is on
     And the setting "width" is 2

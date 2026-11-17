@@ -287,6 +287,41 @@ let picture = await pad.snapshot(~x=100., ~y=50., ~width=300., ~height=200., ~sc
 
 In the playground, **snapshot** opens a picture of the view.
 
+## Touch listeners of the host
+
+On the iPad, Safari stops every touch of the page, the pencil's and the
+fingers', when the page has a listener that Safari must wait for at each
+move of a touch. The freeze comes after a rest of the pencil, about once in
+ten rests. The hover goes on, the page stays alive, and the touches come
+back after a moment with no touch.
+
+So a host that shows the pen follows one rule. It sets no listener that is
+not passive for `touchmove`, `gesturestart` or `gesturechange`, on any
+element that lies under the pen's surface on the screen. An element that is
+not around the surface in the document counts too, when the surface lies
+over it.
+
+```js
+// Safari waits for this listener at each move: the pencil freezes.
+board.addEventListener("touchmove", move, { passive: false })
+
+// Safari does not wait.
+board.addEventListener("touchmove", move, { passive: true })
+```
+
+To stop Safari's scroll and zoom, the host sets `touch-action: none` in its
+CSS. A listener for `touchstart` that is not passive is safe: Safari decides
+its gestures at the start of a touch. The pen itself answers only
+`touchstart`, `touchend` and `dblclick`.
+
+The pen sees a freeze in the hover of the pencil. Each lost touch shows as a
+stop of the hover: a pause of 90 to 600 ms, after which the hover goes on 2
+to 100 px away. Five stops in a row, with no contact of the pen between
+them, mean that the touches are frozen. The pen then warns once in the
+console, with the rule above. `pad.touchesFrozen` is true from the fifth
+stop until the next contact of the pen, so a host can show it too. The pen
+hears the hover only over its surface, and a mouse never counts.
+
 ## Try it
 
 <div class="lanes"></div>
@@ -1295,7 +1330,7 @@ decompress only the bands that it shows.
 | Ink | An index in the table of inks |
 | Brush | An index in the table of brushes |
 | Width | An index in the table of widths |
-| Flags | Straight pieces, paint area, single dot |
+| Flags | Straight pieces, paint area, single dot, width that follows the pressure |
 | Box | Left, top, width and height, in whole pad units |
 | Count | The number of curves |
 | Length | The number of bytes of the curves and the channels |

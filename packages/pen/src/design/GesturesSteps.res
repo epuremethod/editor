@@ -185,6 +185,49 @@ given("a blank pad", ({step}) => {
     }
   )
 
+  // The hover runs along a line, with a clock.
+  let clock = ref(1000.)
+  let along = ref(300.)
+  let hoversOn = (~mouse=false, ms, px) => {
+    clock := clock.contents +. ms
+    along := along.contents +. px
+    let at = Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=along.contents, ~y=500., ~pressure=0., ~t=clock.contents)
+    pad.takes(Move({...at, mouse}))
+  }
+  let pauses = (~mouse=false, count, ms, px) => {
+    hoversOn(~mouse, 8., 1.)
+    for _ in 1 to count {
+      hoversOn(~mouse, ms, px)
+    }
+  }
+  step("the hover of the pen pauses {number} times, each time {number} ms long and {number} px away", (
+    count: int,
+    ms,
+    px,
+  ) => pauses(count, ms, px))
+  step("the hover of the pen paused {number} times, each time {number} ms long and {number} px away", (
+    count: int,
+    ms,
+    px,
+  ) => pauses(count, ms, px))
+  step("a mouse with no button pauses {number} times, each time {number} ms long and {number} px away", (
+    count: int,
+    ms,
+    px,
+  ) => pauses(~mouse=true, count, ms, px))
+  step("the pen hovers for {number} second, {number} px every {number} ms", (seconds, px, ms) =>
+    for _ in 1 to Float.toInt(seconds *. 1000. /. ms) {
+      hoversOn(ms, px)
+    }
+  )
+  step("the pen taps the grip of the tray", () => {
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0., t: clock.contents}
+    pad.trays(Down(at, Grip))
+    pad.trays(Up(at))
+  })
+  step("the touches are frozen", () => expect(pad.touchesFrozen).toBe(true))
+  step("the touches are not frozen", () => expect(pad.touchesFrozen).toBe(false))
+
   step("the stroke {string} is selected", name =>
     expect(pad.selection->Array.includes(stroke(name).id)).toBe(true)
   )

@@ -48,7 +48,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 8080,
     strictPort: true,
-    allowedHosts: ['ferocity-mahogany-punk.ngrok-free.dev'],
+    allowedHosts: ['ferocity-mahogany-punk.ngrok-free.dev', 'ma.tail8e99c9.ts.net'],
     // maia's themes are read from the maia repository, beside this one.
     fs: { allow: ['.', '../../../maia/app/src/view'] },
     // A new case must not reload the pages.

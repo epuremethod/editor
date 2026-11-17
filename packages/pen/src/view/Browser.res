@@ -37,7 +37,9 @@ let blocksGestures: Dom.element => (unit => unit) = %raw(`element => {
   const block = event => {
     if (!(event.target && event.target.closest && event.target.closest("button, a, input, [data-control]"))) event.preventDefault()
   }
-  const kinds = ["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange", "dblclick"]
+  // No touchmove and no gesture here: a listener that Safari must wait for
+  // at each move freezes every touch of the page after a rest of the pencil.
+  const kinds = ["touchstart", "touchend", "dblclick"]
   for (const kind of kinds) element.addEventListener(kind, block, { passive: false })
   return () => { for (const kind of kinds) element.removeEventListener(kind, block) }
 }`)

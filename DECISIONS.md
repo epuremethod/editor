@@ -1311,3 +1311,66 @@ before it cuts blocks, so an open `{{format` takes every line down to the
 next `}}`, whatever their shape, and a forgotten close takes the text
 between. A callout that holds a block
 atom is still one opaque block. The clipboard still writes a reference.
+
+## 2026-11-17 — The pen answers only the start and the end of a touch
+
+In Safari on the iPad, the pencil and the fingers stopped after a rest of
+about a second, while the page was free: Safari sent the hover and no touch,
+until no touch came for a moment. It came about once in ten rests, in fast
+taps and in normal writing. The cause was a listener, not passive, for the
+move of a touch or for a gesture: Safari waits for the page at each of these
+events.
+
+`blocksGestures` now answers `touchstart`, `touchend` and `dblclick` only.
+Safari decides its scroll, its loupe and its double tap at the start of a
+touch, and the surface keeps `touch-action: none`.
+
+The pen alone was not enough. proc had a listener of its own, not passive,
+for `touchmove` on its board, and the freeze stayed until it was passive
+too. The board is not around the pen's page in the document, but the page
+lies over it on the screen. So a host must set no listener, not passive, for
+`touchmove`, `gesturestart` or `gesturechange` under the pen's surface.
+
+Measured in proc, with rests between strokes: 7 freezes in 73 rests with
+every listener, 2 in 34 with the pen fixed and proc's listener left, none in
+87 with both fixed.
+
+No scenario proves it: the fault needs Safari on the iPad and a real pencil.
+Refused: no touch listener at all, which gave no freeze but let Safari make
+clicks and double clicks, and the ink then waited for the lift of the pencil.
+
+Costs: the reason why the probe page, with listeners for the same events,
+never froze is not known. `packages/pen/probe/proc-watch.js` is the journal
+that found it: a host loads it before its own code.
+
+## 2026-11-17 — The pen says when Safari froze the touches
+
+A host can set the listener that freezes the touches again, and nothing told
+it. The pen cannot see a host's listeners. It sees the freeze itself: the
+pencil's hover goes on, and each lost touch is a stop of the hover, a pause
+of 90 to 600 ms that ends 2 to 100 px away. Five stops in a row, with no
+contact of the pen between them, set `pad.touchesFrozen`, and the view
+writes one warning to the console with the rule for a host.
+
+The numbers come from the journal of proc on the iPad. Replayed through the
+rule, the 33 journals of that day give the 12 freezes that the journal
+counted and no other: the longest run in a journal with no freeze is 4,
+and each journal with a freeze has a run of 8 or more.
+
+Refused: a test event sent through the page to find a listener that cancels
+it. proc's listener cancelled a move only during a pinch, its board was not
+around the surface, and a false touch runs the host's own listeners.
+
+Costs: the warning comes after the first freeze, not before. The surface
+hears the hover only over itself. A contact of the pen on a host's button
+does not start the count again.
+
+## 2026-11-17 — The pen file keeps the flag of a width that follows the pressure
+
+A stroke holds the pressure of each point and a flag that its width follows
+it. The file kept the pressures and not the flag, so a stroke lost its
+changing width at a reload. The flag is now bit 3 of the stroke's flags,
+written only with the pressure channel.
+
+Refused: to read the flag from the presence of pressures in an old file.
+Anna chose that only strokes saved after the fix follow their pressure.

@@ -16,6 +16,8 @@ type pointer = {
   t?: float,
   altitude?: float,
   azimuth?: float,
+  /** A mouse moves as the pen does, but it never hovers as a pencil. */
+  mouse?: bool,
 }
 
 /** Cancel: the browser took the pointer back, as Safari can do with the

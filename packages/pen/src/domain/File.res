@@ -225,7 +225,8 @@ let writesInk = (out: writer, ink: Ink.ink) => {
   appends(out, data)
 }
 
-let flagsOf = (~straight, ~area, ~dot) => (straight ? 1 : 0) + (area ? 2 : 0) + (dot ? 4 : 0)
+let flagsOf = (~straight, ~area, ~dot, ~pressure) =>
+  (straight ? 1 : 0) + (area ? 2 : 0) + (dot ? 4 : 0) + (pressure ? 8 : 0)
 
 /** The places of a stroke: its curves or straight points, then the cuts of a
  * paint area. */
@@ -319,7 +320,8 @@ let writesStroke = (
   varint(out, inks->Dict.getUnsafe(inkKey(prepared.ink)))
   varint(out, brushes->Dict.getUnsafe(prepared.brush.id))
   varint(out, widths->Dict.getUnsafe(prepared.width->Int.toString))
-  varint(out, flagsOf(~straight, ~area, ~dot))
+  let pressure = pressured && prepared.stroke.pressure == Some(true)
+  varint(out, flagsOf(~straight, ~area, ~dot, ~pressure))
   let box = prepared.box
   let left = Math.floor(onQuarter(box.left))
   let top = Math.floor(onQuarter(box.top))
@@ -602,6 +604,7 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
     let straight = mod(flags, 2) == 1
     let isArea = mod(flags / 2, 2) == 1
     let dot = mod(flags / 4, 2) == 1
+    let pressure = mod(flags / 8, 2) == 1
     ignore(readsZigzag(r))
     ignore(readsZigzag(r) + bandTop)
     ignore(readsVarint(r))
@@ -688,6 +691,7 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
       width,
       line,
       area: ?area,
+      pressure: ?(pressure ? Some(true) : None),
     }
     stroke
   })

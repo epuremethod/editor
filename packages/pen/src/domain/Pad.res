@@ -118,6 +118,9 @@ type t = {
   mutable glide: option<float>,
   /** What the last pen contact did, for a debug view. */
   mutable outcome: string,
+  /** Safari stopped every touch of the page: the pen's hover stopped five
+   * times in a row with no contact. The next contact of the pen ends it. */
+  mutable touchesFrozen: bool,
   /** The host chooses the theme: the Theme switch shows only then. */
   themeSwitch: bool,
   /** The pad takes a pointer event. */
@@ -594,6 +597,14 @@ let make = (
   let past: ref<array<array<stroke>>> = ref([])
   let future: ref<array<array<stroke>>> = ref([])
   let freezer = ref(Ink.freezer())
+  let watch = ref(Freeze.start)
+  let watches = (pad: t, next: Freeze.t) => {
+    watch := next
+    let frozen = Freeze.frozen(next)
+    if pad.touchesFrozen != frozen {
+      pad.touchesFrozen = frozen
+    }
+  }
   // What the eraser cut, since it touched: the strokes before it, to undo.
   let erased: ref<option<array<stroke>>> = ref(None)
   let tells = (pad: t) => onSettings(saving(pad.settings, pad.wells, pad.trayAt, ~board=pad.board))
@@ -989,6 +1000,7 @@ let make = (
     redoable: false,
     erasing: None,
     outcome: "",
+    touchesFrozen: false,
     gesture: Idle,
     hand: Lifted,
     glide: None,
@@ -1010,6 +1022,7 @@ let make = (
             }
           | _ => ()
           }
+          watches(pad, Freeze.hears(watch.contents, event))
           let (next, actions) = Gesture.step(pad.gesture, event, pad.view)
           pad.gesture = next
           actions->Array.forEach(action => applies(pad, action))
@@ -1018,6 +1031,10 @@ let make = (
     trays: derived(pad =>
       event =>
         batch(() => {
+          switch event {
+          | Tray.Down({kind: Pen}, _) => watches(pad, Freeze.start)
+          | _ => ()
+          }
           let carried = switch pad.tray {
           | Carrying(_) => true
           | _ => false

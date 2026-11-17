@@ -168,6 +168,15 @@ module Paper = {
   })
 }
 
+/** The warning to the host when Safari stops the touches, once per page. */
+let freezeWarning = "@epure/pen: Safari stopped the touches of this page. A listener that is not passive for touchmove, gesturestart or gesturechange lies under the pen's surface. Make it passive, and stop the scroll with touch-action: none."
+let warned = ref(false)
+let warnsOfFreeze = () =>
+  if !warned.contents {
+    warned := true
+    Console.warn(freezeWarning)
+  }
+
 /** `onEvent` hears each pointer event the browser sends, and `onPoint` each
  * point read from it, a coalesced one included, before the pad drops a
  * repeat. `tools` draws over the surface. The pen has no settings: the
@@ -264,6 +273,7 @@ let make = leaf((
             t: event.timeStamp,
             altitude: ?(tilted ? event.altitudeAngle : None),
             azimuth: ?(tilted ? event.azimuthAngle : None),
+            mouse: event.pointerType == "mouse",
           }
         }
         // Safari's coalesced events overlap: each batch repeats the last
@@ -318,6 +328,9 @@ let make = leaf((
                 }
               },
             ))
+            if pad.touchesFrozen {
+              warnsOfFreeze()
+            }
           }
         let up = (event: Browser.pointerEvent) =>
           if controls->Set.delete(event.pointerId) {

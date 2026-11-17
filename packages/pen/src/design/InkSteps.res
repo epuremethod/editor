@@ -166,6 +166,43 @@ given("a blank pad", ({step}) => {
       expect(wide(x1, y1)).toBeCloseTo(w1, ~digits=2)
     },
   )
+  let read = ref(None)
+  step("the strokes are written to a file and read", async () => {
+    let bytes = await File.encode(pad.contents.strokes, pad.contents.settings, ~withPressure=true)
+    read := File.decode(bytes)->Array.at(-1)
+  })
+  step(
+    "the stroke paints {number} wide at ({number},{number}) and {number} wide at ({number},{number})",
+    (w0, x0, y0, w1, x1, y1) => {
+      let painted = switch read.contents {
+      | Some(one) => one
+      | None => stroke()
+      }
+      let look: Ribbon.look = {
+        half: Pad.widthOf(painted, pad.contents.settings) /. 2.,
+        depth: 1.,
+        color: {r: 0, g: 0, b: 0, a: 255},
+      }
+      let wide = (x, y) => {
+        let index = painted.raw->Array.findIndex(point => point.x == x && point.y == y)
+        if index < 0 {
+          JsError.throwWithMessage(`the stroke has no point at (${x->Float.toString},${y->Float.toString})`)
+        }
+        let along =
+          painted.raw
+          ->Array.slice(~start=0, ~end=index + 1)
+          ->Array.reduceWithIndex(0., (sum, point, at) =>
+            switch painted.raw[at - 1] {
+            | Some(before) if at > 0 => sum +. Ink.distance(before, point)
+            | _ => sum
+            }
+          )
+        2. *. Ribbons.halfOf(painted, look)->Option.mapOr(look.half, halfAt => halfAt(along))
+      }
+      expect(wide(x0, y0)).toBeCloseTo(w0, ~digits=2)
+      expect(wide(x1, y1)).toBeCloseTo(w1, ~digits=2)
+    },
+  )
   step("the pressure is {number} at ({number},{number})", (pressure, x, y) =>
     expect(felt(x, y)).toBeCloseTo(pressure, ~digits=3)
   )

@@ -18,6 +18,13 @@ Feature: Gestures
 
   Screen points are written (x,y).
 
+  Safari on the iPad can stop every touch of a page. The pencil's hover goes
+  on, but each lost touch shows as a stop of the hover: a pause of 90 to
+  600 ms, after which the hover goes on 2 to 100 px away. Five stops in a
+  row, with no contact of the pen between them, say that the touches are
+  frozen. The next contact of the pen ends the freeze. A mouse does not
+  hover as a pen.
+
   The delete cross sits on a frame 24 px outside the selection's box, at
   the point of that frame nearest to where the loop ended. Its middle stays
   at least 24 px inside the pane. The pane is 1000 by 800 px unless a
@@ -345,3 +352,43 @@ Feature: Gestures
     When one finger touches (300,300)
     And 1 second passes
     Then the view has not moved since the touch
+
+  Scenario: Five stops of the hover freeze the touches
+    When the hover of the pen pauses 5 times, each time 200 ms long and 10 px away
+    Then the touches are frozen
+
+  Scenario: Four stops of the hover leave the touches free
+    When the hover of the pen pauses 4 times, each time 200 ms long and 10 px away
+    Then the touches are not frozen
+
+  Scenario: A contact of the pen starts the count again
+    When the hover of the pen pauses 3 times, each time 200 ms long and 10 px away
+    And the pen draws on the screen through (300,300) and (320,300)
+    And the hover of the pen pauses 3 times, each time 200 ms long and 10 px away
+    Then the touches are not frozen
+
+  Scenario: A contact of the pen ends the freeze
+    Given the hover of the pen paused 5 times, each time 200 ms long and 10 px away
+    When the pen draws on the screen through (300,300) and (320,300)
+    Then the touches are not frozen
+
+  Scenario: A tap of the pen on the tray ends the freeze
+    Given the hover of the pen paused 5 times, each time 200 ms long and 10 px away
+    When the pen taps the grip of the tray
+    Then the touches are not frozen
+
+  Scenario: A pause longer than 600 ms is no stop
+    When the hover of the pen pauses 5 times, each time 700 ms long and 10 px away
+    Then the touches are not frozen
+
+  Scenario: A hover with no pause is no stop
+    When the pen hovers for 1 second, 3 px every 8 ms
+    Then the touches are not frozen
+
+  Scenario: A jump of 100 px is no stop
+    When the hover of the pen pauses 5 times, each time 200 ms long and 100 px away
+    Then the touches are not frozen
+
+  Scenario: A mouse with no button makes no stop
+    When a mouse with no button pauses 5 times, each time 200 ms long and 10 px away
+    Then the touches are not frozen
