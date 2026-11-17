@@ -804,7 +804,7 @@ each width, with the marks shown:
 
 **The start of a contact is not a measure.** Safari gives the pen one value,
 0.08, for the first 12 to 30 ms of each contact. The page waits for the
-first value that differs. The line starts from that pressure, and the points
+first value that differs, when it comes in the first 50 ms. The line starts from that pressure, and the points
 before it take it. Before this rule, no dot could be smaller than the dot of
 0.08.
 

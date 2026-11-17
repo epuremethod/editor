@@ -107,7 +107,7 @@ module Hexagons = {
       switch face {
       | Paint(color) => <polygon key dataTestId=?testId points fill={Color.css(color)} />
       | Sign(name) =>
-        <g key dataTestId=?testId className={`tray__${Tray.look}`}>
+        <g key dataTestId=?testId className={`tray__${Tray.look}${held == Some(at) ? " on" : ""}`}>
           <polygon points />
           <g transform={`translate(${number(at.x -. 12.)} ${number(at.y -. 12.)})`}> {sign(name)} </g>
         </g>
@@ -181,13 +181,10 @@ module Well = {
     | (None, Some(well)) =>
       <>
         {switch well.pressure {
-        | Some(pressure) => <span className="tray__sign tray__sign--left"> {sign(pressure ? "pressure on" : "pressure off")} </span>
+        | Some(pressure) => <i className={pressure ? "tray__mark tray__mark--right" : "tray__mark tray__mark--left"} />
         | None => React.null
         }}
-        {switch well.drop {
-        | Some(drop) => <span className="tray__sign tray__sign--right"> {sign(drop)} </span>
-        | None => React.null
-        }}
+        {well.drop == None ? React.null : <i className="tray__mark tray__mark--drop" />}
       </>
     | _ => React.null
     }

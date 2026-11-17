@@ -19,6 +19,10 @@
   inset: 0;
   --pen-text: var(--pen-teach-main, #121212);
   --pen-contrast: var(--pen-teach-contrast, #0e7896);
+  /* The greys of the tray: 3 is selected, 2 is enabled, 1 is disabled. */
+  --pen-grey-3: color-mix(in srgb, var(--pen-text) 62%, var(--bg, #fff));
+  --pen-grey-2: color-mix(in srgb, var(--pen-text) 32%, var(--bg, #fff));
+  --pen-grey-1: color-mix(in srgb, var(--pen-text) 12%, var(--bg, #fff));
 }
 .scribble:has(.scribble__ink--dark) { --pen-text: var(--pen-teach-main, #e8e8e8); }
 .scribble__surface { position: absolute; inset: 0; touch-action: none; }
@@ -122,7 +126,7 @@
   border-radius: 6px;
   background: var(--panel, var(--bg));
   box-shadow: 0 0 0 1px var(--border), 0 1px 5px rgba(0, 0, 0, .12);
-  color: var(--muted);
+  color: var(--pen-grey-2);
   touch-action: none;
   will-change: transform;
 }
@@ -134,34 +138,27 @@
   content: "";
   position: absolute;
   inset: 3px;
-  border: 1.5px solid var(--pen-text);
+  border: 1.5px solid var(--pen-grey-3);
   border-radius: 5px;
 }
-.scribble .tray__tool.on { color: var(--pen-text); }
-.scribble .tray__tool.on::after { inset: auto 12px 3px; height: 1.5px; border: 0; border-radius: 0; background: var(--pen-text); }
-.scribble .tray__tool.idle { opacity: .35; }
+.scribble .tray__tool.on { color: var(--pen-grey-3); }
+.scribble .tray__tool.on::after { content: none; }
+.scribble .tray__tool.idle { color: var(--pen-grey-1); }
 .scribble .tray__square { display: block; width: 24px; height: 24px; border-radius: 3px; }
-.scribble .tray__dot { display: block; width: 2px; height: 2px; background: var(--border); }
+.scribble .tray__dot { display: block; width: 2px; height: 2px; background: var(--pen-grey-1); }
 .scribble .tray__line { position: absolute; inset: 0; }
 .scribble .tray__number {
   position: absolute;
   right: 5px;
   bottom: 4px;
-  color: var(--pen-text);
+  color: var(--pen-grey-2);
   font: 400 8px/1 var(--mono, ui-monospace, monospace);
 }
-.scribble .tray__sign {
-  position: absolute;
-  top: 1px;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  background: var(--panel, var(--bg));
-  color: var(--pen-text);
-}
-.scribble .tray__sign svg { display: block; width: 12px; height: 12px; }
-.scribble .tray__sign--left { left: 1px; }
-.scribble .tray__sign--right { right: 1px; }
+/* An option of a well: a small dot in a corner. */
+.scribble .tray__mark { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--pen-grey-3); }
+.scribble .tray__mark--left { top: 4px; left: 4px; }
+.scribble .tray__mark--right { top: 4px; right: 4px; }
+.scribble .tray__mark--drop { bottom: 4px; left: 4px; }
 .scribble .tray__palettes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .scribble .tray__palettes [data-testid] { pointer-events: auto; cursor: pointer; }
 /* The board of paint, above the wells: the page under the paint, and one
@@ -182,13 +179,14 @@
 /* The ring of a well, over the window. */
 .scribble .tray__ring { position: fixed; inset: 0; z-index: 6; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
 .scribble .tray__swatch { stroke: var(--bg); stroke-width: 2; }
-.scribble .tray__under { fill: none; stroke: var(--pen-text); stroke-width: 2; }
+.scribble .tray__under { fill: none; stroke: var(--pen-grey-3); stroke-width: 2; }
 .scribble .tray__lining rect { fill: var(--bg); stroke: var(--border); }
 .scribble .tray__lining text { fill: var(--pen-text); font: 400 12px var(--mono, ui-monospace, monospace); }
 
 /* The hexagons of a choice, the palettes and the tools: the background color
  * of the tray, every sign in the grey of the tray, and a thin outline. The
  * center under the pen is transparent. */
-.scribble .tray__sober { color: var(--muted); }
+.scribble .tray__sober { color: var(--pen-grey-2); }
+.scribble .tray__sober.on { color: var(--pen-grey-3); }
 .scribble .tray__sober > polygon { fill: var(--panel, var(--bg)); stroke: var(--border); stroke-width: 1; }
 .scribble .tray__sober.center > polygon { fill: transparent; }

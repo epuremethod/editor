@@ -8,7 +8,6 @@ type spot = Gesture.spot
 let hold = 330
 let cell = 18.
 let hop = cell *. Math.sqrt(3.)
-let strokeAt = hop *. 0.75
 let ahead = 12.
 let keep = 16.
 let double = 36.
@@ -96,7 +95,7 @@ let compassSector = (v: spot) => {
 let compassCell = (node: spot, p: spot) => {
   let v = sub(p, node)
   let (sx, sy) = snap(v.x, v.y, cell)
-  Math.hypot(sx, sy) < 1. ? None : Some(compassSector(v))
+  Math.hypot(sx, sy) < 1. ? None : Some(compassSector({x: sx, y: sy}))
 }
 
 // The rings of a color: one value at a time.
@@ -261,8 +260,8 @@ let compassColor = (group: group, i: int) =>
 
 let rec compass = (stack: array<group>, p: spot): (array<group>, Color.t) => {
   let top = stack->Array.getUnsafe(stack->Array.length - 1)
-  if dist(p, top.at) > strokeAt {
-    let pick = compassSector(sub(p, top.at))
+  switch compassCell(top.at, p) {
+  | Some(pick) =>
     compass(
       [
         ...stack,
@@ -274,7 +273,6 @@ let rec compass = (stack: array<group>, p: spot): (array<group>, Color.t) => {
       ],
       p,
     )
-  } else {
-    (stack, compassCell(top.at, p)->Option.mapOr(top.color, cell => compassColor(top, cell)))
+  | None => (stack, top.color)
   }
 }

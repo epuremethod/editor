@@ -176,14 +176,16 @@ let pi = Math.Constants.pi
 let sharp = Math.cos(pi /. 7.)
 
 /** Adds the ribbon of a line, given as points in pad units. The line starts
- * `from` pad units along its stroke, and `born` gives the time the pen wrote
- * the point at a distance along it. Returns the distance at its end. */
+ * `from` pad units along its stroke, `born` gives the time the pen wrote the
+ * point at a distance along it, and `halfAt` its half width there, when it
+ * is not the look's. Returns the distance at its end. */
 let adds = (
   mesh: mesh,
   points: array<Gesture.spot>,
   look: look,
   ~from=0.,
   ~born: float => float=_ => 0.,
+  ~halfAt: option<float => float>=?,
   ~seed=0.,
 ) => {
   let kept = []
@@ -202,6 +204,7 @@ let adds = (
   }
   let place = mesh.place
   place.seed = seed
+  let shown = ref(look)
   // The vertices that follow lie at this point, where the stroke's normal is
   // the turn of the mean of its tangents.
   let at = index => {
@@ -221,6 +224,7 @@ let adds = (
     let length = Math.hypot(tx, ty)
     place.along = along
     place.born = born(along)
+    shown := halfAt->Option.mapOr(look, halfAt => {...look, half: halfAt(along)})
     if length > 1e-9 {
       place.nx = -.ty /. length
       place.ny = tx /. length
@@ -234,7 +238,7 @@ let adds = (
   | 1 => {
       let one = kept->Array.getUnsafe(0)
       at(0)
-      fan(mesh, look, one.x, one.y, ~from=0., ~turn=2. *. pi)
+      fan(mesh, shown.contents, one.x, one.y, ~from=0., ~turn=2. *. pi)
     }
   | _ => {
       let point = index => kept->Array.getUnsafe(index)
@@ -250,8 +254,8 @@ let adds = (
       let pair = (index, nx, ny) => {
         at(index)
         let p = point(index)
-        let left = vertex(mesh, look, ~x=p.x, ~y=p.y, ~dx=nx, ~dy=ny, ~side=1.)
-        let right = vertex(mesh, look, ~x=p.x, ~y=p.y, ~dx=-.nx, ~dy=-.ny, ~side=-1.)
+        let left = vertex(mesh, shown.contents, ~x=p.x, ~y=p.y, ~dx=nx, ~dy=ny, ~side=1.)
+        let right = vertex(mesh, shown.contents, ~x=p.x, ~y=p.y, ~dx=-.nx, ~dy=-.ny, ~side=-1.)
         (left, right)
       }
       let joins = ((l0, r0), (l1, r1)) => {
@@ -261,7 +265,7 @@ let adds = (
       let (tx, ty) = tangent(0)
       let first = point(0)
       at(0)
-      fan(mesh, look, first.x, first.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=pi)
+      fan(mesh, shown.contents, first.x, first.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=pi)
       grows(mesh, ~vertices=2 * n + 2, ~indices=6 * n)
       let last = ref(pair(0, -.ty, tx))
       for index in 1 to n - 2 {
@@ -285,7 +289,7 @@ let adds = (
           let side = cross > 0. ? -1. : 1.
           let p = point(index)
           at(index)
-          fan(mesh, look, p.x, p.y, ~from=Math.atan2(~y=side *. ax, ~x=-.side *. ay), ~turn)
+          fan(mesh, shown.contents, p.x, p.y, ~from=Math.atan2(~y=side *. ax, ~x=-.side *. ay), ~turn)
           grows(mesh, ~vertices=2 * n + 2, ~indices=6 * n)
           last := pair(index, -.by, bx)
         }
@@ -295,7 +299,7 @@ let adds = (
       joins(last.contents, end)
       let p = point(n - 1)
       at(n - 1)
-      fan(mesh, look, p.x, p.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=-.pi)
+      fan(mesh, shown.contents, p.x, p.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=-.pi)
     }
   }
   n == 0 ? from : alongs->Array.getUnsafe(n - 1)

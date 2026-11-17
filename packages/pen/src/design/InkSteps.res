@@ -152,16 +152,37 @@ given("a blank pad", ({step}) => {
       },
     ).toEqual(Some((x, y)))
   )
+  // The pressure that the stroke felt at its raw point (x,y).
+  let felt = (x, y) => {
+    let raw = stroke().raw
+    let index = raw->Array.findIndex(point => point.x == x && point.y == y)
+    Ink.felt(raw)->Array.getUnsafe(index)
+  }
   step(
     "the stroke is {number} wide at ({number},{number}) and {number} wide at ({number},{number})",
     (w0, x0, y0, w1, x1, y1) => {
-      let wide = (x, y) =>
-        stroke().raw
-        ->Array.find(point => point.x == x && point.y == y)
-        ->Option.map(point => Ink.width(pad.contents.settings, point.p))
-      expect((wide(x0, y0), wide(x1, y1))).toEqual((Some(w0), Some(w1)))
+      let wide = (x, y) => Ink.width(pad.contents.settings, felt(x, y))
+      expect(wide(x0, y0)).toBeCloseTo(w0, ~digits=2)
+      expect(wide(x1, y1)).toBeCloseTo(w1, ~digits=2)
     },
   )
+  step("the pressure is {number} at ({number},{number})", (pressure, x, y) =>
+    expect(felt(x, y)).toBeCloseTo(pressure, ~digits=3)
+  )
+  step(
+    "the pen draws through ({number},{number}) at pressure {number} at {number} ms and ({number},{number}) at pressure {number} at {number} ms",
+    (x0, y0, p0, t0, x1, y1, p1, t1) => draws([{x: x0, y: y0, p: p0, t: t0}, {x: x1, y: y1, p: p1, t: t1}]),
+  )
+  step("the pen draws through {string} at pressure {string}, {number} ms apart", (text, pressures, ms) => {
+    let pressures = pressures->String.split(" ")->Array.map(one => one->Float.fromString->Option.getOrThrow)
+    draws(
+      Fixture.points(text)->Array.mapWithIndex((point, index) => {
+        ...point,
+        p: pressures->Array.getUnsafe(index),
+        t: Int.toFloat(index) *. ms,
+      }),
+    )
+  })
 
   step("the pad reloads", () => pad := Fixture.pad(host))
   step("the setting {string} reads {number}", (name, value: float) =>

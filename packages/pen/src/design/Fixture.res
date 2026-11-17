@@ -43,7 +43,7 @@ let pointer = (~id, ~kind, ~x, ~y, ~pressure=1., ~t=?): Gesture.pointer => {id, 
 /** The pen draws through screen points. */
 let draws = (pad: Pad.t, points: array<Ink.point>) =>
   points->Array.forEachWithIndex((point, index) => {
-    let at = pointer(~id=pen, ~kind=Pen, ~x=point.x, ~y=point.y, ~pressure=point.p)
+    let at = pointer(~id=pen, ~kind=Pen, ~x=point.x, ~y=point.y, ~pressure=point.p, ~t=?point.t)
     pad.takes(index == 0 ? Down(at) : Move(at))
     if index == points->Array.length - 1 {
       pad.takes(Up(at))

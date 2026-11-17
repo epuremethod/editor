@@ -18,6 +18,8 @@ type stroke = {
   ink?: Ink.ink,
   brush?: Brush.t,
   width?: float,
+  /** The width follows the pressure of the points. */
+  pressure?: bool,
   line?: Ink.line,
   area?: array<Ink.cut>,
 }
@@ -656,6 +658,7 @@ let make = (
             ink: inkNow(pad),
             brush: brushNow(pad),
             width: pad.settings.width,
+            pressure: ?(pad.settings.pressure ? Some(true) : None),
             line: Bezier(freezer.contents.curves),
             area: ?(pad.settings.tool == "paint" ? Some([]) : None),
           }),

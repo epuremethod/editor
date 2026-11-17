@@ -58,13 +58,32 @@ given("a blank pad", ({step}) => {
     )
     follows()
   })
-  step("the pen goes down at ({number},{number}) and moves to ({number},{number})", (x0, y0, x1, y1) => {
-    let at = (x, y) => Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)
-    pad.takes(Down(at(x0, y0)))
+  let goes = (x0, y0, p0, x1, y1, p1) => {
+    let at = (x, y, pressure) => Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y, ~pressure)
+    pad.takes(Down(at(x0, y0, p0)))
     for index in 1 to 20 {
       let t = Int.toFloat(index) /. 20.
-      pad.takes(Move(at(x0 +. (x1 -. x0) *. t, y0 +. (y1 -. y0) *. t)))
+      pad.takes(Move(at(x0 +. (x1 -. x0) *. t, y0 +. (y1 -. y0) *. t, p0 +. (p1 -. p0) *. t)))
     }
+    follows()
+  }
+  step("the pen goes down at ({number},{number}) and moves to ({number},{number})", (x0, y0, x1, y1) =>
+    goes(x0, y0, 1., x1, y1, 1.)
+  )
+  step(
+    "the pen goes down at ({number},{number}) at pressure {number} and moves to ({number},{number}) at pressure {number}",
+    goes,
+  )
+  step("I turn the pressure on", () => pad.sets({...pad.settings, pressure: true}))
+  step("the pen draws through ({number},{number}) at pressure {number} and ({number},{number}) at pressure {number}", (
+    x0,
+    y0,
+    p0,
+    x1,
+    y1,
+    p1,
+  ) => {
+    Fixture.draws(pad, [{x: x0, y: y0, p: p0}, {x: x1, y: y1, p: p1}])
     follows()
   })
   let paints = text => {
@@ -169,6 +188,9 @@ given("a blank pad", ({step}) => {
   )
   step("the live ribbon covers ({number},{number})", (x, y) =>
     expect(Ribbons.liveCovers(live, point(x, y))).toBe(true)
+  )
+  step("the live ribbon does not cover ({number},{number})", (x, y) =>
+    expect(Ribbons.liveCovers(live, point(x, y))).toBe(false)
   )
   step("the middle of the ribbon is within {number} of the stroke's curves", most => {
     let line = pad.strokes->Array.at(-1)->Option.getOrThrow->Pad.lineOf(pad.settings)

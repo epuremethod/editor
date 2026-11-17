@@ -54,14 +54,28 @@ Feature: Ink
   Scenario: Pressure sets the width
     Given the setting "pressure" is on
     And the setting "width" is 2
-    When the pen draws through (0,0) at pressure 0.5 and (10,0) at pressure 1
-    Then the stroke is 1 wide at (0,0) and 2 wide at (10,0)
+    When the pen draws through (0,0) at pressure 0.163 and (10,0) at pressure 0.245
+    Then the stroke is 2 wide at (0,0) and 4 wide at (10,0)
 
-  Scenario: A light touch still draws
+  Scenario: A light touch draws a sixteenth of the width
     Given the setting "pressure" is on
     And the setting "width" is 2
-    When the pen draws through (0,0) at pressure 0 and (10,0) at pressure 0.1
-    Then the stroke is 0.7 wide at (0,0) and 0.7 wide at (10,0)
+    When the pen draws through (0,0) at pressure 0 and (10,0) at pressure 0.01
+    Then the stroke is 0.125 wide at (0,0) and 0.125 wide at (10,0)
+
+  Scenario: A hard press draws four times the width at most
+    Given the setting "pressure" is on
+    And the setting "width" is 2
+    When the pen draws through (0,0) at pressure 0.5 and (10,0) at pressure 1
+    Then the stroke is 8 wide at (0,0) and 8 wide at (10,0)
+
+  Scenario: The pressure follows the pen in 120 ms
+    When the pen draws through (0,0) at pressure 0.163 at 0 ms and (10,0) at pressure 0.326 at 120 ms
+    Then the pressure is 0.266 at (10,0)
+
+  Scenario: The first value of a contact waits for the next one
+    When the pen draws through "0,0 5,0 10,0" at pressure "0.08 0.08 0.163", 10 ms apart
+    Then the pressure is 0.163 at (0,0)
 
   Scenario: Without pressure the width stays the same
     Given the setting "pressure" is off

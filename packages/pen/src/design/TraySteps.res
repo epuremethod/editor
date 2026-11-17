@@ -348,6 +348,10 @@ given("a blank pad with its first tray", ({step}) => {
   let again = (~id=Fixture.pen, ~kind=Gesture.Pen, name, ms) =>
     down(~id, ~kind, ~after=ms, Well(indexOf(name)), middle(indexOf(name)))
   step("the pen touches the {string} well again after {number} ms", (name, ms) => again(name, ms))
+  step("the pen touches the {string} well {number} px right of its middle after {number} ms", (name, dx, ms) => {
+    let {x, y} = middle(indexOf(name))
+    down(~after=ms, Well(indexOf(name)), {x: x +. dx, y})
+  })
   step("a finger touches the {string} well again after {number} ms", (name, ms) =>
     again(~id=finger, ~kind=Touch, name, ms)
   )
@@ -392,6 +396,16 @@ given("a blank pad with its first tray", ({step}) => {
     let top = group()
     reached := Some(Rings.compassColor(top, 0))
     glidesTo(Rings.add(top.at, Rings.scale(Rings.compassDir(0), Rings.hop)))
+  })
+  let topHexagon: ref<option<Tray.spot>> = ref(None)
+  step("the pen moves just past the edge of the hexagon at the top", () => {
+    let center = group().at
+    topHexagon := Some(Rings.add(center, Rings.scale(Rings.compassDir(0), Rings.hop)))
+    glidesTo(Rings.add(center, Rings.scale(Rings.compassDir(0), Rings.hop /. 2. +. 1.)))
+  })
+  step("six hexagons are open around the hexagon at the top", () => {
+    let top = topHexagon.contents->Option.getOrThrow(~message="the pen moved to no hexagon")
+    expect(Rings.dist(group().at, top)).toBeLessThan(1.)
   })
   step("the pen moves to {string}", moveTo)
   step("the pen moved to {string}", moveTo)
@@ -596,6 +610,11 @@ given("a blank pad with its first tray", ({step}) => {
   step("the tools are hexagons glued around the hexagon under the pen", () => {
     let center = menu().origin
     expect(Rings.dist(center, at.contents)).toBeLessThan(1.)
+    glued(tools()->Array.map(Pair.second), center)
+  })
+  step("the tools are hexagons glued around the middle of the {string} well", name => {
+    let center = menu().origin
+    expect(Rings.dist(center, middle(indexOf(name)))).toBeLessThan(1.)
     glued(tools()->Array.map(Pair.second), center)
   })
   step("{string} is glued to the hexagon under the pen", name => {

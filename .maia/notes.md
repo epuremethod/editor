@@ -1,44 +1,21 @@
-::: plan Editor: engine, rule, white space
-1. [x] **An engine for a markdown text, with its frontmatter**
-   - [x] The frontmatter in the core, through an injected encoder
-   - [x] The YAML encoder, the engine and the default fields
-   - [x] The Frontmatter group on the Operations page
-   - [x] A new text merges with the typed words
-   - [x] A host names the base of a new text
-   - [x] The merge compares its three sides in one spelling
-2. [x] **Faults from admin** built, not committed
-   - [x] A pasted line with one to three leading spaces is prose
-   - [x] A paste into an opaque atom writes no atom source into the file
-   - [x] The writer drops the leading spaces of a paragraph
-3. [/] **A horizontal rule as a block form** Anna tries it
-   - [x] Three dashes and Enter make a rule
-   - [x] A rule is a whole block for the keys
-   - [x] A file's rule reads as a block and keeps its bytes
-   - [x] The view draws a line
-   - [x] A Rule group on the Operations page
-   - [ ] Try a click and the look of the line in a browser
-4. [ ] **A click in white space**
-   - [ ] A click under the text makes empty paragraphs down to its height
-   - [ ] The file keeps the empty lines, and the view draws them
-5. [ ] **Still to do**
-   - [ ] Publish 0.1.0-beta.3, at Anna's word
-   - [ ] Write the decisions in DECISIONS.md at the close
-6. [/] **The pen** Anna tries it, not committed
-   - [x] A finger tap on the page hides the tray, and the next one shows it
-   - [x] P, the hexagons of All colors, on the tray
-   - [x] The form switch and the hexagon form leave the pen
-   - [x] One ring at a time: each crossing opens a new ring behind the pen
-   - [x] The selected color shows at the center of the ring
-   - [x] A wide dot is round
-   - [x] A hold opens only colors, under R and under P
-   - [x] A double tap of the pen opens the tools as hexagons round the pen
-   - [x] The Picker cell opens the hexagons of the palettes, with signs
-   - [x] Settings at the far right, with a circle of six dots
-   - [x] The Board (B) in the pen
-   - [x] A sober look for the hexagons of a choice
-   - [ ] A ring or a hexagon near the edge of the window is cut
-   - [ ] lea and maia follow the new pen
-   - [ ] Try all of it with the pen on the iPad
+::: plan Tray fixes
+1. [x] **Fix the tray**
+   - [x] A double tap opens the tools on the middle of the well
+   - [x] All colors opens the next six hexagons as the pen enters a hexagon
+   - [x] The width of a stroke follows the pressure
+2. [x] **Greys of the tray**
+   - [x] Three greys: selected, enabled, disabled
+   - [x] Palettes and tools: dark grey when on, light grey when off, very light when idle
+   - [x] Options of a well as small grey dots in its corners
+   - [x] Frame of the selected well in the dark grey
+3. [x] **Pressure curve of the trial**
+   - [x] Width × (pressure / 0.163)^1.7, from 1/16 to 4 times
+   - [x] The pressure follows the pen in 120 ms
+   - [x] A first value held for 50 ms waits for the next one
+   - [x] A mouse presses at the normal pressure
+4. [/] **Check and try** waiting
+   - [x] Tests green: 272 pass
+   - [ ] A try on the iPad
 :::
 
 # Todo

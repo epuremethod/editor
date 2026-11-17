@@ -280,6 +280,11 @@ Feature: Tray
     When the pen touches the "red" well again after 200 ms
     Then the tools are hexagons glued around the hexagon under the pen
 
+  Scenario: The tools open around the middle of the well
+    Given the pen tapped the "red" well
+    When the pen touches the "red" well 10 px right of its middle after 200 ms
+    Then the tools are hexagons glued around the middle of the "red" well
+
   Scenario: Clear is one of the hexagons around the pen
     When the pen opens the tools of the "red" well
     Then "Clear" is glued to the hexagon under the pen
@@ -604,6 +609,12 @@ Feature: Tray
     And the pen holds the "red" well
     When the pen moves to the hexagon at the top
     Then six hexagons are open around the pen
+
+  Scenario: The hexagons open again as soon as the pen enters a hexagon
+    Given the picker shows All colors
+    And the pen holds the "red" well
+    When the pen moves just past the edge of the hexagon at the top
+    Then six hexagons are open around the hexagon at the top
 
   Scenario: Two opposite hexagons move one value in two directions
     Given the picker shows All colors

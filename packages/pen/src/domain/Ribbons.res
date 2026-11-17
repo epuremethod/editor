@@ -38,11 +38,10 @@ let make = () => {
 /** A time long before any stroke of this page. */
 let never = -1e6
 
-/** The time the pen wrote the point at a distance along the raw points, in
- * seconds, from the pointer's time stamps. */
-let bornOf = (raw: array<Ink.point>) => {
+/** A value of the raw points, one for each, at a distance along them,
+ * between the two points around it. */
+let alongOf = (raw: array<Ink.point>, values: array<float>, ~none: float) => {
   let alongs = []
-  let times = []
   raw->Array.forEachWithIndex((point, index) => {
     let along = switch raw[index - 1] {
     | Some(before) if index > 0 =>
@@ -50,12 +49,11 @@ let bornOf = (raw: array<Ink.point>) => {
     | _ => 0.
     }
     alongs->Array.push(along)
-    times->Array.push(point.t->Option.mapOr(never, t => t /. 1000.))
   })
   let n = alongs->Array.length
   along =>
     if n == 0 {
-      never
+      none
     } else {
       // The last point at or before the distance, by a binary search.
       let low = ref(0)
@@ -69,16 +67,31 @@ let bornOf = (raw: array<Ink.point>) => {
         }
       }
       let i = low.contents
-      switch (alongs[i + 1], times[i + 1]) {
+      switch (alongs[i + 1], values[i + 1]) {
       | (Some(next), Some(later)) if next > alongs->Array.getUnsafe(i) => {
           let k = (along -. alongs->Array.getUnsafe(i)) /. (next -. alongs->Array.getUnsafe(i))
-          let earlier = times->Array.getUnsafe(i)
+          let earlier = values->Array.getUnsafe(i)
           earlier +. (later -. earlier) *. Math.max(0., Math.min(1., k))
         }
-      | _ => times->Array.getUnsafe(i)
+      | _ => values->Array.getUnsafe(i)
       }
     }
 }
+
+/** The time the pen wrote the point at a distance along the raw points, in
+ * seconds, from the pointer's time stamps. */
+let bornOf = (raw: array<Ink.point>) =>
+  alongOf(raw, raw->Array.map(point => point.t->Option.mapOr(never, t => t /. 1000.)), ~none=never)
+
+/** The half width at a distance along the stroke, when the pen drew it with
+ * the pressure. */
+let halfOf = (stroke: Pad.stroke, look: Ribbon.look) =>
+  stroke.pressure == Some(true)
+    ? {
+        let pressure = alongOf(stroke.raw, Ink.felt(stroke.raw), ~none=Ink.normal)
+        Some(along => Ink.pressed(look.half, pressure(along)))
+      }
+    : None
 
 /** The newest stroke is nearest: depths fall from 1 by a millionth. */
 let depthOf = index => 1. -. Int.toFloat(index + 1) *. 1e-6
@@ -103,6 +116,7 @@ let adds = (ribbons: t, stroke: Pad.stroke, index, ~settings, ~looks: looks) => 
         Ribbon.pointsOf(Pad.lineOf(stroke, settings)),
         look,
         ~born,
+        ~halfAt=?halfOf(stroke, look),
         ~seed=Int.toFloat(index),
       )
     }
@@ -244,6 +258,7 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, 
           | _ => []
           }
           let born = bornOf(stroke.raw)
+          let halfAt = halfOf(stroke, look)
           let seed = Int.toFloat(seed)
           if curves->Array.length > live.frozen {
             let fresh = curves->Array.slice(~start=live.frozen)
@@ -253,6 +268,7 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, 
               look,
               ~from=live.frozenAlong,
               ~born,
+              ~halfAt?,
               ~seed,
             )
             live.frozen = curves->Array.length
@@ -264,7 +280,7 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, 
           }
           let rest = spots(stroke.raw->Array.slice(~start=curves == [] ? 0 : tail))
           live.total = rest != []
-            ? Ribbon.adds(live.mesh, [...joined, ...rest], look, ~from=live.frozenAlong, ~born, ~seed)
+            ? Ribbon.adds(live.mesh, [...joined, ...rest], look, ~from=live.frozenAlong, ~born, ~halfAt?, ~seed)
             : live.frozenAlong
         }
       }

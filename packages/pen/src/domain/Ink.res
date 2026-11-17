@@ -281,13 +281,60 @@ let reach = (points: array<point>, point: point) =>
 
 // The width.
 
-/** The lightest touch still draws this part of the width: a quick light
- * stroke must not vanish. */
-let lightest = 0.35
+// The curve of Anna's pressure trial of 2026-11-15, on the Pen page: the
+// width is the pen's at the normal pressure, and a power of the pressure on
+// both sides, from a sixteenth to four times.
+
+/** The pressure of a hand that draws the pen's width. */
+let normal = 0.163
+let power = 1.7
+let lightest = 1. /. 16.
+let hardest = 4.
+
+/** A width where the pen pressed with `pressure`. */
+let pressed = (width, pressure: float) =>
+  width *. clamp(Math.pow(pressure /. normal, ~exp=power), lightest, hardest)
+
+/** The ms that the pressure takes to follow the pen: a hand trembles faster. */
+let calm = 120.
+
+/** Safari gives a pen one value for the first 12 to 30 ms of a contact. */
+let placeholder = 50.
+
+/** The pressure that each raw point draws with. A first value that stays
+ * for the first ms of the contact takes the next value. Then the pressure
+ * follows the pen slowly. A point with no time keeps its own pressure. */
+let felt = (raw: array<point>) => {
+  let values = raw->Array.map(point => point.p)
+  switch raw[0] {
+  | Some({p: first, t: start}) => {
+      let index = raw->Array.findIndex(point => point.p != first)
+      switch raw[index] {
+      | Some({p, t}) if index > 0 && t -. start <= placeholder =>
+        for one in 0 to index - 1 {
+          values->Array.setUnsafe(one, p)
+        }
+      | _ => ()
+      }
+    }
+  | _ => ()
+  }
+  for index in 1 to values->Array.length - 1 {
+    switch ((raw->Array.getUnsafe(index - 1)).t, (raw->Array.getUnsafe(index)).t) {
+    | (Some(before), Some(now)) => {
+        let last = values->Array.getUnsafe(index - 1)
+        let k = 1. -. Math.exp(-.Math.max(0., now -. before) /. calm)
+        values->Array.setUnsafe(index, last +. (values->Array.getUnsafe(index) -. last) *. k)
+      }
+    | _ => ()
+    }
+  }
+  values
+}
 
 /** The line's width where the pen pressed with `pressure`. */
 let width = (settings: settings, pressure: float) =>
-  settings.pressure ? settings.width *. clamp(pressure, lightest, 1.) : settings.width
+  settings.pressure ? pressed(settings.width, pressure) : settings.width
 
 /** The tolerance of the fit for these raw points. */
 let tolerance = (raw: array<point>, settings: settings) =>

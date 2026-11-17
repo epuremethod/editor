@@ -45,6 +45,22 @@ Feature: Painting
     Then the ribbon covers (150,104.8)
     And the ribbon does not cover (150,105.2)
 
+  Scenario: With the pressure, a line is narrower where the pen pressed lightly
+    Given I turn the pressure on
+    When the pen draws through (100,100) at pressure 0.08 and (200,100) at pressure 0.163
+    Then the ribbon covers (195,104.5)
+    And the ribbon does not cover (105,104)
+
+  Scenario: Without the pressure, a light touch keeps the width
+    When the pen draws through (100,100) at pressure 0.5 and (200,100) at pressure 1
+    Then the ribbon covers (105,104.8)
+
+  Scenario: With the pressure, the live stroke is narrower where the pen pressed lightly
+    Given I turn the pressure on
+    When the pen goes down at (100,100) at pressure 0.08 and moves to (200,100) at pressure 0.163
+    Then the live ribbon covers (195,104.5)
+    And the live ribbon does not cover (105,104)
+
   Scenario: A line has a round cap at each end
     When the pen draws through "100,100 200,100"
     Then the ribbon covers (204,100)

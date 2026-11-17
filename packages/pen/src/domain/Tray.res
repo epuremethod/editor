@@ -536,7 +536,14 @@ let step = (state: state, event: event, context: context): (state, array<action>
   // A double tap on an empty well opens its tools with the well empty again.
   | (Tapped({well, t, filled}), Down({kind: Pen, t: now} as pointer, Well(index)))
     if index == well && now -. t <= twice && !context.fixed(index) => (
-      Open({id: pointer.id, menu: opensTools(index, spotOf(pointer), context)}),
+      Open({
+        id: pointer.id,
+        menu: opensTools(
+          index,
+          middleOf(~column=mod(index, cols), ~row=index / cols, ~place=context.place, ~hand=context.hand),
+          context,
+        ),
+      }),
       filled ? [Clears(index)] : [],
     )
   | (Idle | Tapped(_), Down(pointer, Tool(Picker))) => (
