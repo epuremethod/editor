@@ -210,6 +210,33 @@ examples:
       - The circle is compact.
       - The real line is not compact.|
 
+  - scenario: a pasted line that starts with a star makes an item
+    before: |
+      |
+    when: pasteText(* The circle is compact.)
+    after: |
+      - The circle is compact.|
+
+  - scenario: a pasted list written with stars makes items
+    before: |
+      |
+    when: |-
+      pasteText(* The circle is compact.
+      * The real line is not compact.)
+    after: |
+      - The circle is compact.
+      - The real line is not compact.|
+
+  - scenario: a pasted list written with a dash and a star makes items
+    before: |
+      |
+    when: |-
+      pasteText(- The circle is compact.
+      * The real line is not compact.)
+    after: |
+      - The circle is compact.
+      - The real line is not compact.|
+
   - scenario: a pasted heading, paragraph and code block keep their forms
     before: |
       |

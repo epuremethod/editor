@@ -186,14 +186,18 @@ let make = (
   reads()
 
   let shown = () => Storage.write(View.doc(state), ~id=held.page.section.id)
-  // A text whose blocks are all empty paragraphs is written as a text
-  // with no block: the paragraph a click makes in an empty field is not
-  // an edit.
+  // When every block is an empty paragraph, only those the text holds are
+  // written: the paragraph a click makes in an empty field is not an edit.
   let text = () => {
     let section = shown()
     Page.write(
       {...held.page, front: held.front},
-      section.blocks->Array.every(((_, row)) => row == "") ? {...section, blocks: []} : section,
+      section.blocks->Array.every(((_, row)) => row == "")
+        ? {
+            ...section,
+            blocks: section.blocks->Array.filter(((id, _)) => held.page.blocks->Dict.has(id)),
+          }
+        : section,
     )
   }
   let cancel = () => {

@@ -1089,15 +1089,12 @@ let typedMarks = (here: Doc.block, ~from, ~to, ~inserted, ~pending) => {
   let kinds = Behavior.marks(here.form)
     ? (to > from ? Runs.at(old, from) : pending)->Array.filter(k => !Runs.isRef(k))
     : []
-  // Punctuation typed at the end of a run lands outside it, and so does
-  // a space typed at the end of a code span: what is typed then drops the
-  // marks that end at the caret, and the caret keeps what it took.
-  let ending =
-    old.marks
-    ->Array.filter(mark => mark.stop == from && mark.start < from)
-    ->Array.map(mark => mark.kind)
-  let outside = to == from && Runs.punctuation(inserted, ~spaces=Runs.has(ending, Code)) > 0
-  outside ? kinds->Array.filter(kind => !Runs.has(ending, kind)) : kinds
+  // A code span is one identifier: punctuation or a space typed at its end
+  // lands outside it. No character ends a bold or an italic run.
+  let endsCode =
+    old.marks->Array.some(mark => mark.kind == Code && mark.stop == from && mark.start < from)
+  let outside = to == from && endsCode && Runs.punctuation(inserted, ~spaces=true) > 0
+  outside ? kinds->Array.filter(kind => kind != Code) : kinds
 }
 
 // The browser's input event: the block holding the focus, as the browser

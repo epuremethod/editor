@@ -104,6 +104,15 @@ let field = (on: given, written: string, ~pause) => {
   on.step("the field reads {string}", (text: string) =>
     expect(Browser.plainText(editor())).toBe(text)
   )
+  on.step("the field shows {number} empty paragraphs", (count: int) =>
+    expect(
+      editor()
+      ->querySelectorAll("p")
+      ->elements
+      ->Array.filter(block => block->textContent == "")
+      ->Array.length,
+    ).toBe(count)
+  )
   on.step("the caret is in an empty paragraph", () => {
     let root = editor()
     let inBlock =

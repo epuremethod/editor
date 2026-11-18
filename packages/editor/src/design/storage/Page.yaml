@@ -78,6 +78,128 @@ examples:
       - The empty set is open.
       - X itself is open.
 
+  - scenario: a second blank line between two paragraphs is an empty paragraph
+    file: "The empty set is open.\n\n\nX is open.\n"
+    blocks:
+      - The empty set is open.
+      - ""
+      - X is open.
+
+  - scenario: three blank lines between two paragraphs are two empty paragraphs
+    file: "Every open cover has a finite subcover.\n\n\n\nThe circle is compact.\n"
+    blocks:
+      - Every open cover has a finite subcover.
+      - ""
+      - ""
+      - The circle is compact.
+
+  - scenario: a blank line at the end of a file is an empty paragraph
+    file: "The empty set is open.\n\n"
+    blocks:
+      - The empty set is open.
+      - ""
+
+  - scenario: two blank lines at the end of a file are two empty paragraphs
+    file: "The empty set is open.\n\n\n"
+    blocks:
+      - The empty set is open.
+      - ""
+      - ""
+
+  - scenario: a blank line at the top of a file is an empty paragraph
+    file: "\nThe empty set is open.\n"
+    blocks:
+      - ""
+      - The empty set is open.
+
+  - scenario: two blank lines at the top of a file are two empty paragraphs
+    file: "\n\nThe empty set is open.\n"
+    blocks:
+      - ""
+      - ""
+      - The empty set is open.
+
+  - scenario: one blank line under the frontmatter is no block
+    file: "---\ntitle: Open sets\n---\n\nThe empty set is open.\n"
+    blocks:
+      - The empty set is open.
+
+  - scenario: a second blank line under the frontmatter is an empty paragraph
+    file: "---\ntitle: Open sets\n---\n\n\nThe empty set is open.\n"
+    blocks:
+      - ""
+      - The empty set is open.
+
+  - scenario: a line that holds only spaces between two paragraphs counts as a blank line
+    file: "The empty set is open.\n\n  \nX is open.\n"
+    blocks:
+      - The empty set is open.
+      - ""
+      - X is open.
+
+  - scenario: two blank lines between two items are an empty paragraph
+    file: "- The circle is compact.\n\n\n- The real line is not compact.\n"
+    blocks:
+      - "- The circle is compact."
+      - ""
+      - "- The real line is not compact."
+
+  - scenario: two blank lines in a callout are an empty paragraph in it
+    file: "::: note\nA ball is open.\n\n\nEvery ball is open.\n:::\n"
+    blocks:
+      - "::: note"
+      - "> A ball is open."
+      - ">"
+      - "> Every ball is open."
+
+  - scenario: a new empty paragraph between two paragraphs is written as one more blank line
+    file: "The empty set is open.\n\nX is open.\n"
+    edits:
+      - after: The empty set is open.
+        add: ""
+    written: "The empty set is open.\n\n\nX is open.\n"
+
+  - scenario: a new empty paragraph after the last block is written as one blank line
+    file: "The empty set is open.\n"
+    edits:
+      - after: The empty set is open.
+        add: ""
+    written: "The empty set is open.\n\n"
+
+  - scenario: a new empty paragraph before the first block is written as one blank line
+    file: "The empty set is open.\n"
+    edits:
+      - before: The empty set is open.
+        add: ""
+    written: "\nThe empty set is open.\n"
+
+  - scenario: a paragraph added after an empty paragraph keeps the blank line of the empty paragraph
+    file: "The empty set is open.\n\n\nX is open.\n"
+    edits:
+      - before: X is open.
+        add: A ball is open.
+    written: "The empty set is open.\n\n\nA ball is open.\n\nX is open.\n"
+
+  - scenario: an edit beside empty paragraphs leaves their blank lines
+    file: "The empty set is open.\n\n\n\nX is open.\n"
+    edits:
+      - replace: X is open.
+        with: X itself is open.
+    written: "The empty set is open.\n\n\n\nX itself is open.\n"
+
+  - scenario: an edit beside a line that holds only spaces leaves its spaces
+    file: "The empty set is open.\n\n  \nX is open.\n"
+    edits:
+      - replace: X is open.
+        with: X itself is open.
+    written: "The empty set is open.\n\n  \nX itself is open.\n"
+
+  - scenario: a removed empty paragraph takes its blank line with it
+    file: "The empty set is open.\n\n\nX is open.\n"
+    edits:
+      - remove: ""
+    written: "The empty set is open.\n\nX is open.\n"
+
   - scenario: a title is a block at each of three levels
     file: |
       # Topology

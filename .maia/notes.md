@@ -1,34 +1,15 @@
-::: plan Lost pen strokes
-1. [x] **Find the lost pen strokes**
-   - [x] A test page, a robot and a script that finds each lost stroke
-   - [x] A busy main thread loses strokes in Safari on the iPad
-   - [x] No choice of touch listeners keeps the strokes of a busy page
-   - [x] 100 ms of busy page keeps the strokes, 200 ms breaks them
-   - [x] A journal in proc of what keeps the page busy
-2. [x] **Find why Safari stops the pencil while the page is free**
-   - [x] The freeze is in proc's journal: 22 touches with no contact, page free
-   - [x] The freeze comes after a rest of 1 s, not in continuous taps
-   - [x] No part of the save gives the freeze on the probe page
-   - [x] Buttons in proc's header that run one test each
-   - [x] The slow socket and the save are not the cause
-   - [x] The touch listeners are the cause: 0 freeze in 40 rests without them
-   - [x] The start and the end alone give no freeze: 0 in 38 rests
-3. [x] **Fix and clean**
-   - [x] Answer only the start and the end of a touch in the pen library
-   - [x] Make proc's two-finger listener passive for the move of a touch
-   - [x] Confirm the fix in proc with button 1, and the pinch of the board
-   - [x] Remove the journal and the buttons from proc
-   - [x] Delete the test page, the robot and its routes, and keep the journal and its parser
-4. [x] **Keep the pressure after a reload**
-   - [x] The pen file stores the pressures and not the flag of the stroke
-   - [x] Store the flag in the pen file, for strokes saved after the fix
-   - [x] A new stroke keeps its width after a reload in proc
-5. [/] **Keep an app from the freeze** waiting for your word on the commit
-   - [x] The rule for a host on the Pen page
-   - [x] The pen warns in the console when it sees a freeze
-   - [ ] Fix the gesture listeners of lea and lea-radif, in `pdfTiles.js`
-6. [ ] **Watch**
-   - [ ] See if the page or the server of proc stops again without the journal
+::: plan Blank lines
+1. [x] **Paste a star list**
+   - [x] A pasted line that starts with a star makes an item
+2. [/] **Keep extra blank lines** waiting for a commit
+   - [x] Scenarios in Page.yaml
+   - [x] Read each extra blank line as an empty paragraph
+   - [x] Write an empty paragraph as one blank line
+   - [x] Show the blank lines at the top and at the end
+   - [x] Scenario in the tilia Markdown feature
+   - [x] Docs and DECISIONS.md
+   - [x] Tell admin-46
+   - [ ] Commit and build packages/tilia for admin
 :::
 
 # Todo

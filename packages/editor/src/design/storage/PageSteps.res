@@ -7,7 +7,7 @@ open EpureVitest
 // and `notations` its shorter spellings. Each of the `edits` changes the
 // section as the editor hands it on: a block added or moved goes `after` or
 // `before` the block that holds that text, and an added block brings its
-// `atoms`. A moved block keeps its id.
+// `atoms`. A moved block keeps its id. An empty text names an empty block.
 // The file written after the last one must be `written`, or the `file`
 // itself when no `written` is given.
 type edit = {
@@ -57,7 +57,9 @@ let holds = (atom: Section.atom, text) =>
   }
 
 let rowHolding = (section: Section.t, text) =>
-  switch section.blocks->Array.findIndex(((_, row)) => row->String.includes(text)) {
+  switch section.blocks->Array.findIndex(((_, row)) =>
+    text == "" ? row == "" : row->String.includes(text)
+  ) {
   | -1 => panic(`No block holds "${text}"`)
   | index => index
   }

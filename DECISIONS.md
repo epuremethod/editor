@@ -1374,3 +1374,37 @@ written only with the pressure channel.
 
 Refused: to read the flag from the presence of pressures in an old file.
 Anna chose that only strokes saved after the fix follow their pressure.
+
+## 2026-11-18 — No character ends a bold or an italic run
+
+A period typed at the end of a bold run landed outside it. That broke
+`18.5`, `e.g.` and a bold `Proof.` at the start of a paragraph. Now a
+period, a comma and a space extend the run as a letter does. Cmd+B or
+Cmd+I on the caret ends the run, and so do the closing markers. A code span
+keeps its rule: punctuation or a space typed at its end lands outside.
+
+Refused: to put the period outside when a space follows it. The cut helps a
+bold term at the end of a sentence, and harms `Proof.`, `Theorem 3.` and a
+bold text of two sentences. It also changes a character already on the page.
+
+## 2026-11-18 — An extra blank line in a file is an empty paragraph
+
+`Page.read` kept every blank line as the gap before the next block, so the
+editor hid the space a writer left in a file. Now one blank line parts two
+blocks and is no block, and each other blank line is an empty paragraph with
+its own id. The frontmatter and a callout's start part the block under them
+in the same way. At the top of a file with no frontmatter and at its end,
+every blank line is an empty paragraph. An empty paragraph writes one blank
+line and takes none before it, so an unedited file keeps its bytes, the
+spaces of a blank line included. A paste does not change: its blank lines
+make no block. Blank lines before a callout's closing `:::` stay hidden.
+
+Refused: every blank line as an empty paragraph. Each two blocks of every
+file would then show one. Refused also: to keep the blank lines hidden in
+the gap, where no act can reach them.
+
+Costs: a file with two blank lines before each heading now shows an empty
+paragraph before each heading. A merge and a sync carry more blocks. Two
+blank lines between two items part the list in two. An empty paragraph at
+the end of a callout writes a blank line before `:::`, which reads back as
+no block.

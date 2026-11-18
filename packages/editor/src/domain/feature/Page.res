@@ -35,9 +35,10 @@ type kind =
   | Start({close: array<string>, upto: int})
 
 /**
- A block of the file: the blank lines before it, its own lines, and whether
- it is in a callout. `refs` are its lines with a mark in place of each
- inline atom, and `atoms` the ids of those atoms.
+ A block of the file: the blank lines before it that are no block of their
+ own, its own lines, and whether it is in a callout. `refs` are its lines
+ with a mark in place of each inline atom, and `atoms` the ids of those
+ atoms. An empty paragraph holds one blank line as its line.
 */
 type kept = {
   gap: array<string>,
@@ -55,7 +56,7 @@ type t = {
   /** The frontmatter, with its fences and the line break after them. */
   front: string,
   blocks: dict<kept>,
-  /** The blank lines after the last block. */
+  /** The blank lines after the last block that are no block of their own. */
   tail: array<string>,
   section: Section.t,
   /** Each block's row as the editor writes it when nobody changed it. */
@@ -645,6 +646,29 @@ let items = (lines, ~from, ~end) => {
   good.contents ? Some(out->Array.map(((start, end, text)) => (start, end, joined(text)))) : None
 }
 
+let starItem = /^\*( |$)/
+let starRule = /^\*\s*(\*\s*){2,}$/
+let starred = line => RegExp.test(starItem, line) && !RegExp.test(starRule, line)
+
+// In a paste, a star marks an item as a dash does. A file keeps a list
+// written with stars as it is, so a save does not change its spelling.
+let dashes = (lines, ~from, ~to) => {
+  let rec go = index =>
+    if index < to {
+      let line = at(lines, index)
+      if starred(line) {
+        lines->Array.setUnsafe(index, "-" ++ line->String.slice(~start=1))
+        go(index + 1)
+      } else {
+        switch shape(line) {
+        | Blank | Item | Plain | Indented | Bar => go(index + 1)
+        | _ => ()
+        }
+      }
+    }
+  go(from)
+}
+
 /** The key of a `:::` line: the word after its colons. */
 let colonKey = line =>
   /^\s*:{3,}\s*([^\s:]+)/
@@ -753,6 +777,9 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
         go(end)
       }
     | Item =>
+      if single {
+        dashes(lines, ~from=index, ~to)
+      }
       let end = listEnd(lines, ~from=index, ~to)
       switch items(lines, ~from=index, ~end) {
       | Some(found) =>
@@ -785,6 +812,9 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
       let line = line->String.trimStart
       lines->Array.setUnsafe(index, line)
       plain(index, line, shape(line))
+    | Unknown if single && starred(line) =>
+      dashes(lines, ~from=index, ~to)
+      go(index)
     | Unknown | Indented =>
       let end = runEnd(lines, ~from=index, ~to)
       dark(index, end)
@@ -823,7 +853,7 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~notations, ~single) =>
  `blocks` its own `:::` blocks, by key, with their format. A `:::` block of
  another key is kept as it is written. A fence is always code. With
  `single`, each line of prose is a paragraph of its own, as text pasted from
- another app means it.
+ another app means it, and a blank line is no block.
 
  `formats` are the formats the host knows: `{{format value}}` in a line is
  an inline atom of one of them. `notations` are its shorter spellings. The
@@ -939,6 +969,12 @@ let read = (
     closing.contents->Option.forEach(end => upto := end)
     closing := None
   }
+  let empty = (line, ~inside) =>
+    entries->Array.push((
+      {gap: [], lines: [line], kind: Text(Paragraph), inside, refs: [""], atoms: []},
+      inside ? Storage.quoted("") : "",
+    ))
+  let blanks = lines => !single && lines->Array.every(line => shape(line) == Blank)
   found->Array.forEach(({start, end, kind, text, inside}) => {
     if !inside {
       leave()
@@ -946,6 +982,16 @@ let read = (
     let own = source->Array.slice(~start=origin(start), ~end=origin(end))
     let code = own->Array.map(clean)->Array.join("\n")
     let gap = source->Array.slice(~start=upto.contents, ~end=origin(start))
+    // One blank line parts a block from the block, the callout's start or
+    // the frontmatter before it. Each other blank line is an empty paragraph.
+    let gap = if blanks(gap) {
+      let parted = gap->Array.length > 0 && (entries->Array.length > 0 || front != "")
+      let split = parted ? gap->Array.length - 1 : gap->Array.length
+      gap->Array.slice(~start=0, ~end=split)->Array.forEach(line => empty(line, ~inside))
+      gap->Array.slice(~start=split)
+    } else {
+      gap
+    }
     upto := origin(end)
     let whole = {gap, lines: own, kind, inside, refs: own, atoms: []}
     switch kind {
@@ -970,6 +1016,15 @@ let read = (
     }
   })
   leave()
+  // After the last block, each blank line is an empty paragraph. What
+  // follows the last line break is no line.
+  let rest = source->Array.slice(~start=upto.contents)
+  let tail = if rest->Array.length > 0 && blanks(rest->Array.slice(~start=0, ~end=-1)) {
+    rest->Array.slice(~start=0, ~end=-1)->Array.forEach(line => empty(line, ~inside=false))
+    rest->Array.slice(~start=-1)
+  } else {
+    rest
+  }
   let texts = entries->Array.map(Pair.second)
   let ids = switch base {
   | Some(base) => Identity.read(~base, texts, ~mint=mintBlock).blocks->Array.map(Pair.first)
@@ -987,7 +1042,7 @@ let read = (
     uses: base->Option.mapOr([], base => base.uses),
   }
   let given = Storage.write(Storage.read(section), ~id).blocks->Dict.fromArray
-  {front, blocks, tail: source->Array.slice(~start=upto.contents), section, given, rules, spelt}
+  {front, blocks, tail, section, given, rules, spelt}
 }
 
 // ── Writing back ────────────────────────────────────────────────────────
@@ -1072,6 +1127,10 @@ let shown = (row: string) => {
       ->Option.map(Pair.first)
     : None
 }
+
+/** Whether a block of the file is an empty paragraph. */
+let hollow = (kept: kept) =>
+  kept.kind == Text(Paragraph) && kept.lines->Array.every(line => shape(line) == Blank)
 
 /** A rule on the first line of a file. */
 let topRule = "***"
@@ -1163,16 +1222,22 @@ let write = (page: t, section: Section.t): string => {
     ->Option.forEach(((before, _)) => follows->Dict.set(id, before))
   )
   let last = ref(None)
-  // The blank lines at the top of the body, which the first block takes.
+  // The blank line at the top of the body that is no empty paragraph, which
+  // the first block takes.
   let top =
-    page.section.blocks[0]
-    ->Option.flatMap(((id, _)) => page.blocks->Dict.get(id))
+    page.section.blocks
+    ->Array.findMap(((id, _)) => page.blocks->Dict.get(id)->Option.filter(kept => !hollow(kept)))
     ->Option.mapOr([], kept => kept.gap)
+  // Whether the last block is an empty paragraph, and whether the frontmatter
+  // or a block that is not one stands above it.
+  let blank = ref(false)
+  let held = ref(page.front != "")
   let close = () =>
     open_.contents->Option.forEach(lines => {
       push(lines)
       open_ := None
       previous := Some(Doc.Display)
+      blank := false
     })
   section.blocks->Array.forEachWithIndex(((id, row), index) => {
     let block = doc.blocks->Array.getUnsafe(index)
@@ -1189,6 +1254,7 @@ let write = (page: t, section: Section.t): string => {
     // keep the line as an opaque atom.
     let text = form == Paragraph ? text->String.replaceRegExp(/^ +/, "") : text
     let atom = start ? None : shown(own)
+    let empty = form == Paragraph && text == "" && atom->Option.isNone
     let kept = page.blocks->Dict.get(id)
     // The gap of a block that is new, or that moved.
     let made = () =>
@@ -1199,11 +1265,23 @@ let write = (page: t, section: Section.t): string => {
       | (Some(Table(_) | Row), Row) => []
       | _ => [""]
       }
-    // A block keeps its gap only after the block it followed in the file.
+    let stays = (kept: kept) => kept.inside == inside && follows->Dict.get(id) == last.contents
+    // Whether the block written last was an empty paragraph in the file.
+    let after =
+      last.contents->Option.flatMap(id => page.blocks->Dict.get(id))->Option.mapOr(false, hollow)
+    // A block keeps its gap only after the block it followed in the file,
+    // when neither of them was emptied or filled.
     let gap = switch kept {
+    | _ if empty => []
     | _ if first && inside => kept->Option.mapOr([], kept => kept.inside ? kept.gap : [])
+    | _ if blank.contents =>
+      switch kept {
+      | _ if !held.contents => []
+      | Some(kept) if stays(kept) && kept.gap->Array.length == 1 => kept.gap
+      | _ => [""]
+      }
     | _ if out->Array.length == 0 => top
-    | Some(kept) if kept.inside == inside && follows->Dict.get(id) == last.contents => kept.gap
+    | Some(kept) if stays(kept) && !after && !hollow(kept) => kept.gap
     | _ => made()
     }
     let lines = switch (kept, atom) {
@@ -1233,6 +1311,8 @@ let write = (page: t, section: Section.t): string => {
     push(gap)
     push(lines)
     previous := Some(atom->Option.isSome ? Doc.Display : form)
+    blank := empty
+    held := held.contents || !empty
     last := Some(id)
     started := start
     if start {

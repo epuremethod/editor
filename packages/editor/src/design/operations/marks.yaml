@@ -146,12 +146,26 @@ examples:
       Any union of {**open sets is open.**
       **Any finite intersection**} of open sets is open.
 
-  - scenario: a period typed at the end of a bold run lands outside it
+  - scenario: a period typed at the end of a bold run stays inside it
     before: |
       Every metric space is **Hausdorff|**
     when: input(Every metric space is Hausdorff.|)
     after: |
-      Every metric space is **Hausdorff**.|
+      Every metric space is **Hausdorff.|**
+
+  - scenario: a period and a space typed at the end of a bold run keep bold
+    before: |
+      **Proof|**
+    when: [input(Proof.|), input(Proof. |), input(Proof. Let|)]
+    after: |
+      **Proof. Let|**
+
+  - scenario: bold on a caret at the end of a bold run stops the run
+    before: |
+      **Proof.|**
+    when: [bold, input(Proof. |), input(Proof. Let|)]
+    after: |
+      **Proof.** Let|
 
   - scenario: a comma typed at the end of a code span lands outside it
     before: |

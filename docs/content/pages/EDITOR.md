@@ -386,10 +386,11 @@ A caret holds pending marks: the marks the next typed character takes. It
 takes them from its place, whether an arrow or a click put it there: inside a
 bold, italic or code run at its end, outside a link at its end, outside any
 run at its start. So a mark extends when the caret types at its end, unless
-it is a link, and never extends at its start. Punctuation is the exception:
-a period or a comma typed at the end of a run lands outside it, since it
-closes the phrase the run was. A space at the end of a code span does the
-same, since a span is one identifier. After typing, the pending marks are
+it is a link, and never extends at its start. No character ends a bold or
+an italic run: a period, a comma and a space extend it, and only the mark's
+key or its closing markers end it. A code span is the exception: punctuation
+or a space typed at its end lands outside it, since a span is one
+identifier. After typing, the pending marks are
 those the last typed character took; after a deletion they follow the
 character before the caret.
 
@@ -854,7 +855,9 @@ are whole blocks, which a selection holds whole, and a caret in a rule holds
 it. Three dashes and Enter make a rule. `Page` reads a line of three or more
 `-`, `*` or `_` as a rule, and writes a new one `---`, or `***` on the first
 line of a file with no frontmatter. It writes a paragraph with no space
-before it. Eight hundred and fifty-three scenarios pass with no browser.
+before it. Each blank line past the one that parts two blocks reads as
+an empty paragraph, and an empty paragraph writes one blank line. Eight
+hundred and seventy-six scenarios pass with no browser.
 Thirty-four fail: they are the numbered lists, which are on hold.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's

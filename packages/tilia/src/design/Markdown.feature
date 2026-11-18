@@ -56,6 +56,12 @@ Feature: A markdown field
     Then the host receives "The unit circle is compact and connected.\n"
     And the host received 2 texts
 
+  Scenario: Three blank lines between two paragraphs show as two empty paragraphs
+    Given a markdown field "The circle is compact.\n\n\n\nThe real line is not.\n"
+    When the person types " unit" after "The"
+    Then the field shows 2 empty paragraphs
+    And the host receives "The unit circle is compact.\n\n\n\nThe real line is not.\n"
+
   # ── A new text ─────────────────────────────────────────────────────────
 
   Scenario: A new text from the host shows
@@ -181,6 +187,11 @@ Feature: A markdown field
   Scenario: A click in a field with no block gives the host nothing
     Given a markdown field ""
     When the person clicks in the field
+    Then the host receives nothing
+
+  Scenario: A click in a field of blank lines gives the host nothing
+    Given a markdown field "\n\n"
+    When the person clicks after ""
     Then the host receives nothing
 
   Scenario: Text typed in a field with no block gives the host the text

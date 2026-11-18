@@ -40,12 +40,23 @@ does not apply all the CommonMark block rules.
 | a block notation of the host, such as `$$` and `$$` | an atom of the notation's format, in a display |
 | other double braces in a text | text |
 | a fence or a `:::` block that the host names | an atom of the host's format, in a display |
+| a blank line past the one that parts two blocks | an empty paragraph |
 | any other lines | an atom of type markdown, in a display |
 
 The last row keeps the editor honest. Lines of a shape that the reader does not
 know stay whole, as the source of an atom. A quote, a numbered or nested list, a
 `####` title, HTML, a `$$` block and a link definition are such lines. Nothing
 in a file is lost or rewritten because the editor does not know it.
+
+One blank line parts two blocks and is no block. Each other blank line is an
+empty paragraph, so a writer sees the space they left. One blank line also
+parts the first block from the frontmatter, and the first block of a callout
+from its start. With nothing above them or no block under them, at the top of
+a file with no frontmatter or at its end, every blank line is an empty
+paragraph. Blank lines before a callout's closing `:::` are no block. A line
+that holds only spaces is a blank line, and keeps its spaces. A code block, an
+opaque block and an atom keep the blank lines inside them. One blank line
+between two items keeps one list. A paste makes no block of a blank line.
 
 A host declares two lists. `~kinds` are its callouts, which the editor draws in
 place. `~blocks` are its own `:::` blocks, each key with the format of the
@@ -77,7 +88,9 @@ the lines of the blocks it touched, and a diff of the file shows only them.
 An edited paragraph, item or title keeps its line breaks after the same words. A
 word that would start another block does not start a line. An edited code block,
 callout start or table row writes its row. A new block follows one blank line. A
-new item directly follows an item, and a new row directly follows a row.
+new item directly follows an item, and a new row directly follows a row. An
+empty paragraph writes one blank line and takes none before it. A removed one
+takes its blank line with it.
 
 An inline atom that did not change is written as the file spelled it. A new
 or changed one is written in the first notation that can hold its value, or
