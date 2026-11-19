@@ -209,11 +209,13 @@ let readTray = (saved: option<JSON.t>): (array<option<Tray.well>>, option<Ink.pl
   | _ => (Tray.first(), None)
   }
 
-/** Whether the tray was hidden when the host saved the settings. */
+/** Whether the tray was hidden when the host saved the settings. A pad with
+ * no saved choice starts hidden: a host that loads its settings after the
+ * first render then shows the tray once, with no blink. */
 let readHidden = (saved: option<JSON.t>) =>
   switch saved {
-  | Some(Object(fields)) => fields->Dict.get("trayHidden") == Some(Boolean(true))
-  | _ => false
+  | Some(Object(fields)) => fields->Dict.get("trayHidden") != Some(Boolean(false))
+  | _ => true
   }
 
 /** The board of paint that a host saved with the settings: a pad saved

@@ -23,8 +23,9 @@ Feature: Tray
   reached.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
-  by its grip. A hold of the pen on the page opens nothing. A finger tap on
-  the page hides the tray, and the next one shows it. A tap that clears a
+  by its grip. A hold of the pen on the page opens nothing. A new pad starts
+  with the tray hidden. A finger tap on the page shows the tray, and the
+  next one hides it. A reload keeps it hidden or shown. A tap that clears a
   selection keeps the tray.
 
   The first tray holds the text color, the accent, red, blue and amber, then
@@ -811,37 +812,42 @@ Feature: Tray
     When the host loads the pad again from its settings
     Then the "red" well is empty
 
-  # A finger tap on the page hides the tray
+  # A finger tap on the page shows the tray or hides it
 
-  Scenario: A finger tap on the page hides the tray
-    When one finger taps the page
+  Scenario: A new pad starts with the tray hidden
     Then the tray is hidden
 
-  Scenario: A second finger tap shows the tray
-    Given one finger tapped the page
+  Scenario: A finger tap on the page shows the tray
     When one finger taps the page
     Then the tray shows
+
+  Scenario: A second finger tap hides the tray
+    Given one finger tapped the page
+    When one finger taps the page
+    Then the tray is hidden
 
   Scenario: A shown tray is at the place it had
     Given the tray is at (700,16) in a window of 1024 by 768
     And a finger dragged from the "red" well by (-200,300)
     And one finger tapped the page
+    And one finger tapped the page
     When one finger taps the page
     Then the tray is at (500,316)
 
   Scenario: The pen on the page keeps the tray
-    Given the pen touched the page
+    Given one finger tapped the page
+    And the pen touched the page
     When the pen lifts from the page
     Then the tray shows
 
   Scenario: A reload keeps a hidden tray
     Given one finger tapped the page
+    And one finger tapped the page
     When the host loads the pad again from its settings
     Then the tray is hidden
 
   Scenario: A reload keeps a shown tray
     Given one finger tapped the page
-    And one finger tapped the page
     When the host loads the pad again from its settings
     Then the tray shows
 
