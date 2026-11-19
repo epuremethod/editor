@@ -1,15 +1,13 @@
-::: plan Blank lines
-1. [x] **Paste a star list**
-   - [x] A pasted line that starts with a star makes an item
-2. [/] **Keep extra blank lines** waiting for a commit
-   - [x] Scenarios in Page.yaml
-   - [x] Read each extra blank line as an empty paragraph
-   - [x] Write an empty paragraph as one blank line
-   - [x] Show the blank lines at the top and at the end
-   - [x] Scenario in the tilia Markdown feature
-   - [x] Docs and DECISIONS.md
-   - [x] Tell admin-46
-   - [ ] Commit and build packages/tilia for admin
+::: plan Tray fixes
+1. [x] **All colors**
+   - [x] A hold always opens the six start colors
+2. [x] **Rings**
+   - [x] An inward crossing keeps the circle on the same side
+   - [x] The center moves 56 px, the width of the band
+   - [x] The right of the path still raises the value
+3. [ ] **Line** waiting
+   - [ ] Opacity at 11 o'clock, never on a width move
+   - [ ] The amount is the distance from the start
 :::
 
 # Todo

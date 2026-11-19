@@ -19,7 +19,7 @@ module RingSlices = {
     let per = 2. *. Rings.pi /. Rings.turns
     let mid = Rings.apexBack +. Rings.depth /. 2.
     let paint = f => {
-      let c = Rings.around(ring.base, ring.param, f)
+      let c = Rings.around(ring.base, ring.param, ring.sense *. f)
       gaps && ring.param != Rings.C && !Color.inRange(c) ? "#2b2b2b" : Color.css(c)
     }
     let slices = Math.ceil(48. *. reach)->Float.toInt

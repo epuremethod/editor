@@ -166,38 +166,32 @@ let nearestFit = (color, param, f) =>
 
 let valueAt = (color, param, f, gaps) => around(color, param, gaps ? nearestFit(color, param, f) : f)
 
-type ring = {apex: spot, dir: spot, param: param, base: Color.t, reach: float}
+/** `sense` is 1 when the pen enters the ring moving away from its center,
+ * and -1 when it enters moving toward it: the values then turn the other way
+ * round the circle, so the right of the pen's path still raises the value. */
+type ring = {apex: spot, dir: spot, sense: float, param: param, base: Color.t, reach: float}
 
-type inRing = {forward: float, a: float, f: float}
+/** `a` is the angle of the pen in the ring's sense, and `turn` the angle on
+ * the screen. */
+type inRing = {forward: float, a: float, turn: float, f: float}
 
 let inRing = (ring: ring, p: spot) => {
   let v = sub(p, ring.apex)
   let r = magnitude(v)
-  let a = Math.atan2(~y=cross(ring.dir, v), ~x=dot(ring.dir, v))
-  {forward: r -. apexBack, a, f: a *. turns /. (2. *. pi)}
+  let turn = Math.atan2(~y=cross(ring.dir, v), ~x=dot(ring.dir, v))
+  let a = ring.sense *. turn
+  {forward: r -. apexBack, a, turn, f: a *. turns /. (2. *. pi)}
 }
 
-let afterRing = (ring: ring, at: inRing, ~gaps) => {
-  let dir = turned(ring.dir, at.a)
-  let exit = add(ring.apex, scale(dir, apexBack +. depth))
+/** The ring that a crossing opens. Its center moves the width of the band
+ * along the line of the crossing, the way the pen goes, so the circle stays
+ * on the same side of the pen. */
+let crossed = (ring: ring, at: inRing, ~sense, ~gaps) => {
+  let out = turned(ring.dir, at.turn)
   {
-    apex: sub(exit, scale(dir, apexBack)),
-    dir,
-    param: nextParam(ring.param),
-    base: valueAt(ring.base, ring.param, at.f, gaps),
-    reach: halfTurn,
-  }
-}
-
-/** The mirror of `afterRing`: the center is behind the pen on the side it
- * comes from, and the pen at the inner edge moves toward the center it
- * left. */
-let innerRing = (ring: ring, at: inRing, ~gaps) => {
-  let out = turned(ring.dir, at.a)
-  let entry = add(ring.apex, scale(out, apexBack))
-  {
-    apex: add(entry, scale(out, apexBack)),
-    dir: scale(out, -1.),
+    apex: add(ring.apex, scale(out, sense *. depth)),
+    dir: out,
+    sense,
     param: nextParam(ring.param),
     base: valueAt(ring.base, ring.param, at.f, gaps),
     reach: halfTurn,
@@ -213,9 +207,9 @@ let rec rings = (ring: ring, p: spot, ~gaps): (ring, Color.t) => {
   let reach = Math.max(ring.reach, Math.min(pi, Math.abs(at.a) +. halfTurn /. 2.))
   let ring = {...ring, reach}
   if at.forward > depth {
-    rings(afterRing(ring, at, ~gaps), p, ~gaps)
+    rings(crossed(ring, at, ~sense=1., ~gaps), p, ~gaps)
   } else if at.forward < 0. {
-    rings(innerRing(ring, at, ~gaps), p, ~gaps)
+    rings(crossed(ring, at, ~sense=-1., ~gaps), p, ~gaps)
   } else {
     (ring, valueAt(ring.base, ring.param, at.f, gaps))
   }
@@ -252,9 +246,9 @@ let starts: array<Color.t> = [
   {l: 0.6652, c: 0.3033, h: 330.},
 ]
 
-/** The color of the hexagon in direction i of a group. A group at level 0
- * opens on a well with no color: it gives the start colors, and the group
- * that a stroke opens from it is at level 1. */
+/** The color of the hexagon in direction i of a group. A hold opens a group
+ * at level 0, whatever the well holds: it gives the start colors, so every
+ * color stays in reach. The group that a stroke opens from it is at level 1. */
 let compassColor = (group: group, i: int) =>
   group.level == 0 ? starts->Array.getUnsafe(mod(i, starts->Array.length)) : compassNext(group, i)
 

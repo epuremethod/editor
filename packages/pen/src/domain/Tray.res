@@ -371,18 +371,18 @@ let centerOf = (at: spot, way) => ({x: at.x, y: at.y +. way *. (Rings.apexBack +
  * hexagons. */
 let opens = (well: int, at: spot, context: context): menu => {
   let way = wayOf(at, context)
-  let level = wellAt(context, well)->Option.flatMap(well => well.color) == None ? 0 : 1
   {
     well,
     origin: at,
     way,
     at,
     phase: context.picker == "P"
-      ? Hexagons({groups: [{at, level, color: context.color(well)}], value: None})
+      ? Hexagons({groups: [{at, level: 0, color: context.color(well)}], value: None})
       : Coloring({
           ring: {
             apex: centerOf(at, way),
             dir: {x: 0., y: -.way},
+            sense: 1.,
             param: H,
             base: context.color(well),
             reach: Math.Constants.pi,

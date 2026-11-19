@@ -495,7 +495,7 @@ module Ring = {
               ring
               gaps=pad.settings.gaps
               peek=None
-              memoKey={`${number(ring.reach)}:${Color.hex(ring.base)}:${Rings.paramName(ring.param)}:${number(ring.apex.x)},${number(ring.apex.y)}:${number(ring.dir.x)},${number(ring.dir.y)}`}
+              memoKey={`${number(ring.reach)}:${Color.hex(ring.base)}:${Rings.paramName(ring.param)}:${number(ring.apex.x)},${number(ring.apex.y)}:${number(ring.dir.x)},${number(ring.dir.y)}:${number(ring.sense)}`}
             />
             {switch (Tray.swatch(menu), value) {
             | (Some(at), Some(color)) =>

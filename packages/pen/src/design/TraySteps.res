@@ -143,6 +143,7 @@ given("a blank pad with its first tray", ({step}) => {
     pad.contents.trays(Down(pointer(~id, ~kind, spot), cell))
   }
   let crossing: ref<option<Tray.spot>> = ref(None)
+  let centerBefore: ref<option<Tray.spot>> = ref(None)
   let center = () =>
     switch Tray.menuOf(pad.contents.tray) {
     | Some({phase: Coloring({ring})}) => Some(ring.apex)
@@ -155,6 +156,7 @@ given("a blank pad with its first tray", ({step}) => {
     pad.contents.trays(Move(pointer(~id, ~kind, spot)))
     if was != None && center() != was {
       crossing := Some(from)
+      centerBefore := was
     }
   }
   let lifts = (~id=Fixture.pen, ~kind=Gesture.Pen) =>
@@ -571,6 +573,26 @@ given("a blank pad with its first tray", ({step}) => {
     expect(Rings.dot(line, Rings.sub(crossed, center))).toBeGreaterThan(0.)
     expect(Rings.dist(center, crossed)).toBeLessThan(Rings.dist(center, at.contents))
   })
+  step("the center of the ring is ahead of the pen, on the line of the crossing", () => {
+    let center = current().apex
+    let crossed = crossing.contents->Option.getOrThrow(~message="the pen crossed no edge")
+    let line = Rings.unit(Rings.sub(at.contents, center))
+    expect(Math.abs(Rings.cross(line, Rings.sub(crossed, center)))).toBeLessThan(0.5)
+    expect(Rings.dist(center, crossed)).toBeGreaterThan(Rings.dist(center, at.contents))
+  })
+  step("the center of the ring moved the width of the band", () => {
+    let before = centerBefore.contents->Option.getOrThrow(~message="the pen crossed no edge")
+    expect(Rings.dist(current().apex, before)).toBeCloseTo(Rings.depth, ~digits=6)
+  })
+  step("a step to the right of the path raises the lightness", () => {
+    sets("lightness")
+    let ring = current()
+    let crossed = crossing.contents->Option.getOrThrow(~message="the pen crossed no edge")
+    let heading = Rings.unit(Rings.sub(at.contents, crossed))
+    let right = Rings.add(at.contents, Rings.scale({x: -.heading.y, y: heading.x}, 5.))
+    let lightness = spot => Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, spot).f, false).l
+    expect(lightness(right)).toBeGreaterThan(lightness(at.contents))
+  })
   step("six hexagons are open around the pen", () => expect(Rings.dist(group().at, at.contents)).toBeLessThan(1.))
   let shownOf = name => Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))
   step("the hexagon under the pen shows the color of the {string} well", name =>
@@ -578,12 +600,6 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the {string} well holds the color of that hexagon", name =>
     expect(well(name)->Option.flatMap(well => well.color)).toEqual(reached.contents->Option.map(Color.hex))
-  )
-  step("the hexagon at the top is lighter than the {string} well", name =>
-    expect(Rings.compassColor(group(), 0).l).toBeGreaterThan(shownOf(name).l)
-  )
-  step("the hexagon at the bottom is darker than the {string} well", name =>
-    expect(Rings.compassColor(group(), 3).l).toBeLessThan(shownOf(name).l)
   )
   step("the six hexagons show {string}", text => {
     let top = group()

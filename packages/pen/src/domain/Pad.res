@@ -209,6 +209,13 @@ let readTray = (saved: option<JSON.t>): (array<option<Tray.well>>, option<Ink.pl
   | _ => (Tray.first(), None)
   }
 
+/** Whether the tray was hidden when the host saved the settings. */
+let readHidden = (saved: option<JSON.t>) =>
+  switch saved {
+  | Some(Object(fields)) => fields->Dict.get("trayHidden") == Some(Boolean(true))
+  | _ => false
+  }
+
 /** The board of paint that a host saved with the settings: a pad saved
  * before the board reads as an empty board. */
 let readBoard = (saved: option<JSON.t>): Board.t =>
@@ -221,12 +228,13 @@ let readBoard = (saved: option<JSON.t>): Board.t =>
   | _ => Board.make()
   }
 
-let savingAll: (Ink.settings, array<option<Tray.well>>, option<Ink.place>, option<string>) => JSON.t = %raw(`(settings, wells, tray, board) => ({...settings, wells: wells.map(well => (well ? {...well} : null)), tray: tray ? {...tray} : null, ...(board === undefined ? {} : {board})})`)
+let savingAll: (Ink.settings, array<option<Tray.well>>, option<Ink.place>, bool, option<string>) => JSON.t = %raw(`(settings, wells, tray, trayHidden, board) => ({...settings, wells: wells.map(well => (well ? {...well} : null)), tray: tray ? {...tray} : null, trayHidden, ...(board === undefined ? {} : {board})})`)
 
-/** What the host saves: the settings, with the wells and the place of the
- * tray, and the paint of the board when it is given. */
-let saving = (settings, wells, tray, ~board: option<Board.t>=?) =>
-  savingAll(settings, wells, tray, board->Option.map(Board.encode))
+/** What the host saves: the settings, with the wells, the place of the
+ * tray and whether it is hidden, and the paint of the board when it is
+ * given. */
+let saving = (settings, wells, tray, ~hidden=false, ~board: option<Board.t>=?) =>
+  savingAll(settings, wells, tray, hidden, board->Option.map(Board.encode))
 
 let spotOf = (point: Ink.point): Gesture.spot => {x: point.x, y: point.y}
 
@@ -607,7 +615,8 @@ let make = (
   }
   // What the eraser cut, since it touched: the strokes before it, to undo.
   let erased: ref<option<array<stroke>>> = ref(None)
-  let tells = (pad: t) => onSettings(saving(pad.settings, pad.wells, pad.trayAt, ~board=pad.board))
+  let tells = (pad: t) =>
+    onSettings(saving(pad.settings, pad.wells, pad.trayAt, ~hidden=pad.trayHidden, ~board=pad.board))
   let keepsHistory = (pad: t) => {
     pad.undoable = past.contents->Array.length > 0
     pad.redoable = future.contents->Array.length > 0
@@ -736,6 +745,7 @@ let make = (
         pad.selection = []
       } else {
         pad.trayHidden = !pad.trayHidden
+        tells(pad)
       }
     // While something is selected, any drag moves the selection. Any other
     // drag, on ink or not, records its path until it chooses: a scroll
@@ -983,7 +993,7 @@ let make = (
     wells,
     trayAt,
     home: {x: 16., y: 16.},
-    trayHidden: false,
+    trayHidden: readHidden(settings),
     board: freeze(board),
     painted: 0,
     tray: Idle,

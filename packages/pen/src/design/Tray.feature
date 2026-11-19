@@ -13,9 +13,10 @@ Feature: Tray
   Every choice of the tray has this one form: a hexagon under the pen, and
   up to six hexagons glued around it. The band sets the hue. A crossing of an edge of the band, out of
   it or toward the center, opens a new ring for the next stage: the
-  strength, then the lightness, then the hue again. The new ring has its
-  center behind the pen, on the line of the crossing, and the ring before
-  goes away. No move goes back. Each crossing keeps the color that the pen
+  strength, then the lightness, then the hue again. The center of the new
+  ring moves the width of the band along the line of the crossing, the way
+  the pen goes, so the circle stays on the same side of the pen. The right
+  of the pen's path always raises the value. The ring before goes away. No move goes back. Each crossing keeps the color that the pen
   reached.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
@@ -224,11 +225,23 @@ Feature: Tray
     When the pen moves out of the band, away from the circle
     Then the center of the ring is behind the pen, on the line of the crossing
 
-  Scenario: After a move toward the center, the center of the new ring is behind the pen
+  Scenario: After a move toward the center, the center of the new ring is ahead of the pen
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
     And the pen moves back through the inner edge of the ring
-    Then the center of the ring is behind the pen, on the line of the crossing
+    Then the center of the ring is ahead of the pen, on the line of the crossing
+
+  Scenario: A move toward the center moves the center of the ring by the width of the band
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves back through the inner edge of the ring
+    Then the center of the ring moved the width of the band
+
+  Scenario: After a move toward the center, the right of the path still raises the value
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves back through the inner edge of the ring
+    Then a step to the right of the path raises the lightness
 
   Scenario: A crossing keeps the hue that the pen reached
     Given the pen holds the "red" well
@@ -616,11 +629,10 @@ Feature: Tray
     When the pen moves just past the edge of the hexagon at the top
     Then six hexagons are open around the hexagon at the top
 
-  Scenario: Two opposite hexagons move one value in two directions
+  Scenario: Under All colors, a well with a color opens the six start colors
     Given the picker shows All colors
-    And the pen holds the "red" well
-    Then the hexagon at the top is lighter than the "red" well
-    And the hexagon at the bottom is darker than the "red" well
+    When the pen holds the "red" well
+    Then the six hexagons show "red, yellow, green, cyan, blue, magenta"
 
   Scenario: Under All colors, a lift with no move is a tap
     Given the picker shows All colors
@@ -757,8 +769,14 @@ Feature: Tray
     When the pen lifts from the page
     Then the tray shows
 
-  Scenario: A reload shows a hidden tray
+  Scenario: A reload keeps a hidden tray
     Given one finger tapped the page
+    When the host loads the pad again from its settings
+    Then the tray is hidden
+
+  Scenario: A reload keeps a shown tray
+    Given one finger tapped the page
+    And one finger tapped the page
     When the host loads the pad again from its settings
     Then the tray shows
 
