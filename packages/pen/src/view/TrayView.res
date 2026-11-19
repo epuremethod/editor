@@ -42,13 +42,11 @@ let sign = (name: string) => {
       <circle cx="4" cy="0" r="5" fill="currentColor" />
     </g>
   | "pressure on" => <path d="M-8 0Q0 -1 8 -4L8 4Q0 1 -8 0Z" fill="currentColor" />
-  | "pressure off" =>
-    <g>
-      <path d="M-8 0Q0 -1 8 -4L8 4Q0 1 -8 0Z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M-6 7L6 -7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </g>
   | "clear" => <path d="M-5.5 -5.5L5.5 5.5M5.5 -5.5L-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-  | "line" => <path d="M-7 0H7" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+  | "wider" => <path d="M-6 0H6" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" />
+  | "thinner" => <path d="M-7 0H7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  | "more" => <circle cx="0" cy="0" r="6" fill="currentColor" />
+  | "less" => <circle cx="0" cy="0" r="6" fill="currentColor" fillOpacity="0.3" />
   | "dots" =>
     <g>
       {Array.fromInitializer(~length=Tray.dots, index => {
@@ -470,7 +468,7 @@ module Frame = {
 }
 
 /** The ring of a well, over the window: the ring of color, or the hexagons
- * of All colors, or the hexagons of the tools and the line of Line. */
+ * of All colors, or the hexagons of the tools and the line of a change. */
 module Ring = {
   @react.component
   let make = leaf((~pad: Pad.t) =>

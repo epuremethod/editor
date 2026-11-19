@@ -9,7 +9,10 @@ Feature: Tray
   well opens its ring. The pen is then in the band of hues, on the well's
   color, and the circle goes down from the pen, or up when the window has no
   room below. A hold opens only colors. A double tap of the pen on a well
-  opens its tools as hexagons around the pen: Line, the options and Clear.
+  opens its tools as six hexagons around the pen: wider at the top, then
+  clockwise more, pressure, thinner, less and clear. The place where the pen
+  enters wider, thinner, more or less is the start, and the distance from
+  the start sets the amount, in any direction.
   Every choice of the tray has this one form: a hexagon under the pen, and
   up to six hexagons glued around it. The band sets the hue. A crossing of an edge of the band, out of
   it or toward the center, opens a new ring for the next stage: the
@@ -265,7 +268,7 @@ Feature: Tray
   Scenario: A second touch within 300 ms opens the tools
     Given the pen tapped the "red" well
     When the pen touches the "red" well again after 200 ms
-    Then the tools of the "red" well show "Line, pressure on, pressure off, Clear, Line"
+    Then the tools of the "red" well show "wider, more, pressure, thinner, less, clear"
 
   Scenario: The tools open with no color
     Given the pen tapped the "red" well
@@ -300,7 +303,7 @@ Feature: Tray
 
   Scenario: Clear is one of the hexagons around the pen
     When the pen opens the tools of the "red" well
-    Then "Clear" is glued to the hexagon under the pen
+    Then "clear" is glued to the hexagon under the pen
 
   Scenario: A double tap on an empty well leaves it empty
     Given the pen tapped the "empty" well
@@ -322,114 +325,176 @@ Feature: Tray
 
   Scenario: A lift on Clear removes all that the well holds
     Given the pen opened the tools of the "highlighter" well
-    When the pen moves to "Clear"
+    When the pen moves to "clear"
     And the pen lifts
     Then the "highlighter" well is empty
 
   Scenario: A move away from Clear clears nothing
     Given the pen opened the tools of the "highlighter" well
-    When the pen moves to "Clear"
+    When the pen moves to "clear"
     And the pen moves back to where it touched the well
     And the pen lifts
     Then the "highlighter" well holds the width 16 at 35%
 
-  # Line gives the well a brush
+  # Wider, thinner, more and less give the well a brush
 
-  Scenario: Line on a color well starts from the pen's brush
+  Scenario: Wider on a color well starts from the pen's brush
     Given the pen is set to the width 3 at 100%
     And the pen opened the tools of the "red" well
-    When the pen moves to "Line"
+    When the pen moves to "wider"
     And the pen lifts
     Then the "red" well holds the width 3 at 100%
     And the "red" well holds the color of the "red" well
 
-  Scenario: Line on a well with a brush starts from that brush
+  Scenario: Wider on a well with a brush starts from that brush
     Given the pen is set to the width 3 at 100%
     And the pen opened the tools of the "brush 8" well
-    When the pen moves to "Line"
+    When the pen moves to "wider"
     And the pen lifts
     Then the pen has the width 8 at 100%
 
-  Scenario: The line shows where the pen touched Line
+  Scenario: The line shows where the pen entered wider
     Given the pen opened the tools of the "red" well
-    When the pen moves to "Line"
-    Then the line shows at the place of "Line"
+    When the pen moves to "wider"
+    Then the line shows at the place where the pen entered "wider"
 
   Scenario: The line stays there while the pen moves
     Given the pen opened the tools of the "red" well
-    And the pen moved to "Line"
+    And the pen moved to "wider"
     When the pen moves up 48 px
-    Then the line shows at the place of "Line"
+    Then the line shows at the place where the pen entered "wider"
 
-  Scenario: Four steps up double the width
+  Scenario: Four steps in wider double the width
     Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "Line"
+    And the pen moved to "wider"
     When the pen moves up 36 px
     And the pen lifts
     Then the "brush 8" well holds the width 16 at 100%
 
-  Scenario: A move to the side sets the opacity
+  Scenario: A move to the side in wider counts its whole distance
     Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "Line"
-    When the pen moves left 30 px
+    And the pen moved to "wider"
+    When the pen moves left 36 px
     And the pen lifts
-    Then the "brush 8" well holds the width 8 at 90%
+    Then the "brush 8" well holds the width 16 at 100%
+
+  Scenario: Four steps in thinner halve the width
+    Given the pen opened the tools of the "brush 8" well
+    And the pen moved to "thinner"
+    When the pen moves down 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 4 at 100%
 
   Scenario: The width has no upper limit
     Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "Line"
+    And the pen moved to "wider"
     When the pen moves up 324 px
     And the pen lifts
     Then the "brush 8" well holds the width 4096 at 100%
 
   Scenario: The width does not go under 0.0625
     Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "Line"
+    And the pen moved to "thinner"
     When the pen moves down 400 px
     And the pen lifts
     Then the "brush 8" well holds the width 0.0625 at 100%
 
-  # An option of the tools goes on the well
+  Scenario: A move in wider keeps the opacity
+    Given the pen opened the tools of the "highlighter" well
+    And the pen moved to "wider"
+    When the pen moves left 36 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 32 at 35%
 
-  Scenario: A lift on an option puts it on the well and on the pen
-    Given the pen's pressure is set "on"
+  Scenario: Two steps in less lower the opacity by 10%
+    Given the pen opened the tools of the "brush 8" well
+    And the pen moved to "less"
+    When the pen moves left 18 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at 90%
+
+  Scenario: Two steps in more raise the opacity by 10%
+    Given the pen opened the tools of the "highlighter" well
+    And the pen moved to "more"
+    When the pen moves right 18 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 45%
+
+  Scenario: The opacity does not go over 100%
+    Given the pen opened the tools of the "highlighter" well
+    And the pen moved to "more"
+    When the pen moves right 400 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 100%
+
+  Scenario: The opacity does not go under 10%
+    Given the pen opened the tools of the "brush 8" well
+    And the pen moved to "less"
+    When the pen moves left 400 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at 10%
+
+  Scenario: A move from less into wider still sets the opacity
+    Given the pen opened the tools of the "brush 8" well
+    And the pen moved to "less"
+    When the pen moves to the place of "wider"
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at less than 100%
+
+  # Pressure turns the pressure of the well on or off
+
+  Scenario: Pressure turns on the pressure of a well that the pen draws without it
+    Given the pen's pressure is set "off"
     And the pen opened the tools of the "red" well
-    When the pen moves to "pressure off"
+    When the pen moves to "pressure"
+    And the pen lifts
+    Then the "red" well has the pressure "on"
+    And the pen's pressure is "on"
+
+  Scenario: Pressure turns off the pressure that the well has on
+    Given the "red" well is given the pressure "on"
+    And the pen opened the tools of the "red" well
+    When the pen moves to "pressure"
     And the pen lifts
     Then the "red" well has the pressure "off"
-    And the pen's pressure is "off"
 
-  Scenario: A lift on an option that the well has removes it from the well
+  Scenario: Pressure turns on the pressure that the well has off
     Given the "red" well is given the pressure "off"
     And the pen opened the tools of the "red" well
-    When the pen moves to "pressure off"
+    When the pen moves to "pressure"
     And the pen lifts
-    Then the "red" well has no pressure
+    Then the "red" well has the pressure "on"
 
-  Scenario: A lift beside the options changes nothing
+  Scenario: A lift beside the tools changes nothing
     Given the pen opened the tools of the "red" well
     When the pen lifts
     Then the "red" well has no pressure
 
-  Scenario: A well can hold only an option
-    Given the pen opened the tools of the "empty" well
-    When the pen moves to "pressure on"
+  Scenario: A well can hold only the pressure
+    Given the pen's pressure is set "off"
+    And the pen opened the tools of the "empty" well
+    When the pen moves to "pressure"
     And the pen lifts
     Then the "empty" well has the pressure "on"
     And the "empty" well holds no color
 
-  Scenario: Without wet paper, the tools have no drop
-    When the pen opens the tools of the "red" well
-    Then the tools of the "red" well show "Line, pressure on, pressure off, Clear, Line"
+  # With wet paper, settings holds the pressure and the drop
 
-  Scenario: With wet paper, the tools have the drop
+  Scenario: With wet paper, settings takes the place of pressure
     Given the host allows wet paper
     When the pen opens the tools of the "red" well
-    Then the tools of the "red" well show "Line, pressure on, pressure off, Clear, drop, Line"
+    Then the tools of the "red" well show "wider, more, settings, thinner, less, clear"
+
+  Scenario: A move to settings opens the pressure and the drop around it
+    Given the host allows wet paper
+    And the pen opened the tools of the "red" well
+    When the pen moves to "settings"
+    Then the hexagons around the pen show "pressure, drop"
 
   Scenario: A move to the drop opens its choices around it
     Given the host allows wet paper
     And the pen opened the tools of the "red" well
+    And the pen moved to "settings"
     When the pen moves to "drop"
     Then the hexagons around the pen show "keep, clean, refill"
 
@@ -741,7 +806,7 @@ Feature: Tray
 
   Scenario: The wells stay across a reload
     Given the pen opened the tools of the "red" well
-    And the pen moved to "Clear"
+    And the pen moved to "clear"
     And the pen lifted
     When the host loads the pad again from its settings
     Then the "red" well is empty
@@ -807,18 +872,18 @@ Feature: Tray
 
   # The width steps
 
-  Scenario: One step up from 1 gives 1.25
+  Scenario: One step in wider from 1 gives 1.25
     Given the pen is set to the width 1 at 100%
     And the pen opened the tools of the "red" well
-    And the pen moved to "Line"
+    And the pen moved to "wider"
     When the pen moves up 9 px
     And the pen lifts
     Then the "red" well holds the width 1.25 at 100%
 
-  Scenario: One step down from 1 gives 0.875
+  Scenario: One step in thinner from 1 gives 0.875
     Given the pen is set to the width 1 at 100%
     And the pen opened the tools of the "red" well
-    And the pen moved to "Line"
+    And the pen moved to "thinner"
     When the pen moves down 9 px
     And the pen lifts
     Then the "red" well holds the width 0.875 at 100%
@@ -826,7 +891,7 @@ Feature: Tray
   Scenario: A width between two steps starts from the nearest
     Given the pen is set to the width 1.1 at 100%
     And the pen opened the tools of the "red" well
-    And the pen moved to "Line"
+    And the pen moved to "wider"
     When the pen moves up 9 px
     And the pen lifts
     Then the "red" well holds the width 1.25 at 100%

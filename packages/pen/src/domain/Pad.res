@@ -888,26 +888,21 @@ let make = (
     | Clears(index) => setsWell(pad, index, None)
     | Options(index, opt) => {
         let well = wellOf(pad, index)->Option.getOr({})
-        let (next, taken): (Tray.well, option<Tray.well>) = switch opt {
-        | PressureOn | PressureOff => {
-            let on = opt == PressureOn
-            well.pressure == Some(on)
-              ? ({...well, pressure: ?None}, None)
-              : ({...well, pressure: on}, Some({pressure: on}))
-          }
-        | Keep | Clean | Refill => {
-            let drop = switch opt {
-            | Keep => "keep"
-            | Clean => "clean"
-            | _ => "refill"
-            }
-            well.drop == Some(drop)
-              ? ({...well, drop: ?None}, None)
-              : ({...well, drop}, Some({drop: drop}))
-          }
+        let drop = switch opt {
+        | Keep => "keep"
+        | Clean => "clean"
+        | Refill => "refill"
         }
-        setsWell(pad, index, Tray.kept(next))
-        taken->Option.forEach(well => takesWell(pad, well))
+        if well.drop == Some(drop) {
+          setsWell(pad, index, Tray.kept({...well, drop: ?None}))
+        } else {
+          setsWell(pad, index, Some({...well, drop}))
+          takesWell(pad, {drop: drop})
+        }
+      }
+    | Pressures(index, pressure) => {
+        setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), pressure}))
+        takesWell(pad, {pressure: pressure})
       }
     | Acts(Undo) => undo(pad)
     | Acts(Redo) => redo(pad)

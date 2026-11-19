@@ -5,9 +5,15 @@
    - [x] An inward crossing keeps the circle on the same side
    - [x] The center moves 56 px, the width of the band
    - [x] The right of the path still raises the value
-3. [ ] **Line** waiting
-   - [ ] Opacity at 11 o'clock, never on a width move
-   - [ ] The amount is the distance from the start
+3. [x] **Tray state**
+   - [x] A reload keeps the tray hidden or shown (pen and lea)
+4. [x] **Six hexagons of tools**
+   - [x] Fixture: wider 12, more 2, pressure 4, thinner 6, less 8, clear 10
+   - [x] Width and opacity by distance from the entry
+   - [x] Pressure as one toggle
+   - [x] Settings at 4 on wet paper: pressure and drop
+   - [x] Signs of the new hexagons
+   - [x] Pen page, proc and lea rebuilt
 :::
 
 # Todo

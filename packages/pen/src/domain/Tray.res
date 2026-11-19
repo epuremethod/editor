@@ -3,8 +3,9 @@
 // paint sits above the wells. A well holds a color, a brush, or the two, and
 // it can hold options. A tap gives the pen what the well holds. A second
 // touch of the pen on the same well, soon after the tap, opens the tools of
-// the well: hexagons glued around the pen set its line, put an option on it,
-// or clear it. A hold opens only colors: the ring of
+// the well: hexagons glued around the pen make its line wider or thinner,
+// raise or lower its opacity, turn its pressure on or off, or clear it. A
+// hold opens only colors: the ring of
 // the well, with the pen in the band of hues on the well's color. Each
 // crossing of an edge of the band, out of it or toward its center, opens a
 // new ring for the next stage with the color the pen reached, and the ring
@@ -36,12 +37,15 @@ type extra = Hand | Theme | Water | Drop
 
 type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board
 
-/** An option that a well can hold. */
-type opt = PressureOn | PressureOff | Keep | Clean | Refill
+/** An option of the drop that a well can hold. */
+type opt = Keep | Clean | Refill
 
-/** A hexagon of the tools of a well. Drop opens the options of the drop
- * around it. */
-type choice = Line | Opt(opt) | Clear | Drop
+/** The value that a move gives the well's brush, and which way. */
+type change = Wider | Thinner | More | Less
+
+/** A hexagon of the tools of a well. Settings opens the pressure and the
+ * drop around it, and Drop opens the options of the drop. */
+type choice = Change(change) | Pressure | Settings | Clear | Drop | Opt(opt)
 
 type size = {width: float, height: float}
 
@@ -73,7 +77,6 @@ let twice = 300.
 /** The room that the circle needs under the pen, in pixels. */
 let room = 2. *. Rings.apexBack +. 1.5 *. Rings.depth +. 20.
 
-let opacityDead = 12.
 let opacityStep = 9.
 let opacityBy = 0.05
 let widthStep = Rings.double /. 4.
@@ -88,8 +91,18 @@ let extras = (~wet, ~themeSwitch) => [
   ...(wet ? [Water, Drop] : []),
 ]
 
-/** The tools of a well, in their order. */
-let choices = (~wet) => [Line, Opt(PressureOn), Opt(PressureOff), Clear, ...(wet ? [Drop] : [])]
+/** The tools of a well, in their order. With wet paper, settings holds the
+ * pressure and the drop. */
+let choices = (~wet) => [
+  Change(Wider),
+  Change(More),
+  wet ? Settings : Pressure,
+  Change(Thinner),
+  Change(Less),
+  Clear,
+]
+
+let settingsChoices = [Pressure, Drop]
 
 let dropChoices = [Opt(Keep), Opt(Clean), Opt(Refill)]
 
@@ -132,9 +145,12 @@ let signOf = (tool: tool, ~picker) =>
 
 let choiceSign = (choice: choice) =>
   switch choice {
-  | Line => "line"
-  | Opt(PressureOn) => "pressure on"
-  | Opt(PressureOff) => "pressure off"
+  | Change(Wider) => "wider"
+  | Change(Thinner) => "thinner"
+  | Change(More) => "more"
+  | Change(Less) => "less"
+  | Pressure => "pressure on"
+  | Settings => "dots"
   | Opt(Keep) => "keep"
   | Opt(Clean) => "clean"
   | Opt(Refill) => "refill"
@@ -270,7 +286,7 @@ let stepWidth = (width: float, steps: int) => {
 
 // The ring of a well.
 
-type line = {at: spot, base: float, alpha: float, width: float, opacity: float}
+type line = {change: change, at: spot, base: float, alpha: float, width: float, opacity: float}
 
 type phase =
   /** The ring of hue, strength or lightness. `value` is the color the pen
@@ -281,11 +297,12 @@ type phase =
    * around the hexagon it reached. `value` is the color the pen reached, or
    * none while it is in the first hexagon. */
   | Hexagons({groups: array<Rings.group>, value: option<Color.t>})
-  /** The tools of a well around the hexagon where the pen touched it, or
-   * the options of the drop around the drop. `on` is the choice under the
-   * pen. */
+  /** The tools of a well around the hexagon where the pen touched it, the
+   * pressure and the drop around settings, or the options of the drop around
+   * the drop. `on` is the choice under the pen. */
   | Tools({form: Around.t<choice>, on: option<choice>})
-  /** Line: the line shows at `at`, where the pen entered its hexagon. */
+  /** Wider, thinner, more or less: the line shows at `at`, where the pen
+   * entered its hexagon. The change holds until the lift. */
   | Lining(line)
 
 type menu = {
@@ -322,16 +339,18 @@ let wellAt = (context: context, index) => context.wells[index]->Option.flatMap(w
  * a left hand mirrors it. */
 let mirrored = (direction, ~hand) => hand == "left" ? mod(6 - direction, 6) : direction
 
-/** The direction of a choice around the pen for a right hand. No pressure
- * sits under the pressure. The options of the drop open past the drop, away
- * from the side the pen came from. */
+/** The direction of a choice around the pen for a right hand. Wider sits
+ * above thinner, and more faces less. The pressure and the drop open past
+ * settings, and the options of the drop past the drop, away from the side the
+ * pen came from. */
 let directionOf = (choice: choice) =>
   switch choice {
-  | Line | Opt(Refill) => 0
-  | Opt(PressureOn) => 1
-  | Opt(PressureOff) => 2
-  | Clear | Opt(Keep) => 4
-  | Drop | Opt(Clean) => 5
+  | Change(Wider) => 0
+  | Change(More) => 1
+  | Pressure | Settings | Opt(Keep) => 2
+  | Change(Thinner) | Drop | Opt(Clean) => 3
+  | Change(Less) | Opt(Refill) => 4
+  | Clear => 5
   }
 
 let formOf = (center: spot, choices, ~hand): Around.t<choice> => {
@@ -339,13 +358,8 @@ let formOf = (center: spot, choices, ~hand): Around.t<choice> => {
   items: choices->Array.map(choice => (choice, mirrored(directionOf(choice), ~hand))),
 }
 
-/** The tools of a well around the pen. Line is above the pen and under it:
- * a move that goes on up makes the line wider, and one that goes on down
- * makes it thinner. */
-let toolsAround = (center: spot, ~wet, ~hand) => {
-  let form = formOf(center, choices(~wet), ~hand)
-  {...form, items: [...form.items, (Line, 3)]}
-}
+/** The tools of a well around the pen. */
+let toolsAround = (center: spot, ~wet, ~hand) => formOf(center, choices(~wet), ~hand)
 
 /** The hexagons of the palettes around the pen. */
 let palettesAround = (center: spot, ~hand): Around.t<palette> => {
@@ -409,14 +423,18 @@ let toolsOf = (menu: menu) =>
   | _ => None
   }
 
-/** Line starts from the brush of the well, or from the pen's. */
-let lining = (menu: menu, p: spot, context: context) => {
+/** A change starts from the brush of the well, or from the pen's. */
+let lining = (menu: menu, change, p: spot, context: context) => {
   let (width, opacity) = switch wellAt(context, menu.well) {
   | Some({width} as well) => (width, opacityOf(well))
   | _ => (context.pen.width, context.pen.opacity)
   }
-  Lining({at: p, base: width, alpha: opacity, width, opacity})
+  Lining({change, at: p, base: width, alpha: opacity, width, opacity})
 }
+
+/** The opacity some steps away, in whole percents. */
+let stepOpacity = (opacity, steps) =>
+  Math.round(Rings.clamp(opacity +. Int.toFloat(steps) *. opacityBy, Rings.leastOpacity, 1.) *. 100.) /. 100.
 
 let moves = (menu: menu, p: spot, context: context): menu => {
   let phase = switch menu.phase {
@@ -439,20 +457,22 @@ let moves = (menu: menu, p: spot, context: context): menu => {
     }
   | Tools({form}) =>
     switch Around.at(form, p) {
-    | Some((Item(Line), _)) => lining(menu, p, context)
+    | Some((Item(Change(change)), _)) => lining(menu, change, p, context)
+    | Some((Item(Settings), at)) => Tools({form: formOf(at, settingsChoices, ~hand=context.hand), on: None})
     | Some((Item(Drop), at)) => Tools({form: formOf(at, dropChoices, ~hand=context.hand), on: None})
     | Some((Item(on), _)) => Tools({form, on: Some(on)})
     | _ => Tools({form, on: None})
     }
-  | Lining({at, base, alpha}) => {
-      let width = stepWidth(base, Math.trunc((at.y -. p.y) /. widthStep)->Float.toInt)
-      let dx = p.x -. at.x
-      let past = (dx < 0. ? -1. : 1.) *. Math.max(0., Math.abs(dx) -. opacityDead)
-      let opacity =
-        Math.round(
-          Rings.clamp(alpha +. Math.trunc(past /. opacityStep) *. opacityBy, Rings.leastOpacity, 1.) *. 100.,
-        ) /. 100.
-      Lining({at, base, alpha, width, opacity})
+  | Lining({change, at, base, alpha} as line) => {
+      let steps = size => Math.trunc(Rings.dist(p, at) /. size)->Float.toInt
+      Lining(
+        switch change {
+        | Wider => {...line, width: stepWidth(base, steps(widthStep))}
+        | Thinner => {...line, width: stepWidth(base, -steps(widthStep))}
+        | More => {...line, opacity: stepOpacity(alpha, steps(opacityStep))}
+        | Less => {...line, opacity: stepOpacity(alpha, -steps(opacityStep))}
+        },
+      )
     }
   }
   {...menu, at: p, phase}
@@ -500,8 +520,11 @@ type action =
   /** The well and the pen take a brush: a width and an opacity. */
   | Brushes(int, float, float)
   | Clears(int)
-  /** The option goes on the well and on the pen, or off the well that has it. */
+  /** The option of the drop goes on the well and on the pen, or off the well
+   * that has it. */
   | Options(int, opt)
+  /** The well and the pen take this pressure. */
+  | Pressures(int, bool)
   | Acts(tool)
   | Flips(extra)
   /** The picker becomes this palette. */
@@ -519,7 +542,8 @@ type action =
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 
-let lifts = (menu: menu) =>
+/** Pressure flips the well's pressure, or the pen's when the well has none. */
+let lifts = (menu: menu, context: context) =>
   switch menu.phase {
   | Coloring({value: Some(color)}) | Hexagons({value: Some(color)}) => [Colors(menu.well, color)]
   // A lift near the touch is a tap.
@@ -527,6 +551,12 @@ let lifts = (menu: menu) =>
   | Hexagons(_) => Rings.dist(menu.at, menu.origin) < Rings.keep ? [Takes(menu.well)] : []
   | Tools({on: Some(Clear)}) => [Clears(menu.well)]
   | Tools({on: Some(Opt(opt))}) => [Options(menu.well, opt)]
+  | Tools({on: Some(Pressure)}) => [
+      Pressures(
+        menu.well,
+        !(wellAt(context, menu.well)->Option.flatMap(well => well.pressure)->Option.getOr(context.pen.pressure)),
+      ),
+    ]
   | Tools(_) => []
   | Lining({width, opacity}) => [Brushes(menu.well, width, opacity)]
   }
@@ -607,7 +637,7 @@ let step = (state: state, event: event, context: context): (state, array<action>
       Open({id, menu: moves(menu, spotOf(pointer), context)}),
       [],
     )
-  | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu))
+  | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu, context))
   | (Pressing({id, kind, cell, start}), Up(pointer)) if pointer.id == id => (
       switch (cell, kind, pointer.t) {
       | (Well(well), Pen, Some(t)) =>

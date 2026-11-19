@@ -1023,46 +1023,56 @@ The pen is in the middle of the band of the ring, on the well's color. The
 circle goes down from the pen. It goes up when the window has no room below.
 So no first move chooses a direction.
 
+A move along the band changes the color. A move out of the band keeps the
+hue and opens the next ring, as under [Ring](#ring-forking). An empty well
+and a grey brush start from the pen's color. The lift sets the well and the
+pen. A lift inside the circle keeps the well's color.
+
+### The tools of a well
+
+A double tap of the pen on a well opens its tools: a second touch within
+300 ms of the tap. Six hexagons open around the pen, glued to the hexagon
+under it. A left hand mirrors them.
+
 ```
-              ╭──── pen ────╮
-            ╭─┴─────────────┴─╮
-            │    ✕   ━   ⋯    │      clear, line, more
-            │                 │
-            ╰─╮             ╭─╯
-              ╰─────────────╯
+                 wider
+        clear             more
+                  pen
+        less            pressure
+                thinner
 ```
 
-- **A move along the band changes the color.** A move out of the band keeps
-  the hue and opens the next ring, as under [Ring](#ring-forking). An empty
-  well and a grey brush start from the pen's color. The lift sets the well
-  and the pen. A lift inside the circle keeps the well's color.
-- **Three discs inside the circle are the options.** They are near the pen.
-  They contrast with the page: dark discs on a light page, light discs on a
-  dark page, and each sign has its own color.
-  1. **Clear**, a red cross, removes all that the well holds. The lift on it
-     empties the well.
-  2. **Line** gives the well a brush. The line shows at once under the pen,
-     in the well's color, and it stays where the pen touched Line. Up or
-     down then sets the width, and a move to the side sets the opacity. The
-     lift sets the well and the pen.
-  3. **More**, in blue, opens six hexagons ahead of the pen. The lift on a
-     hexagon puts its option on the well and on the pen. The lift on an
-     option that the well has removes it from the well. A hexagon has the
-     accent color while the well holds its option.
+- **Wider and thinner** set the width of the well's brush.
+- **More and less** set its opacity.
+- **Pressure** turns the pressure of the well on or off.
+- **Clear** removes all that the well holds. The lift on it empties the
+  well.
 
-A left hand mirrors the options: Clear and More change places.
+**Wider, thinner, more and less.** The place where the pen enters the
+hexagon is the start. The line of the brush shows there, in the well's
+color. The distance from the start sets the amount, in any direction. Each
+9 px is one step. Four steps double or halve the width, with no widest
+line. A step of opacity is 5%, from 10% to 100%. The brush starts from the
+well's brush, or from the pen's when the well has none. The hexagon that
+the pen entered first holds until the lift: a move over another hexagon
+changes nothing. So wider never changes the opacity, and more never changes
+the width. The lift sets the well and the pen.
 
-**The options of More.** A well can hold the pressure and the drop, with or
-without a color and a brush. A tap gives them to the pen with the rest.
+**Pressure.** The lift on it turns the well's pressure the other way. A
+well with no pressure takes the opposite of the pen's. The pen takes the
+well's new pressure.
 
-- **Pressure on, pressure off.** The pressure of the pen sets the width, or
-  not.
-- **Keep, clean, refill.** What the brush has after a stroke of paint.
+**Settings.** With wet paper, settings takes the place of pressure. A move
+onto it opens pressure and the drop around it. A move onto the drop opens
+keep, clean and refill. The lift on one of them puts it on the well and on
+the pen. The lift on one that the well has removes it from the well.
 
-**The well shows its options.** Each option is a small sign in a top corner
-of the well. The pressure is at the left: a wedge for on, a bar for off. The
-drop is at the right, with the same sign as in the tools. A well with no
-sign leaves the pen's pressure and drop as they are.
+**The well shows its options.** A well can hold the pressure and the drop,
+with or without a color and a brush. A tap gives them to the pen with the
+rest. Each one is a small sign in a top corner of the well. The pressure is
+at the left: a wedge for on, a bar for off. The drop is at the right, with
+the same sign as in the tools. A well with no sign leaves the pen's
+pressure and drop as they are.
 
 ### The other gestures
 

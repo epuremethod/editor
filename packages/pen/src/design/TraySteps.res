@@ -67,9 +67,17 @@ let extraName = (extra: Tray.extra) =>
 
 let choiceName = (choice: Tray.choice) =>
   switch choice {
-  | Line => "Line"
-  | Clear => "Clear"
-  | Opt(_) | Drop => Tray.choiceSign(choice)
+  | Change(Wider) => "wider"
+  | Change(Thinner) => "thinner"
+  | Change(More) => "more"
+  | Change(Less) => "less"
+  | Pressure => "pressure"
+  | Settings => "settings"
+  | Clear => "clear"
+  | Drop => "drop"
+  | Opt(Keep) => "keep"
+  | Opt(Clean) => "clean"
+  | Opt(Refill) => "refill"
   }
 
 let finger = 20
@@ -415,6 +423,15 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen moves up {number} px", distance => by(0., -.distance))
   step("the pen moves down {number} px", distance => by(0., distance))
   step("the pen moves left {number} px", distance => by(-.distance, 0.))
+  step("the pen moves right {number} px", distance => by(distance, 0.))
+  step("the pen moves to the place of {string}", name =>
+    Tray.toolsAround(menu().origin, ~wet=pad.contents.wet, ~hand=pad.contents.settings.hand)
+    ->Around.places
+    ->Array.find(((choice, _)) => choiceName(choice) == name)
+    ->Option.getOrThrow(~message=`the tools have no ${name}`)
+    ->Pair.second
+    ->glidesTo
+  )
   let fingerDrags = (name, dx, dy) =>
     drags(~id=finger, ~kind=Touch, Well(indexOf(name)), middle(indexOf(name)), dx, dy)
   step("a finger drags from the {string} well by ({number},{number})", fingerDrags)
@@ -470,6 +487,11 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well holds the width {number} at {number}%", (name, width, percent) =>
     expect(well(name)->Option.map(well => (well.width, Tray.opacityOf(well)))).toEqual(
       Some((Some(width), percent /. 100.)),
+    )
+  )
+  step("the {string} well holds the width {number} at less than {number}%", (name, width, percent) =>
+    expect(well(name)->Option.map(well => (well.width, Tray.opacityOf(well) < percent /. 100.))).toEqual(
+      Some((Some(width), true)),
     )
   )
   step("the {string} well is empty", name => expect(well(name)).toEqual(None))
@@ -670,7 +692,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the hexagon at the top is lighter than the start color {string}", start =>
     expect(Rings.compassColor(group(), 0).l).toBeGreaterThan(startOf(start).l)
   )
-  step("the line shows at the place of {string}", _ =>
+  step("the line shows at the place where the pen entered {string}", _ =>
     expect(
       switch menu().phase {
       | Lining({at}) => Some(at)
