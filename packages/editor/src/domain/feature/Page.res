@@ -14,14 +14,8 @@ let imageFormat = "image"
 /** A line that holds only an image: its text, its source, and a title in quotes. */
 let image = /^!\[[^\]\n]*\]\([^\s()]*(?:\s+"[^"\n]*")?\)\s*$/
 
-/**
- A shorter spelling of an atom in a file, which the host adds: `$` and `$`
- for a formula in a line, or `$$` and `$$` for one that is a block.
-*/
-type notation = {format: string, start: string, end: string, block?: bool}
-
 /** The forms an atom has in a file: the formats the host names for `{{format value}}`, its notations, and the ids of the atoms that stay references. */
-type rules = {formats: array<string>, notations: array<notation>, ids: array<string>}
+type rules = {formats: array<string>, notations: array<Blocks.notation>, ids: array<string>}
 
 /** An inline atom as a file spells it. */
 type spelt = {format: string, value: string, source: string}
@@ -195,7 +189,7 @@ let braced = (text, ~at, ~after, ~format, ~from=0) => {
 }
 
 /** The atom a notation spells from `at`: tight, on one line, up to its first end with no backslash before it. */
-let spelled = (text, ~at, notation: notation) => {
+let spelled = (text, ~at, notation: Blocks.notation) => {
   let size = notation.start->String.length
   let body = at + size
   let length = text->String.length
@@ -419,13 +413,13 @@ let runEnd = (lines, ~from, ~to) =>
  the value between. The longest start wins. The end closes its own line or
  a line under it.
 */
-let noted = (lines, index, ~to, notations: array<notation>) => {
+let noted = (lines, index, ~to, notations: array<Blocks.notation>) => {
   let line = at(lines, index)
   notations
   ->Array.filter(notation =>
     notation.block == Some(true) && line->String.startsWith(notation.start)
   )
-  ->Array.reduce(None, (best: option<notation>, notation) =>
+  ->Array.reduce(None, (best: option<Blocks.notation>, notation) =>
     switch best {
     | Some(best) if best.start->String.length >= notation.start->String.length => Some(best)
     | _ => Some(notation)
@@ -879,16 +873,15 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~notations, ~single) =>
   })
 
 /**
- A file's text, read into a section. `kinds` are the host's callouts, and
- `blocks` its own `:::` blocks, by key, with their format. A `:::` block of
- another key is kept as it is written. A fence is always code. With
- `single`, each line of prose is a paragraph of its own, as text pasted from
- another app means it, and a blank line is no block.
+ A file's text, read into a section, with the host's `blocks` merged. Their
+ kinds make callouts, and their `:::` blocks atoms of their format. A `:::`
+ block of another name is kept as it is written. A fence is always code.
+ With `single`, each line of prose is a paragraph of its own, as text pasted
+ from another app means it, and a blank line is no block.
 
- `formats` are the formats the host knows: `{{format value}}` in a line is
- an inline atom of one of them. `notations` are its shorter spellings. The
- section holds a reference in place of each atom, and the atom beside its
- blocks.
+ `{{format value}}` in a line is an inline atom of one of the blocks'
+ formats, and their notations are its shorter spellings. The section holds
+ a reference in place of each atom, and the atom beside its blocks.
 
  `mint` gives each new block and atom its id. With `base`, the section the
  file was written from, a block that stays keeps its id, and so does an atom
@@ -896,17 +889,19 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~notations, ~single) =>
 */
 let read = (
   text: string,
-  ~kinds: array<string>,
-  ~blocks as owned: dict<string>,
+  ~blocks: array<Blocks.t>=[],
   ~single=false,
-  ~formats: array<string>=[],
-  ~notations: array<notation>=[],
   ~base: option<Section.t>=?,
   ~mint: option<unit => Doc.id>=?,
 ): t => {
+  let merged = Blocks.merge(blocks)
+  let kinds = merged.kinds->Option.getOr([])->Array.map(kind => kind.name)
+  let owned = merged.colons->Option.getOr(Dict.make())
   let rules = {
-    formats,
-    notations: notations->Array.filter(notation => notation.start != "" && notation.end != ""),
+    formats: merged.formats->Option.getOr([]),
+    notations: merged.notations
+    ->Option.getOr([])
+    ->Array.filter(notation => notation.start != "" && notation.end != ""),
     ids: base->Option.mapOr([], base => base.atoms->Array.map(atom => atom.id)),
   }
   let front = switch RegExp.exec(frontmatter, text) {

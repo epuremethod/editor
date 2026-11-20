@@ -128,7 +128,7 @@ given1("a section", (on, table: array<array<string>>) => {
     | Some(done) => done
     | None =>
       let section = Storage.write(given.contents, ~id="s")
-      let state = View.prepare(section, ~rules)
+      let state = View.prepare(section, ~blocks=[{rules: rules}])
       View.load(state, given.contents)
       let numbers =
         rows.contents->Array.reduce([], (numbers, row) =>

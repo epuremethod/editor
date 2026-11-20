@@ -1,21 +1,21 @@
-::: plan Numbered lists
-1. [x] **Build numbered lists in the core**
-   - [x] A numbered form in the model, with its number
-   - [x] Read and write `1.` lines on the port
-   - [x] Shortcuts, Enter, Backspace and the `numbered` command
-   - [x] Renumber after each edit
-   - [x] Copy and paste
-2. [x] **Draw numbered lists in the view**
-   - [x] Render the numbers in `@tilia/editor`
-   - [x] Chrome runs pass
-3. [x] **Docs**
-   - [x] Update the counts in EDITOR.md
-4. [/] **Blocks: one value for a set of blocks** waiting
-   - [x] Agree on the clash rule: the later set wins
-   - [x] Agree on where Blocks lives: the core, drawings in tilia
-   - [ ] `Blocks.t` and `Blocks.merge` in `@epure/editor`
-   - [ ] `Page.read`, `Clipboard` and the shortcuts take one `Blocks.t`
-   - [ ] `View`, `View.prepare` and `MarkdownField` take `~blocks` and `~rules` lists
+::: plan Blocks
+1. [x] **Numbered lists**
+   - [x] Built, checked and committed (`397dfd9`)
+2. [x] **Fix: the caret after a task's box**
+   - [x] `[] ` and a space put the caret after the box
+3. [x] **Blocks: one list of blocks**
+   - [x] Agree on the name, the clash rule and the layers
+   - [x] `Blocks.t`, `merge` and `shortcuts` in `@epure/editor`
+   - [x] `Page.read` and `Clipboard` take `~blocks`
+   - [x] `TiliaEditor.Blocks` with rules; `View`, `SectionEditor`, `Sync`, `Port`, `Conflict` read the merged blocks
+   - [x] `Markdown.options`, `MarkdownField`, both `index.d.ts`, the dev pages, the demo
+   - [x] Every check, then rebuild both packages
+   - [x] `EDITOR.md` and `DECISIONS.md`
+4. [ ] **minidoc moves to `MinidocBlocks`** waiting
+   - [ ] Hand the list of broken calls to minidoc's agent
+5. [ ] **Commit** waiting
+   - [ ] The caret fix
+   - [ ] Blocks
 :::
 
 # Todo

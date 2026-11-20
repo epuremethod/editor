@@ -1,0 +1,88 @@
+feature: Blocks
+background:
+  given: blocks merged
+examples:
+  - scenario: a merge keeps the colon blocks of every package
+    merging:
+      - colons: {states: drawing}
+      - colons: {schema: schema}
+    merged:
+      colons: {states: drawing, schema: schema}
+
+  - scenario: the later blocks win a colon block that both name
+    merging:
+      - colons: {schema: drawing}
+      - colons: {schema: schema}
+    merged:
+      colons: {schema: schema}
+
+  - scenario: the later blocks win the label of a callout kind
+    merging:
+      - kinds: [{name: theorem, label: Theorem}]
+      - kinds: [{name: theorem, label: Main theorem}]
+    merged:
+      kinds: [{name: theorem, label: Main theorem}]
+
+  - scenario: a callout kind keeps the place of the first blocks that name it
+    merging:
+      - kinds: [{name: definition, label: Definition}, {name: theorem, label: Theorem}]
+      - kinds: [{name: theorem, label: Main theorem}, {name: lemma, label: Lemma}]
+    merged:
+      kinds:
+        - {name: definition, label: Definition}
+        - {name: theorem, label: Main theorem}
+        - {name: lemma, label: Lemma}
+
+  - scenario: the later blocks decide whether a callout kind is removable
+    merging:
+      - kinds: [{name: comment, label: Comment, removable: true}]
+      - kinds: [{name: comment, label: Comment}]
+    merged:
+      kinds: [{name: comment, label: Comment}]
+
+  - scenario: a merge keeps the notations of every package
+    merging:
+      - notations: [{format: latex, start: "$", end: "$"}]
+      - notations: [{format: latex, start: "$$", end: "$$", block: true}]
+    merged:
+      notations:
+        - {format: latex, start: "$", end: "$"}
+        - {format: latex, start: "$$", end: "$$", block: true}
+
+  - scenario: a file read with merged blocks reads the blocks of each package
+    merging:
+      - colons: {states: drawing}
+        notations: [{format: latex, start: "$", end: "$"}]
+      - colons: {schema: schema}
+        kinds: [{name: theorem, label: Theorem}]
+    file: |
+      ::: states
+      open -> closed
+      :::
+
+      ::: schema
+      Section compactness
+      :::
+
+      ::: theorem
+      Every closed subset of a compact space $X$ is compact.
+      :::
+    blocks:
+      - ":: {{a1}}"
+      - ":: {{a2}}"
+      - "::: theorem"
+      - "> Every closed subset of a compact space {{a3}} is compact."
+    atoms:
+      a1:
+        format: drawing
+        value: |-
+          ::: states
+          open -> closed
+          :::
+      a2:
+        format: schema
+        value: |-
+          ::: schema
+          Section compactness
+          :::
+      a3: {format: latex, value: X}

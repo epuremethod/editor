@@ -58,14 +58,16 @@ that holds only spaces is a blank line, and keeps its spaces. A code block, an
 opaque block and an atom keep the blank lines inside them. One blank line
 between two items keeps one list. A paste makes no block of a blank line.
 
-A host declares two lists. `~kinds` are its callouts, which the editor draws in
-place. `~blocks` are its own `:::` blocks, each key with the format of the
-block: `::: states` is one block of that format, with its exact source. A `:::`
-block of another key stays whole, as markdown. A fence is always code. minidoc
-declares every block it draws, its drawings included, and its plan in a format
-of its own. Its rule draws the markdown type too.
+A host gives `~blocks`, the blocks of each of its packages, and the reader
+merges them. When two blocks name the same thing, the later blocks win. Their
+`kinds` are callouts, which the editor draws in place. Their `colons` are
+their own `:::` blocks, each name with the format of the block: `::: states`
+is one block of that format, with its exact source. A `:::` block of another
+name stays whole, as markdown. A fence is always code. minidoc declares every
+block it draws, its drawings included, and its plan in a format of its own.
+Its rule draws the markdown type too.
 
-A host also names `~formats` and `~notations`. `{{`latex \pi`}}` in a line is
+Blocks also name `formats` and `notations`. `{{`latex \pi`}}` in a line is
 an inline atom when `latex` is one of the formats. Its value runs to the end
 of the first run of closing braces, across the ends of lines and across empty
 lines. A `}}` in a code block does not close it. With no close in the rest of

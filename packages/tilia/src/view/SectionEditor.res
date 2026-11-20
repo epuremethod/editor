@@ -3,6 +3,9 @@
 // as the whole section with the version the text was typed over. The host
 // passes no merge. `Sync` holds what it does; this draws it.
 
+// Named before `open Editor`, whose `Blocks` shadows this package's.
+module ViewBlocks = Blocks
+
 open Editor
 
 type handle = {flush: unit => unit}
@@ -13,20 +16,16 @@ let make = (
   ~version: 'version,
   ~onUpdate: (Section.t, 'version) => unit,
   ~pause: option<int>=?,
-  ~rules: option<dict<Rule.t>>=?,
   ~text: option<Sync.text>=?,
   ~conflicts: array<Conflict.t>=[],
   ~onDone: unit => unit=() => (),
-  ~shortcuts: option<array<Shortcut.t>>=?,
+  ~blocks: option<array<ViewBlocks.t>>=?,
   ~mint: option<unit => string>=?,
   ~mintAtom: option<unit => string>=?,
   ~paste: option<View.paste>=?,
   ~editable: bool=true,
   ~paneAt: option<Dom.element>=?,
   ~prefix: option<string>=?,
-  ~kinds: option<array<(string, string)>>=?,
-  ~removable: option<array<string>>=?,
-  ~opaque: option<dict<string>>=?,
   ~ref: option<React.ref<Nullable.t<handle>>>=?,
   ~highlight: option<View.highlight>=?,
 ) => {
@@ -39,9 +38,8 @@ let make = (
       ~version,
       ~onUpdate=(section, over) => callback.current(section, over),
       ~pause?,
-      ~rules?,
+      ~blocks?,
       ~text?,
-      ~shortcuts?,
     )
   )
   React.useEffect0(() => Some(sync.close))
@@ -71,9 +69,6 @@ let make = (
     ?paste
     ?paneAt
     ?prefix
-    ?kinds
-    ?removable
-    ?opaque
     ?highlight
   />
 }

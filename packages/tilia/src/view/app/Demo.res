@@ -3,7 +3,7 @@
 
 open Course
 
-let state = View.prepare(section, ~rules)
+let state = View.prepare(section, ~blocks=[{rules: rules}])
 let mint = mint(state)
 let mintAtom = mintAtom(state)
 let collaborator = Collaborator.make(section)

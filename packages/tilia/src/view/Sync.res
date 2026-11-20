@@ -8,6 +8,9 @@
 // host receives each update as the whole section, with the version that
 // stood at the first unsaved change.
 
+// Named before `open Editor`, whose `Blocks` shadows this package's.
+module ViewBlocks = Blocks
+
 open Editor
 
 type text = (~original: string, ~local: string, ~remote: string) => Merge.merged<string>
@@ -51,11 +54,10 @@ let make = (
   ~version: 'version,
   ~onUpdate: (Section.t, 'version) => unit,
   ~pause: int=1000,
-  ~rules: dict<Rule.t>=Dict.make(),
+  ~blocks: array<ViewBlocks.t>=[],
   ~text: option<text>=?,
-  ~shortcuts: option<array<Shortcut.t>>=?,
 ): t<'version> => {
-  let state = View.prepare(section, ~rules, ~shortcuts?)
+  let state = View.prepare(section, ~blocks)
   let held = {section, landed: version, over: None, waiting: None, conflicts: []}
   let hold = () => {
     held.waiting->Option.forEach(clearTimeout)
@@ -70,7 +72,7 @@ let make = (
         held.over = None
         onUpdate(section, over)
       }),
-    merge: Port.merge(~rules, ~text?),
+    merge: Port.merge(~blocks=state.blocks, ~text?),
   }
   let unsaved = () => differs(View.typed(state))
   let flush = () => {
@@ -121,7 +123,7 @@ let make = (
   {
     state,
     storage,
-    merge: Conflict.offers(~rules, ~text?),
+    merge: Conflict.offers(~blocks=state.blocks, ~text?),
     unsaved,
     flush,
     hold,

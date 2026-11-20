@@ -27,7 +27,7 @@ type page = {
   atoms?: dict<JSON.t>,
   own?: array<string>,
   formats?: array<string>,
-  notations?: array<Page.notation>,
+  notations?: array<Blocks.notation>,
   edits?: array<edit>,
   written?: string,
 }
@@ -40,7 +40,7 @@ type again = {
   section: string,
   atoms?: dict<JSON.t>,
   formats?: array<string>,
-  notations?: array<Page.notation>,
+  notations?: array<Blocks.notation>,
   file: string,
   edited?: string,
   read?: string,
@@ -48,7 +48,8 @@ type again = {
 }
 
 // The callouts the course's host knows.
-let kinds = ["note", "settled", "proposed"]
+let kinds: array<Blocks.kind> =
+  ["note", "settled", "proposed"]->Array.map(name => {Blocks.name, label: name})
 
 let holds = (atom: Section.atom, text) =>
   switch atom.value {
@@ -129,10 +130,14 @@ let changed = (section: Section.t, edit: edit): Section.t =>
 given1("a file read into a section", (_on, example: page) => {
   let page = Page.read(
     example.file,
-    ~kinds,
-    ~blocks=example.own->Option.getOr([])->Array.map(key => (key, key))->Dict.fromArray,
-    ~formats=?example.formats,
-    ~notations=?example.notations,
+    ~blocks=[
+      {
+        kinds,
+        colons: example.own->Option.getOr([])->Array.map(key => (key, key))->Dict.fromArray,
+        formats: ?example.formats,
+        notations: ?example.notations,
+      },
+    ],
   )
   let held = Storage.write(Storage.read(page.section), ~id="page")
   example.blocks->Option.forEach(blocks => {
@@ -153,10 +158,7 @@ given1("a section written to a file and read again", (_on, example: again) => {
   let read = (text, ~base=?, ~mint=?) =>
     Page.read(
       text,
-      ~kinds,
-      ~blocks=Dict.make(),
-      ~formats=?example.formats,
-      ~notations=?example.notations,
+      ~blocks=[{kinds, formats: ?example.formats, notations: ?example.notations}],
       ~base?,
       ~mint?,
     )

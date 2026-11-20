@@ -182,7 +182,7 @@ let displayMath: Shortcut.t = typed =>
 
 // A client that draws a `::: tikz` block as a figure of its own.
 let owned = Dict.fromArray([("tikz", "figure")])
-let colon = Shortcut.colon(~blocks=owned)
+let colon = Shortcut.colon(~colons=owned)
 
 // The shortcuts a scenario names, in order. `markdown` is the core's list.
 // The kinds of callout the harness's host knows.
@@ -304,8 +304,7 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
     Clipboard.paste(
       doc,
       text,
-      ~kinds,
-      ~blocks=owned,
+      ~blocks=[{colons: owned, kinds: kinds->Array.map(name => {Blocks.name, label: name})}],
       ~mint=count => mintMany(doc, count),
       ~mintAtoms=count => mintAtoms(doc, count),
     )

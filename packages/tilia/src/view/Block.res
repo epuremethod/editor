@@ -55,7 +55,7 @@ let make = (
   let state = React.useMemo0(() =>
     View.prepare(
       {id, blocks: [(id, markdown)], atoms: [], uses: []},
-      ~shortcuts,
+      ~blocks=[{shortcuts: shortcuts}],
       ~doc=read(markdown, ~offset=None),
     )
   )

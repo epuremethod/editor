@@ -115,13 +115,12 @@ let copy = (doc: Doc.t): option<string> =>
   | None => None
   }
 
-// Markdown, read into blocks. Each line of prose is a paragraph, as text
-// from another app means it. `kinds` are the host's callouts, and `blocks`
-// its own `:::` blocks with their format.
+// Markdown, read into blocks with the host's `blocks`, as a file reads.
+// Each line of prose is a paragraph, as text from another app means it.
 // A fragment of one line of prose keeps the spaces before it, which part it
 // from the word before the caret. The reader drops them from a paste.
-let read = (text: string, ~kinds: array<string>, ~blocks as owned: dict<string>): pasted => {
-  let page = Page.read(text, ~kinds, ~blocks=owned, ~single=true)
+let read = (text: string, ~blocks: array<Blocks.t>=[]): pasted => {
+  let page = Page.read(text, ~blocks, ~single=true)
   let doc = Storage.read(page.section)
   let line = !(text->String.trimEnd->String.includes("\n"))
   let blocks = switch (RegExp.exec(/^( {1,3})\S/, text), doc.blocks) {
@@ -152,14 +151,14 @@ let pasteBlocks = (
   Edit.paste(doc, ~blocks, ~ids=mint(blocks->Array.length + 1), ~atomIds, ~atoms)
 }
 
-// Pastes markdown at the caret. Into a code block it goes as text, and a
-// block editor reads each line as its inline marks only. `mint` and
+// Pastes markdown at the caret, read with the host's `blocks`. Into a code
+// block it goes as text, and a block editor reads each line as its inline
+// marks only. `mint` and
 // `mintAtoms` give that many new ids of blocks and of atoms.
 let paste = (
   doc: Doc.t,
   text: string,
-  ~kinds: array<string>,
-  ~blocks as owned: dict<string>,
+  ~blocks: array<Blocks.t>=[],
   ~mint: int => array<Doc.id>,
   ~mintAtoms: int => array<Doc.id>,
 ): Doc.t => {
@@ -174,6 +173,6 @@ let paste = (
       ->Array.map(line => Edit.loose(Inline.read(line, ~notation=false, ~references=false).text))
     Edit.paste(doc, ~blocks, ~ids=[])
   } else {
-    pasteBlocks(doc, read(text, ~kinds, ~blocks=owned), ~mint, ~mintAtoms)
+    pasteBlocks(doc, read(text, ~blocks), ~mint, ~mintAtoms)
   }
 }

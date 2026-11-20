@@ -75,7 +75,7 @@ let lines: Frontmatter.encoder = {
 
 given1("a frontmatter read through its encoder", (_on, example: example) => {
   let encoder = example.encoder == "lines" ? lines : Frontmatter.json
-  let page = Page.read(example.file, ~kinds=[], ~blocks=Dict.make())
+  let page = Page.read(example.file)
   switch example.value {
   | Some(String("none")) => expect(Frontmatter.read(page.front, encoder)).toEqual(None)
   | Some(Object(fields)) => expect(Frontmatter.read(page.front, encoder)).toEqual(Some(fields))

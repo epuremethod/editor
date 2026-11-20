@@ -29,7 +29,7 @@ given1("a table in a section", (on, table) => {
     switch built.contents {
     | Some(done) => done
     | None =>
-      let state = View.prepare(Storage.write(given, ~id="s"), ~rules=Dict.make())
+      let state = View.prepare(Storage.write(given, ~id="s"))
       View.load(state, given)
       let container = render(on, <View state storage />)
       built := Some((state, container))

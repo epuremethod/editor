@@ -92,7 +92,7 @@ let merges = (~rules: dict<TiliaEditor.Rule.t>): dict<Merge.custom> =>
 // The merge a merge button writes: the editor's, with radif's word merge
 // for a block, so the button never merges what radif would not.
 let merging = (~rules): TiliaEditor.Conflict.merge =>
-  TiliaEditor.Conflict.offers(~rules, ~text=prose)
+  TiliaEditor.Conflict.offers(~blocks={rules: rules}, ~text=prose)
 
 let conflictsOf = (binding: RadifTilia.t, id) =>
   switch binding.conflicts(RadifStore.Section.klass, Some(id)) {
@@ -202,7 +202,7 @@ let make = (
     ~version=copy(RadifStore.Section.record(first)),
     ~onUpdate,
     ~pause,
-    ~rules,
+    ~blocks=[{rules: rules}],
     ~text=prose,
   )
   let self = Tilia.tilia({

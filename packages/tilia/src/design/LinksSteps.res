@@ -21,7 +21,7 @@ given1("a section", (on, table: array<array<string>>) => {
     switch built.contents {
     | Some(done) => done
     | None =>
-      let state = View.prepare(Storage.write(given, ~id="s"), ~rules=Dict.make())
+      let state = View.prepare(Storage.write(given, ~id="s"))
       View.load(state, given)
       let container = render(on, <View state storage editable=editable.contents />)
       built := Some((state, container))

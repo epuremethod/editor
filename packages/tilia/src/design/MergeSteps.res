@@ -48,7 +48,7 @@ given2("the versions of atom {string}", (on, id: string, table: array<array<stri
     | None => panic(`The versions of atom ${id} have no ${name}`)
     }
   let merged = () =>
-    Conflict.atom(~rules)(
+    Conflict.atom(~blocks={rules: rules})(
       ~original=version("before"),
       ~local=version("your edit"),
       ~current=version("section"),
@@ -82,7 +82,7 @@ given2("the versions of atom {string}", (on, id: string, table: array<array<stri
       ~base=sectionOf(version("before")),
       ~local=sectionOf(version("your edit")),
       ~remote=sectionOf(version("section")),
-      ~entries=Conflict.entries(~rules),
+      ~entries=Conflict.entries(~blocks={rules: rules}),
     )
     switch toRecords(table) {
     | [row: mergedRow] =>

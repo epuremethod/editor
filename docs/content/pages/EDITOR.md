@@ -74,8 +74,16 @@ unchanged.
 A **shortcut** turns what a person typed into the edit it stands for: `## `
 at the start of a paragraph into a heading, `**open**` into bold, or a
 host's own marker into a formula or a score. It is a pure function of the
-input in the core. The host starts the editor with an ordered list, and
-the markdown shortcuts are the list when it gives none.
+input in the core. The editor tries the shortcuts of the host's blocks
+first, then the markdown shortcuts.
+
+**Blocks** are what a package adds to the editor: its own `:::` blocks,
+each with the format of its atom, its callout kinds with their labels, the
+formats and the notations of its atoms, its shortcuts, and in the view the
+rules that draw its atoms. A package exports blocks, and a host gives the
+editor a list of them, such as minidoc's drawings and a course's own
+theorems. A merge of blocks gives blocks. When two blocks name the same
+thing, the later blocks win. A host never wires the pieces itself.
 
 A **reference** is how a block holds an atom: `{{`a8f1`}}`, the id between
 double braces, as characters of the plain text under a mark of its own. A
@@ -329,7 +337,7 @@ hold their source. The Markdown page says how.
 
 An atom has a form in the file. In a line it is `{{`format value`}}`, for a
 format the host names, and the value may hold several lines, empty lines
-included. A **notation** is a shorter spelling that the host adds as data: a
+included. A **notation** is a shorter spelling that the host's blocks add as data: a
 format, a start, an end, and whether it is a block. With `$` and `$`, the
 file's `$\pi$` is an atom of format `latex`. The section holds only the
 reference and the atom, and `Page.write` spells the atom again. `Page.read`
@@ -494,8 +502,9 @@ join nothing. A pasted atom takes a new id. Into a code block a paste is
 its text, and into a callout's start its lines join with a space. A table
 pasted in a cell fills the cells from there, as the Tables section says,
 and other lines pasted in a cell join with a space.
-The view takes the host's callout kinds and its own `:::` blocks, `opaque`,
-for the reader. Reading `text/html` from other apps is still to come.
+The reader takes the host's blocks, as a file's does, so a paste reads
+their kinds, their `:::` blocks and their notations. Reading `text/html`
+from other apps is still to come.
 
 A paste inside the same section is a change to one keyed array. A paste into
 another document must clone the rows its embeds name under the new section,
@@ -522,9 +531,12 @@ key arrives with the key that ended it, so one character may follow the
 closing run, and it stays after the span. Enter reaches the shortcuts as
 a typed newline: three backticks and a language, the whole text of a
 paragraph, then Enter, make a code block. The other shortcuts let a newline
-pass. A host
-adds its own shortcuts before or after these, built from `Shortcut.marker`,
-`Shortcut.prefix` and the core's edits.
+pass. A host's
+blocks add their own shortcuts, built from `Shortcut.marker`,
+`Shortcut.prefix` and the core's edits. The editor tries them first, those
+of the later blocks before the others. Then come their `:::` blocks, the
+markdown shortcuts and their callouts. A host cannot remove the
+markdown shortcuts. A block editor's shortcuts are only its blocks' own.
 
 A backspace right after a shortcut gives back the text as typed, markers
 included. The document keeps the one typed before the shortcut, and the
@@ -609,12 +621,12 @@ blocks of a callout follow its start up to a line `:::` alone, which is no
 block.
 
 `Shortcut.callout(~kinds)` makes a callout from `::: ` and one of the
-host's kinds, then a space, with the caret in the empty author and one
-empty block in the callout. Tab goes from the author to the date and into
-the callout, Enter in a field does the same, and Shift-Tab goes back. The
-view takes the host's kinds with their labels, draws a frame around a
-start and its blocks with the label as chrome no caret enters, and a click
-on the label chooses another kind. The rules at a callout's edges are the
+kinds of the host's blocks, then a space, with the caret in the empty
+author and one empty block in the callout. Tab goes from the author to the
+date and into the callout, Enter in a field does the same, and Shift-Tab
+goes back. The view takes the kinds of the host's blocks with their
+labels, draws a frame around a start and its blocks with the label as
+chrome no caret enters, and a click on the label chooses another kind. The rules at a callout's edges are the
 cards of the Callout group on the Operations page. Enter after the kind makes
 the callout too.
 
@@ -623,15 +635,16 @@ change it proposes, often left by an agent, as
 `::: comment "Claude" 2026-11-12`. It goes once it is handled. The core
 knows no kind by name: `Edit.removeCallout(doc, ~id)` removes the start
 `id` and every block in it, and the caret lands at the start of the block
-after it, or at the end of the block before. The host names its removable
-kinds with `removable`, and the view draws a × at the end of the head of
-each such callout. A click on it, or Enter or Space, removes the callout
+after it, or at the end of the block before. A kind of the host's blocks
+says whether it is `removable`, and the view draws a × at the end of the
+head of each such callout. A click on it, or Enter or Space, removes the callout
 through the usual act, so undo and the port see one step. A person who may
 only read sees no ×.
 
-`Shortcut.colon(~blocks)` makes a host's block from `::: ` and one of its
-keys. A space after the key makes it at once, with `::: key` as its first
-line; Enter after the key and a rest, such as a title, keeps the rest. The
+`Shortcut.colon(~colons)` makes a host's block from `::: ` and one of the
+names of its blocks' `colons`. A space after the name makes it at once,
+with `::: name` as its first line; Enter after the name and a rest, such
+as a title, keeps the rest. The
 block is a display of the host's format, whose source closes with `:::`, and
 the view opens the host's pane on it. A fence and Enter always make code.
 
@@ -894,7 +907,9 @@ line of a file with no frontmatter. It writes a paragraph with no space
 before it. Each blank line past the one that parts two blocks reads as
 an empty paragraph, and an empty paragraph writes one blank line. Each
 numbered item holds its number, and every edit renumbers the items under
-the first of its list. Nine hundred and ten scenarios pass with no browser.
+the first of its list. `Blocks` merges the blocks of several packages, and
+`Page.read` and the clipboard take them. Nine hundred and seventeen
+scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -940,8 +955,9 @@ of its value. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A callout of a kind the host names
 removable draws a × that removes it. A drag with Alt over a table selects
-cells and draws them as selected. Two hundred and ninety-six scenarios of
-its own pass in jsdom. The Demo page of this site is that editor over the
+cells and draws them as selected. A host gives the view a list of blocks,
+each with its rules, and `View.prepare` keeps them merged. Three hundred
+scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. Five hundred and
 thirty-four runs pass in Chrome through the same fixtures. A block

@@ -210,12 +210,12 @@ let callout = (~kinds: array<string>): t =>
     | _ => None
     }
 
-// Three colons and a key the host declares in `blocks`, the whole text of
+// Three colons and a name the host declares in `colons`, the whole text of
 // a paragraph outside a callout, make a display block of the host's format.
-// A space after the key makes it at once, with `::: key` as its first line.
-// Enter after the key and its rest, such as a title, keeps the rest. The
-// block's source closes with `:::`, and the host's rule edits it.
-let colon = (~blocks: dict<string>): t =>
+// A space after the name makes it at once, with `::: name` as its first
+// line. Enter after the name and its rest, such as a title, keeps the rest.
+// The block's source closes with `:::`, and the host's rule edits it.
+let colon = (~colons: dict<string>): t =>
   typed =>
     switch Doc.block(typed.doc, typed.block) {
     | _ if Doc.isBlock(typed.doc) => None
@@ -230,7 +230,7 @@ let colon = (~blocks: dict<string>): t =>
       opened
       ->Option.filter(_ => spaced)
       ->Option.flatMap(found => found->RegExp.Result.matches->Array.getUnsafe(0))
-      ->Option.flatMap(key => blocks->Dict.get(key))
+      ->Option.flatMap(name => colons->Dict.get(name))
       ->Option.map(format =>
         Edit.embed(
           placed(typed, none, ~caret=0, ~pending=[]),

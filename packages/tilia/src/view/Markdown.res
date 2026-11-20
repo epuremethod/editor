@@ -14,27 +14,20 @@
 // core merges a section. The frontmatter merges key by key, and is written
 // over the new text's frontmatter, so its comments and spaces stay.
 
+// Named before `open Editor`, whose `Blocks` shadows this package's.
+module ViewBlocks = Blocks
+
 open Editor
 
 // What the host knows about its text, read once when the engine is made:
-// its callout kinds with their labels, its own `:::` blocks, the formats
-// and the notations of its atoms, its rules and its shortcuts.
-type options = {
-  kinds?: array<(string, string)>,
-  blocks?: dict<string>,
-  formats?: array<string>,
-  notations?: array<Page.notation>,
-  rules?: dict<Rule.t>,
-  shortcuts?: array<Shortcut.t>,
-}
+// the blocks of its packages, merged.
+type options = {blocks?: array<ViewBlocks.t>}
 
 type holder<'front> = {mutable value: option<'front>}
 
 type t<'front> = {
   state: View.state,
   storage: Section.storage,
-  kinds: array<(string, string)>,
-  opaque: dict<string>,
   encoder: Frontmatter.encoder,
   // The frontmatter as its encoder reads it, a tilia object. Empty when
   // the text has none, or when it does not read.
@@ -103,10 +96,7 @@ let make = (
   ~front as parser: option<JSON.t => option<'front>>=?,
   ~default: option<'front>=?,
 ): t<'front> => {
-  let kinds = options.kinds->Option.getOr([])
-  let opaque = options.blocks->Option.getOr(Dict.make())
-  let names = kinds->Array.map(Pair.first)
-  let rules = options.rules->Option.getOr(Dict.make())
+  let blocks = ViewBlocks.merge(options.blocks->Option.getOr([]))
   let prepared = ref(None)
   let taken = id =>
     prepared.contents->Option.mapOr(false, state => {
@@ -116,10 +106,7 @@ let make = (
   let read = (text, ~base=?) =>
     Page.read(
       text,
-      ~kinds=names,
-      ~blocks=opaque,
-      ~formats=?options.formats,
-      ~notations=?options.notations,
+      ~blocks=[ViewBlocks.core(blocks)],
       ~base?,
       ~mint=?base->Option.map(_ => View.fresh(taken)),
     )
@@ -128,17 +115,9 @@ let make = (
   // writes its own, `_open_`. A merge compares the three sides in the
   // editor's spelling, so a block nobody edited is unchanged on each side.
   let rewritten = (page: Page.t) => Storage.write(Storage.read(page.section), ~id=page.section.id)
-  let state = View.prepare(
-    page.section,
-    ~rules,
-    ~shortcuts=options.shortcuts->Option.getOr(
-      names == []
-        ? Shortcut.markdown
-        : Shortcut.markdown->Array.concat([Shortcut.callout(~kinds=names)]),
-    ),
-  )
+  let state = View.prepare(page.section, ~blocks=[blocks])
   prepared := Some(state)
-  let storage = Port.silent(~rules)
+  let storage = Port.silent(~blocks=state.blocks)
   let held = {
     page,
     front: page.front,
@@ -316,8 +295,6 @@ let make = (
   {
     state,
     storage,
-    kinds,
-    opaque,
     encoder,
     json,
     front: value,

@@ -43,12 +43,12 @@ given1("a section", (on, table: array<array<string>>) => {
     | Some(done) => done
     | None =>
       let row = Storage.write(given.contents, ~id="s")
-      let state = View.prepare(row, ~rules)
-      View.load(state, given.contents)
-      let container = render(
-        on,
-        <View state storage editable=editable.contents opaque={Dict.fromArray([("figure", "image")])} />,
+      let state = View.prepare(
+        row,
+        ~blocks=[{rules, colons: Dict.fromArray([("figure", "image")])}],
       )
+      View.load(state, given.contents)
+      let container = render(on, <View state storage editable=editable.contents />)
       let live = state.live
       before->Dict.set("atoms", Obj.magic(live.atoms))
       live.atoms

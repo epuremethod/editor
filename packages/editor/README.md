@@ -19,7 +19,7 @@ Add `@epure/editor` to the `dependencies` of `rescript.json`, and use the
 `Editor` namespace:
 
 ```rescript
-let page = Editor.Page.read(text, ~kinds=["note"], ~blocks=Dict.make())
+let page = Editor.Page.read(text, ~blocks=[{kinds: [{name: "note", label: "Note"}]}])
 let doc = Editor.Storage.read(page.section)
 ```
 
@@ -31,12 +31,12 @@ The package ships its sources and their compiled modules, with the suffix
 ```js
 import { Page, Storage } from "@epure/editor";
 
-const page = Page.read(text, ["note"], {});
+const page = Page.read(text, [{ kinds: [{ name: "note", label: "Note" }] }]);
 const doc = Storage.read(page.section);
 ```
 
-The entry exports `Doc`, `Section`, `Notation`, `Page`, `Shortcut` and
-`Storage`. Its types are written by hand and cover the functions above;
+The entry exports `Doc`, `Section`, `Notation`, `Page`, `Blocks`,
+`Shortcut` and `Storage`. Its types are written by hand and cover the functions above;
 the rest is typed loosely.
 
 ## License

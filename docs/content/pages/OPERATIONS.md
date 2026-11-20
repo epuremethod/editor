@@ -380,9 +380,9 @@ them. Each rule is a shortcut: a pure function that takes the document
 before an input and after it, and answers a new document or nothing. After
 an input that inserted text, the editor tries its shortcuts in order, and
 the first that answers wins. A deletion, a replacement over a selection
-and a paste fire none. A client starts the editor with its own list, its
-shortcuts before or after the markdown ones; without one, the list is the
-markdown shortcuts. A scenario names its list in `shortcuts`.
+and a paste fire none. A client's blocks bring their own shortcuts, tried
+before the markdown ones; without any, the list is the markdown shortcuts.
+A scenario names its list in `shortcuts`.
 
 At the start of a paragraph, a marker and a space change the form: `# `,
 `## ` and `### ` make a heading of that level, and `- ` or `* ` makes an

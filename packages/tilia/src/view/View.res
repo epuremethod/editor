@@ -3,6 +3,9 @@
 // the model reads it back; every structural act is intercepted and applied
 // to the model, and the block whose content changed is rebuilt from it.
 
+// Named before `open Editor`, whose `Blocks` shadows this package's.
+module ViewBlocks = Blocks
+
 open Editor
 
 // A conflict the host gave, with a read-only live section for each of its
@@ -30,20 +33,25 @@ type state = {
   // A focus asked for: the root takes it once the DOM shows the document,
   // so the caret lands on the text the model holds.
   mutable focusing: bool,
+  // The host's blocks, merged.
+  blocks: ViewBlocks.t,
   // What typed markdown, or a host's own markers, turn into: tried in
   // order after an input, the first that answers wins.
   shortcuts: array<Shortcut.t>,
 }
 
-// The state of an editor over a section, a tilia tree the view observes.
+// The state of an editor over a section, a tilia tree the view observes,
+// with the host's blocks merged. A block editor takes no form, so its
+// shortcuts are only the blocks' own.
 let prepare = (
   section: Section.t,
-  ~rules: dict<Rule.t>=Dict.make(),
-  ~shortcuts: array<Shortcut.t>=Shortcut.markdown,
+  ~blocks: array<ViewBlocks.t>=[],
   ~doc: option<Doc.t>=?,
-): state =>
+): state => {
+  let blocks = ViewBlocks.merge(blocks)
+  let doc = doc->Option.getOr(Storage.read(section))
   Tilia.tilia({
-    live: Live.make(~row=section, ~doc=doc->Option.getOr(Storage.read(section)), ~rules),
+    live: Live.make(~row=section, ~doc, ~rules=ViewBlocks.rules(blocks)),
     revisions: Dict.make(),
     composing: false,
     selected: None,
@@ -52,8 +60,12 @@ let prepare = (
     at: 0,
     version: None,
     focusing: false,
-    shortcuts,
+    blocks,
+    shortcuts: Doc.isBlock(doc)
+      ? blocks.shortcuts->Option.getOr([])
+      : Editor.Blocks.shortcuts(ViewBlocks.core(blocks)),
   })
+}
 
 let doc = (state: state) => state.live.typed.doc
 
@@ -1168,12 +1180,10 @@ let make = (
   ~paneAt: option<Dom.element>=?,
   ~block as lone: option<block>=?,
   ~prefix="",
-  ~kinds: array<(string, string)>=[],
-  ~removable: array<string>=[],
-  ~opaque: dict<string>=Dict.make(),
   ~highlight: option<highlight>=?,
 ) => {
   TiliaReact.useTilia()
+  let kinds = state.blocks.kinds->Option.getOr([])
   // The start whose label shows the host's kinds to choose from.
   let (choosing, setChoosing) = React.useState(() => None)
   let own = React.useMemo0(() =>
@@ -1191,14 +1201,12 @@ let make = (
     travel(state, storage, way)
     lone->Option.forEach(host => host.onEdit(doc(state)))
   }
-  let callouts = kinds->Array.map(((kind, _)) => kind)
   let pasteText = text =>
     apply(~shows=false, doc =>
       Clipboard.paste(
         doc,
         text,
-        ~kinds=callouts,
-        ~blocks=opaque,
+        ~blocks=[ViewBlocks.core(state.blocks)],
         ~mint=count => Array.fromInitializer(~length=count, _ => mint()),
         ~mintAtoms=count => Array.fromInitializer(~length=count, _ => mintAtom()),
       )
@@ -2301,10 +2309,7 @@ let make = (
             | Callout({kind}) => kind
             | _ => ""
             }
-            let label =
-              kinds
-              ->Array.find(((word, _)) => word == kind)
-              ->Option.mapOr(kind, ((_, label)) => label)
+            let known = kinds->Array.find(known => known.name == kind)
             // The head is chrome: no caret enters it. A click on the label
             // shows the host's kinds, and the × of a kind the host names
             // removable removes the callout.
@@ -2317,21 +2322,21 @@ let make = (
                     setChoosing(was => was == Some(start.id) ? None : Some(start.id))
                   }}
                 >
-                  {React.string(label)}
+                  {React.string(known->Option.mapOr(kind, known => known.label))}
                 </span>
                 {choosing == Some(start.id)
                   ? <span className="callout__kinds">
                       {kinds
-                      ->Array.map(((word, label)) =>
+                      ->Array.map(({name, label}) =>
                         <span
-                          key=word
-                          className={word == kind
+                          key=name
+                          className={name == kind
                             ? "callout__kind callout__kind--on"
                             : "callout__kind"}
                           onMouseDown={event => {
                             ReactEvent.Mouse.preventDefault(event)
                             setChoosing(_ => None)
-                            apply(doc => Edit.kind(doc, ~id=start.id, ~kind=word))
+                            apply(doc => Edit.kind(doc, ~id=start.id, ~kind=name))
                           }}
                         >
                           {React.string(label)}
@@ -2340,7 +2345,7 @@ let make = (
                       ->React.array}
                     </span>
                   : React.null}
-                {editable && removable->Array.includes(kind)
+                {editable && known->Option.mapOr(false, known => known.removable == Some(true))
                   ? <button
                       type_="button"
                       className="callout__remove"

@@ -6,6 +6,7 @@
       "dir": "src/view",
       "public": [
         "View",
+        "Blocks",
         "Rule",
         "Block",
         "Image",

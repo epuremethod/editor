@@ -1,4 +1,5 @@
 export * as Block from "./view/Block.mjs";
+export * as Blocks from "./view/Blocks.mjs";
 export * as Rule from "./view/Rule.mjs";
 export * as View from "./view/View.mjs";
 export * as Markdown from "./view/Markdown.mjs";

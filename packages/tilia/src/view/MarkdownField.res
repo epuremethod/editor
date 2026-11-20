@@ -60,13 +60,6 @@ let make = (
 
   <>
     {fields ? <FrontFields engine editable /> : React.null}
-    <View
-      state=engine.state
-      storage=engine.storage
-      kinds=engine.kinds
-      opaque=engine.opaque
-      editable
-      ?highlight
-    />
+    <View state=engine.state storage=engine.storage editable ?highlight />
   </>
 }

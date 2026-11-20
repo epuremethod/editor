@@ -28,7 +28,7 @@ let editor = (on: given, table, ~editable) => {
     update: _ => (),
     merge: (~base as _, ~local as _, ~remote) => remote,
   }
-  let state = View.prepare(section, ~rules=Dict.make())
+  let state = View.prepare(section)
   View.load(state, Storage.read(section))
   let container = render(on, <View state storage editable />)
   let root = () =>

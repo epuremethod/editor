@@ -18,7 +18,7 @@ let section = (on: given, table, ~prefix=?) => {
     update: _ => (),
     merge: (~base as _, ~local as _, ~remote) => remote,
   }
-  let state = View.prepare(Storage.write(given, ~id="s"), ~rules=Dict.make())
+  let state = View.prepare(Storage.write(given, ~id="s"))
   View.load(state, given)
   let container = render(on, <View state storage ?prefix />)
   let editor = () =>

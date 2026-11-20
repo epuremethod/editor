@@ -29,24 +29,20 @@ given2("a section whose host removes {string}", (on, kind: string, table) => {
     merge: (~base as _, ~local as _, ~remote) => remote,
   }
   let pressed: ref<option<Dom.event>> = ref(None)
+  let kinds = [("comment", "Comment"), ("note", "Note")]->Array.map(((name, label)) => {
+    Editor.Blocks.name,
+    label,
+    removable: name == kind,
+  })
 
   let built: ref<option<(View.state, Dom.element)>> = ref(None)
   let ensure = () =>
     switch built.contents {
     | Some(done) => done
     | None =>
-      let state = View.prepare(Storage.write(given, ~id="s"), ~rules=Dict.make())
+      let state = View.prepare(Storage.write(given, ~id="s"), ~blocks=[{kinds: kinds}])
       View.load(state, given)
-      let container = render(
-        on,
-        <View
-          state
-          storage
-          editable=editable.contents
-          kinds=[("comment", "Comment"), ("note", "Note")]
-          removable=[kind]
-        />,
-      )
+      let container = render(on, <View state storage editable=editable.contents />)
       built := Some((state, container))
       (state, container)
     }

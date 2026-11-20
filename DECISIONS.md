@@ -1449,3 +1449,25 @@ Costs: an item written again takes the number the editor shows, so a file
 that writes one before every item gets the real numbers on the items an
 edit touches. A list of dashes and a numbered list in a row write a blank
 line between them, so a number under a dash never reads as text of the item.
+
+## 2026-11-20 — A host joins the blocks of its packages with one list
+
+A package exports blocks: its `:::` blocks with the format of their atom,
+its callout kinds with their labels and whether they are removable, the
+formats and the notations of its atoms, and its shortcuts. In the view, its
+blocks also hold the rules that draw its atoms. A host gives the editor a
+list of blocks, and `Page.read`, the clipboard and `View.prepare` merge
+them. A merge of blocks gives blocks. When two blocks name the same thing,
+the later blocks win, and a kind keeps the place of the first blocks that
+name it. The shortcuts are the blocks' own, the later blocks first, then
+their `:::` blocks, the markdown shortcuts and their callouts.
+
+Refused: two lists, blocks for the core and rules for the view. A host
+would wire the two again, and a package would export two things. Refused
+also: a separate type for the merged blocks. A merge gives blocks, so a
+merged list can be merged again. Refused also: the word "sets".
+
+Costs: every host breaks, minidoc included, and moves to the list. A host
+can add shortcuts but can no longer remove the markdown ones. `open
+Editor` hides the view's own `Blocks`, so a view module names it before
+the open.

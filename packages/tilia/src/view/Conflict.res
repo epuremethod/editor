@@ -4,6 +4,9 @@
 // third version is the section as it stands. The view labels the first two
 // Before and Your edit.
 
+// Named before `open Editor`, whose `Blocks` shadows this package's.
+module ViewBlocks = Blocks
+
 open Editor
 
 type t = {original: Section.t, local: Section.t}
@@ -50,12 +53,13 @@ let part = (~was, ~mine, ~theirs, ~differ, ~merge) =>
     }
   }
 
-// The merge of an atom over the host's rules, as radif merges it. The
+// The merge of an atom over the rules of the host's blocks, as radif
+// merges it. The
 // atom's value and placement are one compound, merged whole but for its
 // parts: the value by its rule's merge when the three hold one format, and
 // the placement field by field. The uses are entries of their own, each
 // merged whole by its key.
-let atom = (~rules: dict<Rule.t>) =>
+let atom = (~blocks: ViewBlocks.t) =>
   (~original: option<held>, ~local: option<held>, ~current: option<held>): merged<option<held>> => {
     let bare = (held: option<held>) => held->Option.map(held => held.atom)
     let compound = switch Merge.whole(
@@ -72,7 +76,7 @@ let atom = (~rules: dict<Rule.t>) =>
           (value(mine) != value(theirs) ? 1 : 0) + (mine.placement != theirs.placement ? 1 : 0)
         let merge =
           was.format == mine.format && mine.format == theirs.format
-            ? rules
+            ? ViewBlocks.rules(blocks)
               ->Dict.get(was.format)
               ->Option.flatMap(rule => rule.merge)
               ->Option.map(merge =>
@@ -137,9 +141,9 @@ let atom = (~rules: dict<Rule.t>) =>
   }
 
 // The entry merges of a section, for the core's merge: an atom merges over
-// the host's rules, a use whole, and a block by `text`.
-let entries = (~rules: dict<Rule.t>, ~text=Merge.text): Merger.entries => {
-  let merge = atom(~rules)
+// the rules of the host's blocks, a use whole, and a block by `text`.
+let entries = (~blocks: ViewBlocks.t, ~text=Merge.text): Merger.entries => {
+  let merge = atom(~blocks)
   let held = atom => Some({atom, uses: []})
   {
     text,
@@ -155,7 +159,7 @@ let entries = (~rules: dict<Rule.t>, ~text=Merge.text): Merger.entries => {
 // The merge a merge button offers when the host gives none: a block that
 // the three versions hold merges by `text`, any other block merges whole,
 // and an atom merges over the rules.
-let offers = (~rules: dict<Rule.t>, ~text=Merge.text): merge => {
+let offers = (~blocks: ViewBlocks.t, ~text=Merge.text): merge => {
   block: (~original, ~local, ~current) =>
     switch (original, local, current) {
     | (Some(original), Some(local), Some(remote)) =>
@@ -165,7 +169,7 @@ let offers = (~rules: dict<Rule.t>, ~text=Merge.text): merge => {
       }
     | _ => Merge.whole(~original, ~local, ~remote=current)
     },
-  atom: atom(~rules),
+  atom: atom(~blocks),
 }
 
 type which = Original | Local

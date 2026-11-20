@@ -36,11 +36,26 @@ export type SectionStorage = {
 /** A shorter spelling of an atom in a file, which the host adds: `$` and
  * `$` for a formula in a line, `$$` and `$$` with `block` for one that is a
  * block. */
-export type PageNotation = {
+export type BlocksNotation = {
   format: string;
   start: string;
   end: string;
   block?: boolean;
+};
+
+/** A callout kind, with the label the view draws. A removable kind draws a
+ * × that removes the callout. */
+export type BlocksKind = { name: string; label: string; removable?: boolean };
+
+/** What a package adds to the editor: its own `:::` blocks by name, with
+ * the format of their atom, its callout kinds, the formats of an atom
+ * written `{{format value}}`, its notations and its shortcuts. */
+export type Blocks = {
+  colons?: Record<string, string>;
+  kinds?: Array<BlocksKind>;
+  formats?: Array<string>;
+  notations?: Array<BlocksNotation>;
+  shortcuts?: Array<ShortcutFn>;
 };
 
 /** A markdown file read as a page: its frontmatter, its blocks, its tail
@@ -51,7 +66,7 @@ export type PageFile = {
   tail: Array<string>;
   section: Section;
   given: Record<string, string>;
-  rules: { formats: Array<string>; notations: Array<PageNotation>; ids: Array<Id> };
+  rules: { formats: Array<string>; notations: Array<BlocksNotation>; ids: Array<Id> };
   spelt: Record<Id, { format: string; value: string; source: string }>;
 };
 
@@ -94,19 +109,14 @@ export declare const Notation: {
 export declare const Page: {
   /** The format name of a page block: "markdown". */
   format: string;
-  /** Read a markdown file. `kinds` are the callout kinds the host knows,
-   * `blocks` the `:::` blocks it owns, by name. `formats` are the formats of
-   * an inline atom written `{{format value}}`, and `notations` the host's
-   * shorter spellings. `mint` gives each new block and atom its id. With
-   * `base`, the section the file was written from, a block that stays keeps
-   * its id, and so does an atom whose format and value stay. */
+  /** Read a markdown file with the host's `blocks`, merged. `mint` gives
+   * each new block and atom its id. With `base`, the section the file was
+   * written from, a block that stays keeps its id, and so does an atom whose
+   * format and value stay. */
   read: (
     text: string,
-    kinds: Array<string>,
-    blocks: Record<string, string>,
+    blocks?: Array<Blocks>,
     single?: boolean,
-    formats?: Array<string>,
-    notations?: Array<PageNotation>,
     base?: Section,
     mint?: () => Id,
   ) => PageFile;
@@ -116,12 +126,22 @@ export declare const Page: {
   [name: string]: any;
 };
 
+export declare const Blocks: {
+  /** The blocks of several packages as one. When two blocks name the same
+   * `:::` block or kind, the later blocks win. Their shortcuts come first. */
+  merge: (all: Array<Blocks>) => Blocks;
+  /** The editor's shortcuts: the blocks' own, then their `:::` blocks, the
+   * markdown shortcuts and their callouts. The first that answers wins. */
+  shortcuts: (blocks: Blocks) => Array<ShortcutFn>;
+  [name: string]: any;
+};
+
 export declare const Shortcut: {
   /** The markdown shortcuts, in order: heading, item, task, fence, table,
    * bar, bold, italic, code. */
   markdown: Array<ShortcutFn>;
-  /** `:::` and a key of `blocks` make a display block of the host's format. */
-  colon: (blocks: Record<string, string>) => ShortcutFn;
+  /** `:::` and a name of `colons` make a display block of its format. */
+  colon: (colons: Record<string, string>) => ShortcutFn;
   /** `:::`, one of `kinds` and a space make a callout's start. */
   callout: (kinds: Array<string>) => ShortcutFn;
   [name: string]: any;

@@ -6,19 +6,16 @@
 open Editor
 open Course
 
-// The kinds of callout the dev page knows, each with its label.
-let kinds = [("note", "Note"), ("proposed", "Proposed"), ("quote", "Quote"), ("comment", "Comment")]
+// The kinds of callout the dev page knows, each with its label. A click on
+// the × of a comment removes it.
+let kinds: array<Editor.Blocks.kind> = [
+  {name: "note", label: "Note"},
+  {name: "proposed", label: "Proposed"},
+  {name: "quote", label: "Quote"},
+  {name: "comment", label: "Comment", removable: true},
+]
 
-// The kinds a click on their × removes.
-let removable = ["comment"]
-
-let state = View.prepare(
-  section,
-  ~rules,
-  ~shortcuts=Shortcut.markdown->Array.concat([
-    Shortcut.callout(~kinds=kinds->Array.map(((word, _)) => word)),
-  ]),
-)
+let state = View.prepare(section, ~blocks=[{kinds, rules}])
 let mint = mint(state)
 let mintAtom = mintAtom(state)
 let collaborator = Collaborator.make(section)
@@ -65,7 +62,7 @@ module App = {
   let make = () =>
     <main>
       <h1> {React.string("open sets")} </h1>
-      <View state storage mint mintAtom kinds removable />
+      <View state storage mint mintAtom />
       <Collaborator.Toggle sim=collaborator state storage />
       <p className="label"> {React.string("what the port received")} </p>
       <pre className="port" id="port">

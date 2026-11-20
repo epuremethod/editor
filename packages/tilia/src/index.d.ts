@@ -35,6 +35,31 @@ export declare const Rule: {
   [name: string]: any;
 };
 
+/** What a package adds to the editor: its own `:::` blocks by name, with
+ * the format of their atom, its callout kinds with their labels, the
+ * formats of an atom written `{{format value}}`, its notations, its
+ * shortcuts, and the rules that draw its atoms by format. A removable kind
+ * draws a × that removes the callout. */
+export type Blocks = {
+  colons?: Record<string, string>;
+  kinds?: Array<{ name: string; label: string; removable?: boolean }>;
+  formats?: Array<string>;
+  notations?: Array<{ format: string; start: string; end: string; block?: boolean }>;
+  shortcuts?: Array<(typed: any) => any>;
+  rules?: Record<string, any>;
+};
+
+export declare const Blocks: {
+  /** The blocks of several packages as one. When two blocks name the same
+   * `:::` block, kind or format, the later blocks win. Their shortcuts come
+   * first. */
+  merge: (all: Array<Blocks>) => Blocks;
+  /** The blocks without their rules, as `@epure/editor`'s `Page.read`
+   * takes them. */
+  core: (blocks: Blocks) => Omit<Blocks, "rules">;
+  [name: string]: any;
+};
+
 /** What a host answers for a code block. `html` is the code with spans
  * around its words: its text is the code, character for character.
  * `attributes` go on the block's `<pre>`. A `class` is added after the
@@ -56,10 +81,12 @@ export type Highlight = (
   after: string | undefined,
 ) => Highlighted | undefined;
 
-/** The editor's view. `View.make` is the React component that edits the
- * sections of a storage; its props are ReScript's labeled arguments, and
- * `highlight` is a `Highlight`. */
+/** The editor's view. `View.prepare` makes the state of an editor over a
+ * section, with the host's blocks merged. `View.make` is the React
+ * component that edits the sections of a storage; its props are ReScript's
+ * labeled arguments, and `highlight` is a `Highlight`. */
 export declare const View: {
+  prepare: (section: Section, blocks?: Array<Blocks>, doc?: unknown) => any;
   make: (props: any) => ReactElement;
   [name: string]: any;
 };
@@ -78,17 +105,10 @@ export type Merged<V> = { TAG: "Merged"; _0: V } | "Conflict";
 /** A host's own merge of a text that both sides changed. */
 export type TextMerge = (original: string, local: string, remote: string) => Merged<string>;
 
-/** What a host knows about its markdown text. It is read once, when the
- * field mounts. `kinds` are its callout kinds with their labels, `blocks`
- * its own `:::` blocks by name, `formats` and `notations` the forms of its
- * atoms in the text. */
+/** What a host knows about its markdown text: the blocks of its packages,
+ * merged. It is read once, when the field mounts. */
 export type MarkdownOptions = {
-  kinds?: Array<[kind: string, label: string]>;
-  blocks?: Record<string, string>;
-  formats?: Array<string>;
-  notations?: Array<{ format: string; start: string; end: string; block?: boolean }>;
-  rules?: Record<string, any>;
-  shortcuts?: Array<(typed: any) => any>;
+  blocks?: Array<Blocks>;
 };
 
 /** What reads and writes the text between the two `---` lines of a
@@ -205,26 +225,23 @@ export type SectionEditorHandle = { flush: () => void };
  * the first unsaved change, `pause` milliseconds after that change (1000
  * by default), or at once for an act that changes the list of blocks. The
  * host passes no merge; `text` replaces the editor's merge of a text.
- * `highlight` colours the code blocks. */
+ * `blocks` are the blocks of its packages, merged. `highlight` colours the
+ * code blocks. */
 export type SectionEditorProps<Version> = {
   section: Section;
   version: Version;
   onUpdate: (section: Section, over: Version) => void;
   pause?: number;
-  rules?: Record<string, any>;
+  blocks?: Array<Blocks>;
   text?: TextMerge;
   conflicts?: Array<SectionConflict>;
   onDone?: () => void;
-  shortcuts?: Array<(typed: any) => any>;
   mint?: () => string;
   mintAtom?: () => string;
   paste?: (file: File) => { format: string; value: unknown; uses: Array<[string, string]> } | undefined;
   editable?: boolean;
   paneAt?: Element;
   prefix?: string;
-  kinds?: Array<[kind: string, label: string]>;
-  removable?: Array<string>;
-  opaque?: Record<string, string>;
   ref?: { current: SectionEditorHandle | null };
   highlight?: Highlight;
 };
@@ -254,9 +271,8 @@ export declare const Sync: {
     version: Version,
     onUpdate: (section: Section, over: Version) => void,
     pause?: number,
-    rules?: Record<string, any>,
+    blocks?: Array<Blocks>,
     text?: TextMerge,
-    shortcuts?: Array<(typed: any) => any>,
   ) => SyncHandle<Version>;
   [name: string]: any;
 };
