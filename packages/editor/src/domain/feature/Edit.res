@@ -25,7 +25,8 @@ let caret = (block: Doc.id, offset, pending): option<Doc.selection> => Some({
 
 // A display holds one reference alone. A block that no longer does, after
 // any edit, is prose again. A block marked in a callout with no start above
-// it is an ordinary block again.
+// it is an ordinary block again. Each numbered item under the first of its
+// list takes the next number.
 let settle = (doc: Doc.t): Doc.t => {
   let open_ = ref(false)
   {
@@ -42,7 +43,8 @@ let settle = (doc: Doc.t): Doc.t => {
         open_ := false
         block
       }
-    }),
+    })
+    ->Numbering.renumber,
   }
 }
 
@@ -1550,10 +1552,24 @@ let left = (doc: Doc.t, ~enters: enters): Doc.t =>
     }
   }
 
+// A numbered item that moves takes the number of the place it moves to,
+// when a numbered item stood there.
 let moveBlocks = (doc: Doc.t, ~from, ~to, ~by): Doc.t => {
   let moved = doc.blocks->Array.slice(~start=from, ~end=to + 1)
   let rest = doc.blocks->Array.toSpliced(~start=from, ~remove=to + 1 - from, ~insert=[])
-  {...doc, blocks: rest->Array.toSpliced(~start=from + by, ~remove=0, ~insert=moved)}
+  let blocks =
+    rest
+    ->Array.toSpliced(~start=from + by, ~remove=0, ~insert=moved)
+    ->Array.mapWithIndex((block, index) =>
+      switch (block.form, blockAt(doc, index).form) {
+      | (Numbered(numbered), Numbered({number})) => {
+          ...block,
+          form: Numbered({...numbered, number}),
+        }
+      | _ => block
+      }
+    )
+  settle({...doc, blocks})
 }
 
 // Marks the blocks from `from` to `to` in a callout, or out of one.
@@ -1590,11 +1606,11 @@ let moveUp = (doc: Doc.t): Doc.t =>
     } else if tableAt(doc, from - 1) {
       moveBlocks(doc, ~from, ~to, ~by=headerOf(doc, from - 1) - from)
     } else if startAt(doc, from - 1) {
-      settle(moveBlocks(mark(doc, ~from, ~to, ~inside=false), ~from, ~to, ~by=-1))
+      moveBlocks(mark(doc, ~from, ~to, ~inside=false), ~from, ~to, ~by=-1)
     } else if inAt(doc, from - 1) && !covers(doc, ~from, ~to, Doc.isIn) {
-      mark(doc, ~from, ~to, ~inside=true)
+      settle(mark(doc, ~from, ~to, ~inside=true))
     } else {
-      settle(moveBlocks(doc, ~from, ~to, ~by=-1))
+      moveBlocks(doc, ~from, ~to, ~by=-1)
     }
   }
 
@@ -1615,13 +1631,13 @@ let moveDown = (doc: Doc.t): Doc.t =>
     } else if doc.blocks->Array.get(to + 1)->Option.mapOr(false, Doc.isHeader) {
       moveBlocks(doc, ~from, ~to, ~by=lastRowOf(doc, to + 1) - to)
     } else if inAt(doc, to) && !inAt(doc, to + 1) {
-      mark(doc, ~from, ~to, ~inside=false)
+      settle(mark(doc, ~from, ~to, ~inside=false))
     } else if to + 1 >= doc.blocks->Array.length {
       doc
     } else if startAt(doc, to + 1) {
-      settle(moveBlocks(mark(doc, ~from, ~to, ~inside=true), ~from, ~to, ~by=1))
+      moveBlocks(mark(doc, ~from, ~to, ~inside=true), ~from, ~to, ~by=1)
     } else {
-      settle(moveBlocks(doc, ~from, ~to, ~by=1))
+      moveBlocks(doc, ~from, ~to, ~by=1)
     }
   }
 
@@ -1960,6 +1976,25 @@ let rec insert = (doc: Doc.t, ~id: Doc.id, ~format: string, ~value: JSON.t): Doc
     }
   }
 
+// Whether a block of `was` already has `form`: a numbered item has it
+// whatever its number and its box.
+let has = (was: Doc.form, form: Doc.form) =>
+  switch (was, form) {
+  | (Numbered(_), Numbered(_)) => true
+  | _ => was == form
+  }
+
+// The form a block of `was` takes for `form`. A task keeps its box when it
+// is numbered, and a numbered task when it becomes an item. A numbered item
+// keeps its number.
+let takes = (was: Doc.form, form: Doc.form): Doc.form =>
+  switch (was, form) {
+  | (Numbered(_), Numbered(_)) => was
+  | (Task(done), Numbered(numbered)) => Numbered({...numbered, box: Some(done)})
+  | (Numbered({box: Some(done)}), Item) => Task(done)
+  | _ => form
+  }
+
 // Sets the form of every block the selection covers. Setting the form a
 // block already has turns it back into prose, so one key toggles. Only a
 // block holding one reference alone takes the display form. A block editor
@@ -1973,7 +2008,7 @@ let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
     let formless = (block: Doc.block) => Behavior.formless(block.form) || bare(block)
     let covered =
       doc.blocks->Array.slice(~start=from, ~end=to + 1)->Array.filter(block => !formless(block))
-    let already = covered->Array.every(block => block.form == form)
+    let already = covered->Array.every(block => has(block.form, form))
     let blocks = doc.blocks->Array.mapWithIndex((block, index) =>
       if index < from || index > to || formless(block) {
         block
@@ -1982,10 +2017,10 @@ let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
       } else if form == Display && !Runs.soleRef(block.content) {
         block
       } else {
-        {...block, form}
+        {...block, form: takes(block.form, form)}
       }
     )
-    {...doc, blocks}
+    settle({...doc, blocks})
   }
 
 // Ticks the task `id`: a done task opens, and an open one is done. Any
@@ -1995,6 +2030,10 @@ let tick = (doc: Doc.t, ~id: Doc.id): Doc.t => {
   blocks: doc.blocks->Array.map(block =>
     switch block.form {
     | Task(done) if block.id == id => {...block, form: Task(!done)}
+    | Numbered({box: Some(done)} as numbered) if block.id == id => {
+        ...block,
+        form: Numbered({...numbered, box: Some(!done)}),
+      }
     | _ => block
     }
   ),

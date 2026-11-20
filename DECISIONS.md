@@ -1428,3 +1428,24 @@ a CSS contract: the plain text transparent under `[data-highlighted]`, and
 the layer in the same font, white space and tab size. A hydrated editable
 page holds the code two times, and so does HTML copied from it. The view
 trusts the host's HTML as it is.
+
+## 2026-11-20 — A numbered item holds its number, and every edit renumbers
+
+A numbered item is a block of form `Numbered({number, box})`, so it holds
+the number it shows and, as a numbered task, its box. `Edit.settle` and
+`Storage.read` renumber: the first item of a list keeps its number, and
+each item under it takes the next. A list ends at any other block and at a
+callout's edge. A moved item takes the number of the place it moves to, so
+moving the first item down keeps the start of the list. On the port a
+paragraph that starts with a number and a dot escapes its dot, `1\. `, as
+CommonMark reads it; the notation writes `\1. `, as for its other prefixes.
+
+Refused: a number computed from the position alone, with no number in the
+form. A list could then not start at three, and a list that leaves a block
+could not keep its numbers. Refused also: a moved item that keeps its own
+number, which starts a list at two when its first item moves down.
+
+Costs: an item written again takes the number the editor shows, so a file
+that writes one before every item gets the real numbers on the items an
+edit touches. A list of dashes and a numbered list in a row write a blank
+line between them, so a number under a dash never reads as text of the item.

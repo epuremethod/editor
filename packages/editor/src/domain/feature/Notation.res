@@ -176,6 +176,12 @@ let readLine = (entry, ~plain, ~block) =>
   | Line(raw) =>
     let (label, rest) = labelOf(raw)
     let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)
+    // A backslash keeps a number and a dot at the start of a paragraph as
+    // text: no markdown escape keeps a digit.
+    let text =
+      !plain && form == Paragraph && /^\\\d/->RegExp.test(text)
+        ? text->String.slice(~start=1)
+        : text
     let {text, markers} = switch form {
     | Callout(_) => fieldMarkers(text)
     | _ => Inline.read(plain ? quote(text) : text, ~references=!block)
@@ -232,6 +238,7 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
   let labeled = ref(false)
   let open_ = ref(false)
   let count = ref(0)
+  let above = ref(None)
   let callouts = !plain && !oneBlock
   let all = lines->String.split("\n")
   let blockOf = (entry, line) => {
@@ -253,6 +260,13 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
     | None => letter(count.contents)
     }
     count := count.contents + 1
+    let made = {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None)}
+    switch (Numbering.after(above.contents, made), form) {
+    | (Some(next), Numbered({number})) if number != next =>
+      raise(line, `the number ${Int.toString(number)} where the list holds ${Int.toString(next)}`)
+    | _ => ()
+    }
+    above := Some(made)
     markers->Array.forEach(({marker, offset, kinds}) =>
       switch marker {
       | Caret =>
@@ -277,7 +291,7 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
         focus := Some({Doc.block: id, offset})
       }
     )
-    {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None)}
+    made
   }
   let blocks =
     entries(all, ~fences=callouts)->Array.filterMap(((entry, line)) =>
@@ -445,7 +459,7 @@ let write = (doc: Doc.t, ~labels=false): string => {
       // escapes a bar of the text already.
       lone || (block.form == Paragraph && inline->String.startsWith("|"))
         ? inline
-        : Form.write(block.form, inline)
+        : Form.write(block.form, inline, ~notation=true)
     }
     let text = text->String.startsWith("@") ? "\\" ++ text : text
     let text = labels ? `@${block.id} ${text}` : text

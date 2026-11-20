@@ -888,11 +888,12 @@ module Block = {
     | Heading(2) => <h2 id> {inner} </h2>
     | Heading(_) => <h3 id> {inner} </h3>
     | Item => <li id> {inner} </li>
-    | Task(done) =>
+    | Task(done) | Numbered({box: Some(done)}) =>
       <li id className={done ? "task task--done" : "task"}>
         <TaskBox done onTick=?{onTick->Option.map(tick => () => tick(block.id))} />
         {inner}
       </li>
+    | Numbered({box: None}) => <li id> {inner} </li>
     // A display block holds a drawing, which may hold a list or a callout:
     // a paragraph cannot.
     | Display => <div id className="display" ref={selected(held)}> {inner} </div>
@@ -947,12 +948,16 @@ let overAtom = (doc: Doc.t) =>
   }
 
 // The blocks in order, consecutive items and tasks gathered into one list,
-// and a header gathered with its rows.
+// consecutive numbered items into another, and a header gathered with its
+// rows.
 let grouped = (blocks: array<Doc.block>): array<array<Doc.block>> => {
   let out: array<array<Doc.block>> = []
   blocks->Array.forEach(block => {
     switch (block.form, out->Array.get(out->Array.length - 1)) {
-    | (form, Some(group)) if Doc.isListed(form) && Doc.isListed((group->Array.getUnsafe(0)).form) =>
+    | (form, Some(group))
+      if Doc.isListed(form) &&
+      Doc.isListed((group->Array.getUnsafe(0)).form) &&
+      Doc.isNumbered(form) == Doc.isNumbered((group->Array.getUnsafe(0)).form) =>
       group->Array.push(block)
     | (Row, Some(group)) if Doc.isTable(group->Array.getUnsafe(0)) => group->Array.push(block)
     | _ => out->Array.push([block])
@@ -1750,6 +1755,12 @@ let make = (
       event->ReactEvent.Keyboard.code == "Digit8" =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.form(doc, ~form=Item))
+    | _
+      if command &&
+      event->ReactEvent.Keyboard.shiftKey &&
+      event->ReactEvent.Keyboard.code == "Digit7" =>
+      event->ReactEvent.Keyboard.preventDefault
+      apply(doc => Edit.form(doc, ~form=Numbering.first))
     | _ => ()
     }
   }
@@ -2271,15 +2282,15 @@ let make = (
                     </React.Fragment>,
                 )
                 ->React.array
-              if list {
-                <ul key={"list-" ++ head.id}> {drawn} </ul>
-              } else if Doc.isHeader(head) {
+              switch head.form {
+              | Numbered({number}) => <ol key={"list-" ++ head.id} start=number> {drawn} </ol>
+              | _ if list => <ul key={"list-" ++ head.id}> {drawn} </ul>
+              | _ if Doc.isHeader(head) =>
                 let holds = group->Array.some(block => cellsOf(block) != None)
                 <table key={"table-" ++ head.id} className={holds ? "table table--cells" : "table"}>
                   <tbody> {drawn} </tbody>
                 </table>
-              } else {
-                drawn
+              | _ => drawn
               }
             })
             ->React.array

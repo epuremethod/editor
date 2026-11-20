@@ -147,6 +147,7 @@ function lead(block) {
   if (form === "Item") return '<span class="tree__form">- </span>'
   if (form === "Display") return '<span class="tree__form">:: </span>'
   if (form?.TAG === "Heading") return `<span class="tree__form">${"#".repeat(form._0)} </span>`
+  if (form?.TAG === "Numbered") return `<span class="tree__form">${form._0.number}. </span>`
   return ""
 }
 
@@ -155,8 +156,9 @@ const isStart = block => block.form?.TAG === "Callout"
 // A task, drawn as a box, open or ticked, then its text. The box is the
 // task's form, not text, as a heading's hashes are.
 function taskBox(block) {
-  if (block.form?.TAG !== "Task") return ""
-  const done = block.form._0
+  const form = block.form
+  const done = form?.TAG === "Task" ? form._0 : form?.TAG === "Numbered" ? form._0.box : undefined
+  if (done === undefined) return ""
   return `<span class="tree__box${done ? " tree__box--done" : ""}" role="img" aria-label="${done ? "done task" : "open task"}"></span>`
 }
 

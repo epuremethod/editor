@@ -303,6 +303,7 @@ type shape =
   | Blank
   | Title
   | Item
+  | Numbered
   | Fence
   | Colon
   | Comment
@@ -317,6 +318,12 @@ let titleLine = /^#{1,3} +\S/
 let colonOpen = /^:{3,}\s*\S/
 let colonClose = /^:{3,}\s*$/
 let ruleLine = /^(?:-{3,}|\*{3,}|_{3,})\s*$/
+let numberLine = /^\d{1,9}\.(\s|$)/
+
+// A numbered item interrupts a paragraph only when it starts at one and
+// holds text, as CommonMark reads it. Under a paragraph, another number is
+// text of the paragraph.
+let interrupts = line => RegExp.test(/^1\.\s+\S/, line)
 
 let unknowns = [
   /^>/,
@@ -343,6 +350,8 @@ let shape = line =>
     Comment
   } else if RegExp.test(ruleLine, line) {
     Rule
+  } else if RegExp.test(numberLine, line) {
+    Numbered
   } else if unknowns->Array.some(rule => RegExp.test(rule, line)) {
     Unknown
   } else if line == "-" || line->String.startsWith("- ") {
@@ -391,6 +400,7 @@ let header = (lines, index, ~to) =>
 let starts = (lines, index, ~to) =>
   switch shape(at(lines, index)) {
   | Title | Item | Fence | Colon | Comment | Formula | Rule => true
+  | Numbered => interrupts(at(lines, index))
   | Bar => header(lines, index, ~to)
   | _ => false
   }
@@ -606,19 +616,24 @@ let paragraphEnd = (lines, ~from, ~to) => {
   go(from + 1)
 }
 
-/** The line after the list at `from`. */
-let listEnd = (lines, ~from, ~to) => {
+/** Whether a line of the list of `item` goes on the text of the item above it: a number that does not interrupt it, under a dash. */
+let lazy_ = (line, ~item) => item == Item && shape(line) == Numbered && !interrupts(line)
+
+/** The line after the list at `from`, whose items are of the shape `item`: dashes or numbers. */
+let listEnd = (lines, ~from, ~to, ~item) => {
   let rec go = index =>
     if index >= to {
       index
     } else {
-      switch shape(at(lines, index)) {
+      let line = at(lines, index)
+      switch shape(line) {
       | Blank =>
         switch firstFrom(lines, ~from=index, ~to, line => shape(line) != Blank) {
-        | Some(next) if [Item, Indented]->Array.includes(shape(at(lines, next))) => go(next)
+        | Some(next) if [item, Indented]->Array.includes(shape(at(lines, next))) => go(next)
         | _ => index
         }
-      | Item | Plain | Indented | Unknown => go(index + 1)
+      | Plain | Indented | Unknown => go(index + 1)
+      | found if found == item || lazy_(line, ~item) => go(index + 1)
       | Bar if !header(lines, index, ~to) => go(index + 1)
       | _ => index
       }
@@ -628,22 +643,37 @@ let listEnd = (lines, ~from, ~to) => {
 
 let nestedItem = /^\s+([-*+]|\d+[.)])(\s|$)/
 
-/** The items of a list, as ranges and texts, or nothing when the reader does not hold the list. */
-let items = (lines, ~from, ~end) => {
+/** The marker of an item: its dash, or its number and its dot. */
+let itemMarker = /^(?:-|\d{1,9}\.)/
+
+/**
+ The items of a list whose items are of the shape `item`, as ranges, the
+ markers that start them and their texts, or nothing when the reader does
+ not hold the list.
+*/
+let items = (lines, ~from, ~end, ~item) => {
   let out = []
   let good = ref(true)
   for index in from to end - 1 {
     let line = at(lines, index)
     switch (shape(line), out->Array.at(-1)) {
     | (Blank, _) => ()
-    | (Item, _) => out->Array.push((index, index + 1, line->String.slice(~start=1)))
-    | (Plain | Bar | Indented, Some((start, _, text)))
-      if !RegExp.test(nestedItem, line) && shape(at(lines, index - 1)) != Blank =>
-      out->Array.setUnsafe(out->Array.length - 1, (start, index + 1, text ++ " " ++ line))
+    | (found, _) if found == item =>
+      let marker = RegExp.exec(itemMarker, line)->Option.mapOr("", RegExp.Result.fullMatch)
+      out->Array.push((index, index + 1, marker, line->String.slice(~start=marker->String.length)))
+    | (Plain | Bar | Indented | Numbered, Some((start, _, marker, text)))
+      if (shape(line) != Numbered || lazy_(line, ~item)) &&
+      !RegExp.test(nestedItem, line) &&
+      shape(at(lines, index - 1)) != Blank =>
+      out->Array.setUnsafe(out->Array.length - 1, (start, index + 1, marker, text ++ " " ++ line))
     | _ => good := false
     }
   }
-  good.contents ? Some(out->Array.map(((start, end, text)) => (start, end, joined(text)))) : None
+  good.contents
+    ? Some(
+        out->Array.map(((start, end, marker, text)) => (start, end, marker ++ " " ++ joined(text))),
+      )
+    : None
 }
 
 let starItem = /^\*( |$)/
@@ -776,15 +806,15 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
         dark(index, end)
         go(end)
       }
-    | Item =>
-      if single {
+    | (Item | Numbered) as item =>
+      if single && item == Item {
         dashes(lines, ~from=index, ~to)
       }
-      let end = listEnd(lines, ~from=index, ~to)
-      switch items(lines, ~from=index, ~end) {
+      let end = listEnd(lines, ~from=index, ~to, ~item)
+      switch items(lines, ~from=index, ~end, ~item) {
       | Some(found) =>
-        found->Array.forEach(((start, end, text)) => {
-          let (form, text) = Form.read("- " ++ text)
+        found->Array.forEach(((start, end, line)) => {
+          let (form, text) = Form.read(line)
           push(start, end, Text(form), text)
         })
       | None => dark(index, end)
@@ -1057,7 +1087,7 @@ let matched = (a: array<string>, b: array<string>) => {
 let capture = (found, index) =>
   found->RegExp.Result.matches->Array.get(index)->Option.flatMap(x => x)->Option.getOr("")
 
-let leadMarked = /^(\s*(?:#{1,3}|-(?:\s+\[[ xX]\](?=\s|$))?)?\s*)(.*)$/
+let leadMarked = /^(\s*(?:#{1,3}|(?:-|\d{1,9}\.)(?:\s+\[[ xX]\](?=\s|$))?)?\s*)(.*)$/
 let leadPlain = /^(\s*)(.*)$/
 
 /** A line's start, its indent or its marker, and its words. */
@@ -1261,7 +1291,10 @@ let write = (page: t, section: Section.t): string => {
       switch (previous.contents, form) {
       | _ if first => []
       | (None, _) => []
-      | (Some(was), form) if Doc.isListed(was) && Doc.isListed(form) => []
+      | (Some(was), form)
+        if Doc.isListed(was) &&
+        Doc.isListed(form) &&
+        Doc.isNumbered(was) == Doc.isNumbered(form) => []
       | (Some(Table(_) | Row), Row) => []
       | _ => [""]
       }
@@ -1295,10 +1328,25 @@ let write = (page: t, section: Section.t): string => {
       | _ => [""]
       }
     | (Some(kept), None) =>
-      switch (kept.kind, plainLines(form, own)) {
-      | _ if page.given->Dict.get(id) == Some(row) && kept.atoms->Array.every(same) => kept.lines
-      | (_, Some(lines)) => lines
-      | (Text(was), None) if was == form => expand(rebroken(kept.refs, spell(text), ~form))
+      // The number a numbered item of the file takes now, when it keeps its
+      // box.
+      let renumbered = switch (kept.kind, form) {
+      | (Text(Numbered(was)), Numbered(now)) if was.box == now.box && was.number != now.number =>
+        Some(Int.toString(now.number))
+      | _ => None
+      }
+      switch (kept.kind, plainLines(form, own), renumbered) {
+      | _
+        if page.given->Dict.get(id) == Some(row) &&
+        Storage.row(block) == row &&
+        kept.atoms->Array.every(same) =>
+        kept.lines
+      | (_, Some(lines), _) => lines
+      | (Text(was), None, _) if was == form => expand(rebroken(kept.refs, spell(text), ~form))
+      | (_, None, Some(number)) =>
+        expand(rebroken(kept.refs, spell(text), ~form))->Array.mapWithIndex((line, index) =>
+          index == 0 ? line->String.replaceRegExp(/\d{1,9}/, number) : line
+        )
       | _ => expand(fresh(form, spell(text)))
       }
     | (None, None) => plainLines(form, own)->Option.getOr(expand(fresh(form, spell(text))))

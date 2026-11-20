@@ -24,6 +24,7 @@ const keys = {
   moveDown: "ControlOrMeta+Shift+ArrowDown",
   paragraph: "ControlOrMeta+Alt+Digit0",
   item: "ControlOrMeta+Shift+Digit8",
+  numbered: "ControlOrMeta+Shift+Digit7",
   display: "ControlOrMeta+Alt+Digit4",
   escape: "Escape",
   tab: "Tab",

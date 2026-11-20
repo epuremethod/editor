@@ -60,16 +60,35 @@ let heading = first(
 
 let item = first([prefix(~marker="- ", ~form=Item), prefix(~marker="* ", ~form=Item)])
 
+// A number, a dot and a space, the whole text before the caret in a
+// paragraph, make a numbered item. It starts a list at that number, or
+// takes the next number under a numbered item.
+let numberTyped = /^(\d{1,9})\. $/
+
+let numbered: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({content}) =>
+    let before = content.text->String.slice(~start=0, ~end=typed.caret)
+    numberTyped
+    ->RegExp.exec(before)
+    ->Option.flatMap(found => found->RegExp.Result.matches->Array.getUnsafe(0))
+    ->Option.flatMap(Int.fromString(_))
+    ->Option.flatMap(number =>
+      marker(typed, before)->Option.map(doc => Edit.form(doc, ~form=Numbered({number, box: None})))
+    )
+  | None => None
+  }
+
 // The boxes that make a task, and whether each makes it done.
 let boxes = [("[]", false), ("[ ]", false), ("[x]", true)]
 
-// A box and a space, the whole text before the caret in a paragraph or an
-// item, make it a task, open or done. Enter after the box, at the end of
-// the block, makes it too.
+// A box and a space, the whole text before the caret in a paragraph, an
+// item or a numbered item, make it a task, open or done. Enter after the
+// box, at the end of the block, makes it too.
 let task: t = typed =>
   switch Doc.block(typed.doc, typed.block) {
   | _ if Doc.isBlock(typed.doc) => None
-  | Some({form: Paragraph | Item, content}) =>
+  | Some({form: (Paragraph | Item | Numbered({box: None})) as form, content}) =>
     let before = content.text->String.slice(~start=0, ~end=typed.caret)
     let enter = typed.inserted == newline
     boxes
@@ -78,7 +97,12 @@ let task: t = typed =>
     )
     ->Option.map(((_, done)) => {
       let content = Runs.splice(content, ~from=0, ~to=typed.caret, ~inserted=none)
-      Edit.form(placed(typed, content, ~caret=0, ~pending=[]), ~form=Task(done))
+      let form = switch form {
+      | Numbered(numbered) => Doc.Numbered({...numbered, box: Some(done)})
+      | _ => Task(done)
+      }
+      let doc = placed(typed, content, ~caret=0, ~pending=[])
+      Edit.update(doc, Edit.indexOf(doc, typed.block), block => {...block, form})
     })
   | _ => None
   }
@@ -307,7 +331,7 @@ let bar: t = typed =>
   | _ => None
   }
 
-let markdown = [heading, item, task, fence, rule, table, bar, bold, italic, code]
+let markdown = [heading, item, numbered, task, fence, rule, table, bar, bold, italic, code]
 
 // A block editor's own: a block editor takes no form.
 let block = [bold, italic, code]

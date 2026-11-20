@@ -28,7 +28,7 @@ let section: Section.t = {
     ),
     (
       "h",
-      "- Cmd+Alt+1, 2 and 3 make a heading, Cmd+Alt+0 makes prose again, and Cmd+Shift+8 makes an item.",
+      "- Cmd+Alt+1, 2 and 3 make a heading, Cmd+Alt+0 makes prose again, Cmd+Shift+8 makes an item, and Cmd+Shift+7 a numbered item.",
     ),
     ("i", "- The arrows move the caret, and they cross from one block to the next."),
     (

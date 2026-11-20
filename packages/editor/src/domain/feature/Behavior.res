@@ -79,7 +79,7 @@ type fields = {
 type halves =
   // Both keep the form.
   | Both
-  // Both are tasks, and the new one is open.
+  // Both keep the form, and the new one is an open task.
   | Open
   // The half that holds the text keeps the form, and the other is prose.
   | Follows
@@ -115,7 +115,9 @@ let ofForm = (form: Doc.form): t =>
   | Paragraph => Prose({unforms: false, halves: Both, joins: true, whole: false})
   | Heading(_) => Prose({unforms: true, halves: Follows, joins: true, whole: false})
   | Item => Prose({unforms: true, halves: Both, joins: true, whole: false})
-  | Task(_) => Prose({unforms: true, halves: Open, joins: true, whole: false})
+  | Task(_) | Numbered({box: Some(_)}) =>
+    Prose({unforms: true, halves: Open, joins: true, whole: false})
+  | Numbered({box: None}) => Prose({unforms: true, halves: Both, joins: true, whole: false})
   | Display | Rule => Prose({unforms: false, halves: Follows, joins: false, whole: true})
   | Callout(_) =>
     Fields({
@@ -172,7 +174,12 @@ let whole = (form: Doc.form) =>
 let halves = (form: Doc.form, ~moved): (Doc.form, Doc.form) =>
   switch ofForm(form) {
   | Prose({halves: Both}) => (form, form)
-  | Prose({halves: Open}) => moved ? (Task(false), form) : (form, Task(false))
+  | Prose({halves: Open}) =>
+    let opened = switch form {
+    | Numbered(numbered) => Doc.Numbered({...numbered, box: Some(false)})
+    | _ => Task(false)
+    }
+    moved ? (opened, form) : (form, opened)
   | Prose({halves: Follows}) => moved ? (Paragraph, form) : (form, Paragraph)
   | Fields(_) => (form, Paragraph)
   }

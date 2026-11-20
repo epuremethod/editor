@@ -5,7 +5,7 @@ open EpureVitest
 // the `after` names one, so a scenario about identity says so by writing it.
 //
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
-// `enter`, `bold`, `link(/open-sets)`, `moveUp`, `paste(...)`,
+// `enter`, `bold`, `link(/open-sets)`, `numbered`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
 // `place(f2, {"width": "50%"})`, `focus(b, 0)`, `cells(b:0, c:14)`, which
 // selects cells as a drag with Alt does, `resolve(c)`, `rowBelow`, `up`,
@@ -197,6 +197,7 @@ let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
     | "callout" => [Shortcut.callout(~kinds)]
     | "heading" => [Shortcut.heading]
     | "item" => [Shortcut.item]
+    | "numbered" => [Shortcut.numbered]
     | "bold" => [Shortcut.bold]
     | "italic" => [Shortcut.italic]
     | "code" => [Shortcut.code]
@@ -225,6 +226,7 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
     }
   | ("paragraph", None) => Edit.form(doc, ~form=Paragraph)
   | ("item", None) => Edit.form(doc, ~form=Item)
+  | ("numbered", None) => Edit.form(doc, ~form=Numbering.first)
   | ("display", None) => Edit.form(doc, ~form=Display)
   | ("edit", Some(argument)) =>
     let (id, text) = twoParts(argument, ~act="edit")

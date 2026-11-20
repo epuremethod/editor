@@ -171,6 +171,8 @@ let splitAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
           switch form {
           | Item => Form.lead(Item) ++ rest
           | Task(_) => Form.lead(Task(false)) ++ rest
+          | Numbered(numbered) =>
+            Form.lead(Numbered({...numbered, box: numbered.box->Option.map(_ => false)})) ++ rest
           | _ => rest
           },
         ),

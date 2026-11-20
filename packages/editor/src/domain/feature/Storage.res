@@ -34,6 +34,8 @@ let inside = (row: string) => {
 let quoted = (row: string) =>
   row->String.split("\n")->Array.map(line => line == "" ? ">" : "> " ++ line)->Array.join("\n")
 
+// A numbered list on the port may write any numbers, such as one before
+// every item: each item under the first takes the next number.
 let read = (section: Section.t): Doc.t => {
   let open_ = ref(false)
   // The open table: its number of columns, and whether it is in a callout.
@@ -71,7 +73,8 @@ let read = (section: Section.t): Doc.t => {
         open_.contents
       }
       {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None)}
-    }),
+    })
+    ->Numbering.renumber,
     selection: None,
     atoms: readAtoms(section.atoms),
     uses: section.uses,

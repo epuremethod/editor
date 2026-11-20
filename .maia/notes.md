@@ -1,19 +1,21 @@
-::: plan Tray fixes
-1. [x] **All colors**
-   - [x] A hold always opens the six start colors
-2. [x] **Rings**
-   - [x] An inward crossing keeps the circle on the same side
-   - [x] The center moves 56 px, the width of the band
-   - [x] The right of the path still raises the value
-3. [x] **Tray state**
-   - [x] A reload keeps the tray hidden or shown (pen and lea)
-4. [x] **Six hexagons of tools**
-   - [x] Fixture: wider 12, more 2, pressure 4, thinner 6, less 8, clear 10
-   - [x] Width and opacity by distance from the entry
-   - [x] Pressure as one toggle
-   - [x] Settings at 4 on wet paper: pressure and drop
-   - [x] Signs of the new hexagons
-   - [x] Pen page, proc and lea rebuilt
+::: plan Numbered lists
+1. [x] **Build numbered lists in the core**
+   - [x] A numbered form in the model, with its number
+   - [x] Read and write `1.` lines on the port
+   - [x] Shortcuts, Enter, Backspace and the `numbered` command
+   - [x] Renumber after each edit
+   - [x] Copy and paste
+2. [x] **Draw numbered lists in the view**
+   - [x] Render the numbers in `@tilia/editor`
+   - [x] Chrome runs pass
+3. [x] **Docs**
+   - [x] Update the counts in EDITOR.md
+4. [/] **Blocks: one value for a set of blocks** waiting
+   - [x] Agree on the clash rule: the later set wins
+   - [x] Agree on where Blocks lives: the core, drawings in tilia
+   - [ ] `Blocks.t` and `Blocks.merge` in `@epure/editor`
+   - [ ] `Page.read`, `Clipboard` and the shortcuts take one `Blocks.t`
+   - [ ] `View`, `View.prepare` and `MarkdownField` take `~blocks` and `~rules` lists
 :::
 
 # Todo

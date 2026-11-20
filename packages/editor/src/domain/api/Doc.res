@@ -29,22 +29,29 @@ type align = Natural | Left | Right | Center
 // The header of a table: one alignment for each column.
 type table = {aligns: array<align>}
 
+// An item of a numbered list: the number it shows, and its box when it is
+// a task, done when true. The first item of a list holds any number, and
+// each item under it holds the number before plus one.
+type numbered = {number: int, box: option<bool>}
+
 // The form of a block: prose, a heading with its level, an item of a
-// list, a task, which is an item with a box, done when true, a display,
-// which holds one reference alone and draws it as a block, the start of a
-// callout, a code block, the header of a table, a row of a table, or a
-// rule, which holds no text. On the port the form is the line's prefix,
-// `# `, `- `, `- [ ] ` or `- [x] `, `:: ` or `::: `, the fence around the
-// code, or the bars of a row, and a rule is the row `---`; in the model it
-// is not text, so offsets count from the first letter. The text of
-// a callout's start is its author, a newline, and its date. The text of a
-// code block is its language, a newline, and its code. The text of a header
-// or a row is its cells, each newline parting two of them.
+// list, a task, which is an item with a box, done when true, an item of a
+// numbered list, a display, which holds one reference alone and draws it
+// as a block, the start of a callout, a code block, the header of a table,
+// a row of a table, or a rule, which holds no text. On the port the form is
+// the line's prefix, `# `, `- `, `- [ ] ` or `- [x] `, `1. `, `:: ` or
+// `::: `, the fence around the code, or the bars of a row, and a rule is
+// the row `---`; in the model it is not text, so offsets count from the
+// first letter. The text of a callout's start is its author, a newline, and
+// its date. The text of a code block is its language, a newline, and its
+// code. The text of a header or a row is its cells, each newline parting
+// two of them.
 type form =
   | Paragraph
   | Heading(int)
   | Item
   | Task(bool)
+  | Numbered(numbered)
   | Display
   | Callout(callout)
   | Code(code)
@@ -132,10 +139,16 @@ let isHeader = (block: block) =>
 
 let isRow = (block: block) => block.form == Row
 
-// An item or a task: a block of a list.
+let isNumbered = (form: form) =>
+  switch form {
+  | Numbered(_) => true
+  | _ => false
+  }
+
+// An item, a task or a numbered item: a block of a list.
 let isListed = (form: form) =>
   switch form {
-  | Item | Task(_) => true
+  | Item | Task(_) | Numbered(_) => true
   | _ => false
   }
 

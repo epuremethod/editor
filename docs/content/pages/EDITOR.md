@@ -35,10 +35,11 @@ A **block** is one element of the first field: an id and a content. It is the
 smallest thing the editor renders, and the thing the Operations page draws one
 line for. A block has a form. A **paragraph** holds prose. A **heading** holds
 a title at one of three levels. An **item** is one line of a list. A
-**task** is an item with a box, open or done. A **display** holds one reference alone and draws it as a block: a formula on
+**task** is an item with a box, open or done. A **numbered item** is one
+line of a numbered list, and holds its number. A **display** holds one reference alone and draws it as a block: a formula on
 its own line, a video, a quiz. Paragraph is the everyday word for the common
 block. The model says block. The form is the line's prefix on the port, `# `,
-`- `, `- [ ] ` or `- [x] `, and is not text in the model: offsets count from
+`- `, `- [ ] `, `- [x] ` or `1. `, and is not text in the model: offsets count from
 the first letter.
 
 The content of a block is **runs**: plain text and a list of **marks**. A
@@ -512,9 +513,9 @@ that inserted text at a caret tries them. A deletion, a replacement over a
 selection and a paste try none. The first shortcut that answers wins, and
 one fires per input.
 
-`# `, `## ` and `### ` at the start of a paragraph make a heading, and `- `
-or `* ` an item. `[] `, `[ ] ` or `[x] ` at the start of a paragraph or an
-item make a task. A closing `**` or `__` makes bold, `*` or `_` italic, and
+`# `, `## ` and `### ` at the start of a paragraph make a heading, `- `
+or `* ` an item, and a number and a dot a numbered item. `[] `, `[ ] ` or
+`[x] ` at the start of a paragraph, an item or a numbered item make a task. A closing `**` or `__` makes bold, `*` or `_` italic, and
 a backtick code, when the two runs flank as the reader's do: the shortcut
 and the reader share one test, so what typing makes, reading keeps. A dead
 key arrives with the key that ended it, so one character may follow the
@@ -858,8 +859,8 @@ line, and the writer, which escapes only what would pair and fences a
 code span as CommonMark does, one backtick longer than the longest run of
 backticks inside it, the notation, every edit on the
 Operations page, and the port with its two crossings. Besides the forms of
-callouts, code and tables, blocks have six forms, prose, heading, item,
-task, display and rule, and a section holds its atoms beside its blocks,
+callouts, code and tables, blocks have seven forms, prose, heading, item,
+task, numbered item, display and rule, and a section holds its atoms beside its blocks,
 each named by a reference. An atom carries a placement,
 a JSON object the view owns and the core never reads; `embed` adds an atom
 in a display block, and `place` replaces its placement. The core holds the current
@@ -891,9 +892,9 @@ it. Three dashes and Enter make a rule. `Page` reads a line of three or more
 `-`, `*` or `_` as a rule, and writes a new one `---`, or `***` on the first
 line of a file with no frontmatter. It writes a paragraph with no space
 before it. Each blank line past the one that parts two blocks reads as
-an empty paragraph, and an empty paragraph writes one blank line. Eight
-hundred and seventy-six scenarios pass with no browser.
-Thirty-four fail: they are the numbered lists, which are on hold.
+an empty paragraph, and an empty paragraph writes one blank line. Each
+numbered item holds its number, and every edit renumbers the items under
+the first of its list. Nine hundred and ten scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -939,17 +940,16 @@ of its value. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A callout of a kind the host names
 removable draws a × that removes it. A drag with Alt over a table selects
-cells and draws them as selected. Two hundred and seventy-eight scenarios of
+cells and draws them as selected. Two hundred and ninety-six scenarios of
 its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. Five hundred and one runs
-pass in Chrome through the same fixtures. A block
+collaborator whose rows land through the core. Five hundred and
+thirty-four runs pass in Chrome through the same fixtures. A block
 editor's run twice, on a plan of block editors the dev page mounts at
-`/?block`, and again inside a shadow root at `/?block&shadow`. Sixty-eight are skipped
+`/?block`, and again inside a shadow root at `/?block&shadow`. Fifty-nine are skipped
 because no key drives them, or because they name shortcuts the dev page
-does not hold. Twenty-two fail: nineteen runs of the numbered lists, and
-three of the host's `:::` blocks, whose shortcut the dev page does not
-hold. Composition is wired
+does not hold. Three fail: the host's `:::` blocks, whose shortcut the dev
+page does not hold. Composition is wired
 and untested, and Safari and Firefox are untouched.
 
 `@radif/editor` binds images to radif, and holds a croquis. It stores a
@@ -998,7 +998,7 @@ format, and keeps a conflict as three rows on the device.
 | Across blocks: selection, delete, typed text | done; a display is selected whole; block-selection mode planned |
 | Copy and paste | done: markdown both ways; reading `text/html` to come |
 | Undo | done: 200 steps for each section, through the merge |
-| Block forms: headings, items and tasks | done; a click on the box ticks a task |
+| Block forms: headings, items, numbered items and tasks | done; a click on the box ticks a task |
 | Callouts: a start and its blocks, edited in place | done; a removable kind, such as a comment, goes on a click of its × |
 | Code blocks: the language and the code, edited in place | done; a host colours them through `highlight` |
 | Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; a file's table still reads as an atom until minidoc hands it over |
