@@ -678,6 +678,110 @@ module TaskBox = {
   }
 }
 
+// What a host answers for a code block: its code as HTML, whose text is the
+// code character for character, and attributes for its `<pre>`.
+type highlighted = {html?: string, attributes?: dict<string>}
+
+// A host's highlighter. `before` and `after` are the languages of the code
+// blocks directly before and after this one, when they are code blocks.
+type highlight = (
+  ~language: string,
+  ~code: string,
+  ~before: option<string>,
+  ~after: option<string>,
+) => option<highlighted>
+
+// The languages of the code blocks around each code block, by id.
+let codeAround = (blocks: array<Doc.block>) => {
+  let languageAt = index =>
+    blocks
+    ->Array.get(index)
+    ->Option.filter(Doc.isCode)
+    ->Option.map(block => Code.parts(block.content.text).language)
+  let around = Dict.make()
+  blocks->Array.forEachWithIndex((block, index) =>
+    if Doc.isCode(block) {
+      around->Dict.set(block.id, (languageAt(index - 1), languageAt(index + 1)))
+    }
+  )
+  around
+}
+
+// A code block: its language over its code, in a `<pre>`. The host's
+// attributes go on the `<pre>`, its class after `code`, and its id never.
+// Read-only, the host's HTML takes the place of the code. Editable, the
+// code stays plain text for the browser to edit, and the HTML draws in a
+// layer over it that counts as nothing. The layer starts with the language
+// line, hidden, so its lines wrap as the code's do. Its attributes are
+// props, not set by a ref, so the server draws them too.
+module CodeBlock = {
+  @react.component
+  let make = (
+    ~id: string,
+    ~text: string,
+    ~editable: bool,
+    ~highlight: option<highlight>=?,
+    ~before: option<string>=?,
+    ~after: option<string>=?,
+  ) => {
+    let {language, code} = Code.parts(text)
+    let answer =
+      highlight->Option.flatMap(highlight => highlight(~language, ~code, ~before, ~after))
+    let html = answer->Option.flatMap(answer => answer.html)
+    let attributes = answer->Option.flatMap(answer => answer.attributes)->Option.getOr(Dict.make())
+    let props = Dict.make()
+    attributes->Dict.forEachWithKey((value, key) =>
+      switch key {
+      | "id" | "class" => ()
+      | _ => props->Dict.set(key, value)
+      }
+    )
+    props->Dict.set("id", id)
+    props->Dict.set(
+      "className",
+      switch attributes->Dict.get("class") {
+      | Some(added) if added != "" => "code " ++ added
+      | _ => "code"
+      },
+    )
+    let language = <Field className="code__language" text=language />
+    let coloured = html =>
+      <span className="code__text" dangerouslySetInnerHTML={{"__html": html}} />
+    // A last line that is empty draws only with a line break after it,
+    // which counts as nothing.
+    let last = code == "" || code->String.endsWith("\n") ? <br /> : React.null
+    let separator = <Separator className="code__separator" shown="\n" />
+    let children = switch (html, editable) {
+    | (None, _) => [language, separator, React.string(code), last]
+    | (Some(html), false) => [language, separator, coloured(html), last]
+    | (Some(html), true) =>
+      props->Dict.set("data-highlighted", "")
+      let layer = ReactDOM.createElement(
+        "span",
+        ~props=Obj.magic({
+          "className": "code__layer",
+          "contentEditable": false,
+          "inert": true,
+          "aria-hidden": true,
+          "data-atom": "",
+        }),
+        [
+          <span className="code__line" style={{visibility: "hidden"}}>
+            {language}
+            {React.string("\n")}
+          </span>,
+          coloured(html),
+        ],
+      )
+      [language, separator, React.string(code), last, layer]
+    }
+    ReactDOM.createElement("pre", ~props=Obj.magic(props), children)
+  }
+  // Its props hold only strings and the host's function, so an edit in
+  // another block leaves it as it is.
+  let make = React.memo(make)
+}
+
 // One block, as the element its form calls for: a paragraph, a heading at
 // its level, a list item, a task with its box, a display holding its atom, or the byline of a
 // callout's start, its author and its date, or a code block, its language
@@ -701,6 +805,9 @@ module Block = {
     ~linkHint: option<string>=?,
     ~onTick: option<Doc.id => unit>=?,
     ~onHold: option<(Doc.id, ~extend: bool) => unit>=?,
+    ~editable=true,
+    ~highlight: option<highlight>=?,
+    ~around: option<(option<string>, option<string>)>=?,
   ) => {
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
@@ -774,15 +881,8 @@ module Block = {
         <Field className="callout__date" text=date />
       </p>
     | Code(_) =>
-      let {language, code} = Code.parts(block.content.text)
-      // A last line that is empty draws only with a line break after it,
-      // which counts as nothing.
-      <pre id className="code">
-        <Field className="code__language" text=language />
-        <Separator className="code__separator" shown="\n" />
-        {React.string(code)}
-        {code == "" || code->String.endsWith("\n") ? <br /> : React.null}
-      </pre>
+      let (before, after) = around->Option.getOr((None, None))
+      <CodeBlock id text=block.content.text editable ?highlight ?before ?after />
     | Paragraph => <p id> {inner} </p>
     | Heading(1) => <h1 id> {inner} </h1>
     | Heading(2) => <h2 id> {inner} </h2>
@@ -1066,6 +1166,7 @@ let make = (
   ~kinds: array<(string, string)>=[],
   ~removable: array<string>=[],
   ~opaque: dict<string>=Dict.make(),
+  ~highlight: option<highlight>=?,
 ) => {
   TiliaReact.useTilia()
   // The start whose label shows the host's kinds to choose from.
@@ -2072,6 +2173,7 @@ let make = (
       let index = Edit.indexOf(doc(state), block.id)
       index >= top && index <= bottom ? Some((left, right)) : None
     })
+  let around = highlight->Option.mapOr(Dict.make(), _ => codeAround(doc(state).blocks))
   switch (lone, doc(state).blocks) {
   | (Some(host), [block]) =>
     ReactDOM.createElement(
@@ -2161,6 +2263,9 @@ let make = (
                         linkHint=?{editable ? Some(Browser.linkHint()) : None}
                         onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
                         onHold=?{editable ? Some(holdRule) : None}
+                        editable
+                        ?highlight
+                        around=?{around->Dict.get(block.id)}
                       />
                       {lacking(Some(block.id), ~list)}
                     </React.Fragment>,

@@ -16,6 +16,7 @@ let make = (
   ~engine: option<Markdown.t<'front>>=?,
   ~fields: bool=true,
   ~editable: bool=true,
+  ~highlight: option<View.highlight>=?,
 ) => {
   TiliaReact.useTilia()
   let callback = React.useRef(onChange)
@@ -59,6 +60,13 @@ let make = (
 
   <>
     {fields ? <FrontFields engine editable /> : React.null}
-    <View state=engine.state storage=engine.storage kinds=engine.kinds opaque=engine.opaque editable />
+    <View
+      state=engine.state
+      storage=engine.storage
+      kinds=engine.kinds
+      opaque=engine.opaque
+      editable
+      ?highlight
+    />
   </>
 }

@@ -28,6 +28,7 @@ let make = (
   ~removable: option<array<string>>=?,
   ~opaque: option<dict<string>>=?,
   ~ref: option<React.ref<Nullable.t<handle>>>=?,
+  ~highlight: option<View.highlight>=?,
 ) => {
   TiliaReact.useTilia()
   let callback = React.useRef(onUpdate)
@@ -73,5 +74,6 @@ let make = (
     ?kinds
     ?removable
     ?opaque
+    ?highlight
   />
 }

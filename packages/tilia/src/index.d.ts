@@ -35,8 +35,30 @@ export declare const Rule: {
   [name: string]: any;
 };
 
+/** What a host answers for a code block. `html` is the code with spans
+ * around its words: its text is the code, character for character.
+ * `attributes` go on the block's `<pre>`. A `class` is added after the
+ * class `code`, and an `id` is ignored. */
+export type Highlighted = { html?: string; attributes?: Record<string, string> };
+
+/** A host's highlighter. The view calls it for each code block with the
+ * block's language and code, and with the languages of the code blocks
+ * directly before and after it, `undefined` where that neighbour is not a
+ * code block. `undefined` as the answer leaves the block as plain text.
+ * A view the person may only read draws `html` in place of the code. A view
+ * the person edits keeps the code as text and draws `html` in a layer over
+ * it. Keep the same function between renders: a new one draws every code
+ * block again. */
+export type Highlight = (
+  language: string,
+  code: string,
+  before: string | undefined,
+  after: string | undefined,
+) => Highlighted | undefined;
+
 /** The editor's view. `View.make` is the React component that edits the
- * sections of a storage; its props are ReScript's labeled arguments. */
+ * sections of a storage; its props are ReScript's labeled arguments, and
+ * `highlight` is a `Highlight`. */
 export declare const View: {
   make: (props: any) => ReactElement;
   [name: string]: any;
@@ -144,7 +166,7 @@ export declare const Markdown: {
  * after `pause` milliseconds without an edit (300 by default). Or the host
  * gives the `engine` it made with `Markdown.make`. `fields: false` draws
  * no field of the frontmatter. `editable: false` is for a person who may
- * only read. */
+ * only read. `highlight` colours the code blocks. */
 export type MarkdownFieldProps = {
   markdown?: string;
   onChange?: (markdown: string) => void;
@@ -153,6 +175,7 @@ export type MarkdownFieldProps = {
   engine?: MarkdownEngine<any>;
   fields?: boolean;
   editable?: boolean;
+  highlight?: Highlight;
 };
 
 export declare const MarkdownField: {
@@ -181,7 +204,8 @@ export type SectionEditorHandle = { flush: () => void };
  * value. `onUpdate` gives the whole section and the version that stood at
  * the first unsaved change, `pause` milliseconds after that change (1000
  * by default), or at once for an act that changes the list of blocks. The
- * host passes no merge; `text` replaces the editor's merge of a text. */
+ * host passes no merge; `text` replaces the editor's merge of a text.
+ * `highlight` colours the code blocks. */
 export type SectionEditorProps<Version> = {
   section: Section;
   version: Version;
@@ -202,6 +226,7 @@ export type SectionEditorProps<Version> = {
   removable?: Array<string>;
   opaque?: Record<string, string>;
   ref?: { current: SectionEditorHandle | null };
+  highlight?: Highlight;
 };
 
 export declare const SectionEditor: {

@@ -1408,3 +1408,23 @@ paragraph before each heading. A merge and a sync carry more blocks. Two
 blank lines between two items part the list in two. An empty paragraph at
 the end of a callout writes a blank line before `:::`, which reads back as
 no block.
+
+## 2026-11-18 — A host colours code through a `highlight` function
+
+A host gives the view a `highlight` function. It receives the language and
+the code of a code block, and the languages of the code blocks directly
+before and after it. It answers HTML, attributes for the `<pre>`, or
+nothing. A read-only view draws the HTML in place of the code. An editable
+view keeps the code as plain text and draws the HTML in an inert layer over
+it, which counts as nothing.
+
+Refused: the spans in place in an editable view. Each key would redraw the
+spans under the caret, and a host's HTML could break the caret. Refused
+also: the layer in a read-only view. Copied HTML would hold the code two
+times. Refused also: tokens as data in place of HTML.
+
+Costs: the code draws two times, as text and as the layer. The layer needs
+a CSS contract: the plain text transparent under `[data-highlighted]`, and
+the layer in the same font, white space and tab size. A hydrated editable
+page holds the code two times, and so does HTML copied from it. The view
+trusts the host's HTML as it is.

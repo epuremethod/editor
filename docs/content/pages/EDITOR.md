@@ -668,6 +668,41 @@ counts as one character, and a line break after an empty last line, which
 counts as nothing. The rules at a code block's edges are the cards of the
 Code group on the Operations page.
 
+The editor colours no code. A host that does gives the view a `highlight`
+function, through `View`, `MarkdownField` or `SectionEditor`. The view calls
+it for each code block with the language and the code, and with the
+language of the code block directly before it and directly after it. A
+neighbour that is not a code block gives no language. So a host can mark
+two code blocks in a row as one program in two languages.
+
+The host answers with HTML, with attributes, with both, or with nothing.
+The HTML is the code with spans around its words, and its text is the code,
+character for character. The attributes go on the `<pre>`. A `class` is
+added after the class `code`, and the id stays the editor's. With no
+function, or with an answer of nothing, the block draws as it does without a
+host.
+
+A view the person may only read draws the HTML in place of the code, so
+its page holds the code one time. A view the person edits keeps the code as
+plain text, which the caret, the selection and the input read. It draws the
+HTML in a layer over that text: a `code__layer` span that is inert, hidden
+from a screen reader, and counts as nothing. The layer starts with the
+language line, hidden, so it wraps as the code does. The `<pre>` then
+carries `data-highlighted`, and the stylesheet makes the plain text
+transparent and keeps the caret:
+
+```css
+.code { position: relative; }
+.code[data-highlighted] { color: transparent; caret-color: var(--bad); }
+.code[data-highlighted] .code__language { color: var(--grey); }
+.code__layer { position: absolute; inset: 0; padding: inherit; font: inherit; white-space: inherit; overflow-wrap: inherit; tab-size: inherit; color: var(--black); pointer-events: none; }
+```
+
+The server and the browser draw the same HTML in both views, so a page
+hydrates with no error. A code block draws again when its text, the
+language of a neighbour, or the function changes. Keep the same function
+between renders, or every code block draws again.
+
 ## Tables
 
 A table compares things in rows and columns, such as spaces and whether
@@ -965,7 +1000,7 @@ format, and keeps a conflict as three rows on the device.
 | Undo | done: 200 steps for each section, through the merge |
 | Block forms: headings, items and tasks | done; a click on the box ticks a task |
 | Callouts: a start and its blocks, edited in place | done; a removable kind, such as a comment, goes on a click of its × |
-| Code blocks: the language and the code, edited in place | done; highlighting left to the host |
+| Code blocks: the language and the code, edited in place | done; a host colours them through `highlight` |
 | Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; a file's table still reads as an atom until minidoc hands it over |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |

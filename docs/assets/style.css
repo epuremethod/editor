@@ -821,6 +821,15 @@ body {
 .prose .editor .atom__missing, .prose .editor .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }
 .prose .editor .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
 
+/* A code block a host colours, in an editor: the plain text stays for the
+   caret and turns transparent, and the host's spans draw in a layer over
+   it with the same font and the same wrap. */
+
+.prose .editor .code { position: relative; }
+.prose .editor .code[data-highlighted] { color: transparent; caret-color: var(--bad); }
+.prose .editor .code[data-highlighted] .code__language { color: var(--black); }
+.prose .editor .code__layer { position: absolute; inset: 0; padding: inherit; font: inherit; white-space: inherit; overflow-wrap: inherit; tab-size: inherit; color: var(--black); pointer-events: none; }
+
 .box { z-index: 10; background: #fff; border: 2px solid var(--black); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); padding: 0.4rem; }
 .box__source { display: block; width: 24rem; max-width: 80vw; min-height: 1.6em; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }
 

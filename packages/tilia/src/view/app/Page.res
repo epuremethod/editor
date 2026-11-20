@@ -237,8 +237,11 @@ let style = `
   .callout__remove { margin-left: auto; padding: 0 0.2rem; border: 0; background: none; font: inherit; font-size: 1rem; line-height: 1; color: var(--grey); cursor: pointer; }
   .callout__remove:hover, .callout__remove:focus-visible { color: var(--bad); }
   @media (min-width: 72rem) { .callout--comment { float: right; clear: right; width: 14rem; margin-right: -17rem; font-size: 0.85rem; } }
-  .editor .code { margin: 0 0 1rem; padding: 0.4rem 0.8rem; font-family: "IBM Plex Mono", monospace; font-size: 0.85em; line-height: 1.5; white-space: pre-wrap; background: var(--faint); border-left: 2px solid var(--grey-light, #d9d9d9); }
+  .editor .code { margin: 0 0 1rem; padding: 0.4rem 0.8rem; font-family: "IBM Plex Mono", monospace; font-size: 0.85em; line-height: 1.5; white-space: pre-wrap; background: var(--faint); border-left: 2px solid var(--grey-light, #d9d9d9); position: relative; }
   .code__language { color: var(--grey); font-size: 0.85em; }
+  .code[data-highlighted] { color: transparent; caret-color: var(--bad); }
+  .code[data-highlighted] .code__language { color: var(--grey); }
+  .code__layer { position: absolute; inset: 0; padding: inherit; font: inherit; white-space: inherit; overflow-wrap: inherit; tab-size: inherit; color: var(--black); pointer-events: none; }
   .code__language--empty::after { content: "language"; color: var(--grey-light, #d9d9d9); }
   .code__separator { user-select: none; }
   .editor code { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; background: var(--faint); padding: 0.05em 0.3em; }
