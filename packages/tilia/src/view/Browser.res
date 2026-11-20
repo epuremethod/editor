@@ -292,7 +292,11 @@ let pointAt = (root: node, offset: int): (node, int) => {
     | Some(unit) =>
       let size = length(unit)
       if isAtom(unit) {
-        if offset <= at {
+        // An atom that counts as nothing, such as a task's box, has the
+        // caret after it.
+        if size == 0 && offset >= at {
+          seek(index + 1, at)
+        } else if offset <= at {
           beside(unit, ~after=false)
         } else if offset <= at + size {
           beside(unit, ~after=true)

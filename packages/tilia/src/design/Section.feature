@@ -85,3 +85,11 @@ Feature: A section editor
     When the person clicks in block "b"
     And the person presses Backspace
     Then the DOM caret is at the end of block "a"
+
+  Scenario: Brackets and a space put the DOM caret after the box of the new task
+    Given a section editor
+      | block | text                     |
+      | a     | Every open ball is open. |
+      | b     | []║                      |
+    When the person types "Every open ball is open.[] ║"
+    Then the DOM caret is after the box of block "b"

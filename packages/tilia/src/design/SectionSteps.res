@@ -114,6 +114,20 @@ let section = (on: given, table, ~prefix=?) => {
     expect(block->Browser.contains(node)).toBe(true)
     expect(Browser.offsetOf(block, node, offset)).toBe(Browser.plainText(block)->String.length)
   })
+  on.step("the DOM caret is after the box of block {string}", (id: string) => {
+    let root = editor()
+    let box = root->Browser.query(`#block-${id} .task__box`)->Nullable.getUnsafe
+    let selection = Browser.selectionIn(root)->Nullable.getUnsafe
+    let (node, offset) = (
+      selection->Browser.anchorNode->Nullable.getUnsafe,
+      selection->Browser.anchorOffset,
+    )
+    let after = switch node->Browser.children->Browser.listed->Array.indexOf(box) {
+    | -1 => Int.bitwiseAnd(box->Browser.position(node), 4) != 0
+    | index => offset > index
+    }
+    expect(after).toBe(true)
+  })
   on.step("the person copies", () => {
     let copy = event("copy", {"bubbles": true})
     copy->defineCopied({
