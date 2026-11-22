@@ -254,8 +254,9 @@ let make = leaf((
     ->Nullable.toOption
     ->Option.map(
       element => {
-        let pointer = (event: Browser.pointerEvent): Gesture.pointer => {
-          let origin = element->Browser.rect
+        // One read of the surface's place for each DOM event: the coalesced
+        // events share it.
+        let pointer = (~origin=element->Browser.rect, event: Browser.pointerEvent): Gesture.pointer => {
           let tilted = Brush.asksForTilt(Pad.brushNow(pad))
           {
             id: event.pointerId,
@@ -315,11 +316,12 @@ let make = leaf((
           if !(controls->Set.has(event.pointerId)) {
             onEvent("move", event)
             event->Browser.preventDefault
+            let origin = element->Browser.rect
             Tilia.batch(() => event
             ->Browser.coalesced
             ->Array.forEach(
               one => {
-                let at = pointer(one)
+                let at = pointer(~origin, one)
                 // The recording keeps every event, repeats too: the replay drops
                 // them the same way.
                 onPoint("move", one, at)

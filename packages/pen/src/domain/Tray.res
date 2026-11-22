@@ -290,9 +290,9 @@ type line = {change: change, at: spot, base: float, alpha: float, width: float, 
 
 type phase =
   /** The ring of hue, strength or lightness. `value` is the color the pen
-   * reached, or none where the well keeps its color: near the touch, before
-   * any crossing. `crossed` says the pen crossed an edge of a band. */
-  | Coloring({ring: Rings.ring, value: option<Color.t>, crossed: bool})
+   * reached, or none before the pen moves. `away` says the pen went farther
+   * than the slop from the touch: until then, a lift is a tap. */
+  | Coloring({ring: Rings.ring, value: option<Color.t>, away: bool})
   /** All colors: the groups of hexagons that the pen opened, the last one
    * around the hexagon it reached. `value` is the color the pen reached, or
    * none while it is in the first hexagon. */
@@ -302,7 +302,8 @@ type phase =
    * the drop. `on` is the choice under the pen. */
   | Tools({form: Around.t<choice>, on: option<choice>})
   /** Wider, thinner, more or less: the line shows at `at`, where the pen
-   * entered its hexagon. The change holds until the lift. */
+   * entered its hexagon. The change holds until the lift. Up widens; up or
+   * right raises the opacity, and a left hand mirrors right. */
   | Lining(line)
 
 type menu = {
@@ -381,10 +382,15 @@ let wayOf = (at: spot, context: context) => at.y +. room < context.window.height
 /** The center of the circle of the first ring. */
 let centerOf = (at: spot, way) => ({x: at.x, y: at.y +. way *. (Rings.apexBack +. Rings.depth /. 2.)}: spot)
 
+/** The color where the ring of a well with no color of its own opens: a
+ * middle green, so its band shows hues and not the white of a pale pen. */
+let green: Color.t = {l: 0.65, c: 0.16, h: 145.}
+
 /** A hold opens only colors: the ring of the well, or under All colors the
  * hexagons. */
 let opens = (well: int, at: spot, context: context): menu => {
   let way = wayOf(at, context)
+  let base = wellAt(context, well)->Option.flatMap(well => well.color)->Option.mapOr(green, _ => context.color(well))
   {
     well,
     origin: at,
@@ -398,11 +404,11 @@ let opens = (well: int, at: spot, context: context): menu => {
             dir: {x: 0., y: -.way},
             sense: 1.,
             param: H,
-            base: context.color(well),
+            base,
             reach: Math.Constants.pi,
           },
           value: None,
-          crossed: false,
+          away: false,
         }),
   }
 }
@@ -438,11 +444,9 @@ let stepOpacity = (opacity, steps) =>
 
 let moves = (menu: menu, p: spot, context: context): menu => {
   let phase = switch menu.phase {
-  | Coloring({ring, crossed}) => {
+  | Coloring({ring, away}) => {
       let (next, value) = Rings.rings(ring, p, ~gaps=context.gaps)
-      let crossed = crossed || next.apex != ring.apex
-      let keeps = !crossed && Rings.dist(p, menu.origin) < Rings.keep
-      Coloring({ring: next, value: keeps ? None : Some(value), crossed})
+      Coloring({ring: next, value: Some(value), away: away || Rings.dist(p, menu.origin) > slop})
     }
   | Hexagons({groups}) => {
       let (groups, color) = Rings.compass(groups, p)
@@ -464,13 +468,13 @@ let moves = (menu: menu, p: spot, context: context): menu => {
     | _ => Tools({form, on: None})
     }
   | Lining({change, at, base, alpha} as line) => {
-      let steps = size => Math.trunc(Rings.dist(p, at) /. size)->Float.toInt
+      let steps = (distance, size) => Math.trunc(distance /. size)->Float.toInt
+      let up = at.y -. p.y
+      let right = (p.x -. at.x) *. (context.hand == "left" ? -1. : 1.)
       Lining(
         switch change {
-        | Wider => {...line, width: stepWidth(base, steps(widthStep))}
-        | Thinner => {...line, width: stepWidth(base, -steps(widthStep))}
-        | More => {...line, opacity: stepOpacity(alpha, steps(opacityStep))}
-        | Less => {...line, opacity: stepOpacity(alpha, -steps(opacityStep))}
+        | Wider | Thinner => {...line, width: stepWidth(base, steps(up, widthStep))}
+        | More | Less => {...line, opacity: stepOpacity(alpha, steps(up +. right, opacityStep))}
         },
       )
     }
@@ -545,8 +549,8 @@ let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 /** Pressure flips the well's pressure, or the pen's when the well has none. */
 let lifts = (menu: menu, context: context) =>
   switch menu.phase {
-  | Coloring({value: Some(color)}) | Hexagons({value: Some(color)}) => [Colors(menu.well, color)]
-  // A lift near the touch is a tap.
+  | Coloring({value: Some(color), away: true}) | Hexagons({value: Some(color)}) => [Colors(menu.well, color)]
+  // A lift that stayed near the touch is a tap.
   | Coloring(_) => [Takes(menu.well)]
   | Hexagons(_) => Rings.dist(menu.at, menu.origin) < Rings.keep ? [Takes(menu.well)] : []
   | Tools({on: Some(Clear)}) => [Clears(menu.well)]
@@ -673,12 +677,22 @@ let menuOf = (state: state) =>
   | _ => None
   }
 
-/** Where the selected color shows under R: the center of the ring. None
- * when no color is selected, or under P, which has no ring. */
-let swatch = (menu: menu): option<spot> =>
+/** Where the selected color shows under R, and the color: the center of the
+ * ring shows the color the pen reached, or the well's before the pen moves.
+ * None under P, which has no ring. */
+let swatch = (menu: menu): option<(spot, Color.t)> =>
   switch menu.phase {
-  | Coloring({ring, value: Some(_)}) => Some(ring.apex)
+  | Coloring({ring, value}) => Some((ring.apex, value->Option.getOr(ring.base)))
   | _ => None
+  }
+
+/** What a well shows: while the pen moves on its ring, the color the pen
+ * reached. The well takes that color only at the lift. */
+let shownWell = (state: state, index, well: option<well>) =>
+  switch state {
+  | Open({menu: {well: ringed, phase: Coloring({value: Some(color)})}}) if ringed == index =>
+    Some({...well->Option.getOr({}), color: Color.hex(color)})
+  | _ => well
   }
 
 /** The hexagons of the palettes, if they are open. */

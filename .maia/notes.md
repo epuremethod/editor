@@ -1,21 +1,17 @@
-::: plan Blocks
-1. [x] **Numbered lists**
-   - [x] Built, checked and committed (`397dfd9`)
-2. [x] **Fix: the caret after a task's box**
-   - [x] `[] ` and a space put the caret after the box
-3. [x] **Blocks: one list of blocks**
-   - [x] Agree on the name, the clash rule and the layers
-   - [x] `Blocks.t`, `merge` and `shortcuts` in `@epure/editor`
-   - [x] `Page.read` and `Clipboard` take `~blocks`
-   - [x] `TiliaEditor.Blocks` with rules; `View`, `SectionEditor`, `Sync`, `Port`, `Conflict` read the merged blocks
-   - [x] `Markdown.options`, `MarkdownField`, both `index.d.ts`, the dev pages, the demo
-   - [x] Every check, then rebuild both packages
-   - [x] `EDITOR.md` and `DECISIONS.md`
-4. [ ] **minidoc moves to `MinidocBlocks`** waiting
-   - [ ] Hand the list of broken calls to minidoc's agent
-5. [ ] **Commit** waiting
-   - [ ] The caret fix
-   - [ ] Blocks
+::: plan Pen
+1. [/] **Cut the latency**
+   - [x] Prediction tried and removed: a stable line is better
+   - [x] One read of the surface's place for each pointer event
+   - [ ] Try Safari at 120 Hz with the probe
+2. [x] **The ring of a well**
+   - [x] Scenarios in Tray.feature
+   - [x] The well shows the color under the pen before the lift
+   - [x] A well with no color opens on a middle green
+   - [x] The center dot always shows; the hue changes from the first move
+   - [x] Center 36 px, band 56 px, outer edge 92 px
+   - [x] A lift within 6 px of the touch is a tap
+   - [x] Strength as a share of the strongest: blue reaches a bright cyan
+   - [x] Tried on the iPad
 :::
 
 # Todo

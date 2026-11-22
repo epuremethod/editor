@@ -18,6 +18,12 @@ Feature: Painting
   the pen wrote it, in seconds. Only a stroke the pen writes on this page
   keeps its times: a stroke from before has none.
 
+  On a backdrop with the glaze, the painter first draws the ink alone over
+  a clear ground, with the normal blend, so an opaque stroke covers the
+  strokes under it. Then it lays the whole ink once over the page: it
+  multiplies a light page and screens a dark one. Without the glaze, or
+  without a backdrop, the painter draws the ink straight on the canvas.
+
   The host can ask a picture of a rectangle of the pad. The painter draws
   the paper, the backdrop and the ink again for that rectangle, at the
   scale the host gives: so many pixels for each pad unit.
@@ -161,3 +167,22 @@ Feature: Painting
   Scenario: A pad with no painter gives no snapshot
     When the host asks a snapshot of 300 by 200 at (100,50) with scale 2
     Then the host gets no picture
+
+  Scenario: On a light backdrop, the glaze lays the ink once to multiply the page
+    Given the host lays a backdrop
+    When the host turns the glaze on
+    Then the ink is laid once and multiplies the page
+
+  Scenario: On a dark backdrop, the glaze lays the ink once to screen the page
+    Given the host lays a backdrop
+    And the theme is dark
+    When the host turns the glaze on
+    Then the ink is laid once and screens the page
+
+  Scenario: Without the glaze, the ink is drawn straight over the backdrop
+    When the host lays a backdrop
+    Then the ink is drawn straight on the canvas
+
+  Scenario: Without a backdrop, the glaze leaves the ink straight on the canvas
+    When the host turns the glaze on
+    Then the ink is drawn straight on the canvas

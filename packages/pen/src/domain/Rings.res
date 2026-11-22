@@ -16,7 +16,7 @@ let double = 36.
 let thinnest = 0.0625
 let leastOpacity = 0.1
 
-let apexBack = 60.
+let apexBack = 36.
 let depth = 56.
 /** The turns of a value round a whole circle: the band of hues shows each
  * hue once. */
@@ -128,19 +128,31 @@ let wave = (now, lo, hi, f) => {
   }
 }
 
+/** The strongest strength that fits a lightness and a hue. */
+let strongest = (l, h) => Color.fit(l, 0.37, h)
+
+/** The strength of a color as a share of the strongest one that fits its
+ * lightness and its hue, from 0 to 1. */
+let share = (color: Color.t) => {
+  let top = strongest(color.l, color.h)
+  top <= 0. ? 0. : clamp(Color.fit(color.l, color.c, color.h) /. top, 0., 1.)
+}
+
+/** A new hue or a new lightness keeps the share of the strongest strength,
+ * so a full color stays full. */
 let around = (color: Color.t, param, f) =>
   switch param {
   | H => {
       let h = Float.mod(Float.mod(color.h +. f *. 360., 360.) +. 360., 360.)
       color.c < grey && Math.abs(f) > 0.03
         ? {Color.h, c: tint, l: Math.max(color.l, tintLight)}
-        : {...color, h}
+        : {...color, h, c: share(color) *. strongest(color.l, h)}
     }
-  | L => {...color, l: wave(color.l, darkest, lightest, f)}
-  | C => {
-      let high = Color.fit(color.l, 0.37, color.h)
-      {...color, c: wave(Color.fit(color.l, color.c, color.h), 0., high, f)}
+  | L => {
+      let l = wave(color.l, darkest, lightest, f)
+      {...color, l, c: share(color) *. strongest(l, color.h)}
     }
+  | C => {...color, c: wave(share(color), 0., 1., f) *. strongest(color.l, color.h)}
   }
 
 /** The f closest to the given one where the value fits. */

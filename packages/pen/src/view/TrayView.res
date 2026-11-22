@@ -141,7 +141,7 @@ module Well = {
         ? pad.settings.tool != "eraser" && pad.settings.color == Tray.teacher(index)
         : Pad.hasWell(pad, index)
     )
-    let well = pad.wells[index]->Option.flatMap(well => well)
+    let well = useComputed(() => Tray.shownWell(pad.tray, index, pad.wells[index]->Option.flatMap(well => well)))
     let half = Tray.side /. 2.
     let content = switch teacher {
     | Some("") => React.null
@@ -487,7 +487,7 @@ module Ring = {
           | None => React.null
           }
         let body = switch menu.phase {
-        | Coloring({ring, value}) =>
+        | Coloring({ring}) =>
           <>
             <RingsView.RingSlices
               ring
@@ -495,10 +495,10 @@ module Ring = {
               peek=None
               memoKey={`${number(ring.reach)}:${Color.hex(ring.base)}:${Rings.paramName(ring.param)}:${number(ring.apex.x)},${number(ring.apex.y)}:${number(ring.dir.x)},${number(ring.dir.y)}:${number(ring.sense)}`}
             />
-            {switch (Tray.swatch(menu), value) {
-            | (Some(at), Some(color)) =>
+            {switch Tray.swatch(menu) {
+            | Some((at, color)) =>
               <circle className="tray__swatch" cx={number(at.x)} cy={number(at.y)} r="16" fill={Color.css(color)} />
-            | _ => React.null
+            | None => React.null
             }}
           </>
         | Hexagons({groups, value}) => {

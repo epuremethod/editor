@@ -1471,3 +1471,56 @@ Costs: every host breaks, minidoc included, and moves to the list. A host
 can add shortcuts but can no longer remove the markdown ones. `open
 Editor` hides the view's own `Blocks`, so a view module names it before
 the open.
+
+## 2026-11-20 — The glaze lays the whole ink once over a backdrop
+
+On a backdrop with the glaze, the painter draws the ink alone over a clear
+ground with the normal blend, copies it to a texture, draws the paper and
+the backdrop, and lays that texture once with the glaze's blend. An opaque
+stroke covers the strokes under it, and the whole ink multiplies a light
+page or screens a dark one, as the CSS blend does with no backdrop. Each
+stroke had blended with the page and with the ink under it, so a blue pen
+at full opacity was darker where two strokes crossed. Without the glaze or
+without a backdrop, the painter draws the ink straight on the canvas, as
+before.
+
+Refused: a multisampled framebuffer of our own for the ink, with its own
+depth and stencil. It holds about 8 times the pixels of the view. The ink
+is drawn on the canvas, which is multisampled already, and the copy reads
+it down to one sample a pixel.
+
+Costs: one texture the size of the canvas while a backdrop is glazed, one
+more copy and one more clear each frame. Effect passes other than the
+ink still blend one by one.
+
+## 2026-11-22 — The pen draws only the points the pencil wrote
+
+Measured on the iPad in Safari 26.5: from a pencil point to the frame
+that draws it, about 15 ms. The pen's handler takes under 1 ms, and the
+GPU takes 3 ms a frame. Safari draws the page at 60 Hz, so each point
+waits up to 17 ms for its frame. The pen's own code is not the cause.
+
+Refused: drawing the points that Safari predicts after the pencil (3 or 4
+points, about 16 ms ahead), and drawing them on to 6 or 20 points. Anna
+tried each one on the iPad. A stable, controlled line is better than a
+line that reaches further and overshoots in small scribbles.
+
+Kept: the surface's place is read once for each pointer event, not once
+for each of its coalesced points.
+
+## 2026-11-22 — The ring keeps the strength as a share of the strongest
+
+The strength of a color is a share of the strongest strength that fits its
+lightness and its hue in sRGB. The ring of hue and the ring of lightness
+keep that share, and the ring of strength sets it from 0 to 1. A full blue
+turned to cyan stays a full teal, and made lighter becomes a bright cyan.
+The rings kept the strength itself. A cyan at the blue's lightness could
+hold only a weak strength, and a lighter value then stayed pale: Anna
+could not reach a bright cyan from the blue well.
+
+The ring has a center of 36 px and a band of 56 px. With no buttons in the
+center, a smaller center lets the pen go round it from one hue to the
+opposite one. A well with no color of its own opens on a middle green, so
+the band shows hues and not a grey. The hue changes from the first move,
+and the well shows the color under the pen. A lift within 6 px of the
+touch stays a tap, so a shake of the pencil keeps a theme color.

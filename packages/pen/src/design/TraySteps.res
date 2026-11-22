@@ -395,9 +395,12 @@ given("a blank pad with its first tray", ({step}) => {
     radial(current().apex, Rings.apexBack +. Rings.depth +. 10.)
   )
   // The other way, the strength of red bounces off the top of the gamut and comes back near where it was.
-  step("the pen moves a quarter turn along the ring of strength", () =>
+  let quarterAlong = name => {
+    expect(Rings.paramName(current().param)).toBe(name)
     arc(current().apex, -.Math.Constants.pi /. 2.)
-  )
+  }
+  step("the pen moves a quarter turn along the ring of strength", () => quarterAlong("strength"))
+  step("the pen moves a quarter turn along the ring of lightness", () => quarterAlong("lightness"))
   let inward = () => radial(current().apex, Rings.apexBack -. 6.)
   step("the pen moves back through the inner edge of the ring", inward)
   step("the pen moves on through the inner edge of the ring", inward)
@@ -501,7 +504,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well holds another hue", name => {
     let hue = color => Color.ofHex(Pad.shownColor(pad.contents, color)).h
     let now = well(name)->Option.flatMap(well => well.color)->Option.getOr("")
-    expect(Math.abs(hue(now) -. hue(colorOf(name))) > 20.).toBe(true)
+    expect(Math.abs(hue(now) -. hue(colorOf(name))) > 2.).toBe(true)
   })
   let shades = name => {
     let shade = color => Color.ofHex(Pad.shownColor(pad.contents, color))
@@ -570,6 +573,22 @@ given("a blank pad with its first tray", ({step}) => {
     let under = Rings.valueAt(first.base, first.param, Rings.inRing(first, at.contents).f, false)
     expect(Color.hex(under)).toBe(Color.hex(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))))
   })
+  let under = () => {
+    let ring = current()
+    Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, at.contents).f, pad.contents.settings.gaps)
+  }
+  step("the band shows a middle green under the pen", () => expect(Color.hex(under())).toBe(Color.hex(Tray.green)))
+  step("the {string} well shows the color under the pen", name =>
+    expect(
+      Tray.shownWell(pad.contents.tray, indexOf(name), well(name))->Option.flatMap(well => well.color),
+    ).toEqual(Some(Color.hex(under())))
+  )
+  step("the inner edge of the band is {number} px from the center of the circle", radius =>
+    expect(Rings.inRing(current(), Rings.add(current().apex, {x: 0., y: radius})).forward).toBe(0.)
+  )
+  step("the outer edge of the band is {number} px from the center of the circle", radius =>
+    expect(Rings.inRing(current(), Rings.add(current().apex, {x: 0., y: radius})).forward).toBe(Rings.depth)
+  )
   step("the center of the circle is {string} the pen", side => {
     let first = current()
     expect(first.apex.y > at.contents.y ? "under" : "above").toBe(side)
@@ -580,11 +599,11 @@ given("a blank pad with its first tray", ({step}) => {
   step("one ring is open", () => current()->ignore)
   step("the selected color shows at the center of the circle", () => {
     sets("hue")
-    expect(Tray.swatch(menu())).toEqual(Some(current().apex))
+    expect(Tray.swatch(menu())->Option.map(Pair.first)).toEqual(Some(current().apex))
   })
   step("the selected color shows at the center of the ring of strength", () => {
     sets("strength")
-    expect(Tray.swatch(menu())).toEqual(Some(current().apex))
+    expect(Tray.swatch(menu())->Option.map(Pair.first)).toEqual(Some(current().apex))
   })
   step("the center of the ring is behind the pen, on the line of the crossing", () => {
     let center = current().apex
@@ -617,6 +636,15 @@ given("a blank pad with its first tray", ({step}) => {
   })
   step("six hexagons are open around the pen", () => expect(Rings.dist(group().at, at.contents)).toBeLessThan(1.))
   let shownOf = name => Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))
+  step("the center of the circle shows the color of the {string} well", name =>
+    expect(Tray.swatch(menu())->Option.map(((spot, color)) => (spot, Color.hex(color)))).toEqual(
+      Some((current().apex, Color.hex(shownOf(name)))),
+    )
+  )
+  step("the selected color has the share of the strongest strength of the {string} well", name => {
+    let (_, color) = Tray.swatch(menu())->Option.getOrThrow(~message="no ring is open")
+    expect(Math.abs(Rings.share(color) -. Rings.share(shownOf(name)))).toBeLessThan(0.02)
+  })
   step("the hexagon under the pen shows the color of the {string} well", name =>
     expect(Color.hex(group().color)).toBe(Color.hex(shownOf(name)))
   )

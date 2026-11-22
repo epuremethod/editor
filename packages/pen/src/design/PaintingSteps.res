@@ -36,6 +36,11 @@ given("a blank pad", ({step}) => {
 
   step("I set the width to {number}", width => pad.sets({...pad.settings, width}))
   step("the theme is dark", () => pad.theme = "dark")
+  step("the host lays a backdrop", () => pad.lays(Some({paper: "white", tiles: [], kept: []})))
+  step("the host turns the glaze on", () => pad.glaze = true)
+  step("the ink is laid once and multiplies the page", () => expect(Pad.glazes(pad)).toEqual(Some(Effect.Multiply)))
+  step("the ink is laid once and screens the page", () => expect(Pad.glazes(pad)).toEqual(Some(Effect.Screen)))
+  step("the ink is drawn straight on the canvas", () => expect(Pad.glazes(pad)).toEqual(None))
   step("the host loads a watercolor stroke through {string}", text => {
     pad.loads([{id: "1", order: 16, raw: Fixture.points(text), brush: Brush.watercolor}])
     follows()

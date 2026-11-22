@@ -256,6 +256,16 @@ let isArea = (stroke: stroke) => stroke.area != None
 
 @val external freeze: 'a => 'a = "Object.freeze"
 
+/** How the ink meets a backdrop with the glaze: the strokes are laid
+ * together, then the whole ink multiplies a light page or screens a dark
+ * one, once. None when the ink is drawn straight on the canvas. */
+let glazes = (pad: t): option<Effect.blend> =>
+  switch (pad.backdrop, pad.glaze, pad.theme) {
+  | (Some(_), true, "dark") => Some(Screen)
+  | (Some(_), true, _) => Some(Multiply)
+  | _ => None
+  }
+
 /** A stroke is only ever replaced whole. The pad keeps its strokes in a
  * frozen array, so tilia tracks the array and gives the strokes back as they
  * are, with no proxy over their points. */

@@ -8,11 +8,17 @@ Feature: Tray
   A tap on a well gives the pen what the well holds. A hold of the pen on a
   well opens its ring. The pen is then in the band of hues, on the well's
   color, and the circle goes down from the pen, or up when the window has no
-  room below. A hold opens only colors. A double tap of the pen on a well
+  room below. The band is 56 px wide around a center of 36 px. A well with
+  no color of its own opens its ring on a middle green. The center of the
+  circle always shows the color under the pen, and the well shows it too,
+  from the first move. A hold opens only colors. A double tap of the pen on a well
   opens its tools as six hexagons around the pen: wider at the top, then
   clockwise more, pressure, thinner, less and clear. The place where the pen
-  enters wider, thinner, more or less is the start, and the distance from
-  the start sets the amount, in any direction.
+  enters wider, thinner, more or less is the start, and the move from the
+  start sets the amount. In wider and thinner, up widens the line and down
+  thins it; a move to the side does nothing. In more and less, up or right
+  raises the opacity, and down or left lowers it. A left hand mirrors right
+  and left.
   Every choice of the tray has this one form: a hexagon under the pen, and
   up to six hexagons glued around it. The band sets the hue. A crossing of an edge of the band, out of
   it or toward the center, opens a new ring for the next stage: the
@@ -20,7 +26,9 @@ Feature: Tray
   ring moves the width of the band along the line of the crossing, the way
   the pen goes, so the circle stays on the same side of the pen. The right
   of the pen's path always raises the value. The ring before goes away. No move goes back. Each crossing keeps the color that the pen
-  reached.
+  reached. The strength is a share of the strongest one that fits the
+  lightness and the hue: a new hue or a new lightness keeps that share, so
+  a full color stays full.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
@@ -132,6 +140,14 @@ Feature: Tray
     Then the pen has the color of the "red" well
     And the "red" well keeps what it held
 
+  Scenario: A lift after a jitter is a tap
+    Given the pen tapped the "blue" well
+    When the pen holds the "text" well
+    And the pen moves 3 px along the band
+    And the pen lifts
+    Then the pen has the color of the "text" well
+    And the "text" well keeps what it held
+
   # The pen draws at the press
 
   Scenario: The dot shows at the press
@@ -167,20 +183,34 @@ Feature: Tray
     When the pen moves back through the inner edge of the ring
     Then the ring of strength is open
 
-  Scenario: A lift near the place of the touch keeps the color of the well
+  Scenario: A small move along the band changes the hue
     Given the pen holds the "red" well
     When the pen moves 10 px along the band
     And the pen lifts
-    Then the "red" well keeps what it held
+    Then the "red" well holds another hue
+
+  Scenario: The well shows the new color before the lift
+    Given the pen holds the "red" well
+    When the pen moves a quarter turn along the band
+    Then the "red" well shows the color under the pen
 
   Scenario: A hold shows no option
     When the pen holds the "red" well
     Then the ring shows no disc
 
-  Scenario: The ring of an empty well starts from the pen's color
+  Scenario: The ring of an empty well starts from a middle green
     Given the pen tapped the "blue" well
     When the pen holds the "empty" well
-    Then the band shows the color of the "blue" well under the pen
+    Then the band shows a middle green under the pen
+
+  Scenario: The ring of a well with only a brush starts from a middle green
+    When the pen holds the "brush 8" well
+    Then the band shows a middle green under the pen
+
+  Scenario: The center of the ring is small and its band wide
+    When the pen holds the "red" well
+    Then the inner edge of the band is 36 px from the center of the circle
+    And the outer edge of the band is 92 px from the center of the circle
 
   Scenario: A new color keeps the brush of the well
     Given the pen holds the "highlighter" well
@@ -190,6 +220,10 @@ Feature: Tray
     And the "highlighter" well holds the width 16 at 35%
 
   # The selected color shows at the center of the ring
+
+  Scenario: The center of the circle shows the well's color at the hold
+    When the pen holds the "red" well
+    Then the center of the circle shows the color of the "red" well
 
   Scenario: The selected color shows at the center of the circle
     Given the pen holds the "red" well
@@ -263,6 +297,18 @@ Feature: Tray
     And the pen lifts
     Then the "red" well holds another strength
     And the "red" well holds the same hue
+
+  Scenario: A new hue keeps its share of the strongest strength
+    Given the pen holds the "blue" well
+    When the pen moves a quarter turn along the band
+    Then the selected color has the share of the strongest strength of the "blue" well
+
+  Scenario: A new lightness keeps its share of the strongest strength
+    Given the pen holds the "blue" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves back through the inner edge of the ring
+    And the pen moves a quarter turn along the ring of lightness
+    Then the selected color has the share of the strongest strength of the "blue" well
 
   # A double tap of the pen opens the tools of the well
 
@@ -372,10 +418,24 @@ Feature: Tray
     And the pen lifts
     Then the "brush 8" well holds the width 16 at 100%
 
-  Scenario: A move to the side in wider counts its whole distance
+  Scenario: A move to the side in wider keeps the width
     Given the pen opened the tools of the "brush 8" well
     And the pen moved to "wider"
     When the pen moves left 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at 100%
+
+  Scenario: A move down in wider thins the line
+    Given the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves down 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 4 at 100%
+
+  Scenario: A move up in thinner widens the line
+    Given the pen opened the tools of the "brush 8" well
+    And the pen moved to "thinner"
+    When the pen moves up 36 px
     And the pen lifts
     Then the "brush 8" well holds the width 16 at 100%
 
@@ -403,7 +463,7 @@ Feature: Tray
   Scenario: A move in wider keeps the opacity
     Given the pen opened the tools of the "highlighter" well
     And the pen moved to "wider"
-    When the pen moves left 36 px
+    When the pen moves up 36 px
     And the pen lifts
     Then the "highlighter" well holds the width 32 at 35%
 
@@ -435,10 +495,55 @@ Feature: Tray
     And the pen lifts
     Then the "brush 8" well holds the width 8 at 10%
 
-  Scenario: A move from less into wider still sets the opacity
-    Given the pen opened the tools of the "brush 8" well
+  Scenario: A move up in more raises the opacity
+    Given the pen opened the tools of the "highlighter" well
+    And the pen moved to "more"
+    When the pen moves up 18 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 45%
+
+  Scenario: A move down in more lowers the opacity
+    Given the pen opened the tools of the "highlighter" well
+    And the pen moved to "more"
+    When the pen moves down 18 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 25%
+
+  Scenario: A move right in less raises the opacity
+    Given the pen opened the tools of the "highlighter" well
     And the pen moved to "less"
-    When the pen moves to the place of "wider"
+    When the pen moves right 18 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 45%
+
+  Scenario: A move up and left keeps the opacity
+    Given the pen opened the tools of the "highlighter" well
+    And the pen moved to "more"
+    When the pen moves up 18 px
+    And the pen moves left 18 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 35%
+
+  Scenario: A move down and right keeps the opacity
+    Given the pen opened the tools of the "highlighter" well
+    And the pen moved to "less"
+    When the pen moves down 18 px
+    And the pen moves right 18 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 35%
+
+  Scenario: A left hand raises the opacity with a move left
+    Given a left hand
+    And the pen opened the tools of the "highlighter" well
+    And the pen moved to "more"
+    When the pen moves left 18 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 45%
+
+  Scenario: A move from more into thinner still sets the opacity
+    Given the pen opened the tools of the "brush 8" well
+    And the pen moved to "more"
+    When the pen moves to the place of "thinner"
     And the pen lifts
     Then the "brush 8" well holds the width 8 at less than 100%
 

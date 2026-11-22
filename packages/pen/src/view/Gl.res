@@ -75,6 +75,9 @@ external blitFramebuffer: (t, int, int, int, int, int, int, int, int, @as(0x4000
 @send external drawArraysInstanced: (t, int, int, int, int) => unit = "drawArraysInstanced"
 @send external deleteProgram: (t, program) => unit = "deleteProgram"
 @send external deleteTexture: (t, texture) => unit = "deleteTexture"
+@send external deleteFramebuffer: (t, framebuffer) => unit = "deleteFramebuffer"
+/** The framebuffer drawn into now: null for the canvas. */
+@send external drawnFramebuffer: (t, @as(0x8CA6) _) => Nullable.t<framebuffer> = "getParameter"
 @send external uniform4f: (t, location, float, float, float, float) => unit = "uniform4f"
 @send external pixelStorei: (t, int, bool) => unit = "pixelStorei"
 @send external generateMipmap: (t, @as(0x0DE1) _) => unit = "generateMipmap"

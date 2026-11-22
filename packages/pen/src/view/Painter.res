@@ -2,8 +2,9 @@
 // canvas the size of the view, with 4 samples to a pixel, draws all the ink
 // at each frame: the paint areas through the stencil, the finished lines in
 // one call, the strokes that move at the finger's offset, and the live
-// stroke. A pan or a zoom changes two uniforms. The painter watches the pad
-// and owns the canvas and its context.
+// stroke. A pan or a zoom changes two uniforms. With the glaze on a
+// backdrop, the ink is drawn alone first, copied, and laid once over the
+// page. The painter watches the pad and owns the canvas and its context.
 
 let vertex = `#version 300 es
 in vec2 a_center;
@@ -44,17 +45,18 @@ type uniforms = {origin: Gl.location, k: Gl.location, size: Gl.location, offset:
 /** An effect's pass, compiled, with its uniforms' places. */
 type compiled = {program: Gl.program, at: Dict.t<Gl.location>}
 
+/** A texture of the size drawn, and the framebuffer that writes it. */
+type copy = {texture: Gl.texture, target: Gl.framebuffer, mutable size: (int, int)}
+
 /** What the shader effects need on the GPU: their programs by source, a
- * texture of the points written on this page, one of the strokes, one that
- * a screen pass reads, and a vertex array with no attributes. */
+ * texture of the points written on this page, one of the strokes, a copy
+ * that a screen pass reads, and a vertex array with no attributes. */
 type effects = {
   programs: Dict.t<option<compiled>>,
   points: Gl.texture,
   strokes: Gl.texture,
-  below: Gl.texture,
-  copy: Gl.framebuffer,
+  below: copy,
   empty: Gl.vao,
-  mutable size: (int, int),
   mutable pointCount: int,
   mutable strokeCount: int,
   /** The strokes or the live stroke changed since the textures were sent. */
@@ -70,6 +72,10 @@ type backs = {
   mutable paper: (string, array<float>),
 }
 
+/** The ink apart from the page, for the glaze on a backdrop: the program
+ * that lays it, and its copy while a backdrop is glazed. */
+type layer = {program: Gl.program, image: Gl.location, mutable copy: option<copy>}
+
 type context = {
   program: Gl.program,
   u: uniforms,
@@ -78,6 +84,7 @@ type context = {
   live: gpu,
   fx: effects,
   back: backs,
+  layer: layer,
 }
 
 type t = {
@@ -187,14 +194,18 @@ let textureOf = (gl: Gl.t, ~filter) => {
   texture
 }
 
+let copyOf = (gl: Gl.t) => {
+  texture: textureOf(gl, ~filter=Gl.linear),
+  target: Gl.createFramebuffer(gl),
+  size: (0, 0),
+}
+
 let effectsOf = (gl: Gl.t) => {
   programs: Dict.make(),
   points: textureOf(gl, ~filter=Gl.nearest),
   strokes: textureOf(gl, ~filter=Gl.nearest),
-  below: textureOf(gl, ~filter=Gl.linear),
-  copy: Gl.createFramebuffer(gl),
+  below: copyOf(gl),
   empty: Gl.createVertexArray(gl),
-  size: (0, 0),
   pointCount: 0,
   strokeCount: 0,
   stale: true,
@@ -228,6 +239,32 @@ let backsOf = (gl: Gl.t) => {
   let program = Gl.program(gl, ~vertex=backVertex, ~fragment=backFragment, ~attributes=[])
   {program, at: name => Gl.uniformLocation(gl, program, name), images: Dict.make(), paper: ("", [])}
 }
+
+/** The ink layer, one texel to a pixel. */
+let layerVertex = `#version 300 es
+void main() {
+  gl_Position = vec4(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1), 0.0, 1.0);
+}`
+
+let layerFragment = `#version 300 es
+precision mediump float;
+uniform mediump sampler2D u_layer;
+out vec4 color;
+void main() {
+  color = texelFetch(u_layer, ivec2(gl_FragCoord.xy), 0);
+}`
+
+let layerOf = (gl: Gl.t) => {
+  let program = Gl.program(gl, ~vertex=layerVertex, ~fragment=layerFragment, ~attributes=[])
+  {program, image: Gl.uniformLocation(gl, program, "u_layer"), copy: None}
+}
+
+let freesLayer = (gl: Gl.t, layer: layer) =>
+  layer.copy->Option.forEach(copy => {
+    Gl.deleteFramebuffer(gl, copy.target)
+    Gl.deleteTexture(gl, copy.texture)
+    layer.copy = None
+  })
 
 /** A CSS color as red, green and blue from 0 to 1, as the browser reads it. */
 let rgbOf: string => array<float> = %raw(`css => {
@@ -324,6 +361,7 @@ let setsUp = (painter: t) => {
     live: gpuOf(gl),
     fx: effectsOf(gl),
     back: backsOf(gl),
+    layer: layerOf(gl),
   })
   painter.sent = (0, 0)
   painter.areasChanged = true
@@ -361,13 +399,7 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   Gl.uniform2f(gl, u.size, Int.toFloat(w), Int.toFloat(h))
   Gl.uniform2f(gl, u.offset, 0., 0.)
   Gl.enable(gl, Gl.blend)
-  // On a backdrop, the glaze blends in the shader's frame: the ink
-  // multiplies a light page and screens a dark one.
-  switch (pad.backdrop, pad.glaze, pad.theme) {
-  | (Some(_), true, "dark") => Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcColor)
-  | (Some(_), true, _) => Gl.blendFunc(gl, Gl.dstColor, Gl.oneMinusSrcAlpha)
-  | _ => Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
-  }
+  Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
   let moving = pad.hand == Moving ? pad.selection : []
   let offset = (id: string) =>
     moving->Array.includes(id)
@@ -523,7 +555,7 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
   Gl.uniform1f(gl, at("u_dark"), pad.theme == "dark" ? 1. : 0.)
   Gl.uniform1i(gl, at("u_pointCount"), fx.pointCount)
   Gl.uniform1i(gl, at("u_strokeCount"), fx.strokeCount)
-  [(fx.points, "u_points"), (fx.strokes, "u_strokes"), (fx.below, "u_below")]->Array.forEachWithIndex((
+  [(fx.points, "u_points"), (fx.strokes, "u_strokes"), (fx.below.texture, "u_below")]->Array.forEachWithIndex((
     (texture, name),
     unit,
   ) => {
@@ -572,22 +604,80 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
   }
 }
 
-/** A screen pass reads what the passes before it drew: the canvas is copied
- * to a texture of its size. */
-let copiesBelow = (painter: t, fx: effects, ~w, ~h) => {
-  let gl = painter.gl
-  if fx.size != (w, h) {
-    Gl.bindTexture(gl, Gl.texture2d, fx.below)
+/** What is drawn so far, copied to a texture of its size: a screen pass
+ * reads it, and the glaze lays the ink from it. The copy reads the
+ * multisampled pixels down to one each, so the edges stay smooth. */
+let copies = (gl: Gl.t, copy: copy, ~w, ~h) => {
+  let drawn = Gl.drawnFramebuffer(gl)
+  if copy.size != (w, h) {
+    Gl.bindTexture(gl, Gl.texture2d, copy.texture)
     Gl.texImageEmpty(gl, w, h)
-    Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(fx.copy))
-    Gl.framebufferTexture2D(gl, fx.below)
-    fx.size = (w, h)
+    Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
+    Gl.framebufferTexture2D(gl, copy.texture)
+    copy.size = (w, h)
   }
-  Gl.bindFramebuffer(gl, Gl.readFramebuffer, Nullable.null)
-  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(fx.copy))
+  Gl.bindFramebuffer(gl, Gl.readFramebuffer, drawn)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
   Gl.blitFramebuffer(gl, 0, 0, w, h, 0, 0, w, h)
-  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.null)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, drawn)
 }
+
+let clears = (gl: Gl.t, ~w, ~h, (r, g, b, a)) => {
+  Gl.viewport(gl, 0, 0, w, h)
+  Gl.clearColor(gl, r, g, b, a)
+  Gl.clearDepth(gl, 1.)
+  Gl.clearStencil(gl, 0)
+  Gl.clear(gl, Gl.colorBit + Gl.depthBit + Gl.stencilBit)
+}
+
+/** The pen's ink alone on a clear ground, with the normal blend, copied to
+ * the layer: an opaque stroke covers the strokes under it. */
+let drawsLayer = (painter: t, context: context, ~frame, ~w, ~h) => {
+  let gl = painter.gl
+  let copy = switch context.layer.copy {
+  | Some(copy) => copy
+  | None => {
+      let copy = copyOf(gl)
+      context.layer.copy = Some(copy)
+      copy
+    }
+  }
+  clears(gl, ~w, ~h, (0., 0., 0., 0.))
+  drawsInk(painter, context, ~frame, ~w, ~h)
+  copies(gl, copy, ~w, ~h)
+}
+
+/** The ink layer laid once over the page, with the glaze's blend. */
+let laysLayer = (painter: t, context: context, blend: Effect.blend) =>
+  context.layer.copy->Option.forEach(copy => {
+    let gl = painter.gl
+    Gl.useProgram(gl, context.layer.program)
+    Gl.uniform1i(gl, context.layer.image, 0)
+    Gl.disable(gl, Gl.depthTest)
+    Gl.disable(gl, Gl.stencilTest)
+    Gl.enable(gl, Gl.blend)
+    blends(gl, Some(blend))
+    Gl.activeTexture(gl, Gl.textureUnit0)
+    Gl.bindTexture(gl, Gl.texture2d, copy.texture)
+    Gl.bindVertexArray(gl, context.fx.empty)
+    Gl.drawArrays(gl, Gl.triangles, 0, 3)
+  })
+
+/** The pen's ink on the page: its layer with the glaze on a backdrop, or
+ * the strokes straight on the canvas. */
+let inks = (painter: t, context: context, ~frame, ~w, ~h) =>
+  switch Pad.glazes(painter.pad) {
+  | Some(blend) => laysLayer(painter, context, blend)
+  | None => drawsInk(painter, context, ~frame, ~w, ~h)
+  }
+
+/** The ink layer drawn before the page when the page is glazed, and let go
+ * when it is not. */
+let prepares = (painter: t, context: context, ~frame, ~w, ~h) =>
+  switch Pad.glazes(painter.pad) {
+  | Some(_) => drawsLayer(painter, context, ~frame, ~w, ~h)
+  | None => freesLayer(painter.gl, context.layer)
+  }
 
 let now: unit => float = %raw(`() => performance.now() / 1000`)
 
@@ -609,18 +699,15 @@ let sendsMeshes = (painter: t, context: context) => {
 let drawsGround = (painter: t, context: context, ~frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
-  Gl.viewport(gl, 0, 0, w, h)
-  switch pad.backdrop {
+  let ground = switch pad.backdrop {
   | Some(backdrop) =>
     switch paperOf(context.back, backdrop.paper) {
-    | [r, g, b] => Gl.clearColor(gl, r, g, b, 1.)
-    | _ => Gl.clearColor(gl, 1., 1., 1., 1.)
+    | [r, g, b] => (r, g, b, 1.)
+    | _ => (1., 1., 1., 1.)
     }
-  | None => Gl.clearColor(gl, 0., 0., 0., 0.)
+  | None => (0., 0., 0., 0.)
   }
-  Gl.clearDepth(gl, 1.)
-  Gl.clearStencil(gl, 0)
-  Gl.clear(gl, Gl.colorBit + Gl.depthBit + Gl.stencilBit)
+  clears(gl, ~w, ~h, ground)
   switch pad.backdrop {
   | Some(backdrop) => drawsBackdrop(painter, context, backdrop, ~frame, ~w, ~h)
   | None => dropsBackdrop(painter, context)
@@ -636,6 +723,7 @@ let rec draws = (painter: t) =>
       let w = Canvas.getWidth(painter.canvas)
       let h = Canvas.getHeight(painter.canvas)
       let frame = viewed(painter)
+      prepares(painter, context, ~frame, ~w, ~h)
       drawsGround(painter, context, ~frame, ~w, ~h)
       let passes = pad.effect
       if Effect.animates(passes) {
@@ -646,11 +734,11 @@ let rec draws = (painter: t) =>
         let time = now()
         passes->Array.forEach(pass =>
           switch pass {
-          | Ink => drawsInk(painter, context, ~frame, ~w, ~h)
+          | Ink => inks(painter, context, ~frame, ~w, ~h)
           | _ =>
             compiledOf(painter, fx, pass)->Option.forEach(compiled => {
               switch pass {
-              | Screen(_) => copiesBelow(painter, fx, ~w, ~h)
+              | Screen(_) => copies(gl, fx.below, ~w, ~h)
               | _ => ()
               }
               Gl.useProgram(gl, compiled.program)
@@ -660,7 +748,7 @@ let rec draws = (painter: t) =>
         )
         asks(painter)
       } else {
-        drawsInk(painter, context, ~frame, ~w, ~h)
+        inks(painter, context, ~frame, ~w, ~h)
       }
     }
   | _ => ()
@@ -685,8 +773,9 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
       sendsMeshes(painter, context)
       let frame = {x: shot.x, y: shot.y, k: shot.k}
       off.binds()
+      prepares(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       drawsGround(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
-      drawsInk(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
+      inks(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       let picture = off.reads()
       asks(painter)
       picture
@@ -801,6 +890,7 @@ let make = (pad: Pad.t, ~host, ~canvas): option<t> =>
 let dispose = (painter: t) => {
   painter.pad.shoots = None
   painter.stops->Array.forEach(stop => stop())
+  painter.context->Option.forEach(context => freesLayer(painter.gl, context.layer))
   Gl.releases(painter.gl)
   Canvas.setWidth(painter.canvas, 1)
   Canvas.setHeight(painter.canvas, 1)
