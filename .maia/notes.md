@@ -1,17 +1,29 @@
-::: plan Pressure that feels like the pen
-1. [x] **Move the normal pressure**
-   - [x] Normal at 0.08 in the pen
-   - [x] Build lea with it
-2. [x] **Pressure trial**
-   - [x] The normal pressure is a setting
-   - [x] A new normal redraws the strokes with pressure
-   - [x] Trial page: a huge pen, a slider for the normal, pressure on or off
-3. [x] **Delete cross by the hand**
-   - [x] Bottom right of the box for a right hand
-   - [x] Bottom left of the box for a left hand
-4. [x] **Set the chosen normal**
-   - [x] Anna finds the value on the iPad
-   - [x] Put the value in the defaults and build lea
+::: plan Reorder without the caret keys
+1. [x] **Free the caret keys**
+   - [x] Remove Alt and Cmd-Shift with Up and Down from the block move
+   - [x] Remove Ctrl-Alt with an arrow from the table
+   - [x] Update the docs and DECISIONS.md
+2. [/] **A grip to drag** try it
+   - [x] Build the drop and the grip
+   - [x] Fix the drag along the margin
+   - [x] The ghost is a tilted copy of the block, on top, and follows the pointer
+   - [x] The grip never jumps back
+   - [x] A row's ghost keeps its column widths and sits on the row
+   - [x] A row's grip, menu and line sit at the table
+   - [ ] Anna tries rows in a table
+3. [/] **A menu on the grip** try it
+   - [x] Agree on the intention, the scenarios and the approach
+   - [x] Bind the steps
+   - [x] Add a row above or below, remove the row
+   - [x] Add a column left or right, remove the column
+   - [ ] Anna tries the menus
+4. [ ] **Shift-Enter is a line break**
+   - [x] Agree on the proposal, after the grip
+   - [ ] Scenarios
+   - [ ] Build
+5. [ ] **Block takes editable, for Lists**
+   - [x] Anna agrees, after the grip menu
+   - [ ] Scenario and build
 :::
 
 # Todo

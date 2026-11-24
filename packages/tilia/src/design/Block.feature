@@ -29,6 +29,11 @@ Feature: A block editor
   A block editor given with a caret, written ║, holds the focus at the
   caret.
 
+  A host may let the person edit a block editor or not. A block editor the
+  person may not edit draws its text and its marks and takes no caret, so
+  the host can drag its row. The host turns the edit on and off, and the
+  same element stays on the page.
+
   # ── Drawing ────────────────────────────────────────────────────────────
 
   Scenario: A block editor draws its text in a span and its marks as bare elements
@@ -51,6 +56,20 @@ Feature: A block editor
     Given a block editor "Prove that __every__ closed subset║ is compact." drawn as "p"
     When the person types "Prove that every closed subset of a compact space║ is compact."
     Then the host receives "Prove that **every** closed subset of a compact space is compact."
+
+  Scenario: A block editor the person may not edit draws its text and its marks
+    Given a block editor "Prove that **every** closed subset is _compact_." that the person may not edit
+    Then the editor draws "<span><span>Prove that <strong>every</strong> closed subset is <em>compact</em>.</span></span>"
+
+  Scenario: A block editor the person may not edit takes no caret
+    Given a block editor "Prove that every closed subset is compact." that the person may not edit
+    Then the editor takes no caret
+
+  Scenario: The host lets the person edit in the same element
+    Given a block editor "Prove that every closed subset is compact." that the person may not edit
+    When the host lets the person edit
+    Then the editor takes a caret
+    And the editor is the element it was
 
   # ── Writing ────────────────────────────────────────────────────────────
 

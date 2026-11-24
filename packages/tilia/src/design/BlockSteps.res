@@ -14,23 +14,28 @@ let tagOf = (name: string): Block.tag =>
   | other => panic(`A block editor draws as no ${other}`)
   }
 
-let editor = (on: given, written: string, ~tag: Block.tag) => {
+let editor = (on: given, written: string, ~tag: Block.tag, ~editable=true) => {
+  let editable = ref(editable)
+  let shown = ref(written->String.replace(caret, ""))
   let received: ref<array<string>> = ref([])
   let halves: ref<array<Block.halves>> = ref([])
   let backspaces = ref(0)
   let leaves = ref(0)
   let handle: React.ref<Nullable.t<Block.handle>> = React.createRef()
 
-  let element = markdown =>
+  let element = markdown => {
+    shown := markdown
     <Block
       markdown
       tag
+      editable=editable.contents
       onChange={markdown => received := received.contents->Array.concat([markdown])}
       onEnter={cut => halves := halves.contents->Array.concat([cut])}
       onBackspaceAtStart={() => backspaces := backspaces.contents + 1}
       onLeave={() => leaves := leaves.contents + 1}
       ref={Some(handle)}
     />
+  }
 
   let container = createElement("div")
   appendToBody(container)
@@ -48,6 +53,8 @@ let editor = (on: given, written: string, ~tag: Block.tag) => {
     | Some({focus}) => act(() => focus(at))
     | None => panic("The block editor gives no handle")
     }
+
+  let first = editor()
 
   switch written->String.indexOf(caret) {
   | -1 => ()
@@ -94,6 +101,10 @@ let editor = (on: given, written: string, ~tag: Block.tag) => {
   on.step("the host gives the editor {string}", (markdown: string) =>
     act(() => root->ReactDOM.Client.Root.render(element(markdown)))
   )
+  on.step("the host lets the person edit", () => {
+    editable := true
+    act(() => root->ReactDOM.Client.Root.render(element(shown.contents)))
+  })
 
   on.step("the host receives {string}", (markdown: string) =>
     expect(received.contents->Array.at(-1)).toEqual(Some(markdown))
@@ -105,6 +116,13 @@ let editor = (on: given, written: string, ~tag: Block.tag) => {
   on.step("the host hears a backspace at the start", () => expect(backspaces.contents).toBe(1))
   on.step("the host hears no backspace at the start", () => expect(backspaces.contents).toBe(0))
   on.step("the host hears that the person left", () => expect(leaves.contents).toBe(1))
+  on.step("the editor takes no caret", () =>
+    expect(editor()->getAttribute("contenteditable")->Nullable.toOption).toEqual(Some("false"))
+  )
+  on.step("the editor takes a caret", () =>
+    expect(editor()->getAttribute("contenteditable")->Nullable.toOption).toEqual(Some("true"))
+  )
+  on.step("the editor is the element it was", () => expect(editor() === first).toBe(true))
   on.step("the caret reads {string}", (text: string) => expect(caretIn(editor())).toEqual(Some(text)))
   // The editor's own attributes say how it edits, not how it looks: they
   // go, and what is left is the look the host would have to undo.
@@ -116,6 +134,9 @@ let editor = (on: given, written: string, ~tag: Block.tag) => {
 }
 
 given1("a block editor {string}", (on, written: string) => editor(on, written, ~tag=Span))
+given1("a block editor {string} that the person may not edit", (on, written: string) =>
+  editor(on, written, ~tag=Span, ~editable=false)
+)
 given2("a block editor {string} drawn as {string}", (on, written: string, tag: string) =>
   editor(on, written, ~tag=tagOf(tag))
 )

@@ -48,6 +48,7 @@ let make = (
   ~onLeave: unit => unit=() => (),
   ~shortcuts: array<Shortcut.t>=Shortcut.block,
   ~tag: tag=Span,
+  ~editable=true,
   ~ref: option<React.ref<Nullable.t<handle>>>=?,
 ) => {
   TiliaReact.useTilia()
@@ -121,5 +122,5 @@ let make = (
     })
   )
 
-  <View state storage=ignored block prefix />
+  <View state storage=ignored block prefix editable />
 }
