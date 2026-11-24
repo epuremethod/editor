@@ -16,6 +16,7 @@ given("a blank pad", ({step}) => {
       | "corners" => {...settings, corners: number()}
       | "width" => {...settings, width: number()}
       | "pressure" => {...settings, pressure: value == "on"}
+      | "normal" => {...settings, normal: number()}
       | _ => JsError.throwWithMessage(`no setting ${name}`)
       },
     )
@@ -197,7 +198,7 @@ given("a blank pad", ({step}) => {
             | _ => sum
             }
           )
-        2. *. Ribbons.halfOf(painted, look)->Option.mapOr(look.half, halfAt => halfAt(along))
+        2. *. Ribbons.halfOf(painted, look, ~normal=pad.contents.settings.normal)->Option.mapOr(look.half, halfAt => halfAt(along))
       }
       expect(wide(x0, y0)).toBeCloseTo(w0, ~digits=2)
       expect(wide(x1, y1)).toBeCloseTo(w1, ~digits=2)

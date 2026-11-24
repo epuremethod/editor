@@ -53,9 +53,15 @@ Feature: Painting
 
   Scenario: With the pressure, a line is narrower where the pen pressed lightly
     Given I turn the pressure on
-    When the pen draws through (100,100) at pressure 0.08 and (200,100) at pressure 0.163
+    When the pen draws through (100,100) at pressure 0.05 and (200,100) at pressure 0.1
     Then the ribbon covers (195,104.5)
     And the ribbon does not cover (105,104)
+
+  Scenario: A new normal pressure redraws the lines drawn with the pressure
+    Given I turn the pressure on
+    When the pen draws through (100,100) at pressure 0.04 and (200,100) at pressure 0.08
+    And I set the normal pressure to 0.04
+    Then the ribbon covers (105,104.5)
 
   Scenario: Without the pressure, a light touch keeps the width
     When the pen draws through (100,100) at pressure 0.5 and (200,100) at pressure 1
@@ -63,7 +69,7 @@ Feature: Painting
 
   Scenario: With the pressure, the live stroke is narrower where the pen pressed lightly
     Given I turn the pressure on
-    When the pen goes down at (100,100) at pressure 0.08 and moves to (200,100) at pressure 0.163
+    When the pen goes down at (100,100) at pressure 0.05 and moves to (200,100) at pressure 0.1
     Then the live ribbon covers (195,104.5)
     And the live ribbon does not cover (105,104)
 

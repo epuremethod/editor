@@ -85,8 +85,10 @@ empty place: the finger paints an area over the ink, and the lift selects what
 it circled and shows the box and the red cross. Start the circle sideways. A
 tap selects nothing, and clears the selection. While something is selected,
 any drag moves the selection, wherever it starts; tap first to select again.
-A touch never selects a line: only a loop selects. Tap the red cross with a
-finger or the pen to delete the selection. With nothing selected, a finger that
+A touch never selects a line: only a loop selects. The red cross sits just
+outside the box, at its bottom right corner for a right hand and its bottom
+left corner for a left hand. Tap the red cross with a finger or the pen to
+delete the selection. With nothing selected, a finger that
 starts mostly up or down from an empty place scrolls the page, and a quick lift lets it glide on.
 A touch stops the glide. The prototype below scrolls this page the same way,
 with no glide. The mouse works as the pen.
@@ -804,21 +806,36 @@ wet paper and for the ink on strokes paper, while the pressure switch of the
 board is on. A pen reports a pressure from 0 to 1, but a hand uses a small
 part of that range. The width is a power of the pressure:
 
-width = the pen's width × (pressure / 0.163)^1.7, from 1/16 to 4 times.
+width = the pen's width × (pressure / 0.1)^1.7, from 1/16 to 4 times.
 
 | Pressure | Width of the line |
 |---|---|
-| 0.032 or less | 1/16 of the pen's width |
-| 0.05 | 0.13 times |
-| 0.087 | 0.34 times |
-| 0.12 | 0.59 times |
-| 0.163 | the pen's width |
-| 0.245 | 2 times |
-| 0.368 or more | 4 times |
+| 0.02 or less | 1/16 of the pen's width |
+| 0.03 | 0.13 times |
+| 0.05 | 0.31 times |
+| 0.07 | 0.55 times |
+| 0.1 | the pen's width |
+| 0.15 | 2 times |
+| 0.2 | 3.2 times |
+| 0.226 or more | 4 times |
 
-The numbers come from Anna's [pressure trial](#pressure-trial) of
+The normal pressure, 0.1, is Anna's writing hand. On 2026-11-23 her lines
+with pressure came out at 0.3 times the width of the lines without it, with
+the normal at 0.163. A normal of 0.08 then made them too wide. On the trial
+page, the two lines felt the same at 0.1.
+
+The normal pressure is a setting of the pad, and 0.1 is its default. The
+trial page of the playground, `pressure.html`, draws with a pen 20 units
+wide. A switch turns the pressure on or off for the next lines, so a line
+with the pressure lies beside a line without it. A slider sets the normal,
+from 0.02 to 0.20. Each move of the slider draws the lines with the
+pressure again at once. The normal that makes the two lines as wide is the
+writing hand's. The page keeps only the slider's value, in the browser.
+
+The power comes from Anna's [pressure trial](#pressure-trial) of
 2026-11-15, with an Apple Pencil in Safari. She drew seven lines, one for
-each width, with the marks shown:
+each width, with the marks shown. The last row gives the curve of the trial,
+with the normal at 0.163:
 
 | Width asked | 1/16 | 1/8 | 1/4 | 1/2 | 1 | 2 | 4 |
 |---|---|---|---|---|---|---|---|

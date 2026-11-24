@@ -114,6 +114,7 @@ given("a blank pad", ({step}) => {
     }
   })
   step("the pane is {number} by {number} px", (width, height) => pad.pane = {width, height})
+  step("a left hand", () => pad.sets({...pad.settings, hand: "left"}))
   step("the delete cross is at ({number},{number})", (x, y) =>
     switch pad.crossAt {
     | Some(at) if at.x == x && at.y == y => ()

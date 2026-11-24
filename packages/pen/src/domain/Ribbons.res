@@ -21,6 +21,8 @@ type t = {
   fresh: Set.t<string>,
   /** How many times the meshes were built again from all the strokes. */
   mutable builds: int,
+  /** The normal pressure the lines drawn with the pressure were built at. */
+  mutable normal: float,
 }
 
 let make = () => {
@@ -33,6 +35,7 @@ let make = () => {
   totals: [],
   fresh: Set.make(),
   builds: 0,
+  normal: Ink.defaults.normal,
 }
 
 /** A time long before any stroke of this page. */
@@ -85,13 +88,15 @@ let bornOf = (raw: array<Ink.point>) =>
 
 /** The half width at a distance along the stroke, when the pen drew it with
  * the pressure. */
-let halfOf = (stroke: Pad.stroke, look: Ribbon.look) =>
+let halfOf = (stroke: Pad.stroke, look: Ribbon.look, ~normal) =>
   stroke.pressure == Some(true)
     ? {
-        let pressure = alongOf(stroke.raw, Ink.felt(stroke.raw), ~none=Ink.normal)
-        Some(along => Ink.pressed(look.half, pressure(along)))
+        let pressure = alongOf(stroke.raw, Ink.felt(stroke.raw), ~none=normal)
+        Some(along => Ink.pressed(look.half, pressure(along), ~normal))
       }
     : None
+
+let drewWithPressure = (stroke: Pad.stroke) => stroke.pressure == Some(true) && stroke.area == None
 
 /** The newest stroke is nearest: depths fall from 1 by a millionth. */
 let depthOf = index => 1. -. Int.toFloat(index + 1) *. 1e-6
@@ -101,7 +106,7 @@ type looks = (Pad.stroke, ~depth: float) => Ribbon.look
 
 let spots = (points: array<Ink.point>) => points->Array.map((p): Gesture.spot => {x: p.x, y: p.y})
 
-let adds = (ribbons: t, stroke: Pad.stroke, index, ~settings, ~looks: looks) => {
+let adds = (ribbons: t, stroke: Pad.stroke, index, ~settings: Ink.settings, ~looks: looks) => {
   let look = looks(stroke, ~depth=depthOf(index))
   let start = ribbons.lines.count
   let total = switch stroke.area {
@@ -116,7 +121,7 @@ let adds = (ribbons: t, stroke: Pad.stroke, index, ~settings, ~looks: looks) => 
         Ribbon.pointsOf(Pad.lineOf(stroke, settings)),
         look,
         ~born,
-        ~halfAt=?halfOf(stroke, look),
+        ~halfAt=?halfOf(stroke, look, ~normal=settings.normal),
         ~seed=Int.toFloat(index),
       )
     }
@@ -127,7 +132,7 @@ let adds = (ribbons: t, stroke: Pad.stroke, index, ~settings, ~looks: looks) => 
 }
 
 /** Builds the meshes again from all the strokes. */
-let builds = (ribbons: t, strokes, ~settings, ~looks) => {
+let builds = (ribbons: t, strokes, ~settings: Ink.settings, ~looks) => {
   Ribbon.clears(ribbons.lines)
   Ribbon.clears(ribbons.areas)
   ribbons.ranges = []
@@ -136,16 +141,21 @@ let builds = (ribbons: t, strokes, ~settings, ~looks) => {
   ribbons.totals = []
   strokes->Array.forEachWithIndex((stroke, index) => adds(ribbons, stroke, index, ~settings, ~looks))
   ribbons.known = strokes
+  ribbons.normal = settings.normal
   ribbons.builds = ribbons.builds + 1
 }
 
 type change = Same | Appended | Built
 
 /** Follows the strokes: one new stroke on top is added, and any other
- * change builds the meshes again. */
-let syncs = (ribbons: t, strokes: array<Pad.stroke>, ~settings, ~looks) => {
+ * change builds the meshes again. A new normal pressure builds them again
+ * when a line was drawn with the pressure. */
+let syncs = (ribbons: t, strokes: array<Pad.stroke>, ~settings: Ink.settings, ~looks) => {
   let known = ribbons.known
-  if strokes === known {
+  if settings.normal != ribbons.normal && known->Array.some(drewWithPressure) {
+    builds(ribbons, strokes, ~settings, ~looks)
+    Built
+  } else if strokes === known {
     Same
   } else if (
     strokes->Array.length == known->Array.length + 1 &&
@@ -154,6 +164,7 @@ let syncs = (ribbons: t, strokes: array<Pad.stroke>, ~settings, ~looks) => {
     let index = known->Array.length
     adds(ribbons, strokes->Array.getUnsafe(index), index, ~settings, ~looks)
     ribbons.known = strokes
+    ribbons.normal = settings.normal
     Appended
   } else {
     builds(ribbons, strokes, ~settings, ~looks)
@@ -236,7 +247,7 @@ let clearsLive = (live: live) => {
 /** Follows the live stroke: the curves frozen since the last move are
  * added, and the tail of pen points from `tail` on is built again. `seed` is
  * its number, after the finished strokes. */
-let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, ~seed=0) =>
+let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, ~normal, ~seed=0) =>
   switch stroke {
   | None => clearsLive(live)
   | Some(stroke) => {
@@ -258,7 +269,7 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, 
           | _ => []
           }
           let born = bornOf(stroke.raw)
-          let halfAt = halfOf(stroke, look)
+          let halfAt = halfOf(stroke, look, ~normal)
           let seed = Int.toFloat(seed)
           if curves->Array.length > live.frozen {
             let fresh = curves->Array.slice(~start=live.frozen)

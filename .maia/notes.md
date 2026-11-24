@@ -1,17 +1,17 @@
-::: plan Pen
-1. [/] **Cut the latency**
-   - [x] Prediction tried and removed: a stable line is better
-   - [x] One read of the surface's place for each pointer event
-   - [ ] Try Safari at 120 Hz with the probe
-2. [x] **The ring of a well**
-   - [x] Scenarios in Tray.feature
-   - [x] The well shows the color under the pen before the lift
-   - [x] A well with no color opens on a middle green
-   - [x] The center dot always shows; the hue changes from the first move
-   - [x] Center 36 px, band 56 px, outer edge 92 px
-   - [x] A lift within 6 px of the touch is a tap
-   - [x] Strength as a share of the strongest: blue reaches a bright cyan
-   - [x] Tried on the iPad
+::: plan Pressure that feels like the pen
+1. [x] **Move the normal pressure**
+   - [x] Normal at 0.08 in the pen
+   - [x] Build lea with it
+2. [x] **Pressure trial**
+   - [x] The normal pressure is a setting
+   - [x] A new normal redraws the strokes with pressure
+   - [x] Trial page: a huge pen, a slider for the normal, pressure on or off
+3. [x] **Delete cross by the hand**
+   - [x] Bottom right of the box for a right hand
+   - [x] Bottom left of the box for a left hand
+4. [x] **Set the chosen normal**
+   - [x] Anna finds the value on the iPad
+   - [x] Put the value in the defaults and build lea
 :::
 
 # Todo

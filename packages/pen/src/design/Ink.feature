@@ -54,7 +54,14 @@ Feature: Ink
   Scenario: Pressure sets the width
     Given the setting "pressure" is on
     And the setting "width" is 2
-    When the pen draws through (0,0) at pressure 0.163 and (10,0) at pressure 0.245
+    When the pen draws through (0,0) at pressure 0.1 and (10,0) at pressure 0.1503
+    Then the stroke is 2 wide at (0,0) and 4 wide at (10,0)
+
+  Scenario: The normal pressure is a setting
+    Given the setting "pressure" is on
+    And the setting "width" is 2
+    And the setting "normal" is 0.05
+    When the pen draws through (0,0) at pressure 0.05 and (10,0) at pressure 0.0752
     Then the stroke is 2 wide at (0,0) and 4 wide at (10,0)
 
   Scenario: A stroke keeps its pressure through a file

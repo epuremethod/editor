@@ -2,10 +2,10 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
 
-// The iPad reaches this server through ngrok:
-//   ngrok http 8080 --url https://ferocity-mahogany-punk.ngrok-free.dev
+// The iPad reaches this server through tailscale:
+//   tailscale serve --bg --https 8444 http://127.0.0.1:8080
 // Without a client port, the HMR socket takes the page's own port, so a
-// save reloads the iPad (wss on 443) and the Mac (ws on 8080) alike.
+// save reloads the iPad (wss on 8444) and the Mac (ws on 8080) alike.
 
 const casesDir = join(import.meta.dirname, 'cases')
 
@@ -48,7 +48,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 8080,
     strictPort: true,
-    allowedHosts: ['ferocity-mahogany-punk.ngrok-free.dev', 'ma.tail8e99c9.ts.net'],
+    allowedHosts: ['ma.tail8e99c9.ts.net'],
     // maia's themes are read from the maia repository, beside this one.
     fs: { allow: ['.', '../../../maia/app/src/view'] },
     // A new case must not reload the pages.

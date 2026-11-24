@@ -31,6 +31,8 @@ type settings = {
   opacity: float,
   /** The width follows the pressure. */
   pressure: bool,
+  /** The pressure of a hand that draws the pen's width. */
+  normal: float,
   /** One of maia's themes. */
   theme: string,
   /** How the line is drawn: "exact" as the pen went, or "window": fitted
@@ -72,6 +74,7 @@ let defaults = {
   width: 1.2,
   opacity: 1.,
   pressure: false,
+  normal: 0.1,
   theme: "paper",
   mode: "window",
   tolerance: 1.,
@@ -283,16 +286,16 @@ let reach = (points: array<point>, point: point) =>
 
 // The curve of Anna's pressure trial of 2026-11-15, on the Pen page: the
 // width is the pen's at the normal pressure, and a power of the pressure on
-// both sides, from a sixteenth to four times.
+// both sides, from a sixteenth to four times. The normal is a setting: Anna
+// finds hers on the trial page. See DECISIONS.md, 2026-11-23.
 
-/** The pressure of a hand that draws the pen's width. */
-let normal = 0.163
 let power = 1.7
 let lightest = 1. /. 16.
 let hardest = 4.
 
-/** A width where the pen pressed with `pressure`. */
-let pressed = (width, pressure: float) =>
+/** A width where the pen pressed with `pressure`, for a hand whose normal
+ * pressure is `normal`. */
+let pressed = (width, pressure: float, ~normal) =>
   width *. clamp(Math.pow(pressure /. normal, ~exp=power), lightest, hardest)
 
 /** The ms that the pressure takes to follow the pen: a hand trembles faster. */
@@ -334,7 +337,7 @@ let felt = (raw: array<point>) => {
 
 /** The line's width where the pen pressed with `pressure`. */
 let width = (settings: settings, pressure: float) =>
-  settings.pressure ? pressed(settings.width, pressure) : settings.width
+  settings.pressure ? pressed(settings.width, pressure, ~normal=settings.normal) : settings.width
 
 /** The tolerance of the fit for these raw points. */
 let tolerance = (raw: array<point>, settings: settings) =>

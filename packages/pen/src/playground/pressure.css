@@ -1,0 +1,23 @@
+/* The pressure trial: the pad, and a bar at the top with the normal pressure. */
+
+@import "./pad.css";
+
+.scribble .tray { display: none !important; }
+
+.scribble .trial {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .8rem 1.6rem;
+  padding: .6rem 1rem;
+  background: var(--panel);
+}
+.scribble .trial__slider { flex: 1 1 16rem; min-width: 12rem; height: 48px; }
+.scribble .trial__normal { color: var(--pen-text); font: 600 3rem/1 var(--mono); }
+.scribble .trial__words { display: flex; align-items: center; gap: 1rem; color: var(--muted); }
+.scribble .trial .word { font-size: 1.2rem; min-height: 48px; }

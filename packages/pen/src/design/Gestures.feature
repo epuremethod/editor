@@ -25,9 +25,10 @@ Feature: Gestures
   frozen. The next contact of the pen ends the freeze. A mouse does not
   hover as a pen.
 
-  The delete cross sits on a frame 24 px outside the selection's box, at
-  the point of that frame nearest to where the loop ended. Its middle stays
-  at least 24 px inside the pane. The pane is 1000 by 800 px unless a
+  The delete cross sits on a frame 24 px outside the selection's box. It
+  takes the bottom right corner of that frame for a right hand, and the
+  bottom left corner for a left hand. Its middle stays at least 24 px
+  inside the pane. The pane is 1000 by 800 px unless a
   scenario says otherwise.
 
   Background:
@@ -194,13 +195,18 @@ Feature: Gestures
     When I delete the selection
     Then the pad has 0 strokes
 
-  Scenario: The delete cross sits next to the box, toward the end of the loop
+  Scenario: For a right hand the delete cross sits at the bottom right of the box
     When one finger circles through "150,160 50,160 50,40 250,40 250,160 160,160"
-    Then the delete cross is at (160,124)
+    Then the delete cross is at (224,124)
 
-  Scenario: A loop that ends past a corner puts the delete cross at that corner
+  Scenario: For a left hand the delete cross sits at the bottom left of the box
+    Given a left hand
+    When one finger circles through "150,160 50,160 50,40 250,40 250,160 160,160"
+    Then the delete cross is at (76,124)
+
+  Scenario: The end of the loop does not move the delete cross
     When one finger circles through "60,50 250,50 250,150 60,150 60,60"
-    Then the delete cross is at (76,76)
+    Then the delete cross is at (224,124)
 
   Scenario: The delete cross stays inside the pane
     Given the pane is 200 by 800 px

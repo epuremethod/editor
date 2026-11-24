@@ -13,7 +13,7 @@ given("a blank pad", ({step}) => {
   let follows = () => {
     pad.live->Option.forEach(live => ribbons.fresh->Set.add(live.id))
     ignore(Ribbons.syncs(ribbons, pad.strokes, ~settings=pad.settings, ~looks))
-    Ribbons.lives(live, pad.live, ~tail=pad.tail, ~looks, ~seed=pad.strokes->Array.length)
+    Ribbons.lives(live, pad.live, ~tail=pad.tail, ~looks, ~normal=pad.settings.normal, ~seed=pad.strokes->Array.length)
   }
   let named = Dict.make()
   let draws = text => {
@@ -80,6 +80,10 @@ given("a blank pad", ({step}) => {
     goes,
   )
   step("I turn the pressure on", () => pad.sets({...pad.settings, pressure: true}))
+  step("I set the normal pressure to {number}", normal => {
+    pad.sets({...pad.settings, normal})
+    follows()
+  })
   step("the pen draws through ({number},{number}) at pressure {number} and ({number},{number}) at pressure {number}", (
     x0,
     y0,

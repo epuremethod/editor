@@ -867,6 +867,7 @@ let make = (pad: Pad.t, ~host, ~canvas): option<t> =>
           pad.live,
           ~tail=pad.tail,
           ~looks=looks(pad),
+          ~normal=pad.settings.normal,
           ~seed=pad.strokes->Array.length,
         )
         painter.context->Option.forEach(context => context.fx.stale = true)

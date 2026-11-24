@@ -1524,3 +1524,33 @@ opposite one. A well with no color of its own opens on a middle green, so
 the band shows hues and not a grey. The hue changes from the first move,
 and the well shows the color under the pen. A lift within 6 px of the
 touch stays a tap, so a shake of the pencil keeps a theme color.
+
+## 2026-11-23 — The normal pressure is the writing hand's, 0.08
+
+A line drawn with pressure has the pen's width at the normal pressure. The
+normal was 0.163, from the lines of the pressure trial of 2026-11-15. In
+that trial Anna pressed on purpose to draw each width. When she writes, she
+presses about half as hard: her lines with pressure came out at 0.3 times
+the width of the lines without it. So the pressure only made a line thinner.
+The normal is now 0.08, and the power stays 1.7.
+
+Refused for now: to measure ten lines first, or to learn the normal from
+the median pressure of the recent strokes. Anna chose the fixed value.
+
+## 2026-11-23 — The normal pressure is a setting
+
+The normal pressure moves from a constant of the ink to a setting of the
+pad, `normal`. The trial page moves it with a slider while Anna draws, and
+the lines drawn with the pressure are drawn again at once. A stroke keeps
+its pressures, not its widths, so a new normal changes its width. The
+default stays 0.08 until Anna picks her value on the trial page.
+
+Refused: to keep the constant and reload the page for each value. Anna
+needs to see the width change under the slider. Cost: a new normal draws
+every line again, as any other setting does.
+
+## 2026-11-23 — Anna's normal pressure is 0.1
+
+On the trial page, Anna moved the slider until a line with the pressure
+felt as wide as a line without it. That happened at 0.1. The default of the
+normal is now 0.1. The normal of 0.08 drew her lines too wide.

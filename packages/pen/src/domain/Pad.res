@@ -57,8 +57,6 @@ type t = {
   mutable selection: array<string>,
   /** The box around the selected strokes, before a move. */
   selectionBox: option<Ink.bounds>,
-  /** Where the loop that made the selection ended, in pad units. */
-  mutable loopEnd: option<Ink.point>,
   /** The pane's size in CSS pixels, as the view gives it. */
   mutable pane: size,
   /** The middle of the delete cross on the screen, while a selection shows. */
@@ -321,38 +319,19 @@ let selectionBoxOf = (pad: t) => {
   }
 }
 
-/** On a frame around the selection's box, at its point nearest to the
- * loop's end, and inside the pane. A loop's end inside the frame goes out by
- * the nearest side. A selection with no loop end takes the top right corner. */
+/** At a bottom corner of a frame around the selection's box: the right one
+ * for a right hand, the left one for a left hand. Its middle stays inside
+ * the pane. */
 let crossOf = (pad: t) =>
   switch pad.selectionBox {
   | Some(box) => {
       let {view, moved, pane} = pad
-      let screenX = x => (x +. moved.x -. view.x) *. view.zoom
-      let screenY = y => (y +. moved.y -. view.y) *. view.zoom
-      let left = screenX(box.left) -. crossGap
-      let right = screenX(box.right) +. crossGap
-      let top = screenY(box.top) -. crossGap
-      let bottom = screenY(box.bottom) +. crossGap
-      let end = pad.loopEnd->Option.getOr({x: box.right, y: box.top, p: 1.})
-      let (ex, ey) = (screenX(end.x), screenY(end.y))
+      let x =
+        pad.settings.hand == "left"
+          ? (box.left +. moved.x -. view.x) *. view.zoom -. crossGap
+          : (box.right +. moved.x -. view.x) *. view.zoom +. crossGap
+      let y = (box.bottom +. moved.y -. view.y) *. view.zoom +. crossGap
       let within = (value, low, high) => Math.max(low, Math.min(value, high))
-      let (x, y) = if ex > left && ex < right && ey > top && ey < bottom {
-        let sides = [
-          (ex -. left, (left, ey)),
-          (right -. ex, (right, ey)),
-          (ey -. top, (ex, top)),
-          (bottom -. ey, (ex, bottom)),
-        ]
-        let (_, point) = sides->Array.reduce(sides->Array.getUnsafe(0), (best, side) => {
-          let (distance, _) = side
-          let (nearest, _) = best
-          distance < nearest ? side : best
-        })
-        point
-      } else {
-        (within(ex, left, right), within(ey, top, bottom))
-      }
       Some({
         Gesture.x: within(x, crossInset, pane.width -. crossInset),
         y: within(y, crossInset, pane.height -. crossInset),
@@ -807,7 +786,6 @@ let make = (
         if circled && pad.scrub->Array.length > 0 {
           pad.scrubTip->Option.forEach(tip => pad.scrub = [...pad.scrub, tip])
           pad.selection = circles(pad)
-          pad.loopEnd = pad.scrub->Array.at(-1)
         }
         pad.scrub = []
         pad.scrubTip = None
@@ -843,7 +821,6 @@ let make = (
             ),
           )
           remembers(pad, before)
-          pad.loopEnd = pad.loopEnd->Option.map(end => Ink.translate(end, dx, dy))
         }
       }
     | Views(view) => pad.view = view
@@ -993,7 +970,6 @@ let make = (
     points: 0,
     selection: [],
     selectionBox: derived(selectionBoxOf),
-    loopEnd: None,
     pane: {width: 1000., height: 800.},
     crossAt: derived(crossOf),
     view: origin,
