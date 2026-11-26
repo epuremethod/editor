@@ -7,7 +7,8 @@ open EpureVitest
 // An act is a word, with its argument in parentheses: `backspace`, `delete`,
 // `enter`, `bold`, `link(/open-sets)`, `numbered`, `moveUp`, `paste(...)`,
 // `insert(latex, B(x, r))`, `embed(image, src=r42)`, `use(f2.src, r57)`,
-// `place(f2, {"width": "50%"})`, `focus(b, 0)`, `cells(b:0, c:14)`, which
+// `place(f2, {"width": "50%"})`, `focus(b, 0)`, `drop(c, above b)`, which
+// carries a block as a drag of its grip does, `cells(b:0, c:14)`, which
 // selects cells as a drag with Alt does, `resolve(c)`, `rowBelow`, `up`,
 // `input(For every ε| there is a δ.)`, `undo`, `redo`, `copy`, `cut`,
 // `paste` alone, which pastes what `copy` wrote, and `pasteText(...)`,
@@ -255,6 +256,13 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
     switch Int.fromString(offset) {
     | Some(offset) => Edit.focus(doc, {block, offset})
     | None => panic("focus takes a block and an offset: focus(b, 0)")
+    }
+  | ("drop", Some(argument)) =>
+    let (id, place) = twoParts(argument, ~act="drop")
+    switch place->String.split(" ") {
+    | ["above", target] => Edit.drop(doc, ~id, ~place=Above(target))
+    | ["below", target] => Edit.drop(doc, ~id, ~place=Below(target))
+    | _ => panic("drop takes a block and a place: drop(c, above b) or drop(c, below b)")
     }
   | ("cells", Some(argument)) =>
     let (anchor, focus) = twoParts(argument, ~act="cells")

@@ -90,6 +90,10 @@ type t = {
   mutable theme: string,
   /** The shader effects the host asks for: none draws the ink alone. */
   mutable effect: array<Effect.pass>,
+  /** Four numbers of the host's, for its own use: every hook of the effect
+   * reads them as `u_host`. They are 0 until the host sets them. A new value
+   * draws a new frame, and compiles no program again. */
+  mutable host: (float, float, float, float),
   /** What the host lays under the ink, if anything. Set it with `lays`. */
   mutable backdrop: option<Backdrop.t>,
   /** The ink glazes the page: it multiplies a light page and screens a dark
@@ -483,6 +487,21 @@ let inkNow = (pad: t): Ink.ink => inkOf(pad)->Ink.faded(pad.settings.opacity)
 
 let brushNow = (_pad: t) => Brush.pen
 
+/** A stroke with the pen's color, the pen's brush, or both. Under a new
+ * color it keeps its own opacity, and under a new brush its own color. A
+ * paint area takes only the color. The stroke is the same when nothing
+ * changes. */
+let restyled = (pad: t, stroke: stroke, ~color: bool, ~brush: bool) => {
+  let brush = brush && !isArea(stroke)
+  let opacity = brush ? pad.settings.opacity : stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=pad.theme))
+  let ink = switch color ? Some(inkOf(pad)) : stroke.ink {
+  | None if opacity == 1. => None
+  | ink => Some(ink->Option.getOr(Ink.textInk)->Ink.withOpacity(opacity))
+  }
+  let width = brush ? Some(pad.settings.width) : stroke.width
+  ink == stroke.ink && width == stroke.width ? stroke : {...stroke, ?ink, ?width}
+}
+
 /** A color of the tray as it shows, as "#rrggbbaa". */
 let shownColor = (pad: t, color: string) =>
   switch Tray.teacherOf(color) {
@@ -829,6 +848,19 @@ let make = (
     pad.wells->Array.setUnsafe(index, well)
     tells(pad)
   }
+  // The selected strokes take the pen's color, its brush, or both, as one
+  // step of the history.
+  let restyles = (pad: t, ~color, ~brush) =>
+    if pad.selection->Array.length > 0 && (color || brush) {
+      let selected = Set.fromArray(pad.selection)
+      let before = pad.strokes
+      let after =
+        before->Array.map(stroke => selected->Set.has(stroke.id) ? restyled(pad, stroke, ~color, ~brush) : stroke)
+      if after->Array.someWithIndex((stroke, index) => stroke !== before->Array.getUnsafe(index)) {
+        stores(pad, after)
+        remembers(pad, before)
+      }
+    }
   // The pen takes what a well holds, and keeps the rest.
   let takesWell = (pad: t, well: Tray.well) => {
     let settings = pad.settings
@@ -844,6 +876,7 @@ let make = (
         drop: well.drop->Option.getOr(settings.drop),
       },
     )
+    restyles(pad, ~color=well.color != None, ~brush=well.width != None)
   }
   let next = (all: array<string>, now: string) =>
     all->Array.getUnsafe(mod(all->Array.indexOf(now) + 1, all->Array.length))
@@ -986,6 +1019,7 @@ let make = (
     settings: settings->Option.mapOr(Ink.defaults, read),
     theme: "light",
     effect: [],
+    host: (0., 0., 0., 0.),
     backdrop: None,
     glaze: false,
     tokens: Ink.noTokens,

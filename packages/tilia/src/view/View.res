@@ -86,14 +86,28 @@ let load = (state: state, loaded: Doc.t) => {
 }
 
 // The blocks whose content or form an act changed: they are rebuilt. An
-// atom that changed draws again through tilia, and its block stays.
-let rebuild = (state: state, ~before: Doc.t, ~after: Doc.t) =>
+// atom that changed draws again through tilia, and its block stays. A
+// shortcut the act fired answers a document the browser did not draw: the
+// browser drew what was typed, so a block that differs from either is
+// rebuilt, even when the shortcut gave back the block as it was.
+let rebuild = (state: state, ~before: Doc.t, ~after: Doc.t) => {
+  let drawn = switch after.shortcut {
+  | Some({typed}) if before.shortcut !== after.shortcut => [before, typed]
+  | _ => [before]
+  }
   after.blocks->Array.forEach(block =>
-    switch Doc.block(before, block.id) {
-    | Some(old) if old.content == block.content && old.form == block.form => ()
-    | _ => bump(state, block.id)
+    if (
+      drawn->Array.some(doc =>
+        switch Doc.block(doc, block.id) {
+        | Some(old) => old.content != block.content || old.form != block.form
+        | None => true
+        }
+      )
+    ) {
+      bump(state, block.id)
     }
   )
+}
 
 // Applies an act through the core: an act that keeps the block list is
 // typed, and any other is saved.
@@ -801,6 +815,12 @@ module CodeBlock = {
 // selection resolves to. A bare block is a plain span. A whole block the
 // selection holds carries `data-selected`, and so does each selected cell
 // of a row: `cells` holds their first and last column.
+type carrying = {id: Doc.id, ids: array<Doc.id>, x: float, y: float, grabX: float, grabY: float, width: float}
+
+// The menu a click on a grip opens: a row's, or a column's with the row its
+// cell is in.
+type menu = Rows(Doc.id) | Columns(Doc.id, int)
+
 module Block = {
   @react.component
   let make = (
@@ -1192,6 +1212,30 @@ let make = (
   let mint = mint->Option.getOr(own)
   let mintAtom = mintAtom->Option.getOr(own)
   let root = React.useRef(Nullable.null)
+  let frame = React.useRef(Nullable.null)
+  let grip = React.useRef(Nullable.null)
+  let line = React.useRef(Nullable.null)
+  let ghost = React.useRef(Nullable.null)
+  // The carried elements, drawn faint while a drag runs.
+  let faint = React.useRef([])
+  // The block the mouse last moved over or the caret last went to, and
+  // whether typing hid its grip.
+  let (target, setTarget) = React.useState(() => None)
+  let (typing, setTyping) = React.useState(() => false)
+  // The drag of a grip: the block it carries, the blocks that go with it,
+  // the pointer, the point of the block it took hold of, and the block's
+  // width.
+  let (carrying, setCarrying) = React.useState((): option<carrying> => None)
+  let carried = carrying->Option.map(carrying => carrying.id)
+  let (landing, setLanding) = React.useState(() => None)
+  // The row and the column of the cell the mouse last moved over or the
+  // caret last went to.
+  let (column, setColumn) = React.useState((): option<(Doc.id, int)> => None)
+  let columnGrip = React.useRef(Nullable.null)
+  let (menu, setMenu) = React.useState((): option<menu> => None)
+  let menuElement = React.useRef(Nullable.null)
+  let lastMove = React.useRef(None)
+  let ending = React.useRef(() => ())
   let enters = entersOf(state.live.rules)
   let apply = (~shows=?, edit) => {
     act(state, storage, edit, ~shows?)
@@ -1647,13 +1691,12 @@ let make = (
       !(event->ReactEvent.Keyboard.metaKey) &&
       !(event->ReactEvent.Keyboard.ctrlKey)
     let command = event->ReactEvent.Keyboard.metaKey || event->ReactEvent.Keyboard.ctrlKey
-    let altAlone =
-      event->ReactEvent.Keyboard.altKey && !command && !(event->ReactEvent.Keyboard.shiftKey)
-    let tableKey = event =>
-      inTable(doc(state)) &&
-      event->ReactEvent.Keyboard.ctrlKey &&
-      event->ReactEvent.Keyboard.altKey &&
-      !(event->ReactEvent.Keyboard.shiftKey)
+    let key = event->ReactEvent.Keyboard.key
+    if !command && (key->String.length == 1 || key == "Backspace" || key == "Delete") {
+      setTyping(_ => true)
+    } else if key->String.startsWith("Arrow") || key == "Home" || key == "End" {
+      setTyping(_ => false)
+    }
     let atEdgeLine = (~up) =>
       Edit.heldAlone(doc(state)) != None ||
         root.current
@@ -1688,18 +1731,6 @@ let make = (
         : apply(doc => Shortcut.tab(doc, ~id=mint()))
     | "ArrowUp" if plain && atEdgeLine(~up=true) => arrow(Edit.up)
     | "ArrowDown" if plain && atEdgeLine(~up=false) => arrow(Edit.down)
-    | "ArrowDown" if tableKey(event) =>
-      event->ReactEvent.Keyboard.preventDefault
-      apply(doc => Edit.rowBelow(doc, ~id=mint()))
-    | "ArrowUp" if tableKey(event) =>
-      event->ReactEvent.Keyboard.preventDefault
-      apply(doc => Edit.rowAbove(doc, ~id=mint()))
-    | "ArrowRight" if tableKey(event) =>
-      event->ReactEvent.Keyboard.preventDefault
-      apply(Edit.columnRight)
-    | "ArrowLeft" if tableKey(event) =>
-      event->ReactEvent.Keyboard.preventDefault
-      apply(Edit.columnLeft)
     | "Backspace"
       if inTable(doc(state)) &&
       event->ReactEvent.Keyboard.ctrlKey &&
@@ -1737,12 +1768,6 @@ let make = (
       apply(doc =>
         Edit.insert(doc, ~id, ~format="latex", ~value=String(""))->Edit.enter(~id, ~offset=0)
       )
-    | "ArrowUp" if (command && event->ReactEvent.Keyboard.shiftKey) || altAlone =>
-      event->ReactEvent.Keyboard.preventDefault
-      apply(Edit.moveUp)
-    | "ArrowDown" if (command && event->ReactEvent.Keyboard.shiftKey) || altAlone =>
-      event->ReactEvent.Keyboard.preventDefault
-      apply(Edit.moveDown)
     // The forms go by key code: with Alt held, a digit's key is a symbol.
     | _ if command && event->ReactEvent.Keyboard.altKey =>
       let form = switch event->ReactEvent.Keyboard.code {
@@ -1875,6 +1900,408 @@ let make = (
     | Some(_) => ()
     | None => handler(event)
     }
+
+  // The frame of a callout, and the id of its start, around a node of this
+  // editor.
+  let calloutAround = (root: Browser.node, node: Browser.node) =>
+    (Browser.isText(node) ? node->Browser.parent->Nullable.toOption : Some(node))
+    ->Option.flatMap(element => element->Browser.closest(".callout")->Nullable.toOption)
+    ->Option.filter(callout => owns(root, callout))
+    ->Option.flatMap(callout =>
+      callout
+      ->Browser.query(`[id^='block-${prefix}']`)
+      ->Nullable.toOption
+      ->Option.flatMap(blockId)
+      ->Option.map(((_, id)) => (callout, id))
+    )
+
+  // The block of this editor a node sits in. The head of a callout is its
+  // start's.
+  let blockAround = (node: Browser.node) =>
+    root.current
+    ->Nullable.toOption
+    ->Option.flatMap(root =>
+      switch blockId(node) {
+      | Some((element, id)) if owns(root, element) => Some(id)
+      | _ => calloutAround(root, node)->Option.map(((_, id)) => id)
+      }
+    )
+
+  // The element a block's grip and line measure: a callout's frame for its
+  // start, and the block's own element otherwise.
+  let measured = (id: Doc.id) =>
+    root.current
+    ->Nullable.toOption
+    ->Option.flatMap(root =>
+      blockElement(root, id, ~prefix)->Option.map(element =>
+        Doc.block(doc(state), id)->Option.mapOr(false, Doc.isStart)
+          ? calloutAround(root, element)->Option.mapOr(element, ((callout, _)) => callout)
+          : element
+      )
+    )
+
+  // The grip goes to the block the caret goes to, on every move of the
+  // caret. A caret in another block shows the grip that typing hid.
+  let caret =
+    doc(state).selection->Option.map(({focus}) => focus.block ++ ":" ++ Int.toString(focus.offset))
+  let caretBlock = React.useRef(None)
+  React.useEffect1(() => {
+    doc(state).selection->Option.forEach(({focus: {block}}) => {
+      if target != Some(block) {
+        setTarget(_ => Some(block))
+      }
+      if caretBlock.current != Some(block) {
+        caretBlock.current = Some(block)
+        setTyping(_ => false)
+      }
+      let cell =
+        Edit.inTable(doc(state))->Option.map(
+          ((index, at)) => (Edit.blockAt(doc(state), index).id, at),
+        )
+      if column != cell {
+        setColumn(_ => cell)
+      }
+    })
+    None
+  }, [caret])
+
+  // The block whose grip shows: the one a drag carries, or else the target,
+  // unless typing hid it. A header has no grip.
+  let gripped = if !editable {
+    None
+  } else {
+    switch carried {
+    | Some(id) => Some(id)
+    | None => typing ? None : target
+    }->Option.filter(id =>
+      Doc.block(doc(state), id)->Option.mapOr(false, block => !Doc.isHeader(block))
+    )
+  }
+
+  // A move of the mouse at the place of the last is the browser's, after
+  // the text under it moved.
+  let onFrameMouseMove = (event: ReactEvent.Mouse.t) => {
+    let at = (event->ReactEvent.Mouse.clientX, event->ReactEvent.Mouse.clientY)
+    if lastMove.current != Some(at) {
+      lastMove.current = Some(at)
+      setTyping(_ => false)
+      let node = event->Browser.mouseTarget->Nullable.toOption
+      node
+      ->Option.flatMap(blockAround)
+      ->Option.forEach(id => {
+        setTarget(_ => Some(id))
+        let cell = switch node->Option.flatMap(cellAt) {
+        | Some(cell) => Some(Some((id, Browser.cellIndex(cell))))
+        | None if Doc.block(doc(state), id)->Option.mapOr(false, Doc.isTable) => None
+        | None => Some(None)
+        }
+        cell->Option.forEach(cell =>
+          if column != cell {
+            setColumn(_ => cell)
+          }
+        )
+      })
+    }
+  }
+
+  let onFrameMouseLeave = _ => lastMove.current = None
+
+  // Where a block lands level with the pointer, wherever it is across the
+  // page, since a person drags the grip up or down the margin. The block
+  // is the one whose box holds the pointer's height, the smallest when
+  // boxes nest, or else the nearest. The block lands above it when the
+  // pointer is on its top half, and below it otherwise. A callout's frame
+  // stands for its start.
+  let placeUnder = (event: Browser.event) => {
+    let y = event->Browser.clientY
+    let distance = (box: Browser.box) =>
+      y < box.top ? box.top -. y : y > box.bottom ? y -. box.bottom : 0.
+    doc(state).blocks
+    ->Array.filterMap(block =>
+      measured(block.id)->Option.map(element => (block.id, element->Browser.box))
+    )
+    ->Array.reduce(None, (best, (id, box)) =>
+      switch best {
+      | Some((_, chosen)) if distance(chosen) < distance(box) => best
+      | Some((_, chosen))
+        if distance(chosen) == distance(box) && chosen.height <= box.height => best
+      | _ => Some((id, box))
+      }
+    )
+    ->Option.map(((id, box)) => y < box.top +. box.height /. 2. ? Edit.Above(id) : Below(id))
+  }
+
+  // A drag of a grip follows the pointer on the document, so a mouse, a pen
+  // and a finger take one path. A ghost of the carried blocks follows the
+  // pointer, and the blocks stay in their place. A line shows only where a
+  // drop changes the document. Escape ends the drag and drops nothing.
+  let carry = (id: Doc.id, event: Browser.event) => {
+    let (from, to) =
+      Doc.find(doc(state), id)->Option.mapOr((-1, -1), index => Edit.carried(doc(state), index))
+    let ids = doc(state).blocks->Array.slice(~start=from, ~end=to + 1)->Array.map(block => block.id)
+    let (x, y) = (event->Browser.clientX, event->Browser.clientY)
+    let (grabX, grabY, width) =
+      ids
+      ->Array.get(0)
+      ->Option.flatMap(measured)
+      ->Option.mapOr((0., 0., 0.), element => {
+        let box = element->Browser.box
+        (x -. box.left, y -. box.top, box.width)
+      })
+    let place = ref(None)
+    // A press and release that reaches no place and barely moves is a
+    // click, which opens a row's menu.
+    let dragged = ref(false)
+    let moved = (event: Browser.event) =>
+      if Math.abs(event->Browser.clientX -. x) > 4. || Math.abs(event->Browser.clientY -. y) > 4. {
+        if !dragged.contents {
+          setMenu(_ => None)
+        }
+        dragged := true
+      }
+    let rec over = (event: Browser.event) => {
+      moved(event)
+      let next =
+        placeUnder(event)->Option.filter(place => Edit.drop(doc(state), ~id, ~place) !== doc(state))
+      if next != None {
+        dragged := true
+      }
+      place := next
+      setLanding(_ => next)
+      let (x, y) = (event->Browser.clientX, event->Browser.clientY)
+      setCarrying(carrying => carrying->Option.map(carrying => {...carrying, x, y}))
+    }
+    and up = (event: Browser.event) => {
+      moved(event)
+      finish()
+      switch place.contents {
+      | Some(place) => apply(doc => Edit.drop(doc, ~id, ~place))
+      | None if !dragged.contents && Doc.block(doc(state), id)->Option.mapOr(false, Doc.isRow) =>
+        setMenu(was => was == Some(Rows(id)) ? None : Some(Rows(id)))
+      | None => ()
+      }
+    }
+    and cancel = (_: Browser.event) => finish()
+    and escape = (event: Browser.event) =>
+      if event->Browser.key == "Escape" {
+        Browser.prevent(event)
+        finish()
+      }
+    and finish = () => {
+      Browser.unlisten("pointermove", over)
+      Browser.unlisten("pointerup", up)
+      Browser.unlisten("pointercancel", cancel)
+      Browser.unlisten("keydown", escape)
+      setLanding(_ => None)
+      setCarrying(_ => None)
+      Browser.pageCursor("")
+    }
+    ending.current = finish
+    Browser.listen("pointermove", over)
+    Browser.listen("pointerup", up)
+    Browser.listen("pointercancel", cancel)
+    Browser.listen("keydown", escape)
+    Browser.pageCursor("grabbing")
+    setCarrying(_ => Some({id, ids, x, y, grabX, grabY, width}))
+  }
+
+  React.useEffect0(() => Some(() => ending.current()))
+
+  let onGripDown = (event: ReactEvent.Pointer.t) => {
+    ReactEvent.Pointer.preventDefault(event)
+    gripped->Option.forEach(id => carry(id, event->Obj.magic))
+  }
+
+  // The column whose grip shows: the one of the cell the mouse last moved
+  // over or the caret last went to, unless typing hid it or a drag runs.
+  let columned = if !editable || typing || carrying != None {
+    None
+  } else {
+    column->Option.filter(((row, at)) =>
+      Doc.block(doc(state), row)->Option.mapOr(false, block =>
+        Doc.isTable(block) && at < Table.count(block.content.text)
+      )
+    )
+  }
+
+  // The cell a choice of a menu acts on. A row's menu takes the caret's
+  // cell when the caret is in that row, and else the row's first cell. A
+  // column's menu takes the caret's row when the caret is in its table, and
+  // else the row the mouse was over.
+  let cellFor = (doc: Doc.t, menu) => {
+    let caret =
+      Edit.inTable(doc)->Option.map(((index, at)) => (index, Edit.blockAt(doc, index).id, at))
+    switch menu {
+    | Rows(row) =>
+      switch caret {
+      | Some((_, id, _)) if id == row => doc
+      | _ => Edit.cellEnd(doc, row, 0)
+      }
+    | Columns(row, at) =>
+      switch (caret, Doc.find(doc, row)) {
+      | (Some((index, id, _)), Some(mine))
+        if Edit.headerOf(doc, index) == Edit.headerOf(doc, mine) =>
+        Edit.cellEnd(doc, id, at)
+      | _ => Edit.cellEnd(doc, row, at)
+      }
+    }
+  }
+
+  let choose = (menu, edit) => {
+    setMenu(_ => None)
+    apply(doc => edit(cellFor(doc, menu)))
+  }
+
+  let onColumnGripUp = _ =>
+    columned->Option.forEach(((row, at)) =>
+      setMenu(was => was == Some(Columns(row, at)) ? None : Some(Columns(row, at)))
+    )
+
+  // An open menu closes on Escape, and on a press outside it and outside
+  // the grip that opened it.
+  React.useEffect1(() => {
+    let listening = opened => {
+      let close = () => setMenu(current => current == Some(opened) ? None : current)
+      let escape = (event: Browser.event) =>
+        if event->Browser.key == "Escape" {
+          Browser.prevent(event)
+          close()
+        }
+      let opener = switch opened {
+      | Rows(_) => grip
+      | Columns(_) => columnGrip
+      }
+      let holds = (node: Browser.node, element: React.ref<Nullable.t<Dom.element>>) =>
+        element.current
+        ->Nullable.toOption
+        ->Option.mapOr(false, element => element->Browser.contains(node))
+      let inside = node => holds(node, menuElement) || holds(node, opener)
+      let press = (event: Browser.event) =>
+        if !(event->Browser.pointed->Nullable.toOption->Option.mapOr(false, inside)) {
+          close()
+        }
+      Browser.listen("keydown", escape)
+      Browser.listen("pointerdown", press)
+      () => {
+        Browser.unlisten("keydown", escape)
+        Browser.unlisten("pointerdown", press)
+      }
+    }
+    menu->Option.map(listening)
+  }, [menu])
+
+  // The header cell of a column, in the table of a row.
+  let headerCell = (row, at) =>
+    Doc.find(doc(state), row)
+    ->Option.flatMap(index =>
+      measured(Edit.blockAt(doc(state), Edit.headerOf(doc(state), index)).id)
+    )
+    ->Option.flatMap(header => Browser.cellsOf(header)->Array.get(at))
+
+  // The menu that shows: one whose row is still in the document, and whose
+  // column is still in its row, while no drag runs.
+  let shownMenu = if !editable || carrying != None {
+    None
+  } else {
+    menu->Option.filter(menu =>
+      switch menu {
+      | Rows(row) => Doc.block(doc(state), row)->Option.mapOr(false, Doc.isRow)
+      | Columns(row, at) =>
+        Doc.block(doc(state), row)->Option.mapOr(false, block =>
+          Doc.isTable(block) && at < Table.count(block.content.text)
+        )
+      }
+    )
+  }
+
+  // The grip and the line sit level with the block they stand by.
+  React.useLayoutEffectOnEveryRender(() => {
+    let level = (node: Nullable.t<Dom.element>, id, ~bottom) =>
+      switch (node->Nullable.toOption, frame.current->Nullable.toOption) {
+      | (Some(node), Some(frame)) =>
+        measured(id)->Option.forEach(element => {
+          let box = element->Browser.box
+          node->Browser.placeTop((bottom ? box.bottom : box.top) -. (frame->Browser.box).top)
+        })
+      | _ => ()
+      }
+    faint.current->Array.forEach(node => node->Browser.removeAttribute("data-carried"))
+    faint.current = []
+    switch carrying {
+    | Some({ids, x, y, grabX, grabY, width}) =>
+      faint.current = ids->Array.filterMap(measured)
+      faint.current->Array.forEach(node => node->Browser.setAttribute("data-carried", ""))
+      ghost.current
+      ->Nullable.toOption
+      ->Option.forEach(node => {
+        if node->Browser.children->Browser.listed->Array.length == 0 {
+          node->Browser.copyInto(faint.current)
+        }
+        node->Browser.placeAt(x -. grabX, y -. grabY, width)
+      })
+    | None => gripped->Option.forEach(id => level(grip.current, id, ~bottom=false))
+    }
+    switch landing {
+    | Some(Edit.Above(id)) => level(line.current, id, ~bottom=false)
+    | Some(Below(id)) => level(line.current, id, ~bottom=true)
+    | None => ()
+    }
+    // A table may sit away from the editor's left edge. A row's grip sits
+    // at the table's left, its menu at the row's left, and a line between
+    // rows spans the table alone.
+    let isRow = id => Doc.block(doc(state), id)->Option.mapOr(false, Doc.isRow)
+    let alongRow = (node: Nullable.t<Dom.element>, id, ~at) =>
+      switch (node->Nullable.toOption, frame.current->Nullable.toOption) {
+      | (Some(node), Some(frame)) =>
+        switch measured(id) {
+        | Some(element) if isRow(id) =>
+          let (box, frame) = (element->Browser.box, frame->Browser.box)
+          at(node, box, frame)
+        | _ => node->Browser.clearSide
+        }
+      | _ => ()
+      }
+    if carrying == None {
+      gripped->Option.forEach(id =>
+        alongRow(grip.current, id, ~at=(node, box, frame) =>
+          node->Browser.placeLeft(box.left -. frame.left -. node->Browser.width)
+        )
+      )
+    }
+    switch landing {
+    | Some(Edit.Above(id)) | Some(Below(id)) =>
+      alongRow(line.current, id, ~at=(node, box, frame) =>
+        node->Browser.placeSpan(box.left -. frame.left, box.width)
+      )
+    | None => ()
+    }
+    // A column's grip and menu sit at the top of its header cell.
+    let atHeader = (node: Nullable.t<Dom.element>, row, at, ~wide) =>
+      switch (node->Nullable.toOption, frame.current->Nullable.toOption) {
+      | (Some(node), Some(frame)) =>
+        headerCell(row, at)->Option.forEach(cell => {
+          let (box, frame) = (cell->Browser.box, frame->Browser.box)
+          if wide {
+            node->Browser.placeAt(box.left -. frame.left, box.top -. frame.top, box.width)
+          } else {
+            node->Browser.placeLeft(box.left -. frame.left)
+            node->Browser.placeTop(box.top -. frame.top)
+          }
+        })
+      | _ => ()
+      }
+    columned->Option.forEach(((row, at)) => atHeader(columnGrip.current, row, at, ~wide=true))
+    switch shownMenu {
+    | Some(Rows(id)) =>
+      level(menuElement.current, id, ~bottom=false)
+      alongRow(menuElement.current, id, ~at=(node, box, frame) =>
+        node->Browser.placeLeft(box.left -. frame.left)
+      )
+    | Some(Columns(row, at)) => atHeader(menuElement.current, row, at, ~wide=false)
+    | None => ()
+    }
+    None
+  })
 
   // The native listeners: `beforeinput` has no faithful React event.
   React.useEffect0(() => {
@@ -2229,147 +2656,255 @@ let make = (
     <>
       {bar}
       <div
-        className="editor"
-        style={{whiteSpace: "pre-wrap"}}
-        ref={ReactDOM.Ref.domRef(root)}
-        contentEditable=editable
-        suppressContentEditableWarning=true
-        onKeyDown
-        onMouseDown
-        onMouseUp
-        onDoubleClick
-        onFocus
-        onCompositionStart
-        onCompositionEnd={_ => {
-          state.composing = false
-          readBack()
-        }}
+        className="editor__frame"
+        style={{position: "relative"}}
+        ref={ReactDOM.Ref.domRef(frame)}
+        onMouseMove=onFrameMouseMove
+        onMouseLeave=onFrameMouseLeave
       >
-        {lacking(None, ~list=false)}
-        {segments(doc(state).blocks)
-        ->Array.map(segment => {
-          let (start, blocks) = switch segment {
-          | Plain(blocks) => (None, blocks)
-          | Framed(start, inside) => (Some(start), [start]->Array.concat(inside))
-          }
-          let drawn =
-            grouped(blocks)
-            ->Array.map(group => {
-              let head = group->Array.getUnsafe(0)
-              let list = Doc.isListed(head.form)
-              let aligns = switch head.form {
-              | Table({aligns}) => aligns
-              | _ => []
-              }
-              let drawn =
-                group
-                ->Array.map(
-                  block =>
-                    <React.Fragment key={block.id}>
-                      {placeOf(block.id)->Option.mapOr(React.null, place => panels(place, ~list))}
-                      <Block
-                        key={block.id ++
-                        ":" ++
-                        Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
-                        block
-                        live=state.live
-                        onOpen=open_
-                        held={held->Array.includes(block.id)}
-                        editorOf=?{editable ? Some(editorOf) : None}
-                        prefix
-                        aligns
-                        cells=?{cellsOf(block)}
-                        linkHint=?{editable ? Some(Browser.linkHint()) : None}
-                        onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
-                        onHold=?{editable ? Some(holdRule) : None}
-                        editable
-                        ?highlight
-                        around=?{around->Dict.get(block.id)}
-                      />
-                      {lacking(Some(block.id), ~list)}
-                    </React.Fragment>,
-                )
-                ->React.array
-              switch head.form {
-              | Numbered({number}) => <ol key={"list-" ++ head.id} start=number> {drawn} </ol>
-              | _ if list => <ul key={"list-" ++ head.id}> {drawn} </ul>
-              | _ if Doc.isHeader(head) =>
-                let holds = group->Array.some(block => cellsOf(block) != None)
-                <table key={"table-" ++ head.id} className={holds ? "table table--cells" : "table"}>
-                  <tbody> {drawn} </tbody>
-                </table>
-              | _ => drawn
-              }
-            })
-            ->React.array
-          switch start {
-          | None => drawn
-          | Some(start) =>
-            let kind = switch start.form {
-            | Callout({kind}) => kind
-            | _ => ""
+        <div
+          className="editor"
+          style={{whiteSpace: "pre-wrap"}}
+          ref={ReactDOM.Ref.domRef(root)}
+          contentEditable=editable
+          suppressContentEditableWarning=true
+          onKeyDown
+          onMouseDown
+          onMouseUp
+          onDoubleClick
+          onFocus
+          onCompositionStart
+          onCompositionEnd={_ => {
+            state.composing = false
+            readBack()
+          }}
+        >
+          {lacking(None, ~list=false)}
+          {segments(doc(state).blocks)
+          ->Array.map(segment => {
+            let (start, blocks) = switch segment {
+            | Plain(blocks) => (None, blocks)
+            | Framed(start, inside) => (Some(start), [start]->Array.concat(inside))
             }
-            let known = kinds->Array.find(known => known.name == kind)
-            // The head is chrome: no caret enters it. A click on the label
-            // shows the host's kinds, and the × of a kind the host names
-            // removable removes the callout.
-            <div key={"callout-" ++ start.id} className={"callout callout--" ++ kind}>
-              <div className="callout__head" contentEditable=false>
-                <span
-                  className="callout__label"
-                  onMouseDown={event => {
-                    ReactEvent.Mouse.preventDefault(event)
-                    setChoosing(was => was == Some(start.id) ? None : Some(start.id))
-                  }}
-                >
-                  {React.string(known->Option.mapOr(kind, known => known.label))}
-                </span>
-                {choosing == Some(start.id)
-                  ? <span className="callout__kinds">
-                      {kinds
-                      ->Array.map(({name, label}) =>
-                        <span
-                          key=name
-                          className={name == kind
-                            ? "callout__kind callout__kind--on"
-                            : "callout__kind"}
-                          onMouseDown={event => {
-                            ReactEvent.Mouse.preventDefault(event)
-                            setChoosing(_ => None)
-                            apply(doc => Edit.kind(doc, ~id=start.id, ~kind=name))
+            let drawn =
+              grouped(blocks)
+              ->Array.map(group => {
+                let head = group->Array.getUnsafe(0)
+                let list = Doc.isListed(head.form)
+                let aligns = switch head.form {
+                | Table({aligns}) => aligns
+                | _ => []
+                }
+                let drawn =
+                  group
+                  ->Array.map(
+                    block =>
+                      <React.Fragment key={block.id}>
+                        {placeOf(block.id)->Option.mapOr(React.null, place => panels(place, ~list))}
+                        <Block
+                          key={block.id ++
+                          ":" ++
+                          Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+                          block
+                          live=state.live
+                          onOpen=open_
+                          held={held->Array.includes(block.id)}
+                          editorOf=?{editable ? Some(editorOf) : None}
+                          prefix
+                          aligns
+                          cells=?{cellsOf(block)}
+                          linkHint=?{editable ? Some(Browser.linkHint()) : None}
+                          onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
+                          onHold=?{editable ? Some(holdRule) : None}
+                          editable
+                          ?highlight
+                          around=?{around->Dict.get(block.id)}
+                        />
+                        {lacking(Some(block.id), ~list)}
+                      </React.Fragment>,
+                  )
+                  ->React.array
+                switch head.form {
+                | Numbered({number}) => <ol key={"list-" ++ head.id} start=number> {drawn} </ol>
+                | _ if list => <ul key={"list-" ++ head.id}> {drawn} </ul>
+                | _ if Doc.isHeader(head) =>
+                  let holds = group->Array.some(block => cellsOf(block) != None)
+                  <table
+                    key={"table-" ++ head.id} className={holds ? "table table--cells" : "table"}
+                  >
+                    <tbody> {drawn} </tbody>
+                  </table>
+                | _ => drawn
+                }
+              })
+              ->React.array
+            switch start {
+            | None => drawn
+            | Some(start) =>
+              let kind = switch start.form {
+              | Callout({kind}) => kind
+              | _ => ""
+              }
+              let known = kinds->Array.find(known => known.name == kind)
+              // The head is chrome: no caret enters it. A click on the label
+              // shows the host's kinds, and the × of a kind the host names
+              // removable removes the callout.
+              <div key={"callout-" ++ start.id} className={"callout callout--" ++ kind}>
+                <div className="callout__head" contentEditable=false>
+                  <span
+                    className="callout__label"
+                    onMouseDown={event => {
+                      ReactEvent.Mouse.preventDefault(event)
+                      setChoosing(was => was == Some(start.id) ? None : Some(start.id))
+                    }}
+                  >
+                    {React.string(known->Option.mapOr(kind, known => known.label))}
+                  </span>
+                  {choosing == Some(start.id)
+                    ? <span className="callout__kinds">
+                        {kinds
+                        ->Array.map(({name, label}) =>
+                          <span
+                            key=name
+                            className={name == kind
+                              ? "callout__kind callout__kind--on"
+                              : "callout__kind"}
+                            onMouseDown={event => {
+                              ReactEvent.Mouse.preventDefault(event)
+                              setChoosing(_ => None)
+                              apply(doc => Edit.kind(doc, ~id=start.id, ~kind=name))
+                            }}
+                          >
+                            {React.string(label)}
+                          </span>
+                        )
+                        ->React.array}
+                      </span>
+                    : React.null}
+                  {editable && known->Option.mapOr(false, known => known.removable == Some(true))
+                    ? <button
+                        type_="button"
+                        className="callout__remove"
+                        ariaLabel="Remove"
+                        onMouseDown=ReactEvent.Mouse.preventDefault
+                        onClick={_ => apply(doc => Edit.removeCallout(doc, ~id=start.id))}
+                        onKeyDown={event =>
+                          switch ReactEvent.Keyboard.key(event) {
+                          | "Enter" | " " =>
+                            ReactEvent.Keyboard.preventDefault(event)
+                            ReactEvent.Keyboard.stopPropagation(event)
+                            apply(doc => Edit.removeCallout(doc, ~id=start.id))
+                          | _ => ()
                           }}
-                        >
-                          {React.string(label)}
-                        </span>
-                      )
-                      ->React.array}
-                    </span>
-                  : React.null}
-                {editable && known->Option.mapOr(false, known => known.removable == Some(true))
-                  ? <button
-                      type_="button"
-                      className="callout__remove"
-                      ariaLabel="Remove"
-                      onMouseDown=ReactEvent.Mouse.preventDefault
-                      onClick={_ => apply(doc => Edit.removeCallout(doc, ~id=start.id))}
-                      onKeyDown={event =>
-                        switch ReactEvent.Keyboard.key(event) {
-                        | "Enter" | " " =>
-                          ReactEvent.Keyboard.preventDefault(event)
-                          ReactEvent.Keyboard.stopPropagation(event)
-                          apply(doc => Edit.removeCallout(doc, ~id=start.id))
-                        | _ => ()
-                        }}
-                    >
-                      {React.string("×")}
-                    </button>
-                  : React.null}
+                      >
+                        {React.string("×")}
+                      </button>
+                    : React.null}
+                </div>
+                {drawn}
               </div>
-              {drawn}
-            </div>
+            }
+          })
+          ->React.array}
+        </div>
+        {gripped->Option.mapOr(React.null, id =>
+          ReactDOM.createElement(
+            "div",
+            ~props=Obj.magic({
+              "className": "editor__grip",
+              "style": {
+                "position": "absolute",
+                "touchAction": "none",
+                "visibility": carrying == None ? "visible" : "hidden",
+              },
+              "ref": ReactDOM.Ref.domRef(grip),
+              "data-grip": id,
+              "aria-label": "Move",
+              "onPointerDown": onGripDown,
+            }),
+            [React.string("⠿")],
+          )
+        )}
+        {columned->Option.mapOr(React.null, ((_, at)) =>
+          ReactDOM.createElement(
+            "div",
+            ~props=Obj.magic({
+              "className": "editor__column-grip",
+              "style": {"position": "absolute", "touchAction": "none"},
+              "ref": ReactDOM.Ref.domRef(columnGrip),
+              "data-column-grip": Int.toString(at + 1),
+              "aria-label": "Column",
+              "onPointerDown": ReactEvent.Pointer.preventDefault,
+              "onPointerUp": onColumnGripUp,
+            }),
+            [React.string("⠿")],
+          )
+        )}
+        {shownMenu->Option.mapOr(React.null, shown => {
+          let choices = switch shown {
+          | Rows(_) => [
+              ("Add a row above", doc => Edit.rowAbove(doc, ~id=mint())),
+              ("Add a row below", doc => Edit.rowBelow(doc, ~id=mint())),
+              ("Remove the row", Edit.deleteRow),
+            ]
+          | Columns(_) => [
+              ("Add a column left", Edit.columnLeft),
+              ("Add a column right", Edit.columnRight),
+              ("Remove the column", Edit.deleteColumn),
+            ]
           }
-        })
-        ->React.array}
+          ReactDOM.createElement(
+            "div",
+            ~props=Obj.magic({
+              "key": switch shown {
+              | Rows(_) => "rows"
+              | Columns(_) => "columns"
+              },
+              "className": "editor__menu",
+              "style": {"position": "absolute"},
+              "ref": ReactDOM.Ref.domRef(menuElement),
+              "data-menu": "",
+              "role": "menu",
+            }),
+            choices->Array.map(((label, edit)) =>
+              <button
+                key=label
+                type_="button"
+                role="menuitem"
+                onMouseDown=ReactEvent.Mouse.preventDefault
+                onClick={_ => choose(shown, edit)}
+              >
+                {React.string(label)}
+              </button>
+            ),
+          )
+        })}
+        {carrying->Option.mapOr(React.null, ({id}) =>
+          ReactDOM.createElement(
+            "div",
+            ~props=Obj.magic({
+              "key": id,
+              "className": "editor editor__ghost",
+              "style": {"position": "fixed", "pointerEvents": "none"},
+              "ref": ReactDOM.Ref.domRef(ghost),
+              "data-ghost": "",
+            }),
+            [],
+          )
+        )}
+        {landing->Option.mapOr(React.null, place => {
+          let (side, id) = switch place {
+          | Edit.Above(id) => ("data-above", id)
+          | Below(id) => ("data-below", id)
+          }
+          let props = Dict.fromArray([
+            ("className", Obj.magic("editor__line")),
+            ("style", Obj.magic({"position": "absolute"})),
+            ("ref", Obj.magic(ReactDOM.Ref.domRef(line))),
+            (side, Obj.magic(id)),
+          ])
+          ReactDOM.createElement("div", ~props=Obj.magic(props), [])
+        })}
       </div>
       {box}
       {pane}

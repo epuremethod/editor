@@ -96,6 +96,7 @@ build:
       cellsOps: { value: cells, transform: operations }
       deleteOps: { value: delete, transform: operations }
       moveOps: { value: move, transform: operations }
+      dropOps: { value: drop, transform: operations }
       undoOps: { value: undo, transform: operations }
       pasteOps: { value: paste, transform: operations }
       clipboardOps: { value: clipboard, transform: operations }

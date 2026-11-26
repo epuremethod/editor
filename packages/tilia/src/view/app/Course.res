@@ -33,7 +33,7 @@ let section: Section.t = {
     ("i", "- The arrows move the caret, and they cross from one block to the next."),
     (
       "j",
-      "- Cmd+Shift+Up and Cmd+Shift+Down move a block. Paste puts each pasted line in a block of its own.",
+      "- A drag of the grip in the margin moves a block. Paste puts each pasted line in a block of its own.",
     ),
     ("k", "## The section"),
     (

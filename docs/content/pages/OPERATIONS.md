@@ -40,6 +40,7 @@ Hello world
 - The act is a word, with its argument in parentheses: `backspace`,
   `delete`, `enter`, `bold`, `italic`, `code`, `link(/open-sets)`,
   `heading(2)`, `paragraph`, `item`, `numbered`, `display`, `moveUp`, `moveDown`,
+  `drop(c, above b)`, which carries a block as a drag of its grip does,
   `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
   `embed(image, src=r42)`, `use(f2.src, r57)`,
   `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
@@ -276,6 +277,23 @@ paragraph under it. In the editor the form is Cmd+Alt+4.
 
 {{displayOps}}
 
+## Drop
+
+A grip shows in the margin beside a block. A drag of the grip carries the
+block, and a red line shows where it lands: above the block under the
+pointer, or below it. Pen, finger and mouse drag the same way. Escape ends
+the drag, and the block stays.
+
+The blocks a selection covers go together when the grip is on one of them.
+A callout's grip carries the whole callout. Above or below a callout is
+outside it, and beside a block in a callout is inside. A callout never goes
+into a callout. A row goes only among the rows of its own table, and a
+header has no grip. No other block goes between two rows. A drop that
+breaks a rule changes nothing, and no line shows there. Ids and offsets do
+not change, so the caret stays where it was.
+
+{{dropOps}}
+
 ## Embed
 
 `embed` puts a new atom in a new display block, under the block that
@@ -421,8 +439,9 @@ The keys are Cmd+B, Cmd+I and Cmd+E.
 
 A block moves one place at a time. The blocks a selection covers move
 together. Ids and offsets do not change, so the selection travels with them.
-Cmd-Shift-Up and Alt-Up move up, and Cmd-Shift-Down and Alt-Down move down.
-In a table they move a row among the rows.
+In a table a move takes a row among the rows. No key runs a move: Alt and
+Cmd with an arrow move the caret, as in every other text field. A drag of a
+block's grip moves it, as Drop shows.
 
 {{moveOps}}
 

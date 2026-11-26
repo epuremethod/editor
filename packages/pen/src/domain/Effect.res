@@ -43,7 +43,7 @@ let attributes = [
 ]
 
 /** What every stage reads: the clock, the view, the written points and the
- * strokes, and some noise. */
+ * strokes, the host's numbers, and some noise. */
 let common = `
 uniform float u_time;
 uniform float u_start;
@@ -55,6 +55,9 @@ uniform vec2 u_offset;
 uniform float u_grow;
 uniform vec3 u_pointer;
 uniform float u_dark;
+// Four numbers of the host's, for its own use, such as a height or a speed.
+// They are 0 until the host sets them.
+uniform vec4 u_host;
 uniform int u_pointCount;
 uniform int u_strokeCount;
 uniform highp sampler2D u_points;

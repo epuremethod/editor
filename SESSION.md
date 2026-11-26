@@ -5,6 +5,25 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Intention (2026-11-24): a change of the pen restyles the selection (Eddy builds)
+
+Anna asked: "pen: change the color of a selection by changing the color
+and/or width while selected". A direct ask, so Eddy builds with no wait.
+
+- A new color from the tray goes to each selected stroke. Each stroke
+  keeps its opacity and its width.
+- A new brush goes to each selected stroke: its width and its opacity.
+  Each stroke keeps its color.
+- The pen takes the well as before. The selection stays. One change is
+  one undo.
+
+**The fixture:** ten scenarios in `packages/pen/src/design/Tray.feature`,
+group "A change of the pen changes the selected strokes too".
+
+**Tables (note 208, waiting).** Tab in the last cell of a row adds a
+column, as `table.yaml` asks. Proposed: Tab goes to the next row, adds a
+row at the end of the table, and adds a column only in the header.
+
 ## Intention (2026-11-16, night): a horizontal rule as a block form (fixture cut to 11, the file scenarios not agreed)
 
 admin draws a `---` line of a file as a rule, through a rule of its own

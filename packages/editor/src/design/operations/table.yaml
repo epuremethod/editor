@@ -185,16 +185,37 @@ examples:
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes| ¦
 
-  - scenario: tab in the last cell of a row adds a column and stays in the row
+  - scenario: tab in the last cell of a row goes to the end of the first cell of the next row
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes| ¦
       ¦ The real line ¦ no ¦
     when: tab
     after: |
-      ¦= Example ¦= Compact ¦=  ¦
-      ¦ The circle ¦ yes ¦ | ¦
-      ¦ The real line ¦ no ¦  ¦
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line| ¦ no ¦
+
+  - scenario: tab in the last cell of the last row adds a row with the caret in its first cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      Every closed subset of a compact space is compact.
+    when: tab
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ | ¦  ¦
+      Every closed subset of a compact space is compact.
+
+  - scenario: backspace right after tab adds a row removes it
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+    when: [tab, backspace]
+    after: |
+      ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
 
   - scenario: tab in the last cell of the header adds a column
     before: |
@@ -207,12 +228,12 @@ examples:
 
   - scenario: backspace right after tab adds a column removes it
     before: |
-      ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ yes| ¦
+      ¦= Example ¦= Compact| ¦
+      ¦ The circle ¦ yes ¦
     when: [tab, backspace]
     after: |
-      ¦= Example ¦= Compact ¦
-      ¦ The circle ¦ yes| ¦
+      ¦= Example ¦= Compact| ¦
+      ¦ The circle ¦ yes ¦
 
   - scenario: shift-tab goes to the end of the cell before
     before: |
@@ -223,7 +244,7 @@ examples:
       ¦= Example ¦= Compact ¦
       ¦ The circle| ¦ yes ¦
 
-  - scenario: shift-tab in the first cell of a row changes nothing
+  - scenario: shift-tab in the first cell of a row goes to the end of the last cell of the row above
     before: |
       ¦= Example ¦= Compact ¦
       ¦ The circle ¦ yes ¦
@@ -231,8 +252,17 @@ examples:
     when: shiftTab
     after: |
       ¦= Example ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+      ¦ The real line ¦ no ¦
+
+  - scenario: shift-tab in the first cell of the first row goes to the end of the last header cell
+    before: |
+      ¦= Example ¦= Compact ¦
+      ¦ The cir|cle ¦ yes ¦
+    when: shiftTab
+    after: |
+      ¦= Example ¦= Compact| ¦
       ¦ The circle ¦ yes ¦
-      ¦ The real| line ¦ no ¦
 
   - scenario: shift-tab in the first cell of the table changes nothing
     before: |

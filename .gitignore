@@ -21,6 +21,7 @@ packages/editor/dist/
 # The binding's Vite bundle.
 packages/tilia/dist/
 packages/tilia/dist-demo/
+packages/tilia/dist-app/
 packages/tilia/test-results/
 
 # The croquis: its dev deployment, its saved ports and its bundle.

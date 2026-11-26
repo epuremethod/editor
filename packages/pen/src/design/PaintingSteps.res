@@ -248,6 +248,28 @@ given("a blank pad", ({step}) => {
     expect(names(moves)).toBe(moved)
     expect((pad.moved.x, pad.moved.y)).toEqual((dx, dy))
   })
+  let numbers = text =>
+    switch text->String.split(" ")->Array.map(word => Float.parseFloat(word)) {
+    | [a, b, c, d] => (a, b, c, d)
+    | _ => throw(Failure(`four numbers, not "${text}"`))
+    }
+  step("the host gives the numbers {string}", text => pad.host = numbers(text))
+  step("the host's numbers are {string}", text => {
+    let (a, b, c, d) = pad.host
+    expect((a, b, c, d)).toEqual(numbers(text))
+  })
+  step("every shader of a ribbon, particles and screen pass declares {string}", line => {
+    let passes: array<Effect.pass> = [
+      Ribbon({}),
+      Particles({count: 1, vertex: "Spark spark(int id) { return none(id); }"}),
+      Screen({fragment: "vec4 fragment(vec2 at) { return below(at); }"}),
+    ]
+    passes->Array.forEach(pass => {
+      let (vertex, fragment) = Effect.sources(pass)->Option.getOrThrow
+      expect(vertex->String.includes(line)).toBe(true)
+      expect(fragment->String.includes(line)).toBe(true)
+    })
+  })
   step("the ribbon has the dark theme's text color", () => {
     let (_, dark) = Ink.text
     let color = Ribbon.colorOf(Ink.opaque(dark), 1.)

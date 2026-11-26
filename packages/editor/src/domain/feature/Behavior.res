@@ -24,6 +24,10 @@ type last =
   | Indents
   // It adds a column after it, and goes there.
   | Widens
+  // It goes to the first field of the block below, or adds a block like it
+  // under the last, as Enter does. Shift-Tab from the first field goes to the
+  // end of the block above.
+  | Wraps
 
 // What Backspace and Delete do with an empty field.
 type empty =
@@ -144,7 +148,7 @@ let ofForm = (form: Doc.form): t =>
       range: Plain,
     })
   | Table(_) => Fields(header)
-  | Row => Fields({...header, place: Continues})
+  | Row => Fields({...header, place: Continues, last: Wraps})
   }
 
 let fields = (form: Doc.form) =>

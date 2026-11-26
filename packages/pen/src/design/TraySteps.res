@@ -217,11 +217,16 @@ given("a blank pad with its first tray", ({step}) => {
   let gives = (name, change: Tray.well => Tray.well) =>
     pad.contents.wells->Array.setUnsafe(indexOf(name), Some(change(well(name)->Option.getOr({}))))
   let line = () => Fixture.only(pad.contents)
+  let heightOf = index => 300. +. Int.toFloat(index) *. 40.
   let draws = count =>
     for index in 1 to count {
-      let y = 300. +. Int.toFloat(index) *. 40.
+      let y = heightOf(index)
       Fixture.draws(pad.contents, Fixture.points(`100,${Float.toString(y)} 160,${Float.toString(y)} 220,${Float.toString(y)}`))
     }
+  let nth = (index: int) =>
+    pad.contents.strokes[index - 1]->Option.getOrThrow(
+      ~message=`the page has no line ${index->Int.toString}`,
+    )
   // A pen crosses an edge: it does not jump over it. A glide moves in steps
   // of 2 px, and stops early when `stops` says so.
   let glides = (path: float => Tray.spot, length, ~stops=() => false) => {
@@ -355,6 +360,7 @@ given("a blank pad with its first tray", ({step}) => {
     stays(Tool(toolOf(name)), place(), ms)
   )
   step("the pen holds the {string} well", holds)
+  step("the pen held the {string} well", holds)
   let again = (~id=Fixture.pen, ~kind=Gesture.Pen, name, ms) =>
     down(~id, ~kind, ~after=ms, Well(indexOf(name)), middle(indexOf(name)))
   step("the pen touches the {string} well again after {number} ms", (name, ms) => again(name, ms))
@@ -528,17 +534,34 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the {string} well has the outline", name => expect(Pad.hasWell(pad.contents, indexOf(name))).toBe(true))
   step("the {string} well has no outline", name => expect(Pad.hasWell(pad.contents, indexOf(name))).toBe(false))
-  step("the line has the color of the {string} well", name =>
-    expect(Ink.opaque(Look.colorOf(line(), ~theme=pad.contents.theme, ~tokens=pad.contents.tokens))).toBe(
-      Ink.opaque(Pad.shownColor(pad.contents, colorOf(name))),
+  let hasColorOf = (stroke: Pad.stroke, name) =>
+    expect(Ink.opaque(Look.colorOf(stroke, ~theme=pad.contents.theme, ~tokens=pad.contents.tokens))).toBe(
+      Ink.opaque(Pad.shownColor(pad.contents, well(name)->Option.flatMap(well => well.color)->Option.getOr(""))),
     )
-  )
-  step("the line has the width {number} at {number}%", (width, percent) =>
-  {
-    expect(Pad.widthOf(line(), pad.contents.settings)).toBe(width)
+  let hasWidth = (stroke: Pad.stroke, width, percent) => {
+    expect(Pad.widthOf(stroke, pad.contents.settings)).toBe(width)
     // The ink keeps its opacity in one byte.
-    expect(Look.opacityOf(line(), ~theme=pad.contents.theme)).toBeCloseTo(percent /. 100., ~digits=2)
+    expect(Look.opacityOf(stroke, ~theme=pad.contents.theme)).toBeCloseTo(percent /. 100., ~digits=2)
+  }
+  step("the line has the color of the {string} well", name => hasColorOf(line(), name))
+  step("the first line has the color of the {string} well", name => hasColorOf(nth(1), name))
+  step("the second line has the color of the {string} well", name => hasColorOf(nth(2), name))
+  step("the line has the width {number} at {number}%", (width, percent) => hasWidth(line(), width, percent))
+  step("the first line has the width {number} at {number}%", (width, percent) =>
+    hasWidth(nth(1), width, percent)
+  )
+  step("a finger circled the first line", () => {
+    let (top, bottom) = (heightOf(1) -. 20., heightOf(1) +. 18.)
+    Fixture.traces(
+      pad.contents,
+      [(80., top), (240., top), (240., bottom), (80., bottom), (80., top +. 5.)]->Array.map(((x, y)): Ink.point => {
+        x,
+        y,
+        p: 1.,
+      }),
+    )
   })
+  step("the first line is selected", () => expect(pad.contents.selection).toEqual([nth(1).id]))
   step("the line shows the color {string}", color =>
     expect(Look.colorOf(line(), ~theme=pad.contents.theme, ~tokens=pad.contents.tokens)).toBe(color)
   )

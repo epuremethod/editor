@@ -1032,6 +1032,80 @@ Feature: Tray
     When the page gives the purple "#112233ff"
     Then the line shows the color "#112233"
 
+  # A change of the pen changes the selected strokes too
+
+  Scenario: A tap on a color gives the color to the selected line
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    When the pen taps the "red" well
+    Then the first line has the color of the "red" well
+
+  Scenario: A line that is not selected keeps its color
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    When the pen taps the "red" well
+    Then the second line has the color of the "text" well
+
+  Scenario: A tap on a color keeps the width of the selected line
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And the pen tapped the "brush 8" well
+    And a finger circled the first line
+    When the pen taps the "red" well
+    Then the first line has the width 3 at 100%
+
+  Scenario: A tap on a brush gives the width to the selected line
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    When the pen taps the "brush 8" well
+    Then the first line has the width 8 at 100%
+
+  Scenario: A tap on a brush keeps the color of the selected line
+    Given the pen tapped the "red" well
+    And the pen drew 2 lines on the page
+    And the pen tapped the "blue" well
+    And a finger circled the first line
+    When the pen taps the "brush 8" well
+    Then the first line has the color of the "red" well
+
+  Scenario: A new color keeps the opacity of the selected line
+    Given the pen tapped the "highlighter" well
+    And the pen drew 2 lines on the page
+    And the pen tapped the "brush 3" well
+    And a finger circled the first line
+    When the pen taps the "red" well
+    Then the first line has the width 16 at 35%
+
+  Scenario: A color set on the ring goes to the selected line
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen held the "red" well
+    When the pen moves a quarter turn along the band
+    And the pen lifts
+    Then the first line has the color of the "red" well
+
+  Scenario: A width set with wider goes to the selected line
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the first line has the width 16 at 100%
+
+  Scenario: The line stays selected after a change
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    When the pen taps the "red" well
+    Then the first line is selected
+
+  Scenario: Undo gives back the color of the selected line
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen tapped the "red" well
+    When the pen taps the tool "undo"
+    Then the first line has the color of the "text" well
+
   # What a reload keeps
 
   Scenario: A reload keeps the pen's color

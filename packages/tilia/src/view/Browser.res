@@ -116,6 +116,14 @@ let cellAround = (node: node) =>
     element->closest("td, th")->Nullable.toOption
   )
 
+// The cells of a row of a table, in order.
+let cellsOf = (row: node) =>
+  row->children->listed->Array.filter(child => !isText(child) && child->matches("td, th"))
+
+// The column of a cell in its row.
+let cellIndex = (cell: node) =>
+  cell->parent->Nullable.toOption->Option.mapOr(0, row => cellsOf(row)->Array.indexOf(cell))
+
 // The editor a node sits in: the nearest root marked `data-editor`. An
 // editor drawn inside an atom is its own.
 let editorAround = (node: node) =>
@@ -148,6 +156,81 @@ let pressed = (event: event) => Int.bitwiseAnd(event->buttons, 1) != 0
 // The element under the pointer. A listener on the document sees an
 // element inside a shadow root as its host.
 let pointed: event => Nullable.t<node> = %raw(`event => event.composedPath()[0] ?? event.target`)
+
+@get external clientX: event => float = "clientX"
+@get external clientY: event => float = "clientY"
+@get external key: event => string = "key"
+
+
+type box = {top: float, bottom: float, height: float, left: float, width: float}
+@send external box: node => box = "getBoundingClientRect"
+
+let placeTop: (node, float) => unit = %raw(`(element, top) => { element.style.top = top + "px" }`)
+let placeLeft: (node, float) => unit = %raw(`(element, left) => {
+  element.style.left = left + "px"
+}`)
+
+// An element across a part of its parent, from a left edge, at a width.
+let placeSpan: (node, float, float) => unit = %raw(`(element, left, width) => {
+  element.style.left = left + "px"
+  element.style.right = "auto"
+  element.style.width = width + "px"
+}`)
+
+// An element back to the sides its style sheet gives it.
+let clearSide: node => unit = %raw(`element => {
+  element.style.removeProperty("left")
+  element.style.removeProperty("right")
+  element.style.removeProperty("width")
+}`)
+
+@get external width: node => float = "offsetWidth"
+
+// A drag's ghost at a point of the screen, at a width.
+let placeAt: (node, float, float, float) => unit = %raw(`(element, left, top, width) => {
+  element.style.left = left + "px"
+  element.style.top = top + "px"
+  element.style.width = width + "px"
+}`)
+
+// Copies of the elements a drag carries, with no ids, so the page keeps one
+// element for each id. A row stays in a table and an item in a list, so the
+// copy keeps its look.
+let copyInto: (node, array<node>) => unit = %raw(`(ghost, sources) => {
+  ghost.replaceChildren()
+  for (const source of sources) {
+    const copy = source.cloneNode(true)
+    copy.removeAttribute("id")
+    for (const inner of copy.querySelectorAll("[id]")) inner.removeAttribute("id")
+    copy.removeAttribute("contenteditable")
+    copy.removeAttribute("data-carried")
+    const tag = copy.tagName
+    let wrapped = copy
+    if (tag === "TR") {
+      const table = document.createElement("table")
+      table.className = source.closest("table")?.className ?? ""
+      table.style.width = source.getBoundingClientRect().width + "px"
+      table.style.tableLayout = "fixed"
+      Array.from(source.children).forEach((cell, index) => {
+        const copied = copy.children[index]
+        if (copied) copied.style.width = cell.getBoundingClientRect().width + "px"
+      })
+      ghost.classList.add("editor__ghost--row")
+      const body = document.createElement("tbody")
+      body.append(copy)
+      table.append(body)
+      wrapped = table
+    } else if (tag === "LI") {
+      const list = document.createElement(source.parentElement?.tagName === "OL" ? "ol" : "ul")
+      list.append(copy)
+      wrapped = list
+    }
+    ghost.append(wrapped)
+  }
+}`)
+
+// The cursor of the whole page, while a drag runs.
+let pageCursor: string => unit = %raw(`cursor => { document.documentElement.style.cursor = cursor }`)
 
 // The DOM position where a caret would land under the pointer. Firefox and
 // Chrome answer `caretPositionFromPoint`, and look inside a shadow root

@@ -1,29 +1,13 @@
-::: plan Reorder without the caret keys
-1. [x] **Free the caret keys**
-   - [x] Remove Alt and Cmd-Shift with Up and Down from the block move
-   - [x] Remove Ctrl-Alt with an arrow from the table
-   - [x] Update the docs and DECISIONS.md
-2. [/] **A grip to drag** try it
-   - [x] Build the drop and the grip
-   - [x] Fix the drag along the margin
-   - [x] The ghost is a tilted copy of the block, on top, and follows the pointer
-   - [x] The grip never jumps back
-   - [x] A row's ghost keeps its column widths and sits on the row
-   - [x] A row's grip, menu and line sit at the table
-   - [ ] Anna tries rows in a table
-3. [/] **A menu on the grip** try it
-   - [x] Agree on the intention, the scenarios and the approach
-   - [x] Bind the steps
-   - [x] Add a row above or below, remove the row
-   - [x] Add a column left or right, remove the column
-   - [ ] Anna tries the menus
-4. [ ] **Shift-Enter is a line break**
-   - [x] Agree on the proposal, after the grip
-   - [ ] Scenarios
-   - [ ] Build
-5. [ ] **Block takes editable, for Lists**
-   - [x] Anna agrees, after the grip menu
-   - [ ] Scenario and build
+::: plan Selection restyle and table Tab
+1. [x] **Pen: a change of the pen restyles the selection** built, not tried on the iPad
+   - [x] Ten scenarios in Tray.feature
+   - [x] A tap on a color or brush well changes the selected strokes
+   - [x] A color from the ring and a width from the tools change them too
+   - [x] One undo for each change
+2. [x] **Tables: Tab at the end of a row** built, not tried by hand
+   - [x] Agree what Tab does at the end of a row
+   - [x] Change the scenarios in table.yaml and EDITOR.md
+   - [x] Build
 :::
 
 # Todo

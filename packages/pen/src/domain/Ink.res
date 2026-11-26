@@ -134,6 +134,16 @@ let faded = (ink: ink, opacity: float) =>
   | Lane(lane) => Lane({...lane, light: fadedColor(lane.light, opacity), dark: fadedColor(lane.dark, opacity)})
   }
 
+/** The ink with this opacity in place of its own. */
+let withOpacity = (ink: ink, opacity: float) => {
+  let solid = color => `${opaque(color)}ff`
+  switch ink {
+  | Cell(cell) => Cell({...cell, light: solid(cell.light), dark: solid(cell.dark)})
+  | Plain(color) => Plain(solid(color))
+  | Lane(lane) => Lane({...lane, light: solid(lane.light), dark: solid(lane.dark)})
+  }->faded(opacity)
+}
+
 /** The five Teacher colors the page gives, as "#rrggbbaa"; empty when it
  * gives none. */
 type tokens = {main: string, green: string, purple: string, orange: string, contrast: string}

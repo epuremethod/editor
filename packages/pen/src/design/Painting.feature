@@ -16,7 +16,9 @@ Feature: Painting
   For the shader effects, each vertex keeps where it lies on its stroke:
   how far along the stroke, in pad units, the stroke's number, and the time
   the pen wrote it, in seconds. Only a stroke the pen writes on this page
-  keeps its times: a stroke from before has none.
+  keeps its times: a stroke from before has none. The host gives four
+  numbers of its own to the pad, and every shader of an effect reads them
+  as `u_host`. They are 0 until the host sets them.
 
   On a backdrop with the glaze, the painter first draws the ink alone over
   a clear ground, with the normal blend, so an opaque stroke covers the
@@ -130,6 +132,16 @@ Feature: Painting
   Scenario: A stroke from before the page keeps no time
     When the pad loads a stroke through "100,100 200,100" written at 2 s
     Then the vertices at (100,100) were written long ago
+
+  Scenario: The host's numbers are 0 at first
+    Then the host's numbers are "0 0 0 0"
+
+  Scenario: The pad keeps the numbers the host gives
+    When the host gives the numbers "120 3.5 1 0"
+    Then the host's numbers are "120 3.5 1 0"
+
+  Scenario: Every shader of an effect reads the host's numbers
+    Then every shader of a ribbon, particles and screen pass declares "uniform vec4 u_host;"
 
   Scenario: A stroke with no ink takes the theme's text color
     Given the theme is dark

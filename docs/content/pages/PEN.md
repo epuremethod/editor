@@ -209,6 +209,7 @@ Every hook reads these uniforms and helpers:
 | `u_origin`, `u_zoom` | the view |
 | `u_pointer` | the pen's tip while it writes: x, y, and 1 |
 | `u_dark` | 1 on a dark page |
+| `u_host` | four numbers of the host's, set with `pad.host = (a, b, c, d)`: 0 until then |
 | `point(i)`, `u_pointCount` | the points the pen wrote on this page, in order: x, y, time, stroke |
 | `pointAt(t)` | the last point written at or before the time `t` |
 | `stroke(seed)` | a stroke's length, and the times of its first and last points |

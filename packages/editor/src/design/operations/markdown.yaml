@@ -163,6 +163,79 @@ examples:
     after: |
       The code `a *b*| c`
 
+  - scenario: an underscore typed at the end of an italic run ends the run
+    before: |
+      A space is _compact|_
+    when: input(A space is compact_|)
+    after: |
+      A space is _compact_|
+
+  - scenario: a comma typed after an underscore that ends an italic run is plain
+    before: |
+      A space is _compact|_ if every open cover has a finite subcover.
+    when:
+      - input(A space is compact_| if every open cover has a finite subcover.)
+      - input(A space is compact,| if every open cover has a finite subcover.)
+    after: |
+      A space is _compact_,| if every open cover has a finite subcover.
+
+  - scenario: a star typed at the end of an italic run ends the run
+    before: |
+      A space is _compact|_
+    when:
+      - input(A space is compact*|)
+      - input(A space is compact,|)
+    after: |
+      A space is _compact_,|
+
+  - scenario: two stars typed at the end of a bold run end the run
+    before: |
+      Every metric space is **Hausdorff|**
+    when:
+      - input(Every metric space is Hausdorff*|)
+      - input(Every metric space is Hausdorff**|)
+      - input(Every metric space is Hausdorff,|)
+    after: |
+      Every metric space is **Hausdorff**,|
+
+  - scenario: two underscores typed at the end of a bold run end the run
+    before: |
+      Every metric space is **Hausdorff|**
+    when:
+      - input(Every metric space is Hausdorff_|)
+      - input(Every metric space is Hausdorff__|)
+      - input(Every metric space is Hausdorff,|)
+    after: |
+      Every metric space is **Hausdorff**,|
+
+  - scenario: an underscore ends a run that italic on a caret began
+    before: |
+      The course studies |
+    when:
+      - italic
+      - input(The course studies c|)
+      - input(The course studies compactness|)
+      - input(The course studies compactness_|)
+      - input(The course studies compactness,|)
+    after: |
+      The course studies _compactness_,|
+
+  - scenario: an underscore typed at the end of a bold italic run ends only the italic
+    before: |
+      A space is **_compact|_**
+    when:
+      - input(A space is compact_|)
+      - input(A space is compact,|)
+    after: |
+      A space is **_compact_,|**
+
+  - scenario: backspace right after an underscore that ends a run gives back the underscore
+    before: |
+      A space is _compact|_
+    when: [input(A space is compact_|), backspace]
+    after: |
+      A space is _compact\_|_
+
   - scenario: backspace right after a heading rule gives back the hash
     before: |
       #|Open sets

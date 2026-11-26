@@ -1554,3 +1554,64 @@ every line again, as any other setting does.
 On the trial page, Anna moved the slider until a line with the pressure
 felt as wide as a line without it. That happened at 0.1. The default of the
 normal is now 0.1. The normal of 0.08 drew her lines too wide.
+
+## 2026-11-24 — No move on Alt or Cmd with an arrow
+
+Alt and Cmd with an arrow belong to the caret. They go to the start of a
+word, of a line or of the document, and Shift with them selects. The
+editor took Alt-Up and Cmd-Shift-Up to move a block, so a person lost
+those strokes. The keys are gone. `moveUp` and `moveDown` stay in the
+model, and no key runs them until a new way to reorder rows and blocks
+is chosen.
+
+The table keys Ctrl-Alt with an arrow are gone too. They hold Alt, and on
+Linux they switch the workspace. `rowBelow`, `rowAbove`, `columnRight` and
+`columnLeft` stay in the model. Shift-Enter still adds a row under the
+caret's row, and Tab in a row's last cell still adds a column.
+
+## 2026-11-24 — A grip reorders blocks and table rows
+
+A grip in the margin carries a block, a selection of blocks, a callout or
+a table row, and a line shows where it lands. It shows beside the block
+under the mouse, or else beside the block that holds the caret, since a
+finger on the iPad has no hover. Typing hides it. The model's `Edit.drop`
+holds every rule of a drop, and the view shows a line only where a drop
+changes the document.
+
+The drag uses pointer events and listens on the document, so a mouse, the
+pen and a finger take one path. The block that a drag reaches is the one
+level with the pointer. A person drags the grip up or down the margin,
+where no block is under the pointer.
+
+Refused: HTML drag and drop, which needs a long press on the iPad and
+competes with the drag of text in a `contentEditable`. A grip inside each
+block, which the read-back would have to skip. The element under the
+pointer, which missed every drag along the margin. Cost: the view measures
+every drawn block on each move of a drag.
+
+## 2026-11-24 — A click on a grip opens a menu for rows and columns
+
+A click on a row's grip opens "Add a row above", "Add a row below" and
+"Remove the row". A grip above each column opens the same choices for
+columns. A choice puts the caret in a cell and runs `rowAbove`, `rowBelow`,
+`deleteRow`, `columnLeft`, `columnRight` or `deleteColumn` in one act, so
+one undo takes it back. The model gains no edit. A row's grip, its menu
+and its line sit at the table, which may stand away from the editor's left
+edge.
+
+Refused: Ctrl-Alt with an arrow, which holds Alt. A plus on the table's
+edge, which a finger on the iPad never sees. Cost: a click on a row's grip
+shows the row's ghost for the length of the press.
+
+## 2026-11-24 — A closing marker ends its run
+
+A `_` or a `*` typed at the end of an italic run ends the run, and the
+marker is not inserted. Two `*` or two `_` at the end of a bold run end it.
+Before, `_intention_,` could not be typed once the caret was at the end of
+an italic run, after an arrow, a click or Cmd+I. The comma and the `_` both
+extended the run. The shortcut `closing` comes before `bold` and `italic`.
+The view redraws a block a shortcut answers, even when the answer is the
+block as it was before the input.
+
+Cost: a `_` or a `*` cannot be the last letter of an italic run by typing.
+Cmd+I still allows it, and so does a backspace right after the marker.

@@ -389,15 +389,31 @@ forward, split, join, toggle a mark, set a link, move a block, paste, place
 the caret, step it. No function touches the DOM, and every one of them is
 tested with no browser before it is tested with one.
 
+A block moves by its grip. The view draws one grip in the left margin,
+outside the editable root, so it never enters the text. It shows beside the
+block under the mouse, or else beside the block that holds the caret.
+Typing hides it until the mouse moves or the caret goes to another block.
+A drag of the grip listens to pointer events on the document, so a mouse, a
+pen and a finger take one path. The block level with the pointer counts,
+wherever the pointer is across the page, so a drag along the margin works.
+The top half of that block means above it, and the bottom half below it. The view asks `Edit.drop`
+whether a place changes the document, and draws a line only where it does.
+Letting go applies the drop as one undo step. Escape ends the drag and
+drops nothing. The rules are the cards of the Drop group on the Operations
+page.
+
 ## Marks
 
 A caret holds pending marks: the marks the next typed character takes. It
 takes them from its place, whether an arrow or a click put it there: inside a
 bold, italic or code run at its end, outside a link at its end, outside any
 run at its start. So a mark extends when the caret types at its end, unless
-it is a link, and never extends at its start. No character ends a bold or
-an italic run: a period, a comma and a space extend it, and only the mark's
-key or its closing markers end it. A code span is the exception: punctuation
+it is a link, and never extends at its start. A period, a comma and a space
+extend a bold or an italic run. The mark's key ends it. A closing marker
+typed at the run's end ends it too, and the marker is not inserted: `_` or
+`*` ends italic, `**` or `__` ends bold. In a bold italic run, `_` ends
+only the italic. A backspace right after gives the marker back as a
+letter. A code span is the exception: punctuation
 or a space typed at its end lands outside it, since a span is one
 identifier. After typing, the pending marks are
 those the last typed character took; after a deletion they follow the
@@ -744,7 +760,11 @@ adds an empty cell. A bar alone, then Tab or a space, makes one cell. Enter
 reads the same line, makes the same table, and adds its first row. Backspace
 right after gives back the line.
 
-In a table Tab goes along the row, and adds a column at its end. Enter goes
+In a table Tab goes to the end of the next cell. From the last cell of a
+row it goes to the first cell of the next row. From the last cell of the
+last row it adds an empty row. Only from the last cell of the header does it
+add a column, where the titles are typed. Shift-Tab goes back the same way,
+and stops at the first cell of the table. Enter goes
 down the column. From the last cell of a row, the header included, and
 from any cell of the last row, it inserts an empty row under that row with
 the caret in its first cell. It leaves the table from an empty last row. Up and Down go to the end of the
@@ -753,9 +773,24 @@ joins. Backspace or Delete in an empty cell removes its column when the
 column is empty, or else its row when the row is empty. The header stays. A
 delete over a range clears the text and keeps the grid, unless the whole
 table is inside the range with both ends outside it. Shift-Enter adds an
-empty row under the caret's row, with the caret in its first cell. Ctrl-Alt
-and an arrow add a row or a column beside the caret, Ctrl-Alt-Backspace removes the row,
-and Ctrl-Alt-Shift-Backspace removes the column.
+empty row under the caret's row, with the caret in its first cell.
+Ctrl-Alt-Backspace removes the row, and Ctrl-Alt-Shift-Backspace removes
+the column. No key adds a row above or a column beside the caret: an arrow
+with Alt or Cmd moves the caret. A drag of a row's grip moves the row among
+the rows of its table. The header has no grip, and no other block lands
+between two rows.
+
+A click on a row's grip opens a menu: add a row above, add a row below, or
+remove the row. A column has a grip too. It sits above the header cell of
+the column the mouse last moved over or the caret last went to. A click on
+it opens a menu: add a column left, add a column right, or remove the
+column. A column's grip never drags. A row's choice acts on the caret's
+cell when the caret is in that row, and else on the row's first cell. A
+column's choice acts on the caret's row when the caret is in the table, and
+else on the row the mouse was over. A new row or column is empty, and the
+caret goes into it. One undo takes a
+choice back. Escape or a click outside the menu closes it. A click on a
+paragraph's grip opens nothing.
 
 A drag with Alt selects cells, not text: a rectangle from the cell where
 the drag starts to the cell under the pointer. The selection is still two
@@ -888,7 +923,10 @@ were. A block editor's document holds one paragraph, with no form and no
 reference. A callout is a start block and the blocks marked as in it, and
 a removable one, such as a comment, goes whole in one edit. A
 code block is one block that holds its language and its code. A table is a
-header block and its rows, each a block whose cells a newline parts. A
+header block and its rows, each a block whose cells a newline parts.
+`Edit.drop` carries a block, the blocks of a selection or a whole callout
+to a place above or below another block, and a row among the rows of its
+table. A
 drag with Alt selects a rectangle of cells, which an edit clears, copies
 and pastes over, and a pasted table fills cells from the caret's.
 `Page` reads a markdown file into a section and writes it back, and minidoc's
@@ -908,7 +946,7 @@ before it. Each blank line past the one that parts two blocks reads as
 an empty paragraph, and an empty paragraph writes one blank line. Each
 numbered item holds its number, and every edit renumbers the items under
 the first of its list. `Blocks` merges the blocks of several packages, and
-`Page.read` and the clipboard take them. Nine hundred and seventeen
+`Page.read` and the clipboard take them. Nine hundred and thirty
 scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
@@ -955,14 +993,17 @@ of its value. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
 may sit inside an atom's editor. A callout of a kind the host names
 removable draws a × that removes it. A drag with Alt over a table selects
-cells and draws them as selected. A host gives the view a list of blocks,
+cells and draws them as selected. A grip in the margin drags a block, a
+selection, a callout or a row to a new place, with a mouse, a pen or a
+finger. A click on the grip of a row or a column opens a menu that adds
+or removes a row or a column. A host gives the view a list of blocks,
 each with its rules, and `View.prepare` keeps them merged. Three hundred
-scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
+and thirty-one scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
-collaborator whose rows land through the core. Five hundred and
-thirty-four runs pass in Chrome through the same fixtures. A block
+collaborator whose rows land through the core. Five hundred and two runs
+pass in Chrome through the same fixtures. A block
 editor's run twice, on a plan of block editors the dev page mounts at
-`/?block`, and again inside a shadow root at `/?block&shadow`. Fifty-nine are skipped
+`/?block`, and again inside a shadow root at `/?block&shadow`. Ninety-seven are skipped
 because no key drives them, or because they name shortcuts the dev page
 does not hold. Three fail: the host's `:::` blocks, whose shortcut the dev
 page does not hold. Composition is wired
@@ -1009,7 +1050,7 @@ format, and keeps a conflict as three rows on the device.
 | Stage | State |
 | --- | --- |
 | Inline model, edits, round-trip corpus | done; property tests to write |
-| Block list: split, join, move, delete across, paste | done |
+| Block list: split, join, move, drop, delete across, paste | done; a grip drags blocks and rows |
 | One section in React: input, rebuild, selection | done in Chrome |
 | Across blocks: selection, delete, typed text | done; a display is selected whole; block-selection mode planned |
 | Copy and paste | done: markdown both ways; reading `text/html` to come |
@@ -1017,7 +1058,7 @@ format, and keeps a conflict as three rows on the device.
 | Block forms: headings, items, numbered items and tasks | done; a click on the box ticks a task |
 | Callouts: a start and its blocks, edited in place | done; a removable kind, such as a comment, goes on a click of its × |
 | Code blocks: the language and the code, edited in place | done; a host colours them through `highlight` |
-| Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; a file's table still reads as an atom until minidoc hands it over |
+| Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; rows and columns added and removed from a grip's menu; a file's table still reads as an atom until minidoc hands it over |
 | Shortcuts: typed markdown and a host's own | done; links and math to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |

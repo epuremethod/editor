@@ -218,6 +218,20 @@ let style = `
   h1::after { content: ""; display: block; width: 5rem; height: 0.5rem; margin-top: 1rem; background: var(--bad); }
   .editor { outline: none; caret-color: var(--bad); border-top: 2px solid var(--black); padding-top: 1rem; }
   .editor p { margin: 0 0 1rem; min-height: 1.5em; }
+  .editor__grip { right: 100%; width: 1.5rem; line-height: 1.5; text-align: center; color: var(--grey); cursor: grab; user-select: none; -webkit-user-select: none; }
+  .editor__grip:hover { color: var(--black); }
+  .editor__line { left: 0; right: 0; z-index: 3; height: 3px; margin-top: -1px; background: var(--bad); pointer-events: none; }
+  .editor.editor__ghost { z-index: 1000; margin: 0; padding: 0.5rem 1rem; border: 1px solid var(--grey); background: white; opacity: 0.92; transform: rotate(-1.2deg) scale(1.02); transform-origin: left top; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); max-height: 40vh; overflow: hidden; }
+  .editor__ghost > * { margin-top: 0; }
+  .editor__ghost > :last-child { margin-bottom: 0; }
+  .editor [data-carried] { opacity: 0.3; }
+  .editor.editor__ghost--row { box-sizing: content-box; padding: 0.4rem; margin: -0.4rem 0 0 -0.4rem; border: none; overflow: visible; }
+  .editor.editor__ghost .table { margin: 0; }
+  .editor__column-grip { transform: translateY(-100%); line-height: 1; text-align: center; color: var(--grey); cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .editor__column-grip:hover { color: var(--black); }
+  .editor__menu { z-index: 1000; left: 0; display: flex; flex-direction: column; min-width: 12rem; padding: 0.25rem 0; border: 1px solid var(--grey); background: white; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); }
+  .editor__menu button { display: block; width: 100%; padding: 0.3rem 0.8rem; border: 0; background: none; font: inherit; font-size: 0.9rem; text-align: left; color: var(--black); cursor: pointer; }
+  .editor__menu button:hover { background: #f2f2f2; }
   .callout { margin: 0 0 1rem; padding: 0.4rem 0.8rem 0.1rem; border-left: 2px solid var(--black); border-top: 2px solid var(--black); border-bottom: 2px solid var(--black); }
   .callout__head { display: flex; gap: 0.8rem; align-items: baseline; user-select: none; }
   .callout__label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--bad); cursor: pointer; }

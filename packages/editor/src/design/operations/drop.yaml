@@ -1,0 +1,156 @@
+feature: Drop
+background:
+  given: an editor
+examples:
+  - scenario: a block dropped above another block lands before it
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.|
+    when: drop(c, above b)
+    after: |
+      @a A topology on X is a collection of open sets.
+      @c Any finite intersection of open sets is open.|
+      @b Any union of open sets is open.
+
+  - scenario: a block dropped below another block lands after it
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    when: drop(a, below c)
+    after: |
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+      @a A topology on X is a collection of open sets.
+
+  - scenario: a drop keeps the caret in the block that holds it
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open| sets is open.
+      @c Any finite intersection of open sets is open.
+    when: drop(c, above a)
+    after: |
+      @c Any finite intersection of open sets is open.
+      @a A topology on X is a collection of open sets.
+      @b Any union of open| sets is open.
+
+  - scenario: a selected block dropped carries every block of the selection
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b {Any union of open sets is open.
+      @c Any finite intersection} of open sets is open.
+    when: drop(b, above a)
+    after: |
+      @b {Any union of open sets is open.
+      @c Any finite intersection} of open sets is open.
+      @a A topology on X is a collection of open sets.
+
+  - scenario: a selection dropped inside itself changes nothing
+    before: |
+      @a {A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+      @c Any finite intersection} of open sets is open.
+    when: drop(a, above c)
+    after: |
+      @a {A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+      @c Any finite intersection} of open sets is open.
+
+  - scenario: a block dropped below a callout's last block lands in the callout
+    before: |
+      @a ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      :::
+      @c So X is compact.
+    when: drop(c, below b)
+    after: |
+      @a ::: note "Anna" 2026-11-07
+      @b Every open cover has a finite subcover.
+      @c So X is compact.
+      :::
+
+  - scenario: a block dropped below a callout lands under the callout
+    before: |
+      @a ::: note "Anna" 2026-11-07
+      @b So X is compact.
+      @c Every open cover has a finite subcover.
+      :::
+    when: drop(b, below a)
+    after: |
+      @a ::: note "Anna" 2026-11-07
+      @c Every open cover has a finite subcover.
+      :::
+      @b So X is compact.
+
+  - scenario: a callout dropped carries all its blocks
+    before: |
+      @a A space is compact when every open cover has a finite subcover.
+      @b ::: theorem
+      @c Every closed subset of a compact space is compact.
+      @d Take an open cover of the subset and add its complement.
+      :::
+    when: drop(b, above a)
+    after: |
+      @b ::: theorem
+      @c Every closed subset of a compact space is compact.
+      @d Take an open cover of the subset and add its complement.
+      :::
+      @a A space is compact when every open cover has a finite subcover.
+
+  - scenario: a row dropped above another row lands before it
+    before: |
+      @a ¦= Space ¦= Compact ¦
+      @b ¦ The unit circle ¦ yes ¦
+      @c ¦ The real line ¦ no ¦
+    when: drop(c, above b)
+    after: |
+      @a ¦= Space ¦= Compact ¦
+      @c ¦ The real line ¦ no ¦
+      @b ¦ The unit circle ¦ yes ¦
+
+  - scenario: a row dropped above the header changes nothing
+    before: |
+      @a ¦= Space ¦= Compact ¦
+      @b ¦ The unit circle ¦ yes ¦
+      @c ¦ The real line ¦ no ¦
+    when: drop(c, above a)
+    after: |
+      @a ¦= Space ¦= Compact ¦
+      @b ¦ The unit circle ¦ yes ¦
+      @c ¦ The real line ¦ no ¦
+
+  - scenario: a paragraph dropped between two rows changes nothing
+    before: |
+      @a ¦= Space ¦= Compact ¦
+      @b ¦ The unit circle ¦ yes ¦
+      @c ¦ The real line ¦ no ¦
+      @d Every closed subset of a compact space is compact.
+    when: drop(d, above c)
+    after: |
+      @a ¦= Space ¦= Compact ¦
+      @b ¦ The unit circle ¦ yes ¦
+      @c ¦ The real line ¦ no ¦
+      @d Every closed subset of a compact space is compact.
+
+  - scenario: a numbered item dropped takes the number of its new place
+    before: |
+      @a 1. The empty set is open.
+      @b 2. X is open.
+      @c 3. A union of open sets is open.
+    when: drop(c, above a)
+    after: |
+      @c 1. A union of open sets is open.
+      @a 2. The empty set is open.
+      @b 3. X is open.
+
+  - scenario: undo after a drop puts the block back
+    before: |
+      @a Every open cover has a finite subcover.
+      @b So X is compa|ct.
+    when:
+      - drop(b, above a)
+      - undo
+    after: |
+      @a Every open cover has a finite subcover.
+      @b So X is compa|ct.

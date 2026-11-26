@@ -553,6 +553,8 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
   | None => Gl.uniform3f(gl, at("u_pointer"), 0., 0., 0.)
   }
   Gl.uniform1f(gl, at("u_dark"), pad.theme == "dark" ? 1. : 0.)
+  let (h0, h1, h2, h3) = pad.host
+  Gl.uniform4f(gl, at("u_host"), h0, h1, h2, h3)
   Gl.uniform1i(gl, at("u_pointCount"), fx.pointCount)
   Gl.uniform1i(gl, at("u_strokeCount"), fx.strokeCount)
   [(fx.points, "u_points"), (fx.strokes, "u_strokes"), (fx.below.texture, "u_below")]->Array.forEachWithIndex((
@@ -873,7 +875,7 @@ let make = (pad: Pad.t, ~host, ~canvas): option<t> =>
         painter.context->Option.forEach(context => context.fx.stale = true)
         asks(painter)
       }),
-      Tilia.watch(() => pad.effect, _ => asks(painter)),
+      Tilia.watch(() => (pad.effect, pad.host), _ => asks(painter)),
       Tilia.watch(() => (pad.backdrop, pad.glaze), _ => asks(painter)),
       Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),

@@ -160,6 +160,41 @@ let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> => {
   }
 }
 
+// A closing marker typed at the end of a run of its mark ends the run and is
+// not inserted: one `_` or `*` ends italic, two end bold. Italic decides
+// first, so in a bold italic run a `_` ends only the italic.
+let ending = (typed: typed, ~size, ~kind: Doc.kind): option<Doc.t> =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({content}) if typed.inserted == "*" || typed.inserted == "_" =>
+    let start = typed.caret - size
+    let carries = offset => {
+      let kinds = Runs.at(content, offset)
+      Runs.has(kinds, kind) && !Runs.has(kinds, Code)
+    }
+    let markers =
+      start > 0 &&
+      carries(start - 1) &&
+      Array.fromInitializer(~length=size, index => start + index)->Array.every(offset =>
+        content.text->String.charAt(offset) == typed.inserted && carries(offset)
+      )
+    if markers && !Runs.has(Runs.at(content, typed.caret), kind) {
+      let pending =
+        typed.doc.selection
+        ->Option.mapOr(Runs.at(content, typed.caret - 1), selection => selection.pending)
+        ->Array.filter(other => other != kind)
+      let content = Runs.splice(content, ~from=start, ~to=typed.caret, ~inserted=none)
+      Some(placed(typed, content, ~caret=start, ~pending))
+    } else {
+      None
+    }
+  | _ => None
+  }
+
+let closing = first([
+  typed => ending(typed, ~size=1, ~kind=Italic),
+  typed => ending(typed, ~size=2, ~kind=Bold),
+])
+
 let bold = first([
   typed => span(typed, ~char="*", ~size=2, ~kind=Bold),
   typed => span(typed, ~char="_", ~size=2, ~kind=Bold),
@@ -331,10 +366,10 @@ let bar: t = typed =>
   | _ => None
   }
 
-let markdown = [heading, item, numbered, task, fence, rule, table, bar, bold, italic, code]
+let markdown = [heading, item, numbered, task, fence, rule, table, bar, closing, bold, italic, code]
 
 // A block editor's own: a block editor takes no form.
-let block = [bold, italic, code]
+let block = [closing, bold, italic, code]
 
 // The browser's input, as `Edit.input` takes it, then the shortcuts in
 // order, when the input inserted text at a caret: a deletion, a

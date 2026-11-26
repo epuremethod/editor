@@ -31,7 +31,8 @@ let settle = (doc: Doc.t): Doc.t => {
   let open_ = ref(false)
   {
     ...doc,
-    blocks: doc.blocks->Array.map(block => {
+    blocks: doc.blocks
+    ->Array.map(block => {
       let block =
         block.form == Display && !Runs.soleRef(block.content) ? {...block, form: Paragraph} : block
       if Doc.isStart(block) {
@@ -433,18 +434,18 @@ let clearRange = (doc: Doc.t, ~start: Doc.point, ~stop: Doc.point, ~from, ~to) =
 // browser cannot type over it, since the cells are apart.
 let crossesCells = (doc: Doc.t) =>
   selectedCells(doc) != None ||
-  switch doc.selection {
-  | Some(selection) =>
-    !collapsed(selection) &&
-    (selection.anchor.block != selection.focus.block ||
-      (Doc.isTable(blockOf(doc, selection.focus.block)) && {
-        let text = blockOf(doc, selection.focus.block).content.text
-        Table.at(text, selection.anchor.offset).index !=
-          Table.at(text, selection.focus.offset).index
-      })) &&
-    (tableHolds(doc, selection.anchor) || tableHolds(doc, selection.focus))
-  | None => false
-  }
+    switch doc.selection {
+    | Some(selection) =>
+      !collapsed(selection) &&
+      (selection.anchor.block != selection.focus.block ||
+        (Doc.isTable(blockOf(doc, selection.focus.block)) && {
+          let text = blockOf(doc, selection.focus.block).content.text
+          Table.at(text, selection.anchor.offset).index !=
+            Table.at(text, selection.focus.offset).index
+        })) &&
+      (tableHolds(doc, selection.anchor) || tableHolds(doc, selection.focus))
+    | None => false
+    }
 
 // A range across blocks with no end in a table. The first block keeps its
 // text before the range and the last its text after it, the blocks between
@@ -821,9 +822,10 @@ let intoCallout = (doc: Doc.t, index, ~id: Doc.id) =>
   }
 
 // Tab goes to the next field, and in the last field does what the form
-// says: it goes into the callout under `id`, indents the code, or adds a
-// column. Over a range it changes nothing, but in the code it indents every
-// line the range touches. Anywhere else Tab changes nothing.
+// says: it goes into the callout under `id`, indents the code, adds a
+// column, or goes to the next row, adding one under `id` after the last.
+// Over a range it changes nothing, but in the code it indents every line the
+// range touches. Anywhere else Tab changes nothing.
 let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
   | Some({anchor, focus} as selection) if anchor.block == focus.block =>
@@ -841,6 +843,10 @@ let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
       | (true, Widens, true) =>
         let doc = addColumn(doc, headerOf(doc, index), ~at=field.index + 1)
         cellStart(doc, here.id, field.index + 1)
+      | (true, Wraps, true) =>
+        index == lastRowOf(doc, headerOf(doc, index))
+          ? rowUnder(doc, index, ~id, ~column=0)
+          : cellEnd(doc, blockAt(doc, index + 1).id, 0)
       | _ => doc
       }
     | None => doc
@@ -850,8 +856,9 @@ let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
 
 // Shift-Tab goes to the end of the field before. Where Tab indents it takes
 // the indent off the lines, but from the start of the last field it goes
-// back to the field before. In a block of a callout it goes to the end of
-// the callout's start. Anywhere else it changes nothing.
+// back to the field before. From the first cell of a row it goes to the end
+// of the row above, or of the header. In a block of a callout it goes to the
+// end of the callout's start. Anywhere else it changes nothing.
 let shiftTab = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | Some({anchor, focus} as selection) if anchor.block == focus.block =>
@@ -866,6 +873,9 @@ let shiftTab = (doc: Doc.t): Doc.t =>
         outdentLines(doc, index, selection)
       } else if collapsed(selection) && field.index > 0 {
         caretAt(doc, here.id, field.start - 1)
+      } else if collapsed(selection) && fields.last == Wraps {
+        let above = blockAt(doc, index - 1)
+        caretAt(doc, above.id, above.content.text->String.length)
       } else {
         doc
       }
@@ -1092,7 +1102,8 @@ let typedMarks = (here: Doc.block, ~from, ~to, ~inserted, ~pending) => {
     ? (to > from ? Runs.at(old, from) : pending)->Array.filter(k => !Runs.isRef(k))
     : []
   // A code span is one identifier: punctuation or a space typed at its end
-  // lands outside it. No character ends a bold or an italic run.
+  // lands outside it. Any character extends a bold or an italic run; only
+  // a closing marker, as a shortcut, ends it.
   let endsCode =
     old.marks->Array.some(mark => mark.kind == Code && mark.stop == from && mark.start < from)
   let outside = to == from && endsCode && Runs.punctuation(inserted, ~spaces=true) > 0
@@ -1517,7 +1528,11 @@ let deleteColumn = (doc: Doc.t): Doc.t =>
     if count == 1 {
       tableGone(doc, header)
     } else {
-      cellEnd(removeColumn(doc, header, ~at=column), here.id, column + 1 < count ? column : column - 1)
+      cellEnd(
+        removeColumn(doc, header, ~at=column),
+        here.id,
+        column + 1 < count ? column : column - 1,
+      )
     }
   | None => doc
   }
@@ -1641,6 +1656,77 @@ let moveDown = (doc: Doc.t): Doc.t =>
     }
   }
 
+// Where a drag of a grip lets a block go: right before a block, or right
+// after it.
+type place = Above(Doc.id) | Below(Doc.id)
+
+// The blocks a drag of the grip of `id` carries, by index: the selection's
+// blocks when it covers `id`, or else the block alone. A callout's start
+// carries its whole callout.
+let carried = (doc: Doc.t, index) => {
+  let (from, to) = switch doc.selection {
+  | Some(selection) =>
+    let (from, to) = reach(doc, selection)
+    index >= from && index <= to ? (from, to) : (index, index)
+  | None => (index, index)
+  }
+  (from, covers(doc, ~from, ~to, Doc.isStart) ? lastOf(doc, to, Doc.isIn) : to)
+}
+
+// Lets the blocks that `id` carries go at `place`, as a drag of its grip
+// does. Above a callout's start and below it are outside the callout; beside
+// any other block in a callout is inside. A callout never goes into a
+// callout. Rows go only among the rows of their own table, under its header,
+// and no other block goes between two rows. A drop that cannot be made, or
+// that changes nothing, gives `doc` back.
+let drop = (doc: Doc.t, ~id: Doc.id, ~place: place): Doc.t => {
+  let target = switch place {
+  | Above(target) | Below(target) => target
+  }
+  switch (Doc.find(doc, id), Doc.find(doc, target)) {
+  | (Some(index), Some(at)) if !Doc.isHeader(blockAt(doc, index)) =>
+    let (from, to) = carried(doc, index)
+    let landing = switch place {
+    | Above(_) => at
+    | Below(_) => (startAt(doc, at) ? lastOf(doc, at, Doc.isIn) : at) + 1
+    }
+    let inside = switch place {
+    | Below(_) if startAt(doc, at) => false
+    | _ => inAt(doc, at)
+    }
+    let rows = covers(doc, ~from, ~to, Doc.isRow)
+    let allowed = if covers(doc, ~from, ~to, Doc.isHeader) {
+      false
+    } else if rows {
+      !covers(doc, ~from, ~to, block => !Doc.isRow(block)) &&
+      tableAt(doc, at) &&
+      headerOf(doc, at) == headerOf(doc, from) &&
+      landing > headerOf(doc, from)
+    } else {
+      !(doc.blocks->Array.get(landing)->Option.mapOr(false, Doc.isRow))
+    }
+    let starts = doc.blocks->Array.slice(~start=from, ~end=to + 1)->Array.findIndexOpt(Doc.isStart)
+    let marked = switch starts {
+    | Some(first) => from + first - 1
+    | None => to
+    }
+    let changes = covers(doc, ~from, ~to=marked, block => Doc.isIn(block) != inside)
+    if !allowed || inside && starts != None || (landing > from && landing <= to) {
+      doc
+    } else if landing == from || landing == to + 1 {
+      changes ? settle(mark(doc, ~from, ~to=marked, ~inside)) : doc
+    } else {
+      moveBlocks(
+        mark(doc, ~from, ~to=marked, ~inside),
+        ~from,
+        ~to,
+        ~by=landing < from ? landing - from : landing - to - 1,
+      )
+    }
+  | _ => doc
+  }
+}
+
 // The references of a text that name an atom of `source`, in order.
 let refsIn = (text: Doc.text, ~source: dict<Doc.atom>) =>
   text.marks
@@ -1656,11 +1742,9 @@ let refsIn = (text: Doc.text, ~source: dict<Doc.atom>) =>
 // reference in order. `atoms` is the document's own, or the atoms a paste
 // brings along. Each is copied under an id the caller mints, so two
 // references never share one atom by accident.
-let adopted = (
-  doc: Doc.t,
-  ~blocks: array<Doc.text>,
-  ~atoms: option<dict<Doc.atom>>=?,
-): array<Doc.id> => {
+let adopted = (doc: Doc.t, ~blocks: array<Doc.text>, ~atoms: option<dict<Doc.atom>>=?): array<
+  Doc.id,
+> => {
   let source = atoms->Option.getOr(doc.atoms)
   blocks->Array.flatMap(text =>
     refsIn(text, ~source)->Array.filterMap(mark =>
@@ -1801,7 +1885,7 @@ let fillCells = (doc: Doc.t, index, ~offset, ~blocks: array<Doc.block>, ~ids) =>
     )
   let doc = fillRows(doc, ~top=index, ~left, grid)
   let last = grid->Array.length - 1
-  cellEnd(doc, blockAt(doc, index + last).id, left + (grid->Array.getUnsafe(last))->Array.length - 1)
+  cellEnd(doc, blockAt(doc, index + last).id, left + grid->Array.getUnsafe(last)->Array.length - 1)
 }
 
 // A pasted block among the blocks of the document, under `id`, in the
