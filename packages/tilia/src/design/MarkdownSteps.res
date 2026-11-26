@@ -63,20 +63,33 @@ let clickAfter = (root: Dom.element, before: string) => {
   })
 }
 
-let field = (on: given, written: string, ~pause) => {
+// A field the steps draw, and the host's blocks it draws with. `mount`
+// draws it again from the start with other blocks, since a field reads its
+// blocks once.
+type field = {editor: unit => Dom.element, mount: array<Blocks.t> => unit}
+
+let field = (on: given, written: string, ~pause, ~editable=true): field => {
   if pause > 0 {
     useFakeTimers()
     on.test.onTestFinished(_ => useRealTimers())
   }
   let received: ref<array<string>> = ref([])
+  let blocks = ref([])
+  let mounts = ref(0)
+  let held = ref(unescaped(written))
   let element = markdown =>
     <MarkdownField
-      markdown pause onChange={markdown => received := received.contents->Array.concat([markdown])}
+      key={Int.toString(mounts.contents)}
+      markdown
+      pause
+      editable
+      options={blocks: blocks.contents}
+      onChange={markdown => received := received.contents->Array.concat([markdown])}
     />
   let container = createElement("div")
   appendToBody(container)
   let root = ReactDOM.Client.createRoot(container)
-  act(() => root->ReactDOM.Client.Root.render(element(unescaped(written))))
+  act(() => root->ReactDOM.Client.Root.render(element(held.contents)))
   on.test.onTestFinished(_ => act(() => root->ReactDOM.Client.Root.unmount()))
 
   let editor = () =>
@@ -89,9 +102,10 @@ let field = (on: given, written: string, ~pause) => {
   )
   on.step("the person clicks after {string}", (before: string) => clickAfter(editor(), before))
   on.step("the person clicks in the field", () => act(() => editor()->Browser.focus))
-  on.step("the host gives the field {string}", (markdown: string) =>
-    act(() => root->ReactDOM.Client.Root.render(element(unescaped(markdown))))
-  )
+  on.step("the host gives the field {string}", (markdown: string) => {
+    held := unescaped(markdown)
+    act(() => root->ReactDOM.Client.Root.render(element(held.contents)))
+  })
   on.step("{number} ms pass", (time: int) => act(() => advanceTimersByTime(time)))
 
   on.step("the host receives {string}", (markdown: string) =>
@@ -127,9 +141,17 @@ let field = (on: given, written: string, ~pause) => {
   on.step("the caret reads {string}", (text: string) =>
     expect(caretIn(editor())).toEqual(Some(text))
   )
+  {
+    editor,
+    mount: drawn => {
+      blocks := drawn
+      mounts := mounts.contents + 1
+      act(() => root->ReactDOM.Client.Root.render(element(held.contents)))
+    },
+  }
 }
 
-given1("a markdown field {string}", (on, written: string) => field(on, written, ~pause=0))
+given1("a markdown field {string}", (on, written: string) => field(on, written, ~pause=0)->ignore)
 given2("a markdown field {string} that pauses {number} ms", (on, written: string, pause: int) =>
-  field(on, written, ~pause)
+  field(on, written, ~pause)->ignore
 )

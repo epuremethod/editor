@@ -1,4 +1,4 @@
-::: plan Selection restyle and table Tab
+::: plan Selection restyle, table Tab, footnotes and marked code
 1. [x] **Pen: a change of the pen restyles the selection** built, not tried on the iPad
    - [x] Ten scenarios in Tray.feature
    - [x] A tap on a color or brush well changes the selected strokes
@@ -8,6 +8,21 @@
    - [x] Agree what Tab does at the end of a row
    - [x] Change the scenarios in table.yaml and EDITOR.md
    - [x] Build
+3. [x] **Footnotes in the core** built
+   - [x] A definition is a form, `[^label]: `
+   - [x] Page reads and writes a definition
+   - [x] The shortcut makes a definition
+4. [x] **Footnotes in the view** built, not tried by hand
+   - [x] Number the references in the order of the document
+   - [x] Draw a reference and a definition
+   - [x] Show a reference's source under the caret
+5. [x] **Marked code span** built, not tried by hand
+   - [x] The host's blocks name a prefix and a mark
+   - [x] Draw `code--mark` and `code--mark-blue`
+   - [x] Show the prefix and the word under the caret
+   - [x] A code span ends as bold does
+6. [x] **Hand over to minidoc**
+   - [x] Build tilia and send the field of the blocks
 :::
 
 # Todo

@@ -304,6 +304,7 @@ type shape =
   | Formula
   | Bar
   | Rule
+  | Footnote
   | Plain
   | Indented
   | Unknown
@@ -346,6 +347,8 @@ let shape = line =>
     Rule
   } else if RegExp.test(numberLine, line) {
     Numbered
+  } else if RegExp.test(Form.footnote, line) {
+    Footnote
   } else if unknowns->Array.some(rule => RegExp.test(rule, line)) {
     Unknown
   } else if line == "-" || line->String.startsWith("- ") {
@@ -599,7 +602,8 @@ let paragraphEnd = (lines, ~from, ~to) => {
     } else {
       switch shape(at(lines, index)) {
       | Blank => Some(index)
-      | Unknown => None
+      // A definition directly under a line of a paragraph is not read.
+      | Unknown | Footnote => None
       // Dashes under a line of a paragraph make it a heading, which the
       // reader does not know.
       | Rule if at(lines, index)->String.startsWith("-") => None
@@ -608,6 +612,33 @@ let paragraphEnd = (lines, ~from, ~to) => {
       }
     }
   go(from + 1)
+}
+
+/**
+ The line after the footnote's definition at `from`, and whether the reader
+ holds it. Its text goes on in the indented lines under it, and a blank line
+ or another definition ends it. A line of text directly under it, or a blank
+ line then an indented line, which holds a second paragraph, makes the run
+ opaque.
+*/
+let footnoteEnd = (lines, ~from, ~to) => {
+  let rec go = (index, held) =>
+    if index >= to {
+      (index, held)
+    } else {
+      switch shape(at(lines, index)) {
+      | Indented => go(index + 1, held)
+      | Footnote => (index, held)
+      | Blank =>
+        switch firstFrom(lines, ~from=index, ~to, line => shape(line) != Blank) {
+        | Some(next) if shape(at(lines, next)) == Indented => go(next, false)
+        | _ => (index, held)
+        }
+      | _ if starts(lines, index, ~to) => (index, held)
+      | _ => go(runEnd(lines, ~from=index, ~to), false)
+      }
+    }
+  go(from + 1, true)
 }
 
 /** Whether a line of the list of `item` goes on the text of the item above it: a number that does not interrupt it, under a dash. */
@@ -626,7 +657,7 @@ let listEnd = (lines, ~from, ~to, ~item) => {
         | Some(next) if [item, Indented]->Array.includes(shape(at(lines, next))) => go(next)
         | _ => index
         }
-      | Plain | Indented | Unknown => go(index + 1)
+      | Plain | Indented | Unknown | Footnote => go(index + 1)
       | found if found == item || lazy_(line, ~item) => go(index + 1)
       | Bar if !header(lines, index, ~to) => go(index + 1)
       | _ => index
@@ -762,6 +793,16 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
     | Rule =>
       push(index, index + 1, Text(Rule), "")
       go(index + 1)
+    | Footnote =>
+      let (end, held) = footnoteEnd(lines, ~from=index, ~to)
+      if held {
+        let (form, text) = Form.read(line)
+        let rest = lines->Array.slice(~start=index + 1, ~end)->Array.map(clean)
+        push(index, end, Text(form), joined([text, ...rest]->Array.join(" ")))
+      } else {
+        dark(index, end)
+      }
+      go(end)
     | Comment =>
       let end =
         firstFrom(lines, ~from=index, ~to, part => part->String.includes("-->"))->Option.mapOr(
@@ -1082,7 +1123,7 @@ let matched = (a: array<string>, b: array<string>) => {
 let capture = (found, index) =>
   found->RegExp.Result.matches->Array.get(index)->Option.flatMap(x => x)->Option.getOr("")
 
-let leadMarked = /^(\s*(?:#{1,3}|(?:-|\d{1,9}\.)(?:\s+\[[ xX]\](?=\s|$))?)?\s*)(.*)$/
+let leadMarked = /^(\s*(?:#{1,3}|\[\^[^\]\s]+\]:|(?:-|\d{1,9}\.)(?:\s+\[[ xX]\](?=\s|$))?)?\s*)(.*)$/
 let leadPlain = /^(\s*)(.*)$/
 
 /** A line's start, its indent or its marker, and its words. */
@@ -1093,7 +1134,7 @@ let parts = (line, ~marked) =>
   }
 
 // A word that would start another block when it starts a line.
-let opener = /^([-+*>]|\d+[.)]|#{1,6}|:{3,}|`{3,}|~{3,}|=+|-{3,}|\*{3,}|_{3,})$/
+let opener = /^([-+*>]|\d+[.)]|#{1,6}|:{3,}|`{3,}|~{3,}|=+|-{3,}|\*{3,}|_{3,}|\[\^[^\]\s]+\]:)$/
 
 /** The edited text, broken into lines after the same words as `before`. */
 let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {

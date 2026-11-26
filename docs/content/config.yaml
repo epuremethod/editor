@@ -115,6 +115,7 @@ build:
       tableOps: { value: table, transform: operations }
       wholeOps: { value: whole, transform: operations }
       ruleOps: { value: rule, transform: operations }
+      footnoteOps: { value: footnote, transform: operations }
       fileOps: { value: ../storage/Page, transform: operations }
       frontmatterOps: { value: ../storage/Frontmatter, transform: operations }
       pageBody: { file: pages/OPERATIONS.md, transform: docsMd }

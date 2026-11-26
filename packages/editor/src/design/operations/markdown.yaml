@@ -170,6 +170,20 @@ examples:
     after: |
       A space is _compact_|
 
+  - scenario: a backtick typed at the end of a code span ends the span
+    before: |
+      The open set is `U|`
+    when: input(The open set is U`|)
+    after: |
+      The open set is `U`|
+
+  - scenario: a dead backtick and the space after it typed at the end of a code span end the span
+    before: |
+      The open set is `U|`
+    when: input(The open set is U` |)
+    after: |
+      The open set is `U` |
+
   - scenario: a comma typed after an underscore that ends an italic run is plain
     before: |
       A space is _compact|_ if every open cover has a finite subcover.

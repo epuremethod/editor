@@ -733,6 +733,51 @@ examples:
     atoms:
       a1: {format: markdown, value: "[compact]: /compactness"}
 
+  - scenario: a footnote definition is a block
+    file: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+    blocks:
+      - A space is compact[^cover] when every open cover has a finite subcover.
+      - "[^cover]: An open cover of X is a family of open sets whose union is X."
+
+  - scenario: an indented line under a footnote definition belongs to it
+    file: |
+      [^cover]: An open cover of X is a family of open sets
+          whose union is X.
+    blocks:
+      - "[^cover]: An open cover of X is a family of open sets whose union is X."
+
+  - scenario: a footnote definition with lines indented by two spaces writes back the same bytes
+    file: |
+      [^cover]: An open cover of X is a family of open sets
+        whose union is X.
+
+      [^finite]: A finite subcover keeps only finitely many of them.
+
+  - scenario: a new footnote definition is written as its label and its text on one line
+    file: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+    edits:
+      - after: A space is compact[^cover] when every open cover has a finite subcover.
+        add: "[^cover]: An open cover of X is a family of open sets whose union is X."
+    written: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+
+  - scenario: a paragraph that starts as a footnote definition takes a backslash
+    file: |
+      A space is compact.
+    edits:
+      - after: A space is compact.
+        add: "\\[^cover]: is a note still to write."
+    written: |
+      A space is compact.
+
+      \[^cover]: is a note still to write.
+
   - scenario: a paragraph with a quote line directly under it is one opaque block
     file: |
       Every open cover has a finite subcover.

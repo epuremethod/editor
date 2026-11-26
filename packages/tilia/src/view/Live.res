@@ -1,6 +1,6 @@
-// The section as the view holds it: the core's typed state, and one tilia
-// object for each atom, written in place so that a change reaches only what
-// reads the part that changed.
+// The section as the view holds it: the core's typed state, one tilia
+// object for each atom, and the footnotes by label, written in place so
+// that a change reaches only what reads the part that changed.
 
 open Editor
 
@@ -8,6 +8,7 @@ type t = {
   mutable typed: Typed.t,
   atoms: dict<Rule.atom>,
   rules: dict<Rule.t>,
+  footnotes: dict<Veils.footnote>,
 }
 
 // A key whose value did not change is not written: tilia would notify its
@@ -37,6 +38,7 @@ let sync = (live: t) =>
   Tilia.batch(() => {
     let atoms = live.typed.doc.atoms
     let uses = live.typed.doc.uses
+    merge(live.footnotes, Veils.number(live.typed.doc.blocks))
     live.atoms
     ->Dict.keysToArray
     ->Array.forEach(id =>
@@ -75,6 +77,7 @@ let make = (~row: Section.t, ~doc: Doc.t, ~rules: dict<Rule.t>): t => {
     typed: Typed.make(~row, ~doc),
     atoms: Dict.make(),
     rules,
+    footnotes: Dict.make(),
   })
   sync(live)
   live

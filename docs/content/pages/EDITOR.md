@@ -409,13 +409,13 @@ takes them from its place, whether an arrow or a click put it there: inside a
 bold, italic or code run at its end, outside a link at its end, outside any
 run at its start. So a mark extends when the caret types at its end, unless
 it is a link, and never extends at its start. A period, a comma and a space
-extend a bold or an italic run. The mark's key ends it. A closing marker
-typed at the run's end ends it too, and the marker is not inserted: `_` or
-`*` ends italic, `**` or `__` ends bold. In a bold italic run, `_` ends
-only the italic. A backspace right after gives the marker back as a
-letter. A code span is the exception: punctuation
-or a space typed at its end lands outside it, since a span is one
-identifier. After typing, the pending marks are
+extend a bold, an italic or a code run, and a space in code is content.
+The mark's key ends it. A closing marker typed at the run's end ends it
+too, and the marker is not inserted: `_` or `*` ends italic, `**` or `__`
+ends bold, and a backtick ends a code span. A dead backtick and the key
+after it end the span, and that key stays after it. In a bold italic run,
+`_` ends only the italic. A backspace right after gives the marker back as
+a letter. After typing, the pending marks are
 those the last typed character took; after a deletion they follow the
 character before the caret.
 
@@ -907,8 +907,9 @@ line, and the writer, which escapes only what would pair and fences a
 code span as CommonMark does, one backtick longer than the longest run of
 backticks inside it, the notation, every edit on the
 Operations page, and the port with its two crossings. Besides the forms of
-callouts, code and tables, blocks have seven forms, prose, heading, item,
-task, numbered item, display and rule, and a section holds its atoms beside its blocks,
+callouts, code and tables, blocks have eight forms, prose, heading, item,
+task, numbered item, display, rule and the definition of a footnote, and a
+section holds its atoms beside its blocks,
 each named by a reference. An atom carries a placement,
 a JSON object the view owns and the core never reads; `embed` adds an atom
 in a display block, and `place` replaces its placement. The core holds the current
@@ -946,8 +947,10 @@ before it. Each blank line past the one that parts two blocks reads as
 an empty paragraph, and an empty paragraph writes one blank line. Each
 numbered item holds its number, and every edit renumbers the items under
 the first of its list. `Blocks` merges the blocks of several packages, and
-`Page.read` and the clipboard take them. Nine hundred and thirty
-scenarios pass with no browser.
+`Page.read` and the clipboard take them. A footnote's definition is a form
+with its label, `[^label]: ` on the port, typed or read from a file with
+its indented lines. A reference, `[^label]`, stays text. Nine hundred and
+fifty-two scenarios pass with no browser.
 
 `@tilia/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -997,8 +1000,13 @@ cells and draws them as selected. A grip in the margin drags a block, a
 selection, a callout or a row to a new place, with a mouse, a pen or a
 finger. A click on the grip of a row or a column opens a menu that adds
 or removes a row or a column. A host gives the view a list of blocks,
-each with its rules, and `View.prepare` keeps them merged. Three hundred
-and thirty-one scenarios of its own pass in jsdom. The Demo page of this site is that editor over the
+each with its rules, and `View.prepare` keeps them merged. The view
+numbers footnotes by their first reference, in one tilia object, and draws
+a reference as its number and a definition with its number and a link
+back. A host's blocks may name a prefix that marks a code span. A
+reference and the prefix of a marked code span draw folded while no caret
+touches them. Three hundred and fifty-three scenarios of its own pass in
+jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. Five hundred and two runs
 pass in Chrome through the same fixtures. A block

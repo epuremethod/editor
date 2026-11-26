@@ -38,11 +38,11 @@ type numbered = {number: int, box: option<bool>}
 // list, a task, which is an item with a box, done when true, an item of a
 // numbered list, a display, which holds one reference alone and draws it
 // as a block, the start of a callout, a code block, the header of a table,
-// a row of a table, or a rule, which holds no text. On the port the form is
-// the line's prefix, `# `, `- `, `- [ ] ` or `- [x] `, `1. `, `:: ` or
-// `::: `, the fence around the code, or the bars of a row, and a rule is
-// the row `---`; in the model it is not text, so offsets count from the
-// first letter. The text of a callout's start is its author, a newline, and
+// a row of a table, a rule, which holds no text, or the definition of a
+// footnote with its label. On the port the form is the line's prefix, `# `,
+// `- `, `- [ ] ` or `- [x] `, `1. `, `:: ` or `::: `, the fence around the
+// code, the bars of a row, or `[^label]: `, and a rule is the row `---`; in
+// the model it is not text, so offsets count from the first letter. The text of a callout's start is its author, a newline, and
 // its date. The text of a code block is its language, a newline, and its
 // code. The text of a header or a row is its cells, each newline parting
 // two of them.
@@ -58,6 +58,7 @@ type form =
   | Table(table)
   | Row
   | Rule
+  | Footnote(string)
 
 // A block marked `inCallout` sits in the callout whose start is the
 // nearest one above it, with only marked blocks between.

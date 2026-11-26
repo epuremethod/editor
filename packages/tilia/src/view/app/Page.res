@@ -262,6 +262,12 @@ let style = `
   .atom:empty, .atom .math:empty { min-width: 1em; min-height: 1em; }
   .atom--display { display: block; text-align: center; padding: 0.5rem 0; }
   .editor .rule { height: 1.5rem; margin: 0 0 1rem; overflow: hidden; caret-color: transparent; cursor: pointer; background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }
+  .editor .footnote-ref a { text-decoration: none; }
+  .editor .footnote { font-size: 0.9em; }
+  .editor .footnote__number { font-weight: 600; }
+  .editor .footnote__back { text-decoration: none; }
+  .editor .veil { color: var(--grey-light, #999); }
+  .editor code .veil { color: inherit; opacity: 0.5; }
   .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
   .editor [data-selected]::selection, .editor [data-selected] ::selection { background: transparent; }
   .editor td[data-selected], .editor th[data-selected] { outline: none; background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }

@@ -38,8 +38,12 @@ export declare const Rule: {
 /** What a package adds to the editor: its own `:::` blocks by name, with
  * the format of their atom, its callout kinds with their labels, the
  * formats of an atom written `{{format value}}`, its notations, its
- * shortcuts, and the rules that draw its atoms by format. A removable kind
- * draws a × that removes the callout. */
+ * shortcuts, the rules that draw its atoms by format, and the marks of its
+ * code spans. A removable kind draws a × that removes the callout. A code
+ * span whose text starts with a mark's `prefix` draws with the class
+ * `code--<name>`. A word of letters, digits and dashes between the prefix
+ * and the first space adds `code--<name>-<word>`. The prefix, the word and
+ * one space do not show while no caret is in the span. */
 export type Blocks = {
   colons?: Record<string, string>;
   kinds?: Array<{ name: string; label: string; removable?: boolean }>;
@@ -47,12 +51,13 @@ export type Blocks = {
   notations?: Array<{ format: string; start: string; end: string; block?: boolean }>;
   shortcuts?: Array<(typed: any) => any>;
   rules?: Record<string, any>;
+  marks?: Array<{ prefix: string; name: string }>;
 };
 
 export declare const Blocks: {
   /** The blocks of several packages as one. When two blocks name the same
-   * `:::` block, kind or format, the later blocks win. Their shortcuts come
-   * first. */
+   * `:::` block, kind, format or code prefix, the later blocks win. Their
+   * shortcuts come first. */
   merge: (all: Array<Blocks>) => Blocks;
   /** The blocks without their rules, as `@epure/editor`'s `Page.read`
    * takes them. */

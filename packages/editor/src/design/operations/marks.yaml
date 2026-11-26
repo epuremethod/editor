@@ -167,12 +167,12 @@ examples:
     after: |
       **Proof.** Let|
 
-  - scenario: a comma typed at the end of a code span lands outside it
+  - scenario: a comma typed at the end of a code span extends it
     before: |
-      The open set is `U|` and its complement is closed.
-    when: input(The open set is U,| and its complement is closed.)
+      A closed subset is compact: `! proof to write|`
+    when: "input(A closed subset is compact: ! proof to write,|)"
     after: |
-      The open set is `U`,| and its complement is closed.
+      A closed subset is compact: `! proof to write,|`
 
   - scenario: a period typed inside a code span stays inside
     before: |
@@ -195,12 +195,12 @@ examples:
     after: |
       Let `U|` be open in X.
 
-  - scenario: a space typed at the end of a code span lands outside it
+  - scenario: a space typed at the end of a code span extends it
     before: |
-      The open set `U|`is a ball.
-    when: input(The open set U |is a ball.)
+      A closed subset is compact: `! proof to write|`.
+    when: ["input(A closed subset is compact: ! proof to write |.)", "input(A closed subset is compact: ! proof to write by|.)"]
     after: |
-      The open set `U` |is a ball.
+      A closed subset is compact: `! proof to write by|`.
 
   - scenario: a space typed inside a code span stays inside
     before: |

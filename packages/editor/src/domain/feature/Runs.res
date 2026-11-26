@@ -330,14 +330,6 @@ let soleRef = (text: Doc.text) =>
   | _ => false
   }
 
-// The length of the punctuation a text starts with, spaces counted too
-// when `spaces` says so.
-let punctuation = (text: string, ~spaces=false) =>
-  switch (spaces ? /^[\p{P}\s]+/u : /^\p{P}+/u)->RegExp.exec(text) {
-  | Some(found) => found->RegExp.Result.fullMatch->String.length
-  | None => 0
-  }
-
 // The text cut at every mark boundary: each piece with the kinds that
 // cover it, in nesting order. What a view renders and what a writer emits.
 let segments = (text: Doc.text): array<(string, array<Doc.kind>)> => {

@@ -1,0 +1,32 @@
+feature: Footnote
+background:
+  given: an editor
+examples:
+  - scenario: a footnote label, a colon and a space typed at the start of a paragraph make a footnote definition
+    before: |
+      [^cover]:|
+    when: "input([^cover]: |)"
+    after: |
+      [^cover]: |
+
+  - scenario: backspace right after a footnote definition is made gives back its label as text
+    before: |
+      [^cover]:|
+    when: ["input([^cover]: |)", backspace]
+    after: |
+      \[^cover]: |
+
+  - scenario: enter at the end of a footnote definition opens a paragraph under it
+    before: |
+      [^cover]: An open cover of X is a family of open sets whose union is X.|
+    when: enter
+    after: |
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+      |
+
+  - scenario: a label with a space typed at the start of a paragraph stays text
+    before: |
+      [^open cover]:|
+    when: "input([^open cover]: |)"
+    after: |
+      [^open cover]: |

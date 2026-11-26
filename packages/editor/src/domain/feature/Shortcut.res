@@ -79,6 +79,19 @@ let numbered: t = typed =>
   | None => None
   }
 
+// A footnote's prefix, `[^label]: `, the whole text before the caret in a
+// paragraph, makes the paragraph the definition of that footnote.
+let footnote: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({content}) =>
+    let before = content.text->String.slice(~start=0, ~end=typed.caret)
+    switch Form.footnoted(before) {
+    | Some((form, "")) => marker(typed, before)->Option.map(doc => Edit.form(doc, ~form))
+    | _ => None
+    }
+  | None => None
+  }
+
 // The boxes that make a task, and whether each makes it done.
 let boxes = [("[]", false), ("[ ]", false), ("[x]", true)]
 
@@ -161,7 +174,8 @@ let span = (typed: typed, ~char, ~size, ~kind: Doc.kind): option<Doc.t> => {
 }
 
 // A closing marker typed at the end of a run of its mark ends the run and is
-// not inserted: one `_` or `*` ends italic, two end bold. Italic decides
+// not inserted: one `_` or `*` ends italic, two end bold, and a backtick
+// ends a code span. Italic decides
 // first, so in a bold italic run a `_` ends only the italic.
 let ending = (typed: typed, ~size, ~kind: Doc.kind): option<Doc.t> =>
   switch Doc.block(typed.doc, typed.block) {
@@ -190,9 +204,41 @@ let ending = (typed: typed, ~size, ~kind: Doc.kind): option<Doc.t> =>
   | _ => None
   }
 
+// A backtick typed at the end of a code span ends the span and is not
+// inserted. A dead backtick arrives with the key that ended it, which
+// stays after the span as plain text.
+let codeEnding: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({content})
+    if typed.inserted->String.startsWith("`") && typed.inserted->String.length <= 2 =>
+    let start = typed.caret - typed.inserted->String.length
+    let code = offset => Runs.has(Runs.at(content, offset), Code)
+    let typedIn = Array.fromInitializer(~length=typed.inserted->String.length, index =>
+      start + index
+    )
+    if start > 0 && code(start - 1) && typedIn->Array.every(code) && !code(typed.caret) {
+      let after = typed.inserted->String.slice(~start=1)
+      let pending =
+        typed.doc.selection
+        ->Option.mapOr(Runs.at(content, typed.caret - 1), selection => selection.pending)
+        ->Array.filter(other => other != Code)
+      let content = Runs.splice(
+        content,
+        ~from=start,
+        ~to=typed.caret,
+        ~inserted={text: after, marks: []},
+      )
+      Some(placed(typed, content, ~caret=start + after->String.length, ~pending))
+    } else {
+      None
+    }
+  | _ => None
+  }
+
 let closing = first([
   typed => ending(typed, ~size=1, ~kind=Italic),
   typed => ending(typed, ~size=2, ~kind=Bold),
+  codeEnding,
 ])
 
 let bold = first([
@@ -366,7 +412,21 @@ let bar: t = typed =>
   | _ => None
   }
 
-let markdown = [heading, item, numbered, task, fence, rule, table, bar, closing, bold, italic, code]
+let markdown = [
+  heading,
+  item,
+  numbered,
+  task,
+  footnote,
+  fence,
+  rule,
+  table,
+  bar,
+  closing,
+  bold,
+  italic,
+  code,
+]
 
 // A block editor's own: a block editor takes no form.
 let block = [closing, bold, italic, code]

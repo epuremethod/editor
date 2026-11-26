@@ -1615,3 +1615,66 @@ block as it was before the input.
 
 Cost: a `_` or a `*` cannot be the last letter of an italic run by typing.
 Cmd+I still allows it, and so does a backspace right after the marker.
+
+## 2026-11-26 — A footnote's definition is a form, and its reference is text
+
+`[^cover]: ` starts the definition of a footnote, as GitHub writes it. The
+definition is a form of the core with its label, as a heading is, so the
+writer writes its prefix and no backslash before it. Its text may go on in
+lines indented under it. A blank line, then an indented line, keeps it
+opaque. A definition directly under a line of a paragraph is not read.
+
+A reference, `[^cover]`, stays characters of the text, under no mark. The
+model, the merge and the writer do not change. The view finds the
+references outside code spans and numbers each label that a definition
+holds at its first reference, in the order of the blocks. A reference to a
+label with no definition stays text. The first reference to a label takes
+the id the definition links back to.
+
+Refused: a reference as an atom, which has an id, hides its label from the
+merge by words and draws as missing with no definition. A mark kind for a
+reference, which the model, the writer and the merge would all carry for a
+drawing alone. Cost: the view scans every text block for references after
+each edit.
+
+## 2026-11-26 — A veil draws a source folded while no caret touches it
+
+A reference to a footnote and the prefix of a marked code span draw folded:
+an element with `data-atom`, which counts as its characters, as an atom
+does. A caret at the start, inside or at the end of the range shows the
+source as text, in a `.veil` span. A range is no caret, so a drag leaves
+a veil folded. A page the person may only read has no caret, and draws no
+`data-atom` and no `contenteditable`. A definition's number and its link
+back count as nothing.
+
+Refused: CSS `display: none` on the source, since the browser moves the
+caret over hidden text in its own way and the offsets drift. Cost: a line
+changes its width when the caret comes to a veil.
+
+## 2026-11-26 — The host marks a code span by its prefix
+
+The view's blocks take `marks`, each a prefix and a name. The core knows
+none. A code span whose text starts with a prefix draws `code--<name>`. A
+word of letters, digits and dashes between the prefix and the first space
+adds `code--<name>-<word>`. The prefix, the word and one space fold. With
+no space after the prefix, the prefix alone folds. A span whose text up to
+its first space is not a word draws as plain code, so `!= x` stays code.
+A merge keeps one mark for each prefix, and the later blocks win. The
+longest prefix that fits wins.
+
+## 2026-11-26 — A code span ends as bold does
+
+A period, a comma or a space typed at the end of a code span extends it,
+as it extends a bold or an italic run. A space in code is content. A
+backtick typed at the end of a code span ends it, and the backtick is not
+inserted, as `_` ends an italic run. A dead backtick arrives with the key
+that ended it, and that key stays after the span. The code span is no
+longer the exception in the pending marks. A note in code, such as
+`` `! proof to write` ``, then takes the words typed at its end.
+
+Refused: the rule that a code span is one identifier, so punctuation or a
+space typed at its end lands outside it. It cut every note and phrase in
+code. A rule only for a span that holds a space, which a span of one word
+would break at its first space. Cost: a comma typed right after `U` goes
+into the span, and a backtick or the code key ends it.
+

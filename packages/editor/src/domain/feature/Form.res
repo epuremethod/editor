@@ -2,7 +2,8 @@
 // back there: hashes for a heading, a dash for an item, a dash and a box
 // for a task, a number and a dot for a numbered item, two colons for a
 // display, three colons and a kind for a callout's start, a fence around a
-// code block, three dashes alone for a rule, nothing for prose. A line that
+// code block, three dashes alone for a rule, a label between `[^` and `]`
+// and a colon for a footnote's definition, nothing for prose. A line that
 // must start with a literal prefix escapes it.
 
 let prefix = /^(#{1,3}) |^- |^:: /
@@ -19,6 +20,25 @@ let box = /^\[([ xX])\](?: |$)/
 
 // The row of a rule.
 let rule = "---"
+
+// The prefix of a footnote's definition, as GitHub reads it: the label
+// holds no space and no `]`.
+let footnote = /^\[\^([^\]\s]+)\]: /
+
+// The definition of a footnote at the start of `line`, and the text after
+// its prefix.
+let footnoted = (line: string): option<(Doc.form, string)> =>
+  footnote
+  ->RegExp.exec(line)
+  ->Option.flatMap(found =>
+    found
+    ->RegExp.Result.matches
+    ->Array.getUnsafe(0)
+    ->Option.map(label => (
+      Doc.Footnote(label),
+      line->String.slice(~start=found->RegExp.Result.fullMatch->String.length),
+    ))
+  )
 
 // The box of a task at the start of `rest`, done when ticked, and the text
 // after it.
@@ -51,7 +71,8 @@ let read = (line: string): (Doc.form, string) =>
   switch Callout.read(line)
   ->Option.orElse(Code.read(line))
   ->Option.orElse(Table.read(line))
-  ->Option.orElse(numbered(line)) {
+  ->Option.orElse(numbered(line))
+  ->Option.orElse(footnoted(line)) {
   | Some(read) => read
   | None =>
     switch prefix->RegExp.exec(line) {
@@ -90,6 +111,7 @@ let lead = (form: Doc.form) =>
   | Code({fence}) => fence
   | Table(_) | Row => ""
   | Rule => rule
+  | Footnote(label) => "[^" ++ label ++ "]: "
   }
 
 // The line for a block: its prefix, then its text, with a backslash before
@@ -98,8 +120,9 @@ let lead = (form: Doc.form) =>
 // escaped whatever follows them, and so are three backticks or three
 // tildes. A callout's start writes its own line, and a code block its
 // fence. A paragraph that starts with a bar is no row of a table, a
-// paragraph that starts with three dashes is no rule, and an item that
-// starts with a box is no task. A paragraph that starts with a number and a
+// paragraph that starts with three dashes is no rule, a paragraph that
+// starts with a footnote's prefix is no definition, and an item that starts
+// with a box is no task. A paragraph that starts with a number and a
 // dot is no numbered item: CommonMark escapes its dot, `1\. `, and the
 // notation puts its backslash first, `\1. `, as for any other prefix.
 let write = (form: Doc.form, text: string, ~notation=false) => {
@@ -121,6 +144,7 @@ let write = (form: Doc.form, text: string, ~notation=false) => {
       form == Paragraph &&
         (text->String.startsWith("|") ||
         text->String.startsWith(rule) ||
+        footnote->RegExp.test(text) ||
         numberLike->RegExp.test(text)) ||
       (unboxed && box->RegExp.test(text))
     lead(form) ++ (literal ? "\\" : "") ++ text

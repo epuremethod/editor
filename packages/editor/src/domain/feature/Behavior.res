@@ -117,7 +117,7 @@ let header = {
 let ofForm = (form: Doc.form): t =>
   switch form {
   | Paragraph => Prose({unforms: false, halves: Both, joins: true, whole: false})
-  | Heading(_) => Prose({unforms: true, halves: Follows, joins: true, whole: false})
+  | Heading(_) | Footnote(_) => Prose({unforms: true, halves: Follows, joins: true, whole: false})
   | Item => Prose({unforms: true, halves: Both, joins: true, whole: false})
   | Task(_) | Numbered({box: Some(_)}) =>
     Prose({unforms: true, halves: Open, joins: true, whole: false})

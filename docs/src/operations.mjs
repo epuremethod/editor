@@ -148,6 +148,7 @@ function lead(block) {
   if (form === "Display") return '<span class="tree__form">:: </span>'
   if (form?.TAG === "Heading") return `<span class="tree__form">${"#".repeat(form._0)} </span>`
   if (form?.TAG === "Numbered") return `<span class="tree__form">${form._0.number}. </span>`
+  if (form?.TAG === "Footnote") return `<span class="tree__form">[^${escape(form._0)}]: </span>`
   return ""
 }
 

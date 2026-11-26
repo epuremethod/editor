@@ -1095,20 +1095,13 @@ let changedSpan = (old: string, text: string, ~lo, ~hi, ~anchor, ~focus) => {
 // The marks of text typed over the span from `from` to `to`. Inserted text
 // takes the pending marks; text that replaces a span takes the marks of its
 // first character. Typed text is never a reference: what replaces a
-// selected atom is text. A block that holds no mark gives none.
-let typedMarks = (here: Doc.block, ~from, ~to, ~inserted, ~pending) => {
-  let old = here.content
-  let kinds = Behavior.marks(here.form)
-    ? (to > from ? Runs.at(old, from) : pending)->Array.filter(k => !Runs.isRef(k))
+// selected atom is text. A block that holds no mark gives none. Any
+// character extends a bold, an italic or a code run; only a closing
+// marker, as a shortcut, ends it.
+let typedMarks = (here: Doc.block, ~from, ~to, ~pending) =>
+  Behavior.marks(here.form)
+    ? (to > from ? Runs.at(here.content, from) : pending)->Array.filter(k => !Runs.isRef(k))
     : []
-  // A code span is one identifier: punctuation or a space typed at its end
-  // lands outside it. Any character extends a bold or an italic run; only
-  // a closing marker, as a shortcut, ends it.
-  let endsCode =
-    old.marks->Array.some(mark => mark.kind == Code && mark.stop == from && mark.start < from)
-  let outside = to == from && endsCode && Runs.punctuation(inserted, ~spaces=true) > 0
-  outside ? kinds->Array.filter(kind => kind != Code) : kinds
-}
 
 // The browser's input event: the block holding the focus, as the browser
 // left it. `text` is the block's whole plain text and `anchor` and `focus`
@@ -1132,7 +1125,7 @@ let input = (doc: Doc.t, ~text: string, ~anchor: int, ~focus: int): Doc.t =>
           )
         : (selection.focus.offset, selection.focus.offset)
     let (from, to, inserted) = changedSpan(here.content.text, text, ~lo, ~hi, ~anchor, ~focus)
-    let kinds = typedMarks(here, ~from, ~to, ~inserted, ~pending=selection.pending)
+    let kinds = typedMarks(here, ~from, ~to, ~pending=selection.pending)
     let content = Runs.splice(
       here.content,
       ~from,

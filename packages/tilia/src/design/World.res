@@ -370,6 +370,14 @@ let typeInto = (root: Dom.element, written: string) => {
   })
 }
 
+// HTML as the browser writes it back: a scenario may quote an attribute
+// with single quotes, which the browser writes with double quotes.
+let serialized: string => string = %raw(`html => {
+  const template = document.createElement("template")
+  template.innerHTML = html
+  return template.innerHTML
+}`)
+
 // The text of an editor's root with the DOM caret in it, when the caret
 // sits there.
 let caretIn = (root: Dom.element) =>

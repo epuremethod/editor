@@ -83,6 +83,9 @@ Hello world
 - A line `---` alone is a rule, a block with no text. `---|` is a rule
   with the caret, which selects it. A paragraph that starts with three
   dashes takes a backslash: `\---`.
+- A line that starts with `[^`, a label, `]:` and a space is the
+  definition of a footnote: `[^cover]: `. The label holds no space and no
+  `]`. A paragraph that starts like one takes a backslash: `\[^cover]: `.
 - A line that starts with a number, a dot and a space is an item of a
   numbered list: `1. `. The first item of a list may hold any number, and
   each item under it holds the number before plus one. The reader refuses
@@ -326,6 +329,25 @@ written lines that the first file does not hold have a color.
 
 {{fileOps}}
 
+## Footnote
+
+A footnote is written as GitHub writes it. `[^cover]` in a paragraph is a
+reference, and stays text in the model. A block that starts with
+`[^cover]: ` is its definition: a block of its own form, whose label is
+not text. In a file its text may go on in lines indented under it, and a
+blank line ends it. A definition with a second paragraph is kept opaque.
+
+`[^label]: ` typed at the start of a paragraph makes the paragraph a
+definition. Backspace right after gives back the text. Enter at its end
+opens a paragraph under it. A label with a space stays text.
+
+The view draws a reference as its number, a link to its definition, and a
+definition as its number, its text and a link back. The number is the
+order of the first reference to its label. While the caret touches a
+reference, the view shows its source.
+
+{{footnoteOps}}
+
 ## Frontmatter
 
 A file may start with a frontmatter: a few settings of the page between two
@@ -427,11 +449,10 @@ A mark extends when typing reaches its end, unless it is a link. No mark
 extends at its start. A toggle over a selection adds the mark to all of it or
 removes it from all of it, keeps the selection, and skips any code span. On a
 caret a toggle stores a pending mark for the next typed character.
-Punctuation typed at the end of a run lands outside it, so a sentence that
-ends on a bold word or a code span ends plain. A space typed at the end of a
-bold run keeps the run pending, so the next word rejoins it; a space typed
-at the end of a code span lands outside, since a span is one identifier.
-The keys are Cmd+B, Cmd+I and Cmd+E.
+A period, a comma or a space typed at the end of a bold, an italic or a
+code run extends it. Its key or its closing marker ends it: `_` or `*` for
+italic, `**` or `__` for bold, a backtick for a code span. The keys are
+Cmd+B, Cmd+I and Cmd+E.
 
 {{marksOps}}
 

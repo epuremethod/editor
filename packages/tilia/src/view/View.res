@@ -539,12 +539,13 @@ let caretAt = (doc: Doc.t, ~atStart) =>
   | _ => false
   }
 
-// A link the person may edit holds the hint that tells how to open it.
-let wrap = (kind: Doc.kind, inner: React.element, ~hint) =>
+// A link the person may edit holds the hint that tells how to open it. A
+// code span that a host's mark names takes the mark's classes.
+let wrap = (kind: Doc.kind, inner: React.element, ~hint, ~codeClass=?) =>
   switch kind {
   | Bold => <strong> {inner} </strong>
   | Italic => <em> {inner} </em>
-  | Code => <code> {inner} </code>
+  | Code => <code className=?codeClass> {inner} </code>
   | Link(href) => <a href title=?hint> {inner} </a>
   | Ref(_) => inner
   }
@@ -808,6 +809,30 @@ module CodeBlock = {
   let make = React.memo(make)
 }
 
+// What a block draws beside its text, which counts as nothing: no caret
+// enters it, and the text read back holds none of it. A page the person
+// may only read draws it bare.
+let chrome = (inner: React.element, ~editable) =>
+  editable
+    ? ReactDOM.createElement(
+        "span",
+        ~props=Obj.magic({"data-atom": "", "contentEditable": false}),
+        [inner],
+      )
+    : inner
+
+// The number of a footnote. It observes its own read, so a new number
+// draws it again and leaves its block alone.
+module FootnoteNumber = {
+  @react.component
+  let make = (~footnotes: dict<Veils.footnote>, ~label: string) => {
+    TiliaReact.useTilia()
+    footnotes
+    ->Dict.get(label)
+    ->Option.mapOr(React.null, footnote => React.string(Int.toString(footnote.number)))
+  }
+}
+
 // One block, as the element its form calls for: a paragraph, a heading at
 // its level, a list item, a task with its box, a display holding its atom, or the byline of a
 // callout's start, its author and its date, or a code block, its language
@@ -840,32 +865,126 @@ module Block = {
     ~editable=true,
     ~highlight: option<highlight>=?,
     ~around: option<(option<string>, option<string>)>=?,
+    ~carets: array<int>=[],
+    ~marks: array<ViewBlocks.mark>=[],
   ) => {
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
     | None => "block-" ++ prefix ++ block.id
     }
-    let innerOf = (content: Doc.text) => {
+    let footnotes = live.footnotes
+    // The labels whose reference this block drew: the first reference to a
+    // label in the document takes the id its definition links back to.
+    let seen = Set.make()
+    let firstOf = label =>
+      version == None &&
+      !(seen->Set.has(label)) &&
+      footnotes->Dict.get(label)->Option.mapOr(false, footnote => footnote.first == block.id)
+    // A reference drawn folded is its number, a link to its definition.
+    let referenceOf = (source: string, label: string, ~shown) =>
+      if shown {
+        <span className="veil"> {React.string(source)} </span>
+      } else {
+        let first = firstOf(label)
+        seen->Set.add(label)
+        // The props are objects, not JSX, so the attributes keep this order.
+        let href = "#fn-" ++ prefix ++ label
+        let link = ReactDOM.createElement(
+          "a",
+          ~props=first
+            ? {"href": href, "id": "fnref-" ++ prefix ++ label}->Obj.magic
+            : {"href": href}->Obj.magic,
+          [<FootnoteNumber footnotes label />],
+        )
+        let props = editable
+          ? {"className": "footnote-ref", "data-atom": source, "contentEditable": false}->Obj.magic
+          : {"className": "footnote-ref"}->Obj.magic
+        ReactDOM.createElement("sup", ~props, [link])
+      }
+    // `base` is the offset of the content in the block's text, which a
+    // caret counts in.
+    let innerOf = (content: Doc.text, ~base=0) => {
       let pieces = Runs.segments(content)
+      let references =
+        Veils.references(content)->Array.filter(reference => footnotes->Dict.has(reference.label))
+      let marked = Veils.marked(content, ~marks)
+      let shown = (start, stop) => Veils.touched(carets, ~start=base + start, ~stop=base + stop)
+      let at = ref(0)
+      // The text of a piece from `start`, with its references.
+      let referenced = (text, ~start) => {
+        let stop = start + text->String.length
+        switch references->Array.filter(found => found.start >= start && found.stop <= stop) {
+        | [] => React.string(text)
+        | inside =>
+          let drawn = []
+          let from = ref(start)
+          inside->Array.forEach(found => {
+            drawn->Array.push(
+              React.string(
+                text->String.slice(~start=from.contents - start, ~end=found.start - start),
+              ),
+            )
+            let source = text->String.slice(~start=found.start - start, ~end=found.stop - start)
+            drawn->Array.push(
+              referenceOf(source, found.label, ~shown=shown(found.start, found.stop)),
+            )
+            from := found.stop
+          })
+          drawn->Array.push(React.string(text->String.slice(~start=from.contents - start)))
+          drawn
+          ->Array.mapWithIndex((piece, index) =>
+            <React.Fragment key={Int.toString(index)}> {piece} </React.Fragment>
+          )
+          ->React.array
+        }
+      }
+      // The text of a piece of a marked code span from `start`. The part of
+      // its fold that the piece holds draws folded, as an element that
+      // counts as its characters, or as text while a caret touches the span.
+      let folded = (text, ~start, ~span: Veils.marked) => {
+        let cut = Math.Int.max(0, Math.Int.min(text->String.length, span.start + span.fold - start))
+        let source = text->String.slice(~start=0, ~end=cut)
+        let fold = switch source {
+        | "" => React.null
+        | _ if shown(span.start, span.stop) =>
+          <span className="veil"> {React.string(source)} </span>
+        | _ if editable =>
+          ReactDOM.createElement(
+            "span",
+            ~props=Obj.magic({"data-atom": source, "contentEditable": false}),
+            [],
+          )
+        | _ => React.null
+        }
+        <>
+          {fold}
+          {React.string(text->String.slice(~start=cut))}
+        </>
+      }
       pieces->Array.length == 0
         ? <br />
         : pieces
           ->Array.mapWithIndex(((text, kinds), index) => {
+            let start = at.contents
+            at := start + text->String.length
             let reference = kinds->Array.findMap(kind =>
               switch kind {
               | Ref(id) => Some(id)
               | _ => None
               }
             )
-            let core = switch reference {
-            | Some(ref) =>
+            let span = marked->Array.find(span => span.start <= start && start < span.stop)
+            let core = switch (reference, span) {
+            | (Some(ref), _) =>
               <Atom id=ref text live display={block.form == Display} onOpen ?editorOf ?version />
-            | None => React.string(text)
+            | (None, Some(span)) => folded(text, ~start, ~span)
+            | (None, None) => referenced(text, ~start)
             }
+            let codeClass = span->Option.map(span => span.className)
             <React.Fragment key={Int.toString(index)}>
               {kinds
               ->Array.toReversed
-              ->Array.reduce(core, (inner, kind) => wrap(kind, inner, ~hint=linkHint))}
+              ->Array.reduce(core, (inner, kind) => wrap(kind, inner, ~hint=linkHint, ~codeClass?))}
             </React.Fragment>
           })
           ->React.array
@@ -889,16 +1008,19 @@ module Block = {
     | Table(_) | Row =>
       // An empty cell holds a zero-width space, so it has a place for the
       // caret, which the bindings count as nothing.
+      let base = ref(0)
       let cells =
         Table.parts(block.content)
         ->Array.mapWithIndex((cell, index) => {
+          let start = base.contents
+          base := start + cell.text->String.length + 1
           let key = Int.toString(index)
           let style = alignStyle(aligns->Array.get(index))
           let body =
             <>
               {index > 0 ? <CellEdge /> : React.null}
               {cell.text == "" ? React.string(Browser.zwsp) : React.null}
-              {innerOf(cell)}
+              {innerOf(cell, ~base=start)}
             </>
           let ref = selected(picked(index))
           Doc.isHeader(block) ? <th key ?style ref> {body} </th> : <td key ?style ref> {body} </td>
@@ -926,6 +1048,42 @@ module Block = {
         {inner}
       </li>
     | Numbered({box: None}) => <li id> {inner} </li>
+    // A definition draws its number before its text and a link back to its
+    // first reference after it, when a reference names it.
+    | Footnote(label) =>
+      let numbered = footnotes->Dict.has(label)
+      <div id>
+        <div className="footnote" id={"fn-" ++ prefix ++ label}>
+          {numbered
+            ? chrome(
+                <>
+                  <span className="footnote__number">
+                    <FootnoteNumber footnotes label />
+                  </span>
+                  {React.string(" ")}
+                </>,
+                ~editable,
+              )
+            : React.null}
+          {inner}
+          {numbered
+            ? chrome(
+                <>
+                  {React.string(" ")}
+                  {ReactDOM.createElement(
+                    "a",
+                    ~props=Obj.magic({
+                      "href": "#fnref-" ++ prefix ++ label,
+                      "className": "footnote__back",
+                    }),
+                    [React.string("↩")],
+                  )}
+                </>,
+                ~editable,
+              )
+            : React.null}
+        </div>
+      </div>
     // A display block holds a drawing, which may hold a list or a callout:
     // a paragraph cannot.
     | Display => <div id className="display" ref={selected(held)}> {inner} </div>
@@ -2247,8 +2405,7 @@ let make = (
     | None => ()
     }
     // A table may sit away from the editor's left edge. A row's grip sits
-    // at the table's left, its menu at the row's left, and a line between
-    // rows spans the table alone.
+    // at the table's left, and a line between rows spans the table alone.
     let isRow = id => Doc.block(doc(state), id)->Option.mapOr(false, Doc.isRow)
     let alongRow = (node: Nullable.t<Dom.element>, id, ~at) =>
       switch (node->Nullable.toOption, frame.current->Nullable.toOption) {
@@ -2293,10 +2450,22 @@ let make = (
     columned->Option.forEach(((row, at)) => atHeader(columnGrip.current, row, at, ~wide=true))
     switch shownMenu {
     | Some(Rows(id)) =>
-      level(menuElement.current, id, ~bottom=false)
-      alongRow(menuElement.current, id, ~at=(node, box, frame) =>
+      // A row's menu drops from its grip.
+      switch (
+        menuElement.current->Nullable.toOption,
+        grip.current->Nullable.toOption,
+        frame.current->Nullable.toOption,
+      ) {
+      | (Some(node), Some(handle), Some(frame)) if gripped == Some(id) =>
+        let (box, frame) = (handle->Browser.box, frame->Browser.box)
         node->Browser.placeLeft(box.left -. frame.left)
-      )
+        node->Browser.placeTop(box.bottom -. frame.top)
+      | _ =>
+        level(menuElement.current, id, ~bottom=false)
+        alongRow(menuElement.current, id, ~at=(node, box, frame) =>
+          node->Browser.placeLeft(box.left -. frame.left)
+        )
+      }
     | Some(Columns(row, at)) => atHeader(menuElement.current, row, at, ~wide=false)
     | None => ()
     }
@@ -2620,6 +2789,17 @@ let make = (
       index >= top && index <= bottom ? Some((left, right)) : None
     })
   let around = highlight->Option.mapOr(Dict.make(), _ => codeAround(doc(state).blocks))
+  // The caret in a block. A range is no caret, so a drag over a veil leaves
+  // it folded. A page the person may only read has no caret, so it draws
+  // every veil folded.
+  let caretsOf = (block: Doc.block) =>
+    switch doc(state).selection {
+    | Some({anchor, focus}) if editable && anchor == focus && focus.block == block.id => [
+        focus.offset,
+      ]
+    | _ => []
+    }
+  let marks = state.blocks.marks->Option.getOr([])
   switch (lone, doc(state).blocks) {
   | (Some(host), [block]) =>
     ReactDOM.createElement(
@@ -2649,6 +2829,9 @@ let make = (
           prefix
           bare=true
           linkHint=?{editable ? Some(Browser.linkHint()) : None}
+          editable
+          carets={caretsOf(block)}
+          marks
         />,
       ],
     )
@@ -2719,6 +2902,8 @@ let make = (
                           editable
                           ?highlight
                           around=?{around->Dict.get(block.id)}
+                          carets={caretsOf(block)}
+                          marks
                         />
                         {lacking(Some(block.id), ~list)}
                       </React.Fragment>,
@@ -2863,7 +3048,10 @@ let make = (
               "className": "editor__menu",
               "style": {"position": "absolute"},
               "ref": ReactDOM.Ref.domRef(menuElement),
-              "data-menu": "",
+              "data-menu": switch shown {
+              | Rows(_) => "rows"
+              | Columns(_) => "columns"
+              },
               "role": "menu",
             }),
             choices->Array.map(((label, edit)) =>
