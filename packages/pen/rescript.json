@@ -4,6 +4,7 @@
   "sources": [
     { "dir": "src/domain" },
     { "dir": "src/view" },
+    { "dir": "src/written" },
     { "dir": "src/playground", "type": "dev" },
     { "dir": "src/design", "type": "dev" }
   ],

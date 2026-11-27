@@ -368,22 +368,31 @@ module Frame = {
     let root = React.useRef(Nullable.null)
     // The window's size, and the first place: the top corner of the pad on
     // the side of the hand that writes.
+    let fits = element => {
+      let window = Browser.windowSize()
+      let box = element->Browser.parent->Browser.rect
+      let {width} = Tray.size(~panel=false)
+      pad.home = {
+        x: pad.settings.hand == "left" ? box.left +. 16. : box.left +. box.width -. width -. 16.,
+        y: box.top +. 16.,
+      }
+      pad.fits({width: window.width, height: window.height})
+    }
+    // iPadOS may give a small size once, in the app switcher or Split View,
+    // and fire no resize after it: the size is read again when the page
+    // shows and when a pointer goes down on the tray.
     React.useEffect0(() =>
       root.current
       ->Nullable.toOption
       ->Option.map(element => {
-        let fits = () => {
-          let window = Browser.windowSize()
-          let box = element->Browser.parent->Browser.rect
-          let {width} = Tray.size(~panel=false)
-          pad.home = {
-            x: pad.settings.hand == "left" ? box.left +. 16. : box.left +. box.width -. width -. 16.,
-            y: box.top +. 16.,
-          }
-          pad.fits({width: window.width, height: window.height})
-        }
+        let fits = () => fits(element)
         fits()
-        Browser.windowResizes(fits)
+        let unresizes = Browser.windowResizes(fits)
+        let unshows = Browser.pageShows(fits)
+        () => {
+          unresizes()
+          unshows()
+        }
       })
     )
     React.useEffect0(() =>
@@ -411,6 +420,7 @@ module Frame = {
               try element->Browser.capture(event.pointerId) catch {
               | _ => ()
               }
+              fits(element)
               let at = pointer(event)
               let id = at.id
               stops(id)
@@ -467,14 +477,44 @@ module Frame = {
   })
 }
 
+/** The line of a width at the place it shows, with its width and its
+ * opacity. */
+let lining = ({at, width, opacity}: Tray.line, ~stroke) => {
+  let shown = Math.min(width, 200.)
+  let w = Math.max(132., shown +. 60.)
+  let h = Math.max(62., shown +. 44.)
+  let top = at.y -. (h -. 18.) /. 2. -. 2.
+  let inset = Math.min(22. +. shown /. 2., w /. 2.)
+  <g className="tray__lining">
+    <rect x={number(at.x -. w /. 2.)} y={number(top)} width={number(w)} height={number(h)} rx="8" />
+    <line
+      x1={number(at.x -. w /. 2. +. inset)}
+      y1={number(at.y)}
+      x2={number(at.x +. w /. 2. -. inset +. 0.01)}
+      y2={number(at.y)}
+      stroke
+      strokeWidth={number(shown)}
+      strokeOpacity={number(opacity)}
+      strokeLinecap="round"
+    />
+    <text x={number(at.x)} y={number(top +. h -. 10.)} textAnchor="middle">
+      {React.string(
+        `width ${Tray.short(width)}${opacity < 1. ? ` · ${Math.round(opacity *. 100.)->Float.toString}%` : ""}`,
+      )}
+    </text>
+  </g>
+}
+
 /** The ring of a well, over the window: the ring of color, or the hexagons
- * of All colors, or the hexagons of the tools and the line of a change. */
+ * of All colors, or the hexagons of the tools and the line of a change. A
+ * hold on the eraser shows the line of its width. */
 module Ring = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
-    switch Tray.menuOf(pad.tray) {
-    | None => React.null
-    | Some(menu) => {
+    switch (pad.tray, Tray.menuOf(pad.tray)) {
+    | (Sizing({line}), _) => <svg className="tray__ring"> {lining(line, ~stroke="var(--pen-text)")} </svg>
+    | (_, None) => React.null
+    | (_, Some(menu)) => {
         let hand = pad.settings.hand
         let well = Pad.wellOf(pad, menu.well)
         let swatch = (value: option<Color.t>) =>
@@ -521,31 +561,11 @@ module Ring = {
             faceOf={choice => Sign(Tray.choiceSign(choice))}
             held={Around.at(form, menu.at)->Option.map(Pair.second)}
           />
-        | Lining({at, width, opacity}) => {
-            let shown = Math.min(width, 200.)
-            let w = Math.max(132., shown +. 60.)
-            let h = Math.max(62., shown +. 44.)
-            let top = at.y -. (h -. 18.) /. 2. -. 2.
-            let inset = Math.min(22. +. shown /. 2., w /. 2.)
-            <g className="tray__lining">
-              <rect x={number(at.x -. w /. 2.)} y={number(top)} width={number(w)} height={number(h)} rx="8" />
-              <line
-                x1={number(at.x -. w /. 2. +. inset)}
-                y1={number(at.y)}
-                x2={number(at.x +. w /. 2. -. inset +. 0.01)}
-                y2={number(at.y)}
-                stroke={well->Option.flatMap(well => well.color)->Option.mapOr("var(--pen-text)", color => cssOf(pad, color))}
-                strokeWidth={number(shown)}
-                strokeOpacity={number(opacity)}
-                strokeLinecap="round"
-              />
-              <text x={number(at.x)} y={number(top +. h -. 10.)} textAnchor="middle">
-                {React.string(
-                  `width ${Tray.short(width)}${opacity < 1. ? ` · ${Math.round(opacity *. 100.)->Float.toString}%` : ""}`,
-                )}
-              </text>
-            </g>
-          }
+        | Lining(line) =>
+          lining(
+            line,
+            ~stroke=well->Option.flatMap(well => well.color)->Option.mapOr("var(--pen-text)", color => cssOf(pad, color)),
+          )
         }
         <svg className="tray__ring"> body </svg>
       }

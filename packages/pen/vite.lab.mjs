@@ -2,8 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
 
-// The ink lab, built into the editor's docs with the recorded cases:
-//   docs/dist/lab/lab.html and docs/dist/lab/cases.json
+// The ink lab and the written lab, built into the editor's docs with the
+// recorded cases:
+//   docs/dist/lab/lab.html, docs/dist/lab/written.html and
+//   docs/dist/lab/cases.json
 // A case keeps only what the replay reads: the pen's hover moves and
 // Safari's repeated moves go, so the lab replays it the same way.
 
@@ -45,6 +47,6 @@ export default defineConfig({
   build: {
     outDir: '../../docs/dist/lab',
     emptyOutDir: true,
-    rollupOptions: { input: { lab: 'lab.html' } },
+    rollupOptions: { input: { lab: 'lab.html', written: 'written.html' } },
   },
 })

@@ -1867,3 +1867,81 @@ watercolor, zones, moves, pan and zoom, and save and reload. A pen move stays at
 Not verified: everything on the iPad, the blend over a PDF, the compression API on
 Safari, tilt from a real pen, and a long session of real writing. Until lea changes,
 it saves raw points and refits them at each load.
+
+## Intention (2026-11-27): the palette leaves the left edge again (Eddy builds)
+
+Anna saw lea's palette stuck at the left edge: no drag moved it right.
+She asked for the fix in the pen.
+
+- `Tray.placed` keeps the tray inside `pad.window`. A stale small width
+  pins the tray at x = 0. Only `TrayView.Frame` writes `pad.window`, at the
+  mount and at each `resize`.
+- The view reads the window size again when a drag of the tray starts, and
+  when the page shows again (`visibilitychange`, `pageshow`).
+
+**The fixture:** 1 scenario in `Tray.feature`. It holds the domain rule;
+the view's new reads have no test.
+
+## Intention (2026-11-27): the eraser keeps its place and takes a width from a hold (Eddy builds)
+
+Anna found the eraser buggy: it jumps back to the pen, and its width
+cannot be chosen. She asked for a hold that sets the width.
+
+- A pen hold on the eraser opens the width line at the touch, as wider
+  does for a well: up widens, down thins, four steps of 36 px double it.
+  The lift sets `settings.eraser` and chooses the eraser. The pen's brush
+  stays. A tap still toggles the eraser.
+- `Pad.saving` writes the eraser as `"ink"`, as `Pad.read` reads it. So
+  lea's `penText` and `padText` agree, and lea stops reloading the pen
+  while it erases. Lea needs no change.
+- `PEN.md` loses "the width cell sets its width" and "the width of the
+  eraser is the pen's width", and says the hold.
+
+**The fixture:** 9 scenarios in `Tray.feature`.
+
+## Intention (2026-11-27): Written moves into the pen, with a line font and a fill font, and a lab (Eddy builds)
+
+lea-d1 asked to move Written (text and formulas into ink) from lea into the
+pen. Anna wants a lab on the site to check the glyphs and the rendering.
+She likes line fonts, and wants letters filled with the paint brush too.
+
+- Written goes in a folder of the pen, `src/written/`, as `Pen.Written`. A
+  pad that does not import it does not load MathJax.
+- The font is an option that the host gives to Written. Its kind decides
+  how a text is drawn: "line" or "fill".
+- Two fonts, made by one command, `packages/pen/written/glyphs.mjs`, from
+  their sources in `packages/pen/written/`: Hershey (lea's sources, with
+  their notice) into `src/written/hershey.json`, a line font, and Latin
+  Modern Roman (the OTF, read with `opentype.js`, a dev dependency) into
+  `src/written/latinModern.json`, a fill font. Hershey stays. The pen
+  exports both, as `Pen.Hershey.font` and `Pen.LatinModern.font`. An app
+  may make its own fill font with the same command.
+- A line font: every sign, in the text and in formulas, is drawn from the
+  font's lines as plain strokes. MathJax gives only places and sizes. A
+  letter of a formula is slanted, and a bar is one straight stroke.
+- A fill font: each text sign is one paint area. A glyph's contours go in
+  one outline, each closed and joined to the next: the stencil's even-odd
+  fill keeps the holes, and the joins cancel. A formula's signs and bars
+  are MathJax's own SVG paths, as paint areas.
+- The lab, `written.html` beside `lab.html`: a font switch (line: Hershey,
+  fill: Latin Modern); a table of every sign of the font with its points
+  and its code; a text area with width and height sliders, drawn by the
+  pen. A page "Written lab" on the site holds it, as the Ink lab does.
+- Lea then imports `Pen.Written` and passes `Pen.Hershey.font`, which keeps
+  its look. Its tests must pass.
+
+**The fixture:** `packages/pen/src/design/Written.feature`, 18 scenarios:
+8 for every font, 5 for a line font, 5 for a fill font.
+
+## Intention (2026-11-28): Hershey is smoothed (Eddy builds)
+
+Anna finds Hershey made of little straight lines, and asked to smooth it.
+
+- Written smooths a line font as it writes: a centripetal Catmull-Rom
+  through the font's points, made into the cubics of `Bezier` in the
+  stroke's `line`. The curve goes through every point of the font.
+- A point where the line turns sharply stays a corner: the curve stops and
+  starts again there. A straight run stays straight.
+- Written always smooths a line font: no option, no switch in the lab.
+
+**The fixture:** 4 scenarios in `Written.feature`.

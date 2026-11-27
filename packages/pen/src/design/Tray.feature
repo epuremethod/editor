@@ -662,6 +662,51 @@ Feature: Tray
     When the pen taps the tool "eraser"
     Then the tool is "ink"
 
+  Scenario: A hold on the eraser shows its width
+    When the pen holds the tool "eraser"
+    Then the line shows the width 12
+
+  Scenario: A move up from a hold on the eraser widens it
+    Given the pen held the tool "eraser"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the eraser has the width 24
+
+  Scenario: A move down from a hold on the eraser thins it
+    Given the pen held the tool "eraser"
+    When the pen moves down 36 px
+    And the pen lifts
+    Then the eraser has the width 6
+
+  Scenario: A lift after a hold on the eraser chooses it
+    Given the pen held the tool "eraser"
+    When the pen lifts
+    Then the tool is "eraser"
+    And the eraser has the width 12
+
+  Scenario: A hold on the eraser keeps it chosen
+    Given the pen tapped the tool "eraser"
+    And the pen held the tool "eraser"
+    When the pen lifts
+    Then the tool is "eraser"
+
+  Scenario: The width of the eraser leaves the pen's brush
+    Given the pen is set to the width 3 at 100%
+    And the pen held the tool "eraser"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the pen has the width 3 at 100%
+
+  Scenario: A brush well keeps the eraser
+    Given the pen tapped the tool "eraser"
+    When the pen taps the "brush 8" well
+    Then the tool is "eraser"
+
+  Scenario: The host hears the eraser as the pen
+    Given the pen tapped the tool "eraser"
+    When the pen taps the "brush 8" well
+    Then the host heard the tool "ink"
+
   Scenario: A tap on paint chooses the filled area
     When the pen taps the tool "paint"
     Then the tool is "paint"
@@ -886,6 +931,13 @@ Feature: Tray
     When the window becomes 800 by 600
     Then the tray is at (494,492)
 
+  Scenario: A wide window again lets the tray leave the left edge
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the window becomes 200 by 768
+    And the window becomes 1024 by 768
+    When a finger drags from the "red" well by (300,0)
+    Then the tray is at (300,16)
+
   Scenario: A drag draws no well again
     Given the tray is at (700,16) in a window of 1024 by 768
     And the wells are watched
@@ -930,6 +982,15 @@ Feature: Tray
     Given one finger tapped the page
     When one finger taps the page
     Then the tray is hidden
+
+  # The host may take a finger tap, at its point of the pad, for a place of
+  # its own: lea shows the question of a box. The tray then stays as it is.
+
+  Scenario: A tap that the host takes keeps the tray
+    Given the host takes the finger taps
+    When one finger taps the page
+    Then the tray is hidden
+    And the host has the tap at (300,400)
 
   Scenario: A shown tray is at the place it had
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -1127,6 +1188,13 @@ Feature: Tray
     Given the pen tapped the tool "eraser"
     When the host loads the pad again from its settings
     Then the tool is "ink"
+
+  Scenario: A reload keeps the width of the eraser
+    Given the pen held the tool "eraser"
+    And the pen moved up 36 px
+    And the pen lifted
+    When the host loads the pad again from its settings
+    Then the eraser has the width 24
 
   Scenario: A wrong saved color reads as the text color
     Given the host saved the color "blue"

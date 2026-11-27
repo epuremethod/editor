@@ -104,5 +104,18 @@ let windowResizes: (unit => unit) => (unit => unit) = %raw(`callback => {
   return () => window.removeEventListener("resize", callback)
 }`)
 
+/** Calls back when the page shows again. Answers a stop. */
+let pageShows: (unit => unit) => (unit => unit) = %raw(`callback => {
+  const visible = () => {
+    if (document.visibilityState === "visible") callback()
+  }
+  document.addEventListener("visibilitychange", visible)
+  window.addEventListener("pageshow", callback)
+  return () => {
+    document.removeEventListener("visibilitychange", visible)
+    window.removeEventListener("pageshow", callback)
+  }
+}`)
+
 /** The element's parent. */
 @get external parent: Dom.element => Dom.element = "parentElement"

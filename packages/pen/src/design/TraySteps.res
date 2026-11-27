@@ -112,6 +112,9 @@ given("a blank pad with its first tray", ({step}) => {
   let host = Fixture.host()
   let wet = ref(false)
   let themed = ref(false)
+  // The taps the host takes, and where they were.
+  let takesTaps = ref(false)
+  let taken: array<Gesture.spot> = []
   let make = () =>
     Pad.make(
       ~settings=?host.saved,
@@ -120,6 +123,14 @@ given("a blank pad with its first tray", ({step}) => {
         host.heard->Array.push(json)
       },
       ~onTheme=?(themed.contents ? Some(_ => ()) : None),
+      ~onTap=?(takesTaps.contents
+        ? Some(
+            spot => {
+              taken->Array.push(spot)
+              true
+            },
+          )
+        : None),
       ~wet=wet.contents,
     )
   let pad = ref(make())
@@ -278,6 +289,13 @@ given("a blank pad with its first tray", ({step}) => {
     themed := true
     pad := make()
   })
+  step("the host takes the finger taps", () => {
+    takesTaps := true
+    pad := make()
+  })
+  step("the host has the tap at ({number},{number})", (x, y) =>
+    expect(taken).toEqual([({x, y}: Gesture.spot)])
+  )
   step("a left hand", () => pad.contents.sets({...pad.contents.settings, hand: "left"}))
   step("the tray is at ({number},{number}) in a window of {number} by {number}", (x, y, width, height) => {
     pad.contents.fits({width, height})
@@ -334,6 +352,12 @@ given("a blank pad with its first tray", ({step}) => {
     taps(~id=finger, ~kind=Touch, Tool(toolOf(name)), toolMiddle(name))
   )
   step("the pen touches the tool {string}", name => down(Tool(toolOf(name)), toolMiddle(name)))
+  let holdsTool = name => {
+    let cell: Tray.cell = Tool(toolOf(name))
+    stays(cell, toolMiddle(name), Int.toFloat(Tray.holdOf(cell, Pen)), ~lift=false)
+  }
+  step("the pen holds the tool {string}", holdsTool)
+  step("the pen held the tool {string}", holdsTool)
   let palettesForm = () => Tray.palettesOf(pad.contents.tray, ~hand=pad.contents.settings.hand)
   let palettes = () => palettesForm()->Option.mapOr([], Around.places)
   let paletteAt = sign =>
@@ -430,6 +454,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen moved to {string}", moveTo)
   let by = (dx, dy) => glidesTo({x: at.contents.x +. dx, y: at.contents.y +. dy})
   step("the pen moves up {number} px", distance => by(0., -.distance))
+  step("the pen moved up {number} px", distance => by(0., -.distance))
   step("the pen moves down {number} px", distance => by(0., distance))
   step("the pen moves left {number} px", distance => by(-.distance, 0.))
   step("the pen moves right {number} px", distance => by(distance, 0.))
@@ -481,6 +506,18 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the pen's pressure is {string}", state => expect(pad.contents.settings.pressure ? "on" : "off").toBe(state))
   step("the tool is {string}", tool => expect(pad.contents.settings.tool).toBe(tool))
+  step("the eraser has the width {number}", width => expect(pad.contents.settings.eraser).toBe(width))
+  step("the line shows the width {number}", width =>
+    expect(Tray.lineOf(pad.contents.tray)->Option.map(line => line.width)).toEqual(Some(width))
+  )
+  step("the host heard the tool {string}", tool =>
+    expect(
+      switch host.heard->Array.at(-1) {
+      | Some(Object(fields)) => fields->Dict.get("tool")
+      | _ => None
+      },
+    ).toEqual(Some(String(tool)))
+  )
   step("the picker is {string}", picker => expect(pad.contents.settings.picker).toBe(picker))
   step("the hand is {string}", hand => expect(pad.contents.settings.hand).toBe(hand))
   step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))

@@ -1,44 +1,22 @@
-::: plan Literate testing
-1. [x] **Shift-Enter new line** done
-   - [x] Scenarios in break.yaml and Page.yaml
-   - [x] Shift-Enter writes a new line in a paragraph or an item
-   - [x] The reader and the writer of the file
-   - [x] The view draws the new line
-   - [x] Docs: notation, EDITOR, DECISIONS
-   - [x] Paste keeps a new line
-2. [x] **Grip in the margin** done
-   - [x] A margin strip picks the block level with the mouse
-3. [/] **Render shape for drawn text** intention
-   - [ ] Add a render shape to the YAML notation: host marks, page, acts, draws, shows, writes
-   - [ ] Show render cards on the docs
-   - [ ] Move Mark.feature to YAML, with the ! rule
-   - [ ] Move Footnote.feature to YAML
-   - [ ] Move the drawing of Rule.feature to YAML
-4. [ ] **Docs for the storage YAML**
-   - [ ] Show storage/Merge.yaml on the docs
-   - [ ] Show storage/Storage.yaml on the docs
-   - [ ] Show storage/Identity.yaml on the docs
-5. [ ] **Merge of an atom**
-   - [ ] Move tilia Merge.feature to YAML as a three-version table
-6. [ ] **Split the tilia features**
-   - [ ] Callout: the × removal goes to callout.yaml
-   - [ ] Cells: the Alt drag goes to cells.yaml
-   - [ ] Frontmatter: the format rules go to storage/Frontmatter.yaml
-   - [ ] Markdown: the byte rules go to storage/Page.yaml
-7. [ ] **Pen notation**
-   - [ ] Add a stroke notation and an SVG renderer for the docs
-   - [ ] Move Ink.feature to YAML
-   - [ ] Painting: the geometry goes to YAML
-8. [ ] **Pen rules**
-   - [ ] Tray: the tap rules go to YAML (well and pen in, pen out)
-   - [ ] Add a gesture notation
-   - [ ] Gestures: the touch rules go to YAML
-   - [ ] Board: the paint mixing goes to YAML
-9. [ ] **Keep as code tests**
-   - [ ] tilia: Sync, Block, Blocks, Code, Section, Atoms, Conflict, Links
-   - [ ] editor: Typed.feature, storage/Changes.yaml, storage/Blocks.yaml
-   - [ ] radif: Images, Uses, Conflict
-   - [ ] Write the rule for literate testing in CONTRIBUTING.md
+::: plan Pen fixes for lea
+1. [x] **Palette stuck on the left**
+   - [x] Scenario in Tray.feature
+   - [x] Read the window size at the drag start and when the page shows again
+2. [x] **Eraser**
+   - [x] Scenarios in Tray.feature
+   - [x] Lea stops reloading the pen while it erases
+   - [x] A hold on the eraser sets its width
+   - [x] PEN.md says the hold
+3. [/] **Written in the pen** check the lab
+   - [x] Written.feature, 23 scenarios
+   - [x] Move Written to src/written as Pen.Written
+   - [x] The host gives the font: Hershey (line) or Latin Modern (fill)
+   - [x] One command makes each font file
+   - [x] Written lab page on the site
+   - [x] Lea uses Pen.Written
+   - [x] Smooth Hershey: curves through its points, sharp corners kept
+   - [ ] Anna checks the glyphs and the rendering in the lab
+   - [ ] Ribbon.holding: three equal points hold every point
 :::
 
 # Todo

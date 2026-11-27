@@ -330,6 +330,8 @@ type context = {
   window: size,
   wells: array<option<well>>,
   pen: pen,
+  /** The width of the eraser. */
+  eraser: float,
   color: int => Color.t,
   fixed: int => bool,
 }
@@ -442,6 +444,11 @@ let lining = (menu: menu, change, p: spot, context: context) => {
 let stepOpacity = (opacity, steps) =>
   Math.round(Rings.clamp(opacity +. Int.toFloat(steps) *. opacityBy, Rings.leastOpacity, 1.) *. 100.) /. 100.
 
+let steps = (distance, size) => Math.trunc(distance /. size)->Float.toInt
+
+/** Up widens the line, and down thins it. */
+let widens = (line: line, p: spot) => {...line, width: stepWidth(line.base, steps(line.at.y -. p.y, widthStep))}
+
 let moves = (menu: menu, p: spot, context: context): menu => {
   let phase = switch menu.phase {
   | Coloring({ring, away}) => {
@@ -467,13 +474,12 @@ let moves = (menu: menu, p: spot, context: context): menu => {
     | Some((Item(on), _)) => Tools({form, on: Some(on)})
     | _ => Tools({form, on: None})
     }
-  | Lining({change, at, base, alpha} as line) => {
-      let steps = (distance, size) => Math.trunc(distance /. size)->Float.toInt
+  | Lining({change, at, alpha} as line) => {
       let up = at.y -. p.y
       let right = (p.x -. at.x) *. (context.hand == "left" ? -1. : 1.)
       Lining(
         switch change {
-        | Wider | Thinner => {...line, width: stepWidth(base, steps(up, widthStep))}
+        | Wider | Thinner => widens(line, p)
         | More | Less => {...line, opacity: stepOpacity(alpha, steps(up +. right, opacityStep))}
         },
       )
@@ -506,6 +512,9 @@ type state =
   | Carrying({id: int, last: spot})
   | Repeating({id: int, tool: tool})
   | Open({id: int, menu: menu})
+  /** The pen holds the eraser: the line of its width shows where it
+   * touched. */
+  | Sizing({id: int, line: line})
   /** The pointer left its cell: it does nothing until it lifts. */
   | Spent({id: int})
   /** The hexagons of the palettes around `center`, where the pointer touched
@@ -523,6 +532,8 @@ type action =
   | Colors(int, Color.t)
   /** The well and the pen take a brush: a width and an opacity. */
   | Brushes(int, float, float)
+  /** The eraser takes this width and is chosen. */
+  | Erases(float)
   | Clears(int)
   /** The option of the drop goes on the well and on the pen, or off the well
    * that has it. */
@@ -622,9 +633,13 @@ let step = (state: state, event: event, context: context): (state, array<action>
       Carrying({id, last: spotOf(pointer)}),
       [Carries(pointer.x -. last.x, pointer.y -. last.y)],
     )
-  | (Pressing({id, cell, start}), Held(held)) if held == id =>
+  | (Pressing({id, kind, cell, start}), Held(held)) if held == id =>
     switch cell {
     | Well(index) if !context.fixed(index) => (Open({id, menu: opens(index, start, context)}), [])
+    | Tool(Eraser) if kind == Pen => {
+        let width = context.eraser
+        (Sizing({id, line: {change: Wider, at: start, base: width, alpha: 1., width, opacity: 1.}}), [])
+      }
     | Tool((Undo | Redo) as tool) => (Repeating({id, tool}), [Acts(tool)])
     | _ => (state, [])
     }
@@ -642,6 +657,11 @@ let step = (state: state, event: event, context: context): (state, array<action>
       [],
     )
   | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu, context))
+  | (Sizing({id, line}), Move(pointer)) if pointer.id == id => (
+      Sizing({id, line: widens(line, spotOf(pointer))}),
+      [],
+    )
+  | (Sizing({id, line}), Up(pointer)) if pointer.id == id => (Idle, [Erases(line.width)])
   | (Pressing({id, kind, cell, start}), Up(pointer)) if pointer.id == id => (
       switch (cell, kind, pointer.t) {
       | (Well(well), Pen, Some(t)) =>
@@ -662,12 +682,20 @@ let step = (state: state, event: event, context: context): (state, array<action>
       | Carrying({id})
       | Repeating({id})
       | Open({id})
+      | Sizing({id})
       | Spent({id})
       | Picking({id: Some(id)})
       | Painting({id}),
       Cancel(pointer),
     ) if pointer.id == id => (Idle, [])
   | _ => (state, [])
+  }
+
+/** The line of a width, if one shows: a change of a well, or the eraser. */
+let lineOf = (state: state) =>
+  switch state {
+  | Open({menu: {phase: Lining(line)}}) | Sizing({line}) => Some(line)
+  | _ => None
   }
 
 /** The open ring, hexagons or tools, if one is. */

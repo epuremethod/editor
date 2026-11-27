@@ -77,8 +77,10 @@ white in the top corner away from the hand: top left for a right hand, top
 right for a left hand. The color preview stays on that side too.
 
 The eraser has a width of its own, 12 at first. Choose it, then drag: it cuts every line it
-crosses and removes the ink under it. While the eraser is chosen, the width cell sets
-its width. A color brings the pen back.
+crosses and removes the ink under it. A pen hold on the eraser shows the line of
+its width at the touch. Up widens it and down thins it, as for a well. The lift
+sets the width and chooses the eraser. The pen keeps its own width. A color
+brings the pen back.
 
 The pen draws, and a finger never draws. Circle lines with a finger, from an
 empty place: the finger paints an area over the ink, and the lift selects what
@@ -704,7 +706,8 @@ It starts empty.
   shows the board again, and the tools open from it.
 - **The eraser cleans the board.** Choose the eraser, then drag on the paint
   of the board: the paint in its band goes. A tap removes one spot. The
-  width of the eraser is the pen's width. A color brings the pen back.
+  eraser has its own width, which a hold on it sets. A color brings the pen
+  back.
 - **The pen lays paint.** A stroke that starts on an empty place of the
   board lays the pen's color. A tap lays one dot. So the board holds as many
   dots of color as you want.
@@ -1127,7 +1130,7 @@ well:
 
 1. **Undo** and **Redo.** A hold repeats the step.
 2. **Eraser.** A second tap, or a tap on a well with a color, brings the pen
-   back.
+   back. A hold sets its width.
 3. **Water.** The Paper switch: strokes of ink, or wet paper.
 4. **Pressure.** The pressure of the pen sets the width, or not. This is the
    state of the pen: a well with a pressure sign changes it.

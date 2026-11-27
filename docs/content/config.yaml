@@ -17,6 +17,8 @@ var:
   labToc: ""
   penCurrent: ""
   penToc: ""
+  writtenCurrent: ""
+  writtenToc: ""
   contents: |-
     <aside class="contents" aria-label="Contents">
       <a class="brand" href="./index.html">editor <span class="brand__edition">/ 1926</span></a>
@@ -28,6 +30,7 @@ var:
         <li><a href="./image.html"{{imageCurrent}}>Images</a>{{imageToc}}</li>
         <li><a href="./pen.html"{{penCurrent}}>Pen</a>{{penToc}}</li>
         <li><a href="./lab.html"{{labCurrent}}>Ink lab</a>{{labToc}}</li>
+        <li><a href="./written.html"{{writtenCurrent}}>Written lab</a>{{writtenToc}}</li>
       </ol>
       <footer class="contents__colophon">
         <a href="https://github.com/epuremethod/editor">github.com/epuremethod/editor</a>
@@ -138,6 +141,14 @@ build:
       pageBody: { file: pages/LAB.md, transform: docsMd }
       labToc: { file: pages/LAB.md, transform: docsToc }
       labCurrent: ' aria-current="page"'
+  - output: "{{output}}/written.html"
+    input: "{{shell}}"
+    var:
+      title: Written lab — Editor
+      running: Written lab
+      pageBody: { file: pages/WRITTEN.md, transform: docsMd }
+      writtenToc: { file: pages/WRITTEN.md, transform: docsToc }
+      writtenCurrent: ' aria-current="page"'
   - output: "{{output}}/pen.html"
     input: "{{shell}}"
     var:

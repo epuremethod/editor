@@ -236,9 +236,17 @@ let savingAll: (Ink.settings, array<option<Tray.well>>, option<Ink.place>, bool,
 
 /** What the host saves: the settings, with the wells, the place of the
  * tray and whether it is hidden, and the paint of the board when it is
- * given. */
-let saving = (settings, wells, tray, ~hidden=false, ~board: option<Board.t>=?) =>
-  savingAll(settings, wells, tray, hidden, board->Option.map(Board.encode))
+ * given. The eraser saves as the pen, as `read` reads it: a host that
+ * compares what it saved with the pad then sees no change while the pen
+ * erases. */
+let saving = (settings: Ink.settings, wells, tray, ~hidden=false, ~board: option<Board.t>=?) =>
+  savingAll(
+    {...settings, tool: settings.tool == "eraser" ? "ink" : settings.tool},
+    wells,
+    tray,
+    hidden,
+    board->Option.map(Board.encode),
+  )
 
 let spotOf = (point: Ink.point): Gesture.spot => {x: point.x, y: point.y}
 
@@ -572,6 +580,7 @@ let trayContext = (pad: t): Tray.context => {
   window: pad.window,
   wells: pad.wells,
   pen: trayPen(pad),
+  eraser: pad.settings.eraser,
   color: index =>
     Color.ofHex(
       shownColor(pad, wellOf(pad, index)->Option.flatMap(well => well.color)->Option.getOr(penColor(pad))),
@@ -590,6 +599,7 @@ let make = (
   ~settings: option<JSON.t>=?,
   ~onSettings: JSON.t => unit=_ => (),
   ~onTheme: option<string => unit>=?,
+  ~onTap: option<Gesture.spot => bool>=?,
   ~wet: bool=false,
 ): t => {
   let (wells, trayAt) = readTray(settings)
@@ -748,8 +758,11 @@ let make = (
         stores(pad, [...before, {...live, raw, line}])
         remembers(pad, before)
       })
-    // A tap clears a selection, wherever it lands, and selects nothing: a
-    // loop selects. With no selection, it hides the tray or shows it.
+    // The host may take a tap, at its point of the pad: the tray then stays
+    // as it is. Else a tap clears a selection, wherever it lands, and
+    // selects nothing: a loop selects. With no selection, it hides the tray
+    // or shows it.
+    | Taps(spot) if onTap->Option.mapOr(false, takes => takes(spot)) => ()
     | Taps(_) =>
       if pad.selection->Array.length > 0 {
         pad.selection = []
@@ -907,6 +920,7 @@ let make = (
         setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), width, opacity}))
         takesWell(pad, {width, opacity})
       }
+    | Erases(eraser) => setting(pad, {...pad.settings, eraser, tool: "eraser"})
     | Clears(index) => setsWell(pad, index, None)
     | Options(index, opt) => {
         let well = wellOf(pad, index)->Option.getOr({})
