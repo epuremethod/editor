@@ -4,8 +4,8 @@ Feature: Grip
   order, or the rows of a table that compares spaces.
 
   A grip shows in the margin beside one block. It goes to the block the
-  mouse last moved over, or to the block the caret last went to, whichever
-  came last. It never goes back on its own: the mouse leaving the text
+  mouse last moved over or beside in the margin, or to the block the caret
+  last went to, whichever came last. It never goes back on its own: the mouse leaving the text
   leaves it where it is. Typing hides it until the mouse moves or the caret
   goes to another block. A press on the grip shows a ghost of the block that
   follows the pointer, and the block stays in its place. A line shows
@@ -21,6 +21,26 @@ Feature: Grip
       | b     | Any union of open sets is open.                |
       | c     | Any finite intersection of open sets is open.  |
     When the person moves the mouse over the block "b"
+    Then only the block "b" shows a grip
+
+  Scenario: The mouse in the margin beside a block shows its grip
+    Given a section editor
+      | block | text                                           |
+      | a     | A topology on X is a collection of open sets.  |
+      | b     | Any union of open sets is open.                |
+      | c     | Any finite intersection of open sets is open.  |
+    When the person moves the mouse over the block "a"
+    And the person moves the mouse in the margin beside the block "c"
+    Then only the block "c" shows a grip
+
+  Scenario: The mouse on the grip keeps the grip on its block
+    Given a section editor
+      | block | text                                           |
+      | a     | A topology on X is a collection of open sets.  |
+      | b     | Any union of open sets is open.                |
+      | c     | Any finite intersection of open sets is open.  |
+    When the person moves the mouse over the block "b"
+    And the person moves the mouse over the grip
     Then only the block "b" shows a grip
 
   Scenario: The grip goes to the block the caret goes to

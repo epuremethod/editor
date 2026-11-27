@@ -1,28 +1,44 @@
-::: plan Selection restyle, table Tab, footnotes and marked code
-1. [x] **Pen: a change of the pen restyles the selection** built, not tried on the iPad
-   - [x] Ten scenarios in Tray.feature
-   - [x] A tap on a color or brush well changes the selected strokes
-   - [x] A color from the ring and a width from the tools change them too
-   - [x] One undo for each change
-2. [x] **Tables: Tab at the end of a row** built, not tried by hand
-   - [x] Agree what Tab does at the end of a row
-   - [x] Change the scenarios in table.yaml and EDITOR.md
-   - [x] Build
-3. [x] **Footnotes in the core** built
-   - [x] A definition is a form, `[^label]: `
-   - [x] Page reads and writes a definition
-   - [x] The shortcut makes a definition
-4. [x] **Footnotes in the view** built, not tried by hand
-   - [x] Number the references in the order of the document
-   - [x] Draw a reference and a definition
-   - [x] Show a reference's source under the caret
-5. [x] **Marked code span** built, not tried by hand
-   - [x] The host's blocks name a prefix and a mark
-   - [x] Draw `code--mark` and `code--mark-blue`
-   - [x] Show the prefix and the word under the caret
-   - [x] A code span ends as bold does
-6. [x] **Hand over to minidoc**
-   - [x] Build tilia and send the field of the blocks
+::: plan Literate testing
+1. [x] **Shift-Enter new line** done
+   - [x] Scenarios in break.yaml and Page.yaml
+   - [x] Shift-Enter writes a new line in a paragraph or an item
+   - [x] The reader and the writer of the file
+   - [x] The view draws the new line
+   - [x] Docs: notation, EDITOR, DECISIONS
+   - [x] Paste keeps a new line
+2. [x] **Grip in the margin** done
+   - [x] A margin strip picks the block level with the mouse
+3. [/] **Render shape for drawn text** intention
+   - [ ] Add a render shape to the YAML notation: host marks, page, acts, draws, shows, writes
+   - [ ] Show render cards on the docs
+   - [ ] Move Mark.feature to YAML, with the ! rule
+   - [ ] Move Footnote.feature to YAML
+   - [ ] Move the drawing of Rule.feature to YAML
+4. [ ] **Docs for the storage YAML**
+   - [ ] Show storage/Merge.yaml on the docs
+   - [ ] Show storage/Storage.yaml on the docs
+   - [ ] Show storage/Identity.yaml on the docs
+5. [ ] **Merge of an atom**
+   - [ ] Move tilia Merge.feature to YAML as a three-version table
+6. [ ] **Split the tilia features**
+   - [ ] Callout: the × removal goes to callout.yaml
+   - [ ] Cells: the Alt drag goes to cells.yaml
+   - [ ] Frontmatter: the format rules go to storage/Frontmatter.yaml
+   - [ ] Markdown: the byte rules go to storage/Page.yaml
+7. [ ] **Pen notation**
+   - [ ] Add a stroke notation and an SVG renderer for the docs
+   - [ ] Move Ink.feature to YAML
+   - [ ] Painting: the geometry goes to YAML
+8. [ ] **Pen rules**
+   - [ ] Tray: the tap rules go to YAML (well and pen in, pen out)
+   - [ ] Add a gesture notation
+   - [ ] Gestures: the touch rules go to YAML
+   - [ ] Board: the paint mixing goes to YAML
+9. [ ] **Keep as code tests**
+   - [ ] tilia: Sync, Block, Blocks, Code, Section, Atoms, Conflict, Links
+   - [ ] editor: Typed.feature, storage/Changes.yaml, storage/Blocks.yaml
+   - [ ] radif: Images, Uses, Conflict
+   - [ ] Write the rule for literate testing in CONTRIBUTING.md
 :::
 
 # Todo

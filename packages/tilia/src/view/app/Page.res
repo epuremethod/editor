@@ -220,6 +220,7 @@ let style = `
   .editor p { margin: 0 0 1rem; min-height: 1.5em; }
   .editor__grip { right: 100%; width: 1.5rem; line-height: 1.5; text-align: center; color: var(--grey); cursor: grab; user-select: none; -webkit-user-select: none; }
   .editor__grip:hover { color: var(--black); }
+  .editor__gutter { right: 100%; width: 1.5rem; }
   .editor__line { left: 0; right: 0; z-index: 3; height: 3px; margin-top: -1px; background: var(--bad); pointer-events: none; }
   .editor.editor__ghost { z-index: 1000; margin: 0; padding: 0.5rem 1rem; border: 1px solid var(--grey); background: white; opacity: 0.92; transform: rotate(-1.2deg) scale(1.02); transform-origin: left top; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); max-height: 40vh; overflow: hidden; }
   .editor__ghost > * { margin-top: 0; }

@@ -276,6 +276,34 @@ examples:
       The empty set and X are open.
       Any union of open sets is open.|
 
+  - scenario: copy over a paragraph with a new line writes a backslash at the end of the line
+    before: |
+      {The empty set and X are open.\
+      Every union of open sets is open.}
+    when: copy
+    after: |
+      {The empty set and X are open.\
+      Every union of open sets is open.}
+    copied: "The empty set and X are open.\\\nEvery union of open sets is open."
+
+  - scenario: a pasted line that ends in a backslash goes on in the next line
+    before: |
+      |
+    when: |-
+      pasteText(The empty set and X are open.\
+      Every union of open sets is open.)
+    after: |
+      The empty set and X are open.\
+      Every union of open sets is open.|
+
+  - scenario: a pasted line that ends in two spaces goes on in the next line
+    before: |
+      |
+    when: "pasteText(The empty set and X are open.  \nEvery union of open sets is open.)"
+    after: |
+      The empty set and X are open.\
+      Every union of open sets is open.|
+
   - scenario: a pasted fragment with a space before it keeps the space in a sentence
     before: |
       The| circle is compact.

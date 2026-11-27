@@ -1166,16 +1166,13 @@ let typeOver = (doc: Doc.t, ~data: option<string>): Doc.t =>
 
 // The text of a block with `line` in place of the line around `offset`,
 // and where that line starts. The fields of a callout's start, a code
-// block's lines and a row's cells are lines of its text, and a block of
-// prose is one line.
-let lineInto = (block: Doc.block, ~offset, ~line) =>
-  switch fieldsOf(block) {
-  | Some(_) =>
-    let text = block.content.text
-    let (start, stop) = lineAround(text, offset)
-    (text->String.slice(~start=0, ~end=start) ++ line ++ text->String.slice(~start=stop), start)
-  | None => (line, 0)
-  }
+// block's lines, a row's cells and the lines of a block of prose are lines
+// of its text.
+let lineInto = (block: Doc.block, ~offset, ~line) => {
+  let text = block.content.text
+  let (start, stop) = lineAround(text, offset)
+  (text->String.slice(~start=0, ~end=start) ++ line ++ text->String.slice(~start=stop), start)
+}
 
 // The span a selection covers in one block, by index.
 let spanIn = (doc: Doc.t, selection: Doc.selection, index) => {
@@ -1458,18 +1455,28 @@ let rowBelow = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   | None => doc
   }
 
-// Shift-Enter: in a block of lines a new line, and the caret stays in the
-// block; over a range the range goes first. In a table an empty row under
-// the caret's, with the caret in its first cell. Anywhere else it changes
-// nothing.
+// Shift-Enter: in a block of lines, a paragraph or a block of a list a new
+// line, and the caret stays in the block; over a range the range goes
+// first. In a table an empty row under the caret's, with the caret in its
+// first cell. Anywhere else it changes nothing, and so in a block editor,
+// whose host takes its markdown as one line.
 let rec lineBreak = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
   | Some({focus} as selection) =>
     let index = indexOf(doc, focus.block)
-    switch fieldsOf(blockAt(doc, index)) {
+    let here = blockAt(doc, index)
+    let breaks = Behavior.breaks(here.form) && !Doc.isBlock(doc)
+    switch fieldsOf(here) {
     | Some({enter: Lines}) if !collapsed(selection) => lineBreak(deleteRange(doc, selection), ~id)
     | Some({enter: Lines} as fields) => newline(doc, index, fields, ~offset=focus.offset)
     | Some({enter: Down}) => rowUnder(doc, index, ~id, ~column=0)
+    | None if breaks && !collapsed(selection) => lineBreak(deleteRange(doc, selection), ~id)
+    | None if breaks =>
+      let text = here.content.text
+      let offset = focus.offset
+      let typed =
+        text->String.slice(~start=0, ~end=offset) ++ "\n" ++ text->String.slice(~start=offset)
+      input(doc, ~text=typed, ~anchor=offset + 1, ~focus=offset + 1)
     | _ => doc
     }
   | None => doc

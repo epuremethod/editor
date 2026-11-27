@@ -168,6 +168,13 @@ survives. A move inside the section is a change of place in the array, with
 the id untouched. These three rules are what makes the id something a later
 merge can rely on.
 
+Shift-Enter, `Edit.lineBreak`, makes a new line inside a paragraph, an item,
+a numbered item or a task. The new line is a newline in the block's text,
+so the block keeps its id, and Backspace and Delete remove it as one
+character. A heading and a block editor take none. `Page` reads a backslash
+or two spaces at the end of a line of a paragraph or an item as a new line,
+and writes a backslash. The view draws the newline as a line break.
+
 An embed and its row have separate lifetimes. Deleting the embed leaves the
 row under the section, so that undo can bring the block back and find its
 row waiting. A row under a section that no embed names is dangling, and a
@@ -391,7 +398,10 @@ tested with no browser before it is tested with one.
 
 A block moves by its grip. The view draws one grip in the left margin,
 outside the editable root, so it never enters the text. It shows beside the
-block under the mouse, or else beside the block that holds the caret.
+block under the mouse, or else beside the block that holds the caret. An
+empty strip, `editor__gutter`, fills the margin under the grip, so a move
+there reaches the view. In the margin, on the grip and in a gap between
+blocks, the block level with the mouse counts.
 Typing hides it until the mouse moves or the caret goes to another block.
 A drag of the grip listens to pointer events on the document, so a mouse, a
 pen and a finger take one path. The block level with the pointer counts,
@@ -507,7 +517,8 @@ one undo step.
 
 Paste reads `text/plain` with the reader of the port, `Clipboard.read`, so
 any markdown that the port reads, a paste reads too. Each line of prose is a
-paragraph of its own, as text from another app means it. `Edit.paste`
+paragraph of its own, as text from another app means it, unless it ends in
+a backslash or two spaces: then the next line goes on in it. `Edit.paste`
 takes whole blocks. One block of prose goes into the text at the caret.
 Several split the current block: the first pasted block joins the text
 before the caret, the last joins the text after, both the way a join does,
@@ -687,7 +698,7 @@ Enter in the code makes a new line with the spaces of the line it leaves.
 Enter on a last line of spaces alone, after another line, removes the
 line and makes a paragraph under the block, and Cmd-Enter, `Edit.below`,
 does the same from any line. Shift-Enter, `Edit.lineBreak`, makes a new
-line and never leaves the code. Tab writes two spaces, and Shift-Tab removes
+line here too and never leaves the code. Tab writes two spaces, and Shift-Tab removes
 up to two at the start of the line; over a range they change every line
 it touches. Tab and Enter in the language go to the code, and Shift-Tab
 and Backspace at the start of the code go back to it. Nothing joins a
@@ -773,7 +784,8 @@ joins. Backspace or Delete in an empty cell removes its column when the
 column is empty, or else its row when the row is empty. The header stays. A
 delete over a range clears the text and keeps the grid, unless the whole
 table is inside the range with both ends outside it. Shift-Enter adds an
-empty row under the caret's row, with the caret in its first cell.
+empty row under the caret's row, with the caret in its first cell, since a
+cell holds no new line in markdown.
 Ctrl-Alt-Backspace removes the row, and Ctrl-Alt-Shift-Backspace removes
 the column. No key adds a row above or a column beside the caret: an arrow
 with Alt or Cmd moves the caret. A drag of a row's grip moves the row among

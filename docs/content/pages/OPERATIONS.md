@@ -23,6 +23,11 @@ Hello world
   identity. When the `after` of a scenario names none, ids are not compared.
 - A backslash keeps the character after it literal: `\|`, `\{`, `\}`, `\\`
   and `\@`.
+- A line that ends in a lone backslash goes on in the next line, as in
+  markdown. The block's text holds a new line there. The next line takes no
+  prefix, even in an item: `- Every open ball is open.\` then
+  `It is a neighbourhood of its center.` A line that ends in `\\` ends
+  with a backslash and does not go on.
 - An empty line is an empty block. A line that starts with `# `, `## ` or
   `### ` is a heading block, and one that starts with `- ` is an item of a
   list. The prefix is the block's form, not part of its text. A line that
@@ -51,7 +56,8 @@ Hello world
   `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
-  none are read in it. The argument of `paste` is a document in the notation,
+  none are read in it. It is the line the caret is in, and the other lines
+  of the block stay. The argument of `paste` is a document in the notation,
   one line per pasted block.
 - A scenario may carry `atoms`, the section's dictionary beside its
   blocks: an id, a format and a value. A value is a string or any other
@@ -130,6 +136,18 @@ A scenario is the document before, the act, and the document after:
     Hello world. |Second one
 ```
 
+
+## Break
+
+Shift-Enter makes a new line inside a paragraph, an item, a numbered item
+or a task. The block stays one block, and its text holds the new line. Over
+a range the range goes first. Backspace and Delete remove the new line as
+one character. Enter still splits the block. A heading takes no new line.
+In a table Shift-Enter adds a row, since a cell holds no new line in
+markdown. On the port a new line is a backslash at the end of a line, and
+the reader also takes two spaces there.
+
+{{breakOps}}
 
 ## Callout
 
@@ -240,7 +258,9 @@ inside one block writes its runs alone. Cut writes the selection, then
 removes it, as one step.
 
 Paste reads markdown the way the file is read. Each pasted block keeps its
-form, and a single line break parts two paragraphs. One pasted block goes
+form, and a single line break parts two paragraphs. A line that ends in a
+backslash or in two spaces goes on in the next line, as a new line in the
+block. One pasted block goes
 into the text at the caret. Several split the block: the first pasted block
 joins the text before the caret, the last joins the text after, both the
 way a join does, and the rest sit between as new blocks. When no text stands

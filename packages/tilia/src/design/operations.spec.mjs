@@ -155,9 +155,8 @@ const focused = doc => {
 // `input(...)` as keys: the span that changed, bounded by the old
 // selection and the new one the way the model bounds it, selected and
 // typed over.
-// With the caret in a callout's start, a code block or a table, the argument
-// is the line of the text the caret is in, and the other lines stay. A range
-// over several cells stays selected and is typed over.
+// The argument is the line of the text the caret is in, and the other
+// lines stay. A range over several cells stays selected and is typed over.
 async function typeInput(page, argument, where) {
   const doc = await current(page, where)
   const {id, lo, hi} = focused(doc)
@@ -170,12 +169,11 @@ async function typeInput(page, argument, where) {
     await page.keyboard.type(typed)
     return
   }
-  const plain = here.form?.TAG === "Callout" || here.form?.TAG === "Code" || table
   const lineStart = old.slice(0, lo).lastIndexOf("\n") + 1
   const end = old.indexOf("\n", lo)
   const lineEnd = end === -1 ? old.length : end
-  const next = plain ? old.slice(0, lineStart) + typed + old.slice(lineEnd) : typed
-  const shift = plain ? lineStart : 0
+  const next = old.slice(0, lineStart) + typed + old.slice(lineEnd)
+  const shift = lineStart
   const {anchor, focus} = given.selection
   const [caretLo, caretHi] = [anchor.offset, focus.offset].sort((a, b) => a - b).map(at => at + shift)
   let prefix = 0

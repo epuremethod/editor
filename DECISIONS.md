@@ -1678,3 +1678,14 @@ code. A rule only for a span that holds a space, which a span of one word
 would break at its first space. Cost: a comma typed right after `U` goes
 into the span, and a backtick or the code key ends it.
 
+## 2026-11-27 — A new line in a paragraph is a newline in its text
+
+Shift-Enter in a paragraph, an item, a numbered item or a task puts a
+newline in the block's text. The block stays one block. `Page` reads a
+backslash or two spaces at the end of a line as a new line, and writes a
+backslash. An item's next line takes the item's indent. The notation goes
+on in the next line after a lone backslash, as markdown does.
+
+Refused: two spaces at the end of a line on write. They are invisible, and
+many editors strip them. Cost: a new line at the end of a block is lost on
+reload, since markdown draws no break there.

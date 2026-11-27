@@ -990,6 +990,15 @@ module Block = {
           ->React.array
     }
     let inner = innerOf(block.content)
+    // A last line that is empty draws only with a line break after it,
+    // which counts as nothing.
+    let inner =
+      Behavior.breaks(block.form) && block.content.text->String.endsWith("\n")
+        ? <>
+            {inner}
+            <br />
+          </>
+        : inner
     let selected = held =>
       ReactDOM.Ref.callbackDomRef(node => {
         node
@@ -1372,6 +1381,7 @@ let make = (
   let root = React.useRef(Nullable.null)
   let frame = React.useRef(Nullable.null)
   let grip = React.useRef(Nullable.null)
+  let gutter = React.useRef(Nullable.null)
   let line = React.useRef(Nullable.null)
   let ghost = React.useRef(Nullable.null)
   // The carried elements, drawn faint while a drag runs.
@@ -2136,17 +2146,49 @@ let make = (
     )
   }
 
+  // The block level with a height on the page, and its box: the one whose
+  // box holds the height, the smallest when boxes nest, or else the
+  // nearest. A callout's frame stands for its start.
+  let levelWith = (y: float) => {
+    let distance = (box: Browser.box) =>
+      y < box.top ? box.top -. y : y > box.bottom ? y -. box.bottom : 0.
+    doc(state).blocks
+    ->Array.filterMap(block =>
+      measured(block.id)->Option.map(element => (block.id, element->Browser.box))
+    )
+    ->Array.reduce(None, (best, (id, box)) =>
+      switch best {
+      | Some((_, chosen)) if distance(chosen) < distance(box) => best
+      | Some((_, chosen))
+        if distance(chosen) == distance(box) && chosen.height <= box.height => best
+      | _ => Some((id, box))
+      }
+    )
+  }
+
+  // Whether a node is the margin beside the text, the grip, or a gap of
+  // the text between blocks: places in no block, where the mouse stands
+  // level with one.
+  let beside = (node: Browser.node) =>
+    [gutter.current, grip.current, root.current]->Array.some(place =>
+      place->Nullable.toOption->Option.mapOr(false, place => place->Browser.contains(node))
+    )
+
   // A move of the mouse at the place of the last is the browser's, after
-  // the text under it moved.
+  // the text under it moved. Over a block the grip goes to that block, and
+  // beside one to the block level with the mouse.
   let onFrameMouseMove = (event: ReactEvent.Mouse.t) => {
     let at = (event->ReactEvent.Mouse.clientX, event->ReactEvent.Mouse.clientY)
     if lastMove.current != Some(at) {
       lastMove.current = Some(at)
       setTyping(_ => false)
       let node = event->Browser.mouseTarget->Nullable.toOption
-      node
-      ->Option.flatMap(blockAround)
-      ->Option.forEach(id => {
+      let y = Int.toFloat(event->ReactEvent.Mouse.clientY)
+      switch node->Option.flatMap(blockAround) {
+      | Some(id) => Some(id)
+      | None if node->Option.mapOr(false, beside) => levelWith(y)->Option.map(Pair.first)
+      | None => None
+      }->Option.forEach(id => {
         setTarget(_ => Some(id))
         let cell = switch node->Option.flatMap(cellAt) {
         | Some(cell) => Some(Some((id, Browser.cellIndex(cell))))
@@ -2165,28 +2207,14 @@ let make = (
   let onFrameMouseLeave = _ => lastMove.current = None
 
   // Where a block lands level with the pointer, wherever it is across the
-  // page, since a person drags the grip up or down the margin. The block
-  // is the one whose box holds the pointer's height, the smallest when
-  // boxes nest, or else the nearest. The block lands above it when the
-  // pointer is on its top half, and below it otherwise. A callout's frame
-  // stands for its start.
+  // page, since a person drags the grip up or down the margin. It lands
+  // above the block level with the pointer when the pointer is on its top
+  // half, and below it otherwise.
   let placeUnder = (event: Browser.event) => {
     let y = event->Browser.clientY
-    let distance = (box: Browser.box) =>
-      y < box.top ? box.top -. y : y > box.bottom ? y -. box.bottom : 0.
-    doc(state).blocks
-    ->Array.filterMap(block =>
-      measured(block.id)->Option.map(element => (block.id, element->Browser.box))
+    levelWith(y)->Option.map(((id, box)) =>
+      y < box.top +. box.height /. 2. ? Edit.Above(id) : Below(id)
     )
-    ->Array.reduce(None, (best, (id, box)) =>
-      switch best {
-      | Some((_, chosen)) if distance(chosen) < distance(box) => best
-      | Some((_, chosen))
-        if distance(chosen) == distance(box) && chosen.height <= box.height => best
-      | _ => Some((id, box))
-      }
-    )
-    ->Option.map(((id, box)) => y < box.top +. box.height /. 2. ? Edit.Above(id) : Below(id))
   }
 
   // A drag of a grip follows the pointer on the document, so a mouse, a pen
@@ -2992,6 +3020,13 @@ let make = (
           })
           ->React.array}
         </div>
+        {editable
+          ? <div
+              className="editor__gutter"
+              style={{position: "absolute", top: "0", bottom: "0"}}
+              ref={ReactDOM.Ref.domRef(gutter)}
+            />
+          : React.null}
         {gripped->Option.mapOr(React.null, id =>
           ReactDOM.createElement(
             "div",

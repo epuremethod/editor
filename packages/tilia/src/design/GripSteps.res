@@ -84,6 +84,11 @@ let pointer: (Dom.element, string, string, float) => unit = %raw(`(element, kind
 }`)
 
 let body: unit => Dom.element = %raw(`() => document.body`)
+
+// A move of the mouse at a height on the page.
+let mouseAt: (Dom.element, float) => unit = %raw(`(element, y) => {
+  element.dispatchEvent(new MouseEvent("mousemove", {bubbles: true, clientX: 10, clientY: y}))
+}`)
 @new
 external commandKeyEvent: (
   string,
@@ -172,7 +177,27 @@ let editor = (on: given, ~doc: Doc.t, ~editable) => {
       )),
     ).toEqual(blocksOf(table))
 
+  // A move at the height of a block: the margin and the grip are in no
+  // block, so the view finds the block level with the mouse.
+  let moveAt = (element: Dom.element, ~level: string) => {
+    laidOut(container, finished)
+    act(() => mouseAt(element, top(drawn(level)) +. 5.))
+  }
+  let gutter = () =>
+    switch container->querySelector(".editor__gutter")->Nullable.toOption {
+    | Some(element) => element
+    | None => panic("No margin is drawn beside the text")
+    }
   on.step("the person moves the mouse over the block {string}", hover)
+  on.step("the person moves the mouse in the margin beside the block {string}", (id: string) =>
+    moveAt(gutter(), ~level=id)
+  )
+  on.step("the person moves the mouse over the grip", () =>
+    switch gripped() {
+    | [id] => moveAt(grip(id), ~level=id)
+    | _ => panic("No single block shows a grip")
+    }
+  )
   on.step("the person moves the mouse over the row {string}", hover)
   on.step("the mouse leaves the text", () => act(() => mouseOut(root())))
   on.step("the caret goes to the block {string}", (id: string) => act(() => caretAtEnd(drawn(id))))

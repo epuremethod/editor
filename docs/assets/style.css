@@ -800,6 +800,7 @@ body {
 
 .prose .editor__grip { right: 100%; width: 1.5rem; line-height: 1.5; text-align: center; color: var(--grey); cursor: grab; user-select: none; -webkit-user-select: none; }
 .prose .editor__grip:hover { color: var(--black); }
+.prose .editor__gutter { right: 100%; width: 1.5rem; }
 .prose .editor__line { left: 0; right: 0; z-index: 3; height: 3px; margin-top: -1px; background: var(--bad); pointer-events: none; }
 .prose .editor.editor__ghost { z-index: 1000; margin: 0; padding: 0.5rem 1rem; border: 1px solid var(--grey); background: white; opacity: 0.92; transform: rotate(-1.2deg) scale(1.02); transform-origin: left top; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); max-height: 40vh; overflow: hidden; }
 .prose .editor__ghost > * { margin-top: 0; }
@@ -812,7 +813,7 @@ body {
 .prose .editor__menu { z-index: 1000; left: 0; display: flex; flex-direction: column; min-width: 12rem; padding: 0.25rem 0; border: 1px solid var(--grey); background: white; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); }
 .prose .editor__menu button { display: block; width: 100%; padding: 0.3rem 0.8rem; border: 0; background: none; font: inherit; font-size: 0.9rem; text-align: left; color: var(--black); cursor: pointer; }
 .prose .editor__menu button:hover { background: #f2f2f2; }
-@media (max-width: 900px) { .prose .editor__grip { right: auto; left: -1rem; width: 1rem; } }
+@media (max-width: 900px) { .prose .editor__grip, .prose .editor__gutter { right: auto; left: -1rem; width: 1rem; } }
 
 .prose .editor h1, .prose .editor h2, .prose .editor h3, .prose .editor li { min-height: 1em; }
 

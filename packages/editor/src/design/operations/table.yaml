@@ -1153,13 +1153,6 @@ examples:
       ¦ | ¦  ¦
       Every closed subset of a compact space is compact.
 
-  - scenario: shiftEnter in a paragraph changes nothing
-    before: |
-      Every closed subset| of a compact space is compact.
-    when: shiftEnter
-    after: |
-      Every closed subset| of a compact space is compact.
-
   - scenario: columnRight adds an empty column after the caret and stays in the row
     before: |
       ¦= Example ¦= Compact ¦

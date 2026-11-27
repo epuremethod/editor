@@ -7,8 +7,10 @@
 // the lines after it, and closes with `:::` alone, which is no block. A
 // code block is its fence: the opening line with the language, one line
 // for each line of the code, and the closing fence. A code line reads no
-// mark. A line that starts with `¦` is a row of a table: `¦` closes each
-// cell, one space stands on each side of its text, and a header's bars take
+// mark. A line that ends in a lone backslash goes on in the next line, as
+// in markdown: the block's text holds a new line there. A line that starts
+// with `¦` is a row of a table: `¦` closes each cell, one space stands on
+// each side of its text, and a header's bars take
 // `=`, with a colon on the side the column aligns to. Selected cells hold
 // `«` right after the bar of their first cell and `»` right before the bar
 // that closes their last.
@@ -190,8 +192,9 @@ let readLine = (entry, ~plain, ~block) =>
   }
 
 // The source's lines, with the lines of each code block gathered into one
-// entry, and the line each entry starts on.
-let entries = (all: array<string>, ~fences) => {
+// entry, the lines a backslash goes on with joined by a new line, and the
+// line each entry starts on.
+let entries = (all: array<string>, ~fences, ~breaks) => {
   let out = []
   let index = ref(0)
   let count = all->Array.length
@@ -219,8 +222,16 @@ let entries = (all: array<string>, ~fences) => {
       let text = language ++ Fields.separator ++ lines->Array.join("\n")
       out->Array.push((Fenced({label, fence, text}), line))
     | None =>
-      out->Array.push((Line(raw), line))
+      let joined = ref(raw)
       index := index.contents + 1
+      while breaks && Inline.breaks(joined.contents) && index.contents < count {
+        joined :=
+          joined.contents->String.slice(~start=0, ~end=-1) ++
+          "\n" ++
+          all->Array.getUnsafe(index.contents)
+        index := index.contents + 1
+      }
+      out->Array.push((Line(joined.contents), line))
     }
   }
   out
@@ -294,7 +305,7 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
     made
   }
   let blocks =
-    entries(all, ~fences=callouts)->Array.filterMap(((entry, line)) =>
+    entries(all, ~fences=callouts, ~breaks=!plain)->Array.filterMap(((entry, line)) =>
       switch entry {
       | Line(":::") if callouts =>
         if !open_.contents {
@@ -445,6 +456,19 @@ let written = (doc: Doc.t, block: Doc.block) => {
   cells ++ cellBar
 }
 
+// A line of prose with a backslash before each new line. A bare backslash
+// before a new line or at the end takes a second one, so that it stays
+// text.
+let broken = (line: string) => {
+  let kept = out => Inline.breaks(out) ? out ++ "\\" : out
+  line
+  ->String.split("\n")
+  ->Array.reduceWithIndex("", (out, part, index) =>
+    index == 0 ? part : kept(out) ++ "\\\n" ++ part
+  )
+  ->kept
+}
+
 let write = (doc: Doc.t, ~labels=false): string => {
   let lone = Doc.isBlock(doc)
   doc.blocks
@@ -457,9 +481,11 @@ let write = (doc: Doc.t, ~labels=false): string => {
       let inline = Inline.write(block.content, ~points=points(doc, block), ~references=!lone)
       // A bar at the start of a paragraph is the caret: the notation
       // escapes a bar of the text already.
-      lone || (block.form == Paragraph && inline->String.startsWith("|"))
-        ? inline
-        : Form.write(block.form, inline, ~notation=true)
+      let line =
+        lone || (block.form == Paragraph && inline->String.startsWith("|"))
+          ? inline
+          : Form.write(block.form, inline, ~notation=true)
+      broken(line)
     }
     let text = text->String.startsWith("@") ? "\\" ++ text : text
     let text = labels ? `@${block.id} ${text}` : text

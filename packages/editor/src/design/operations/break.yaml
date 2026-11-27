@@ -1,0 +1,105 @@
+feature: Break
+background:
+  given: an editor
+examples:
+  - scenario: shiftEnter at the end of a paragraph starts a new line in the same block
+    before: |
+      A topology on X is a collection of subsets of X.|
+    when: shiftEnter
+    after: |
+      A topology on X is a collection of subsets of X.\
+      |
+
+  - scenario: shiftEnter over a selection replaces it with a new line
+    before: |
+      The empty set and X are open.{ }Every union of open sets is open.
+    when: shiftEnter
+    after: |
+      The empty set and X are open.\
+      |Every union of open sets is open.
+
+  - scenario: shiftEnter after a new line makes an empty line between two lines
+    before: |
+      The empty set and X are open.\
+      |Every union of open sets is open.
+    when: shiftEnter
+    after: |
+      The empty set and X are open.\
+      \
+      |Every union of open sets is open.
+
+  - scenario: text typed after a new line goes on the new line
+    before: |
+      Let X be a set.\
+      |
+    when: input(A topology on X is a collection of subsets of X.|)
+    after: |
+      Let X be a set.\
+      A topology on X is a collection of subsets of X.|
+
+  - scenario: backspace at the start of a line joins it to the line above
+    before: |
+      The empty set and X are open.\
+      |Every union of open sets is open.
+    when: backspace
+    after: |
+      The empty set and X are open.|Every union of open sets is open.
+
+  - scenario: delete at the end of a line joins the line under it
+    before: |
+      The empty set and X are open.|\
+      Every union of open sets is open.
+    when: delete
+    after: |
+      The empty set and X are open.|Every union of open sets is open.
+
+  - scenario: enter on the second line of a paragraph splits the block
+    before: |
+      Let X be a set.\
+      A topology on X is a collection|
+    when: enter
+    after: |
+      Let X be a set.\
+      A topology on X is a collection
+      |
+
+  - scenario: shiftEnter in an item starts a new line in the item
+    before: |
+      - Every open ball is open.|
+    when: shiftEnter
+    after: |
+      - Every open ball is open.\
+      |
+
+  - scenario: enter at the end of the second line of an item opens a new item
+    before: |
+      - Every open ball is open.\
+      It is a neighbourhood of its center.|
+    when: enter
+    after: |
+      - Every open ball is open.\
+      It is a neighbourhood of its center.
+      - |
+
+  - scenario: shiftEnter in a numbered item starts a new line in the item
+    before: |
+      1. Every finite intersection of open sets is open.|
+    when: shiftEnter
+    after: |
+      1. Every finite intersection of open sets is open.\
+      |
+
+  - scenario: shiftEnter in a task starts a new line in the task
+    before: |
+      - [ ] Prove that a closed subset of a compact space is compact.|
+    when: shiftEnter
+    after: |
+      - [ ] Prove that a closed subset of a compact space is compact.\
+      |
+
+  - scenario: shiftEnter in a heading changes nothing
+    before: |
+      ## Compact spaces|
+    when: shiftEnter
+    after: |
+      ## Compact spaces|

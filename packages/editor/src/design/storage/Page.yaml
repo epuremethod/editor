@@ -69,6 +69,54 @@ examples:
     blocks:
       - A topology on a set X is a collection of subsets called open sets.
 
+  - scenario: a backslash at the end of a line is a new line in the paragraph
+    file: "Let X be a set.\\\nA topology on X is a collection of subsets of X.\n"
+    blocks:
+      - "Let X be a set.\nA topology on X is a collection of subsets of X."
+
+  - scenario: two spaces at the end of a line are a new line in the paragraph
+    file: "Let X be a set.  \nA topology on X is a collection of subsets of X.\n"
+    blocks:
+      - "Let X be a set.\nA topology on X is a collection of subsets of X."
+
+  - scenario: a backslash at the end of the last line of a paragraph is text
+    file: "Let X be a set.\\\n"
+    blocks:
+      - "Let X be a set.\\"
+
+  - scenario: a new line in an item reads from its indented line
+    file: "- Every open ball is open.\\\n  It is a neighbourhood of its center.\n"
+    blocks:
+      - "- Every open ball is open.\nIt is a neighbourhood of its center."
+
+  - scenario: an edited paragraph writes a new line as a backslash at the end of the line
+    file: "Let X be a set.  \nA topology on X is a collection of subsets of X.\n"
+    edits:
+      - replace: subsets of X.
+        with: open subsets of X.
+    written: "Let X be a set.\\\nA topology on X is a collection of open subsets of X.\n"
+
+  - scenario: an edited paragraph keeps its line breaks around a new line
+    file: "A topology on X is a collection\nof subsets of X.\\\nThe empty set is open.\n"
+    edits:
+      - replace: The empty set is open.
+        with: The empty set and X are open.
+    written: "A topology on X is a collection\nof subsets of X.\\\nThe empty set and X are open.\n"
+
+  - scenario: a new line in an item writes its next line under the item's text
+    file: "- Every open ball is open.\n"
+    edits:
+      - replace: Every open ball is open.
+        with: "Every open ball is open.\nIt is a neighbourhood of its center."
+    written: "- Every open ball is open.\\\n  It is a neighbourhood of its center.\n"
+
+  - scenario: a new line at the end of a paragraph is not written
+    file: "Let X be a set.\n"
+    edits:
+      - replace: Let X be a set.
+        with: "Let X be a set.\n"
+    written: "Let X be a set.\n"
+
   - scenario: a blank line ends a paragraph
     file: |
       The empty set is open.

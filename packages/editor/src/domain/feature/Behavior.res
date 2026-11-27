@@ -98,6 +98,8 @@ type prose = {
   // Whether a selection holds it whole: an end that lands in it goes to its
   // far edge, and a caret beside it selects it with Up or Down.
   whole: bool,
+  // Whether Shift-Enter makes a new line in its text.
+  breaks: bool,
 }
 
 type t = Prose(prose) | Fields(fields)
@@ -116,13 +118,16 @@ let header = {
 
 let ofForm = (form: Doc.form): t =>
   switch form {
-  | Paragraph => Prose({unforms: false, halves: Both, joins: true, whole: false})
-  | Heading(_) | Footnote(_) => Prose({unforms: true, halves: Follows, joins: true, whole: false})
-  | Item => Prose({unforms: true, halves: Both, joins: true, whole: false})
+  | Paragraph => Prose({unforms: false, halves: Both, joins: true, whole: false, breaks: true})
+  | Heading(_) | Footnote(_) =>
+    Prose({unforms: true, halves: Follows, joins: true, whole: false, breaks: false})
+  | Item => Prose({unforms: true, halves: Both, joins: true, whole: false, breaks: true})
   | Task(_) | Numbered({box: Some(_)}) =>
-    Prose({unforms: true, halves: Open, joins: true, whole: false})
-  | Numbered({box: None}) => Prose({unforms: true, halves: Both, joins: true, whole: false})
-  | Display | Rule => Prose({unforms: false, halves: Follows, joins: false, whole: true})
+    Prose({unforms: true, halves: Open, joins: true, whole: false, breaks: true})
+  | Numbered({box: None}) =>
+    Prose({unforms: true, halves: Both, joins: true, whole: false, breaks: true})
+  | Display | Rule =>
+    Prose({unforms: false, halves: Follows, joins: false, whole: true, breaks: false})
   | Callout(_) =>
     Fields({
       parting: First,
@@ -170,6 +175,12 @@ let joins = (form: Doc.form) =>
 let whole = (form: Doc.form) =>
   switch ofForm(form) {
   | Prose({whole}) => whole
+  | Fields(_) => false
+  }
+
+let breaks = (form: Doc.form) =>
+  switch ofForm(form) {
+  | Prose({breaks}) => breaks
   | Fields(_) => false
   }
 

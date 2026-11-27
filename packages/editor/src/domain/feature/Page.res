@@ -370,6 +370,32 @@ let at = (lines, index) => lines->Array.getUnsafe(index)->clean
 let space = /\s+/g
 let joined = text => text->String.replaceRegExp(space, " ")->String.trim
 
+let spaced = / {2,}$/
+
+/**
+ A line of a paragraph or an item without its hard break, and whether it
+ ends in one: a backslash that no backslash escapes, or two spaces or more.
+*/
+let hardEnd = line =>
+  if Inline.breaks(line) {
+    (line->String.slice(~start=0, ~end=-1), true)
+  } else {
+    (line, RegExp.test(spaced, line))
+  }
+
+/**
+ The lines of a paragraph or an item as one text. A hard break at the end of
+ a line is a new line, and any other line end is a space. A backslash at
+ the end of the last line is text, as CommonMark reads it.
+*/
+let lined = (lines: array<string>) => {
+  let last = lines->Array.length - 1
+  lines->Array.reduceWithIndex("", (out, line, index) => {
+    let (line, hard) = index < last ? hardEnd(line) : (line, false)
+    out ++ joined(line) ++ (index == last ? "" : hard ? "\n" : " ")
+  })
+}
+
 /** The first line in the range that passes `test`. With `fenced`, a fence keeps its lines from the test. */
 let rec firstFrom = (lines, ~from, ~to, ~fenced=false, test) => {
   let rec go = index =>
@@ -615,6 +641,26 @@ let paragraphEnd = (lines, ~from, ~to) => {
 }
 
 /**
+ The end of a paragraph of a paste at `from`: each line of prose is a
+ paragraph of its own, unless it ends in a hard break, and then the next
+ line of prose goes on in it.
+*/
+let pastedEnd = (lines, ~from, ~to) => {
+  let rec go = index =>
+    if (
+      index < to &&
+      Pair.second(hardEnd(at(lines, index - 1))) &&
+      [Plain, Bar, Indented]->Array.includes(shape(at(lines, index))) &&
+      !starts(lines, index, ~to)
+    ) {
+      go(index + 1)
+    } else {
+      index
+    }
+  go(from + 1)
+}
+
+/**
  The line after the footnote's definition at `from`, and whether the reader
  holds it. Its text goes on in the indented lines under it, and a blank line
  or another definition ends it. A line of text directly under it, or a blank
@@ -685,18 +731,23 @@ let items = (lines, ~from, ~end, ~item) => {
     | (Blank, _) => ()
     | (found, _) if found == item =>
       let marker = RegExp.exec(itemMarker, line)->Option.mapOr("", RegExp.Result.fullMatch)
-      out->Array.push((index, index + 1, marker, line->String.slice(~start=marker->String.length)))
+      out->Array.push((
+        index,
+        index + 1,
+        marker,
+        [line->String.slice(~start=marker->String.length)],
+      ))
     | (Plain | Bar | Indented | Numbered, Some((start, _, marker, text)))
       if (shape(line) != Numbered || lazy_(line, ~item)) &&
       !RegExp.test(nestedItem, line) &&
       shape(at(lines, index - 1)) != Blank =>
-      out->Array.setUnsafe(out->Array.length - 1, (start, index + 1, marker, text ++ " " ++ line))
+      out->Array.setUnsafe(out->Array.length - 1, (start, index + 1, marker, [...text, line]))
     | _ => good := false
     }
   }
   good.contents
     ? Some(
-        out->Array.map(((start, end, marker, text)) => (start, end, marker ++ " " ++ joined(text))),
+        out->Array.map(((start, end, marker, text)) => (start, end, marker ++ " " ++ lined(text))),
       )
     : None
 }
@@ -856,14 +907,17 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
       }
       go(end)
     | Plain | Bar =>
-      switch single ? Some(index + 1) : paragraphEnd(lines, ~from=index, ~to) {
+      let end = single
+        ? Some(pastedEnd(lines, ~from=index, ~to))
+        : paragraphEnd(lines, ~from=index, ~to)
+      switch end {
       // A paragraph of one line that holds only an image.
       | Some(end) if end == index + 1 && RegExp.test(image, clean(line)) =>
         push(index, end, Opaque(imageFormat), "")
         go(end)
       | Some(end) =>
-        let text = lines->Array.slice(~start=index, ~end)->Array.map(clean)->Array.join(" ")
-        push(index, end, Text(Paragraph), joined(text))
+        let text = lines->Array.slice(~start=index, ~end)->Array.map(clean)
+        push(index, end, Text(Paragraph), lined(text))
         go(end)
       | None =>
         let end = runEnd(lines, ~from=index, ~to)
@@ -918,7 +972,8 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~notations, ~single) =>
  kinds make callouts, and their `:::` blocks atoms of their format. A `:::`
  block of another name is kept as it is written. A fence is always code.
  With `single`, each line of prose is a paragraph of its own, as text pasted
- from another app means it, and a blank line is no block.
+ from another app means it, and a blank line is no block. A line that ends
+ in a hard break goes on in the next line.
 
  `{{format value}}` in a line is an inline atom of one of the blocks'
  formats, and their notations are its shorter spellings. The section holds
@@ -1136,12 +1191,85 @@ let parts = (line, ~marked) =>
 // A word that would start another block when it starts a line.
 let opener = /^([-+*>]|\d+[.)]|#{1,6}|:{3,}|`{3,}|~{3,}|=+|-{3,}|\*{3,}|_{3,}|\[\^[^\]\s]+\]:)$/
 
-/** The edited text, broken into lines after the same words as `before`. */
+/** The indent of the lines of a block of a list under its first: the width of its marker. */
+let indentOf = (form: Doc.form) =>
+  switch form {
+  | Item | Task(_) => "  "
+  | Numbered({number}) => " "->String.repeat(Int.toString(number)->String.length + 2)
+  | _ => ""
+  }
+
+let isBlank = line => line->String.trim == ""
+
+/**
+ The lines of a text between its new lines. A new line at the end is not
+ written, since markdown draws no break there. A line that would start
+ another block takes a backslash.
+*/
+let hardLines = (text: string) => {
+  let lines = text->String.split("\n")
+  while lines->Array.length > 1 && lines->Array.at(-1)->Option.mapOr(false, isBlank) {
+    lines->Array.pop->ignore
+  }
+  lines->Array.mapWithIndex((line, index) => {
+    let line = index == 0 ? line : line->String.trimStart
+    switch Diff.words(line)->Array.get(0) {
+    | Some(word) if index > 0 && RegExp.test(opener, word) =>
+      switch RegExp.exec(/^\d+/, line) {
+      | Some(found) =>
+        let digits = found->RegExp.Result.fullMatch->String.length
+        line->String.slice(~start=0, ~end=digits) ++ "\\" ++ line->String.slice(~start=digits)
+      | None => "\\" ++ line
+      }
+    | _ => line
+    }
+  })
+}
+
+/** A word that ends a line before a new line, with the backslash that writes the break. */
+let hardWord = word => word ++ (Inline.breaks(word) ? "\\\\" : "\\")
+
+/** A line of the file with its hard break taken off its last word. */
+let softened = line => Inline.breaks(line) ? line->String.slice(~start=0, ~end=-1) : line
+
+/** The lines of a block that the editor wrote, the first after its marker. */
+let fresh = (form: Doc.form, text) => {
+  let lines = hardLines(text)
+  lines->Array.mapWithIndex((line, index) =>
+    (index == 0 ? Form.lead(form) : indentOf(form)) ++ (
+      index == lines->Array.length - 1 ? line : hardWord(line)
+    )
+  )
+}
+
+/**
+ The edited text, broken into lines after the same words as `before`, and
+ after each of its new lines.
+*/
 let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
   let lines =
-    before->Array.mapWithIndex((line, i) => parts(line, ~marked=i == 0 && form != Paragraph))
+    before->Array.mapWithIndex((line, i) =>
+      parts(softened(line), ~marked=i == 0 && form != Paragraph)
+    )
   let old = lines->Array.flatMap(Pair.second)
-  let fresh = Diff.words(text)
+  let pieces = hardLines(text)->Array.map(line =>
+    switch Diff.words(line) {
+    | [] => [""]
+    | words => words
+    }
+  )
+  let fresh = pieces->Array.flat
+  // The words that end a line before a new line.
+  let hard = Set.make()
+  pieces
+  ->Array.reduceWithIndex(-1, (end, words, index) => {
+    let end = end + words->Array.length
+    if index < pieces->Array.length - 1 {
+      hard->Set.add(end)
+    }
+    end
+  })
+  ->ignore
   let found = matched(old, fresh)
   // The new word each line but the last ends after.
   let breaks = []
@@ -1163,22 +1291,39 @@ let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
       | Some(j)
         if j < fresh->Array.length - 1 &&
         breaks->Array.at(-1)->Option.mapOr(true, ((last, _)) => j > last) &&
-        !RegExp.test(opener, fresh->Array.getUnsafe(j + 1)) =>
-        breaks->Array.push((j, i + 1))
+        (hard->Set.has(j) ||
+          (!RegExp.test(opener, fresh->Array.getUnsafe(j + 1)) &&
+          !Inline.breaks(fresh->Array.getUnsafe(j)))) =>
+        breaks->Array.push((j, Some(i + 1)))
       | _ => ()
       }
     }
   })
+  let soft = breaks->Array.map(Pair.first)
+  let breaks =
+    hard
+    ->Set.values
+    ->Iterator.toArray
+    ->Array.filter(j => !(soft->Array.includes(j)))
+    ->Array.map(j => (j, None))
+    ->Array.concat(breaks)
+    ->Array.toSorted(((a, _), (b, _)) => Int.compare(a, b))
+  let indent = lines->Array.get(1)->Option.mapOr(indentOf(form), Pair.first)
+  let written = (word, j) => hard->Set.has(j) ? hardWord(word) : word
   let out = []
   let from = ref(0)
-  let starts = [(-1, 0), ...breaks]
+  let starts = [(-1, Some(0)), ...breaks]
   starts->Array.forEachWithIndex(((_, line), k) => {
     let upto = switch starts->Array.get(k + 1) {
     | Some((next, _)) => next + 1
     | None => fresh->Array.length
     }
-    let start = Pair.first(lines->Array.getUnsafe(line))
-    out->Array.push(start ++ fresh->Array.slice(~start=from.contents, ~end=upto)->Array.join(" "))
+    let start = line->Option.mapOr(indent, line => Pair.first(lines->Array.getUnsafe(line)))
+    let words =
+      fresh
+      ->Array.slice(~start=from.contents, ~end=upto)
+      ->Array.mapWithIndex((word, at) => written(word, from.contents + at))
+    out->Array.push(start ++ words->Array.join(" "))
     from := upto
   })
   out
@@ -1200,9 +1345,6 @@ let hollow = (kept: kept) =>
 
 /** A rule on the first line of a file. */
 let topRule = "***"
-
-/** The text of a block the editor wrote, as the lines of the file. */
-let fresh = (form: Doc.form, text) => [Form.lead(form) ++ text]
 
 /**
  The file's text, from the section the editor holds. An inline atom whose

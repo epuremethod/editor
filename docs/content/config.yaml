@@ -89,6 +89,7 @@ build:
       title: Operations — Editor
       running: Operations
       joinOps: { value: join, transform: operations }
+      breakOps: { value: break, transform: operations }
       splitOps: { value: split, transform: operations }
       inputOps: { value: input, transform: operations }
       marksOps: { value: marks, transform: operations }

@@ -436,6 +436,13 @@ let read = (source: string, ~notation=true, ~references=true): read => {
   read
 }
 
+// Whether a line ends in a backslash that no backslash before it escapes:
+// a hard break in markdown when another line of the block follows.
+let breaks = (line: string) => {
+  let rec count = at => at >= 0 && line->String.charAt(at) == "\\" ? 1 + count(at - 1) : 0
+  mod(count(line->String.length - 1), 2) == 1
+}
+
 let escapeHref = (href: string) => href->String.replaceRegExp(/[\\)]/g, "\\$&")
 
 // An italic opens and closes with `_`, unless a letter or a digit stands

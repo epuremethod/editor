@@ -5,6 +5,75 @@ the session closes, any choice worth remembering is appended to
 `DECISIONS.md` and this file is cleared back to exactly what you are
 reading. See `CONTRIBUTING.md`.
 
+## Intention (2026-11-27): Shift-Enter makes a new line in a paragraph or an item (Eddy builds)
+
+Anna asked to fix Shift-Enter, a forced new line in a paragraph or a list
+item, before the render work. A direct ask, so Eddy builds with no wait.
+
+- A new line is a `\n` in the block's text: in a paragraph, an item, a
+  numbered item and a task. Shift-Enter writes it at the caret, and a
+  range goes first. Backspace and Delete remove it as one character.
+- A heading changes nothing. A table keeps its rule: a new row. A cell
+  holds no new line in markdown.
+- In the notation a line that ends in a lone backslash goes on in the
+  next line, as in markdown.
+- The reader takes a backslash or two spaces at the end of a line as a new
+  line. The writer writes a backslash. An item's next line takes its
+  indent. A new line at the end of a block is not written: markdown draws
+  none there.
+
+**The fixture:** `operations/break.yaml` (12 scenarios), 8 scenarios in
+`storage/Page.yaml`, and the table case "shiftEnter in a paragraph changes
+nothing" goes away.
+
+## Intention (2026-11-27): paste keeps a new line, and the grip follows the mouse in the margin (Eddy builds)
+
+Anna approved both from notes 16 and 17.
+
+- Paste reads a backslash or two spaces at the end of a prose line as a
+  new line in the block, as the file reader does.
+- An empty strip, `editor__gutter`, fills the margin where the grip sits.
+  A mouse move over it, over the grip or between blocks takes the block
+  level with the mouse. The drag already measures that way.
+
+**The fixture:** 3 scenarios in `operations/clipboard.yaml` and 2 in
+tilia's `Grip.feature`.
+
+## Intention (2026-11-27): a render shape for what tilia draws, with Mark and Footnote
+
+Anna asked to start the literate-testing plan with Mark and Footnote. Today
+both are Gherkin `.feature` files. They are not on the docs, and a reviewer
+reads them as stories.
+
+**What changes, and for whom.** The reviewer of the editor reads each rule
+as a card on the Operations page: the page as written, then what the person
+sees. The same YAML runs in tilia's tests.
+
+- A new fixture shape, **render**, in `packages/tilia/src/design/render/`.
+  Each scenario holds:
+  - `marks`: the host's code prefixes and their names, such as `{"!": mark}`.
+  - `page`: the markdown text. `|` is the caret, as in the notation.
+  - `when`: the acts, in the notation of the operations. It is optional.
+  - `draws`: the HTML of the elements the page draws, in their order.
+  - `shows`: the text the person sees, one line per block, after the acts.
+    It holds no caret.
+  - A page with no caret is drawn for a person who may only read. A page
+    with a caret is drawn for a person who edits it.
+  - `writes`: the markdown the host receives after the acts.
+- `Mark.yaml` holds the `!` rule from minidoc. A mark starts only after the
+  prefix and a space, or after the prefix, a word and a space. `!`,
+  `!Hausdorff`, `!=`, `![](cover.png)` and `![an open cover](cover.png)`
+  draw as code.
+- `Footnote.yaml` holds the nine scenarios of `Footnote.feature`.
+- The docs draw a render card. On the left is the page as written. On the
+  right is the drawing, with the site's styles, and its HTML under it.
+  Footnote cards go under the Footnote section, and a new section "Marked
+  code" holds the Mark cards.
+- `Mark.feature`, `Footnote.feature` and their steps go away.
+
+**The fixture:** `packages/tilia/src/design/render/Mark.yaml` (15
+scenarios) and `Footnote.yaml` (9 scenarios).
+
 ## Intention (2026-11-24): a change of the pen restyles the selection (Eddy builds)
 
 Anna asked: "pen: change the color of a selection by changing the color

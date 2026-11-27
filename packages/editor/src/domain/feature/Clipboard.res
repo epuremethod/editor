@@ -116,7 +116,8 @@ let copy = (doc: Doc.t): option<string> =>
   }
 
 // Markdown, read into blocks with the host's `blocks`, as a file reads.
-// Each line of prose is a paragraph, as text from another app means it.
+// Each line of prose is a paragraph, as text from another app means it,
+// unless it ends in a backslash or two spaces: the next line goes on in it.
 // A fragment of one line of prose keeps the spaces before it, which part it
 // from the word before the caret. The reader drops them from a paste.
 let read = (text: string, ~blocks: array<Blocks.t>=[]): pasted => {

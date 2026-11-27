@@ -16,10 +16,9 @@ open EpureVitest
 // arrows, `->` and `<-`, are acts too. Several acts make a list. The
 // argument of `paste` is a document in the notation, one line per pasted
 // block. The argument of `input` is the line the caret is in as the
-// browser left it, a block of prose or one line of a block with fields:
-// plain text and the selection, with no marks, since the browser knows
-// none. `embed` takes the format and the atom's uses by slot; the atom's
-// value is the empty string.
+// browser left it, one line of a block: plain text and the selection,
+// with no marks, since the browser knows none. `embed` takes the format
+// and the atom's uses by slot; the atom's value is the empty string.
 
 // An atom as a fixture writes it. An atom without a placement has an empty
 // one.
