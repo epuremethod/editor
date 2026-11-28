@@ -17,6 +17,11 @@
    - [x] Smooth Hershey: curves through its points, sharp corners kept
    - [ ] Anna checks the glyphs and the rendering in the lab
    - [ ] Ribbon.holding: three equal points hold every point
+4. [/] **Ring order: hue, lightness, strength** try it on the iPad
+   - [x] Tray.feature scenarios follow the new order
+   - [x] Rings.nextParam goes H, L, C
+   - [x] PEN.md says the new order
+   - [ ] Anna tries the palette
 :::
 
 # Todo

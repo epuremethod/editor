@@ -424,12 +424,10 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen moves out of the band, away from the circle", () =>
     radial(current().apex, Rings.apexBack +. Rings.depth +. 10.)
   )
-  // The other way, the strength of red bounces off the top of the gamut and comes back near where it was.
   let quarterAlong = name => {
     expect(Rings.paramName(current().param)).toBe(name)
     arc(current().apex, -.Math.Constants.pi /. 2.)
   }
-  step("the pen moves a quarter turn along the ring of strength", () => quarterAlong("strength"))
   step("the pen moves a quarter turn along the ring of lightness", () => quarterAlong("lightness"))
   let inward = () => radial(current().apex, Rings.apexBack -. 6.)
   step("the pen moves back through the inner edge of the ring", inward)
@@ -554,9 +552,9 @@ given("a blank pad with its first tray", ({step}) => {
     let now = well(name)->Option.flatMap(well => well.color)->Option.getOr("")
     (shade(now), shade(colorOf(name)))
   }
-  step("the {string} well holds another strength", name => {
+  step("the {string} well holds another lightness", name => {
     let (now, was) = shades(name)
-    expect(Math.abs(now.c -. was.c) > 0.02).toBe(true)
+    expect(Math.abs(now.l -. was.l) > 0.02).toBe(true)
   })
   // The well keeps its color in eight bits a channel, so its hue moves a little.
   step("the {string} well holds the same hue", name => {
@@ -654,15 +652,15 @@ given("a blank pad with its first tray", ({step}) => {
     expect(first.apex.y > at.contents.y ? "under" : "above").toBe(side)
   })
   let sets = name => expect(Rings.paramName(current().param)).toBe(name)
-  step("the ring of strength is open", () => sets("strength"))
+  step("the ring of lightness is open", () => sets("lightness"))
   step("the band sets the {string}", sets)
   step("one ring is open", () => current()->ignore)
   step("the selected color shows at the center of the circle", () => {
     sets("hue")
     expect(Tray.swatch(menu())->Option.map(Pair.first)).toEqual(Some(current().apex))
   })
-  step("the selected color shows at the center of the ring of strength", () => {
-    sets("strength")
+  step("the selected color shows at the center of the ring of lightness", () => {
+    sets("lightness")
     expect(Tray.swatch(menu())->Option.map(Pair.first)).toEqual(Some(current().apex))
   })
   step("the center of the ring is behind the pen, on the line of the crossing", () => {
@@ -685,14 +683,14 @@ given("a blank pad with its first tray", ({step}) => {
     let before = centerBefore.contents->Option.getOrThrow(~message="the pen crossed no edge")
     expect(Rings.dist(current().apex, before)).toBeCloseTo(Rings.depth, ~digits=6)
   })
-  step("a step to the right of the path raises the lightness", () => {
-    sets("lightness")
+  step("a step to the right of the path raises the strength", () => {
+    sets("strength")
     let ring = current()
     let crossed = crossing.contents->Option.getOrThrow(~message="the pen crossed no edge")
     let heading = Rings.unit(Rings.sub(at.contents, crossed))
     let right = Rings.add(at.contents, Rings.scale({x: -.heading.y, y: heading.x}, 5.))
-    let lightness = spot => Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, spot).f, false).l
-    expect(lightness(right)).toBeGreaterThan(lightness(at.contents))
+    let strength = spot => Rings.share(Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, spot).f, false))
+    expect(strength(right)).toBeGreaterThan(strength(at.contents))
   })
   step("six hexagons are open around the pen", () => expect(Rings.dist(group().at, at.contents)).toBeLessThan(1.))
   let shownOf = name => Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))

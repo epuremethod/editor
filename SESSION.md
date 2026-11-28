@@ -1945,3 +1945,15 @@ Anna finds Hershey made of little straight lines, and asked to smooth it.
 - Written always smooths a line font: no option, no switch in the lab.
 
 **The fixture:** 4 scenarios in `Written.feature`.
+
+## Intention (2026-11-28): the rings go hue, lightness, strength
+
+Anna asked to change the order of the rings: hue, then lightness, then
+strength, then hue again. A direct ask, so it is built at once.
+
+- `Rings.nextParam` goes H, L, C. The rings keep their geometry.
+- `PEN.md` says the new order.
+
+**The fixture:** 8 scenarios in `Tray.feature` change. The test of a kept
+strength becomes a test of a kept lightness: red is at full strength, and
+the second ring raises it.

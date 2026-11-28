@@ -22,7 +22,7 @@ Feature: Tray
   Every choice of the tray has this one form: a hexagon under the pen, and
   up to six hexagons glued around it. The band sets the hue. A crossing of an edge of the band, out of
   it or toward the center, opens a new ring for the next stage: the
-  strength, then the lightness, then the hue again. The center of the new
+  lightness, then the strength, then the hue again. The center of the new
   ring moves the width of the band along the line of the crossing, the way
   the pen goes, so the circle stays on the same side of the pen. The right
   of the pen's path always raises the value. The ring before goes away. No move goes back. Each crossing keeps the color that the pen
@@ -173,15 +173,15 @@ Feature: Tray
     Then the "red" well holds another hue
     And the pen has the color of the "red" well
 
-  Scenario: A move out of the band opens the ring of strength
+  Scenario: A move out of the band opens the ring of lightness
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    Then the ring of strength is open
+    Then the ring of lightness is open
 
-  Scenario: A move from the band into the circle opens the ring of strength
+  Scenario: A move from the band into the circle opens the ring of lightness
     Given the pen holds the "red" well
     When the pen moves back through the inner edge of the ring
-    Then the ring of strength is open
+    Then the ring of lightness is open
 
   Scenario: A small move along the band changes the hue
     Given the pen holds the "red" well
@@ -233,21 +233,21 @@ Feature: Tray
   Scenario: After a crossing, the selected color shows at the center of the new ring
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    Then the selected color shows at the center of the ring of strength
+    Then the selected color shows at the center of the ring of lightness
 
   # Each crossing of an edge opens a new ring, and the ring before goes away
 
-  Scenario: A move out of the band shows the ring of strength alone
+  Scenario: A move out of the band shows the ring of lightness alone
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    Then the band sets the "strength"
+    Then the band sets the "lightness"
     And one ring is open
 
-  Scenario: A move back through the inner edge shows the ring of lightness alone
+  Scenario: A move back through the inner edge shows the ring of strength alone
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
     And the pen moves back through the inner edge of the ring
-    Then the band sets the "lightness"
+    Then the band sets the "strength"
     And one ring is open
 
   Scenario: A third crossing shows the ring of hue
@@ -279,7 +279,7 @@ Feature: Tray
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
     And the pen moves back through the inner edge of the ring
-    Then a step to the right of the path raises the lightness
+    Then a step to the right of the path raises the strength
 
   Scenario: A crossing keeps the hue that the pen reached
     Given the pen holds the "red" well
@@ -289,13 +289,13 @@ Feature: Tray
     And the pen lifts
     Then the "red" well holds another hue
 
-  Scenario: A crossing keeps the strength that the pen reached
+  Scenario: A crossing keeps the lightness that the pen reached
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    And the pen moves a quarter turn along the ring of strength
+    And the pen moves a quarter turn along the ring of lightness
     And the pen moves back through the inner edge of the ring
     And the pen lifts
-    Then the "red" well holds another strength
+    Then the "red" well holds another lightness
     And the "red" well holds the same hue
 
   Scenario: A new hue keeps its share of the strongest strength
@@ -306,7 +306,6 @@ Feature: Tray
   Scenario: A new lightness keeps its share of the strongest strength
     Given the pen holds the "blue" well
     When the pen moves out of the band, away from the circle
-    And the pen moves back through the inner edge of the ring
     And the pen moves a quarter turn along the ring of lightness
     Then the selected color has the share of the strongest strength of the "blue" well
 

@@ -386,7 +386,7 @@ color in every hue. A weak color keeps its lightness in every hue, as a painter
 adds a touch of red and gets a touch of red.
 
 A flat field shows only two values at once. So the rings fork without end:
-hue, then strength, then lightness, then hue again. Each ring changes one value,
+hue, then lightness, then strength, then hue again. Each ring changes one value,
 keeps the other two, and starts from the color the last one gave. The hue ring
 keeps the strength and the tone, so a fluorescent yellow gives a fluorescent
 color in every hue. The strength ring keeps the hue and the lightness, and the
@@ -403,7 +403,7 @@ at worst, at 142°.
 
 **Ring.** Each ring is a whole circle from the moment it opens. The angle where
 the finger crosses it picks the value. A straight line keeps the hue, then the
-strength, then the lightness: it changes nothing. Go back into a ring to change
+lightness, then the strength: it changes nothing. Go back into a ring to change
 it again.
 
 - The hue ring holds every hue once: one degree of direction is one degree of

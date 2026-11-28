@@ -1,4 +1,4 @@
-// The rings of a color: hue, then strength, then lightness, each a circle
+// The rings of a color: hue, then lightness, then strength, each a circle
 // that the pen moves along, and the short strokes of Compass. Everything
 // here is pure: a pen's place in, a color out. The numbers are the Pen
 // page's.
@@ -104,9 +104,9 @@ type param = H | C | L
 
 let nextParam = param =>
   switch param {
-  | H => C
-  | C => L
-  | L => H
+  | H => L
+  | L => C
+  | C => H
   }
 
 let paramName = param =>

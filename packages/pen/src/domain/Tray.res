@@ -289,7 +289,7 @@ let stepWidth = (width: float, steps: int) => {
 type line = {change: change, at: spot, base: float, alpha: float, width: float, opacity: float}
 
 type phase =
-  /** The ring of hue, strength or lightness. `value` is the color the pen
+  /** The ring of hue, lightness or strength. `value` is the color the pen
    * reached, or none before the pen moves. `away` says the pen went farther
    * than the slop from the touch: until then, a lift is a tap. */
   | Coloring({ring: Rings.ring, value: option<Color.t>, away: bool})
