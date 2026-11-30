@@ -38,6 +38,8 @@ uniform float u_zoom;
 uniform float u_ratio;
 uniform vec2 u_size;
 uniform vec2 u_offset;
+uniform vec2 u_anchor;
+uniform float u_scale;
 uniform float u_grow;
 uniform vec3 u_pointer;
 uniform float u_dark;
@@ -169,8 +171,8 @@ ${Curve.glsl}
 ${declares("out")}
 ${hook->Option.getOr("void vertex(inout Ink k) {}")}
 void main() {
-  Spot s = spot(gl_VertexID, u_zoom * u_ratio, u_grow / u_zoom);
-  vec2 center = s.center + u_offset;
+  Spot s = spot(gl_VertexID, u_zoom * u_ratio, u_grow / u_zoom, u_scale);
+  vec2 center = u_anchor + (s.center - u_anchor) * u_scale + u_offset;
   vec2 at = center + s.dir * (s.halfWidth + u_grow / u_zoom);
   Ink k = Ink(center, s.normal, at, alongOf(s), s.total, s.across, 0.0, s.halfWidth * u_zoom, s.seed, bornOf(s), s.color);
   vertex(k);

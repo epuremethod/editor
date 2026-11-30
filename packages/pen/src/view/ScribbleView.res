@@ -33,32 +33,29 @@ module Scrub = {
   )
 }
 
-/** A dashed box around the selection, and the sign that deletes it. */
+/** A dashed box around the selection, the handle that resizes it, and the
+ * sign that deletes it. */
 module Selection = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch pad.selectionBox {
     | None => <Scrub pad />
     | Some(bare) => {
-        let moved = pad.moved
-        let box: Ink.bounds = {
-          left: bare.left +. moved.x,
-          top: bare.top +. moved.y,
-          right: bare.right +. moved.x,
-          bottom: bare.bottom +. moved.y,
-        }
-        let margin = 8. /. pad.view.zoom
+        let box = Ink.shiftedBox(bare, Pad.shiftOf(pad))
+        let margin = Pad.frameMargin /. pad.view.zoom
         let view = pad.view
+        let left = (box.left -. margin -. view.x) *. view.zoom
         let top = (box.top -. margin -. view.y) *. view.zoom
         <>
           <svg className="scribble__layer">
             <rect
               className="selection"
-              x={number((box.left -. margin -. view.x) *. view.zoom)}
+              x={number(left)}
               y={number(top)}
               width={number((box.right -. box.left +. 2. *. margin) *. view.zoom)}
               height={number((box.bottom -. box.top +. 2. *. margin) *. view.zoom)}
             />
+            <circle className="selection__handle" cx={number(left)} cy={number(top)} r="5" />
           </svg>
           {switch pad.crossAt {
           | Some(at) =>

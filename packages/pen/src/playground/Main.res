@@ -161,12 +161,13 @@ let (factor, setsFactor) = Tilia.signal(1)
 
 /** A stroke moved down, as a copy of its own. */
 let movedDown = (stroke: Pad.stroke, ~dy, ~copy) => {
-  let down = (point: Ink.point) => Ink.translate(point, 0., dy)
+  let shift = {...Ink.noShift, offset: {x: 0., y: dy}}
+  let down = (point: Ink.point) => Ink.shifted(point, shift)
   {
     ...stroke,
     id: `${stroke.id}-copy${copy->Int.toString}`,
     raw: stroke.raw->Array.map(down),
-    line: ?stroke.line->Option.map(line => Ink.moved(line, 0., dy)),
+    line: ?stroke.line->Option.map(line => Ink.shiftedLine(line, shift)),
     area: ?stroke.area->Option.map(cuts => cuts->Array.map(cut => {...cut, a: down(cut.a), b: down(cut.b)})),
   }
 }

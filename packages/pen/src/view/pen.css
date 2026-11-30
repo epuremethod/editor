@@ -57,6 +57,7 @@
 .scribble__layers canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
 .scribble .selection { fill: none; stroke: var(--pen-contrast); stroke-width: 1; stroke-dasharray: 4 4; }
+.scribble .selection__handle { fill: var(--pen-contrast); stroke: none; }
 .scribble .eraser { fill: none; stroke: var(--pen-text); stroke-width: 1; }
 .scribble .scrub { fill: var(--pen-contrast); fill-opacity: .2; stroke: none; }
 

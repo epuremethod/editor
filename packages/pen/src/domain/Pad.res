@@ -25,7 +25,7 @@ type stroke = {
 }
 
 /** What one finger does after the tap zone. */
-type hand = Lifted | Moving | Undecided | Circling | Scrolling
+type hand = Lifted | Moving | Sizing | Undecided | Circling | Scrolling
 
 type size = {width: float, height: float}
 
@@ -55,7 +55,7 @@ type t = {
   mutable points: int,
   /** The ids of the selected strokes: one ink group. */
   mutable selection: array<string>,
-  /** The box around the selected strokes, before a move. */
+  /** The box around the selected strokes, before a move or a resize. */
   selectionBox: option<Ink.bounds>,
   /** The color, the width and the opacity that every selected stroke has,
    * or none when they differ. */
@@ -110,8 +110,9 @@ type t = {
   /** The eraser is touching, at this pad point. */
   mutable erasing: option<Ink.point>,
   mutable gesture: Gesture.state,
-  /** A drag moves the selection, by this much so far, in pad units. */
   mutable hand: hand,
+  /** The finger's drag so far, in pad units, while it moves or resizes the
+   * selection. */
   mutable moved: Gesture.spot,
   /** A drag from empty paper: the finger's loop, in pad units. The strokes
    * it circles are selected. */
@@ -162,6 +163,16 @@ let gap = 12.
  * and its middle stays this far inside the pane, in CSS pixels. */
 let crossGap = 24.
 let crossInset = 24.
+
+/** The frame stands this far outside the selection's box, in CSS pixels. */
+let frameMargin = 8.
+
+/** A touch this close to the frame's top left corner, in CSS pixels,
+ * resizes the selection. */
+let handleReach = 24.
+
+/** A resize keeps at least this part of the selection's size. */
+let smallest = 0.05
 
 /** Pen points along a cut of the eraser, and the piece it leaves that goes
  * away. */
@@ -325,7 +336,7 @@ let circled = (loop: array<Ink.point>, raw: array<Ink.point>, ~box=Ink.bounds(lo
         Int.toFloat(sample->Array.length) /. 2.
     }
 
-/** The box around the selected strokes, before a move. */
+/** The box around the selected strokes, before a move or a resize. */
 let selectionBoxOf = (pad: t) => {
   let selected = Set.fromArray(pad.selection)
   switch pad.strokes->Array.filter(stroke => selected->Set.has(stroke.id)) {
@@ -334,18 +345,52 @@ let selectionBoxOf = (pad: t) => {
   }
 }
 
+/** The shift of the selection under the finger. A resize keeps the bottom
+ * right corner of the box in place and its proportions: the drag counts
+ * along the box's diagonal. */
+let shiftOf = (pad: t): Ink.shift =>
+  switch (pad.hand, pad.selectionBox) {
+  | (Moving, _) => {...Ink.noShift, offset: {x: pad.moved.x, y: pad.moved.y}}
+  | (Sizing, Some(box)) => {
+      let w = box.right -. box.left
+      let h = box.bottom -. box.top
+      let diagonal = w *. w +. h *. h
+      let k =
+        diagonal > 0.
+          ? Math.max(smallest, 1. -. (pad.moved.x *. w +. pad.moved.y *. h) /. diagonal)
+          : 1.
+      {...Ink.noShift, anchor: {x: box.right, y: box.bottom}, k}
+    }
+  | _ => Ink.noShift
+  }
+
+/** The touch is on the handle at the top left corner of the selection's
+ * frame. A touch inside the box moves the selection, so a small selection
+ * still moves. */
+let onHandle = (pad: t, at: Gesture.spot) =>
+  switch pad.selectionBox {
+  | Some(box) => {
+      let zoom = pad.view.zoom
+      let margin = frameMargin /. zoom
+      let inside = at.x >= box.left && at.x <= box.right && at.y >= box.top && at.y <= box.bottom
+      !inside && Math.hypot(at.x -. (box.left -. margin), at.y -. (box.top -. margin)) <= handleReach /. zoom
+    }
+  | None => false
+  }
+
 /** At a bottom corner of a frame around the selection's box: the right one
  * for a right hand, the left one for a left hand. Its middle stays inside
  * the pane. */
 let crossOf = (pad: t) =>
   switch pad.selectionBox {
   | Some(box) => {
-      let {view, moved, pane} = pad
+      let {view, pane} = pad
+      let box = Ink.shiftedBox(box, shiftOf(pad))
       let x =
         pad.settings.hand == "left"
-          ? (box.left +. moved.x -. view.x) *. view.zoom -. crossGap
-          : (box.right +. moved.x -. view.x) *. view.zoom +. crossGap
-      let y = (box.bottom +. moved.y -. view.y) *. view.zoom +. crossGap
+          ? (box.left -. view.x) *. view.zoom -. crossGap
+          : (box.right -. view.x) *. view.zoom +. crossGap
+      let y = (box.bottom -. view.y) *. view.zoom +. crossGap
       let within = (value, low, high) => Math.max(low, Math.min(value, high))
       Some({
         Gesture.x: within(x, crossInset, pane.width -. crossInset),
@@ -821,12 +866,15 @@ let make = (
         pad.trayHidden = !pad.trayHidden
         tells(pad)
       }
-    // While something is selected, any drag moves the selection. Any other
+    // While something is selected, a drag from the handle at the top left
+    // corner of its frame resizes it, and any other drag moves it. Any other
     // drag, on ink or not, records its path until it chooses: a scroll
     // starts from there, and a loop keeps the path from where the finger
     // touched. A touch never selects a stroke.
     | Grabs(at) =>
-      pad.hand = if pad.selection->Array.length > 0 {
+      pad.hand = if onHandle(pad, at) {
+        Sizing
+      } else if pad.selection->Array.length > 0 {
         Moving
       } else {
         pad.scrub = [{x: at.x, y: at.y, p: 1.}]
@@ -863,7 +911,7 @@ let make = (
           pad.glide = Some(-.speed.y /. pad.view.zoom)
         }
       }
-    | Drops(_) if pad.hand != Moving => {
+    | Drops(_) if pad.hand != Moving && pad.hand != Sizing => {
         let circled = pad.hand == Circling
         pad.hand = Lifted
         if circled && pad.scrub->Array.length > 0 {
@@ -874,10 +922,11 @@ let make = (
         pad.scrubTip = None
       }
     | Drops(_) => {
-        let {x: dx, y: dy} = pad.moved
+        let shift = shiftOf(pad)
+        let sizing = pad.hand == Sizing
         pad.hand = Lifted
         pad.moved = {x: 0., y: 0.}
-        if dx != 0. || dy != 0. {
+        if shift.k != 1. || shift.offset.x != 0. || shift.offset.y != 0. {
           let before = pad.strokes
           let selected = Set.fromArray(pad.selection)
           stores(
@@ -886,15 +935,20 @@ let make = (
               selected->Set.has(stroke.id)
                 ? {
                     ...stroke,
-                    raw: stroke.raw->Array.map(point => Ink.translate(point, dx, dy)),
-                    line: Ink.moved(lineOf(stroke, pad.settings), dx, dy),
+                    raw: stroke.raw->Array.map(point => Ink.shifted(point, shift)),
+                    line: Ink.shiftedLine(lineOf(stroke, pad.settings), shift),
+                    width: ?(
+                      sizing
+                        ? Some(Tray.stepWidth(widthOf(stroke, pad.settings) *. shift.k, 0))
+                        : stroke.width
+                    ),
                     area: ?(
                       stroke.area->Option.map(area =>
                         area->Array.map(
-                          cut => {
-                            ...cut,
-                            a: Ink.translate(cut.a, dx, dy),
-                            b: Ink.translate(cut.b, dx, dy),
+                          (cut): Ink.cut => {
+                            a: Ink.shifted(cut.a, shift),
+                            b: Ink.shifted(cut.b, shift),
+                            width: cut.width *. shift.k,
                           },
                         )
                       )

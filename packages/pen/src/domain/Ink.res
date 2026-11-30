@@ -1001,23 +1001,41 @@ let lineBox = (line: line) =>
     curves->Array.reduce(empty, (box, c) => box->spread(c.p0)->spread(c.c1)->spread(c.c2)->spread(c.p3))
   }
 
-let translate = (point: point, dx, dy) => {...point, x: point.x +. dx, y: point.y +. dy}
+/** How the finger moves or resizes strokes: a point goes to `anchor + (point
+ * - anchor) * k + offset`, in pad units. */
+type shift = {offset: place, anchor: place, k: float}
 
-let moved = (line: line, dx, dy) =>
+let noShift = {offset: {x: 0., y: 0.}, anchor: {x: 0., y: 0.}, k: 1.}
+
+let shifted = (point: point, shift: shift) => {
+  ...point,
+  x: shift.anchor.x +. (point.x -. shift.anchor.x) *. shift.k +. shift.offset.x,
+  y: shift.anchor.y +. (point.y -. shift.anchor.y) *. shift.k +. shift.offset.y,
+}
+
+/** A shift moves a Bézier curve exactly when it moves its control points. */
+let shiftedLine = (line: line, shift: shift) =>
   switch line {
-  | Single(one) => Single(translate(one, dx, dy))
-  | Straight(points) => Straight(points->Array.map(point => translate(point, dx, dy)))
+  | Single(one) => Single(shifted(one, shift))
+  | Straight(points) => Straight(points->Array.map(point => shifted(point, shift)))
   | Bezier(curves) =>
     Bezier(
       curves->Array.map(c => {
         ...c,
-        p0: translate(c.p0, dx, dy),
-        c1: translate(c.c1, dx, dy),
-        c2: translate(c.c2, dx, dy),
-        p3: translate(c.p3, dx, dy),
+        p0: shifted(c.p0, shift),
+        c1: shifted(c.c1, shift),
+        c2: shifted(c.c2, shift),
+        p3: shifted(c.p3, shift),
       }),
     )
   }
+
+let shiftedBox = (box: bounds, shift: shift) => {
+  let at = (x, y) => shifted({x, y, p: 0.}, shift)
+  let first = at(box.left, box.top)
+  let last = at(box.right, box.bottom)
+  {left: first.x, top: first.y, right: last.x, bottom: last.y}
+}
 
 /** The line as an SVG path. A single point and a two-point straight line of
  * one spot draw a round dot, with a tiny length. */

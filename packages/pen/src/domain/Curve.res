@@ -272,8 +272,9 @@ struct Spot {
 };
 
 // The vertex 'id' of a draw, at 'k' pixels for each pad unit. 'grown' widens
-// the half discs, in pad units.
-Spot spot(int id, float k, float grown) {
+// the half discs, in pad units. 'scale' is the size of a stroke that the
+// finger resizes: its width, its pieces and its sides follow it.
+Spot spot(int id, float k, float grown, float scale) {
   int count = 2 * u_sides + 2 * u_pieces + 2;
   int curve = u_first + id / count;
   int j = id - (id / count) * count;
@@ -299,13 +300,13 @@ Spot spot(int id, float k, float grown) {
   s.total = more.z;
   if (body >= disc && body < disc + strip) {
     int r = body - disc;
-    int n = min(pieces(p0, c1, c2, p3, k), u_pieces);
+    int n = min(pieces(p0, c1, c2, p3, k * scale), u_pieces);
     s.t = float(min(r / 2, n)) / float(n);
     s.across = r % 2 == 0 ? 1.0 : -1.0;
     vec2 T = direction(p0, c1, c2, p3, s.t);
     s.normal = vec2(-T.y, T.x);
     s.center = s.t == 0.0 ? p0 : s.t == 1.0 ? p3 : bezier(p0, c1, c2, p3, s.t);
-    s.halfWidth = mix(c.x, c.y, s.t);
+    s.halfWidth = mix(c.x, c.y, s.t) * scale;
     s.dir = s.normal * s.across;
   } else {
     // A half disc: behind the start, or ahead of the end. Its rim goes from
@@ -313,7 +314,7 @@ Spot spot(int id, float k, float grown) {
     bool back = body < disc;
     int m = back ? disc - body : body - disc - strip + 1;
     s.t = back ? 0.0 : 1.0;
-    s.halfWidth = back ? c.x : c.y;
+    s.halfWidth = (back ? c.x : c.y) * scale;
     s.center = back ? p0 : p3;
     vec2 T = direction(p0, c1, c2, p3, s.t);
     s.normal = vec2(-T.y, T.x);

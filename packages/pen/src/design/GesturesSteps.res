@@ -30,6 +30,20 @@ given("a blank pad", ({step}) => {
     pad.view = view
     pad.strokes->Array.at(-1)->Option.forEach(last => named->Dict.set(name, last.id))
   })
+  step("the pen drew a stroke {string} with the width {number} through {string}", (name, width, text) => {
+    let settings = pad.settings
+    pad.sets({...settings, width})
+    let view = pad.view
+    pad.view = Pad.origin
+    Fixture.draws(pad, Fixture.points(text))
+    pad.view = view
+    pad.sets(settings)
+    pad.strokes->Array.at(-1)->Option.forEach(last => named->Dict.set(name, last.id))
+  })
+  step("the stroke {string} is set to the width {number}", (name, width) => {
+    let id = stroke(name).id
+    pad.loads(pad.strokes->Array.map(one => one.id == id ? {...one, width} : one))
+  })
 
   step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
     pad.view = {x, y, zoom}
@@ -240,6 +254,9 @@ given("a blank pad", ({step}) => {
   step("the tray is shown", () => pad.trayHidden = false)
   step("the stroke {string} goes through {string}", (name, text) =>
     expect(stroke(name).raw->Fixture.written).toBe(Fixture.points(text)->Fixture.written)
+  )
+  step("the stroke {string} has the width {number}", (name, width) =>
+    expect(Pad.widthOf(stroke(name), pad.settings)).toBeCloseTo(width, ~digits=3)
   )
   step("the pad has {number} stroke(s)", (count: int) => expect(pad.strokes->Array.length).toBe(count))
   step("the last stroke keeps the raw points {string}", text =>

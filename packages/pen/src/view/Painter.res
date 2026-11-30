@@ -2,7 +2,7 @@
 // canvas the size of the view, with 4 samples to a pixel, draws the ink that
 // meets the view at each frame: the paint areas through the stencil, the
 // finished lines in a few ranges of curves that the vertex shader cuts, the
-// strokes that move at the finger's offset, and the live stroke. A pan or a
+// strokes that the finger moves or resizes, and the live stroke. A pan or a
 // zoom changes a few uniforms. With the glaze on a backdrop, the ink is drawn
 // alone first, copied, and laid once over the page. The painter watches the
 // pad and owns the canvas and its context.
@@ -19,9 +19,11 @@ uniform vec2 u_origin;
 uniform float u_k;
 uniform vec2 u_size;
 uniform vec2 u_offset;
+uniform vec2 u_anchor;
+uniform float u_scale;
 out vec4 v_color;
 void main() {
-  vec2 pad = a_center + u_offset + a_dir * abs(a_side) * a_half;
+  vec2 pad = u_anchor + (a_center - u_anchor) * u_scale + u_offset + a_dir * abs(a_side) * a_half * u_scale;
   vec2 clip = (pad - u_origin) * u_k / u_size * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, a_depth * 2.0 - 1.0, 1.0);
   v_color = a_color;
@@ -45,11 +47,13 @@ uniform vec2 u_origin;
 uniform float u_k;
 uniform vec2 u_size;
 uniform vec2 u_offset;
+uniform vec2 u_anchor;
+uniform float u_scale;
 ${Curve.glsl}
 out vec4 v_color;
 void main() {
-  Spot s = spot(gl_VertexID, u_k, 0.0);
-  vec2 pad = s.center + u_offset + s.dir * s.halfWidth;
+  Spot s = spot(gl_VertexID, u_k, 0.0, u_scale);
+  vec2 pad = u_anchor + (s.center - u_anchor) * u_scale + u_offset + s.dir * s.halfWidth;
   vec2 clip = (pad - u_origin) * u_k / u_size * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, s.depth * 2.0 - 1.0, 1.0);
   v_color = s.color;
@@ -60,7 +64,14 @@ let frame: (unit => unit) => unit = %raw(`callback => requestAnimationFrame(() =
 /** A mesh on the GPU: its vertex array, its buffers and their sizes. */
 type gpu = {vao: Gl.vao, vbo: Gl.buffer, ibo: Gl.buffer, mutable vbytes: int, mutable ibytes: int}
 
-type uniforms = {origin: Gl.location, k: Gl.location, size: Gl.location, offset: Gl.location}
+type uniforms = {
+  origin: Gl.location,
+  k: Gl.location,
+  size: Gl.location,
+  offset: Gl.location,
+  anchor: Gl.location,
+  scale: Gl.location,
+}
 
 /** The places of a program's uniforms for the curves. */
 type curving = {first: Gl.location, pieces: Gl.location, sides: Gl.location}
@@ -199,7 +210,7 @@ let viewsKept = 4
 let seenIn = (painter: t, view: Ink.bounds) => {
   let pad = painter.pad
   let ribbons = painter.ribbons
-  let moving = pad.hand == Moving ? pad.selection : []
+  let moving = pad.hand == Moving || pad.hand == Sizing ? pad.selection : []
   switch painter.seen->Array.find(seen =>
     seen.view == view && seen.changes == ribbons.changes && seen.moving == moving
   ) {
@@ -496,8 +507,25 @@ let tablesOf = (gl: Gl.t) => {
 
 let uniformsOf = (gl: Gl.t, program) => {
   let at = name => Gl.uniformLocation(gl, program, name)
-  {origin: at("u_origin"), k: at("u_k"), size: at("u_size"), offset: at("u_offset")}
+  {
+    origin: at("u_origin"),
+    k: at("u_k"),
+    size: at("u_size"),
+    offset: at("u_offset"),
+    anchor: at("u_anchor"),
+    scale: at("u_scale"),
+  }
 }
+
+/** The strokes that the finger moves or resizes take its shift. */
+let shifts = (gl: Gl.t, ~offset, ~anchor, ~scale, shift: Ink.shift) => {
+  Gl.uniform2f(gl, offset, shift.offset.x, shift.offset.y)
+  Gl.uniform2f(gl, anchor, shift.anchor.x, shift.anchor.y)
+  Gl.uniform1f(gl, scale, shift.k)
+}
+
+let shiftsBy = (gl: Gl.t, u: uniforms, shift) =>
+  shifts(gl, ~offset=u.offset, ~anchor=u.anchor, ~scale=u.scale, shift)
 
 let setsUp = (painter: t) => {
   let gl = painter.gl
@@ -539,13 +567,13 @@ let binds = (gl: Gl.t, tables: tables, ~unit) => {
 
 /** Ranges of curves, one call each, with the program in use and its
  * textures bound. A range takes as many sides as its widest half disc
- * needs, `grown` pad units wider. */
-let drawsCurves = (gl: Gl.t, c: curving, parts: array<drawn>, ~k, ~grown=0.) => {
-  let pieces = Curve.piecesAt(~scale=k)
+ * needs, `grown` pad units wider, at the `scale` of a resize. */
+let drawsCurves = (gl: Gl.t, c: curving, parts: array<drawn>, ~k, ~grown=0., ~scale=1.) => {
+  let pieces = Curve.piecesAt(~scale=k *. scale)
   Gl.uniform1i(gl, c.pieces, pieces)
   parts->Array.forEach(part =>
     if part.count > 0 {
-      let sides = Curve.sidesOf((part.widest +. grown) *. k)
+      let sides = Curve.sidesOf((part.widest *. scale +. grown) *. k)
       Gl.uniform1i(gl, c.first, part.first)
       Gl.uniform1i(gl, c.sides, sides)
       Gl.drawArrays(gl, Gl.triangleStrip, 0, part.count * Curve.vertices(~pieces, ~sides))
@@ -578,12 +606,12 @@ let drawsArea = (gl: Gl.t, area: Area.t) => {
   draw(gl, area.quad)
 }
 
-/** Where a program draws, with no offset. */
+/** Where a program draws, with no shift. */
 let frames = (gl: Gl.t, u: uniforms, ~frame: frame, ~w, ~h) => {
   Gl.uniform2f(gl, u.origin, frame.x, frame.y)
   Gl.uniform1f(gl, u.k, frame.k)
   Gl.uniform2f(gl, u.size, Int.toFloat(w), Int.toFloat(h))
-  Gl.uniform2f(gl, u.offset, 0., 0.)
+  shiftsBy(gl, u, Ink.noShift)
 }
 
 /** The pen's own ink: the paint areas, the finished lines, the strokes that
@@ -597,20 +625,18 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   Gl.enable(gl, Gl.blend)
   Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
   let seen = seenIn(painter, viewOf(frame, ~w, ~h))
-  let offset = (id: string) =>
-    seen.moving->Array.includes(id)
-      ? Gl.uniform2f(gl, u.offset, pad.moved.x, pad.moved.y)
-      : Gl.uniform2f(gl, u.offset, 0., 0.)
+  let shift = Pad.shiftOf(pad)
+  let shiftsArea = (id: string) => shiftsBy(gl, u, seen.moving->Array.includes(id) ? shift : Ink.noShift)
   // The paint areas, behind every line.
   Gl.disable(gl, Gl.depthTest)
   Gl.enable(gl, Gl.stencilTest)
   Gl.bindVertexArray(gl, context.areas.vao)
   seen.areas->Array.forEach(((id, area)) => {
-    offset(id)
+    shiftsArea(id)
     drawsArea(gl, area)
   })
   Gl.disable(gl, Gl.stencilTest)
-  Gl.uniform2f(gl, u.offset, 0., 0.)
+  shiftsBy(gl, u, Ink.noShift)
   // The finished lines: each pixel of a stroke is written once.
   let lu = context.lu
   Gl.useProgram(gl, context.lineProgram)
@@ -627,9 +653,9 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   painter.meter.total = painter.ribbons.lines.count
   if seen.moves != [] {
     Gl.clear(gl, Gl.depthBit)
-    Gl.uniform2f(gl, lu.offset, pad.moved.x, pad.moved.y)
-    drawsCurves(gl, context.lc, seen.moves, ~k=frame.k)
-    Gl.uniform2f(gl, lu.offset, 0., 0.)
+    shiftsBy(gl, lu, shift)
+    drawsCurves(gl, context.lc, seen.moves, ~k=frame.k, ~scale=shift.k)
+    shiftsBy(gl, lu, Ink.noShift)
   }
   // The live stroke, on top.
   switch painter.live.area {
@@ -753,7 +779,8 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
   Gl.uniform1f(gl, at("u_zoom"), view.zoom)
   Gl.uniform1f(gl, at("u_ratio"), painter.ratio)
   Gl.uniform2f(gl, at("u_size"), Int.toFloat(w), Int.toFloat(h))
-  Gl.uniform2f(gl, at("u_offset"), 0., 0.)
+  let shiftsFx = shift => shifts(gl, ~offset=at("u_offset"), ~anchor=at("u_anchor"), ~scale=at("u_scale"), shift)
+  shiftsFx(Ink.noShift)
   Gl.uniform1f(gl, at("u_grow"), grow->Option.getOr(0.))
   switch tip {
   | Some(tip) => Gl.uniform3f(gl, at("u_pointer"), tip.x, tip.y, 1.)
@@ -790,9 +817,10 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
       drawsCurves(gl, c, seen.still, ~k=frame.k, ~grown)
       if seen.moves != [] {
         Gl.clear(gl, Gl.depthBit)
-        Gl.uniform2f(gl, at("u_offset"), pad.moved.x, pad.moved.y)
-        drawsCurves(gl, c, seen.moves, ~k=frame.k, ~grown)
-        Gl.uniform2f(gl, at("u_offset"), 0., 0.)
+        let shift = Pad.shiftOf(pad)
+        shiftsFx(shift)
+        drawsCurves(gl, c, seen.moves, ~k=frame.k, ~grown, ~scale=shift.k)
+        shiftsFx(Ink.noShift)
       }
       if painter.live.area == None {
         binds(gl, context.live, ~unit=3)

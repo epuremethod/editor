@@ -31,6 +31,14 @@ Feature: Gestures
   inside the pane. The pane is 1000 by 800 px unless a
   scenario says otherwise.
 
+  A drag that starts on the top left corner of the frame resizes the
+  selection. The frame is 8 px outside the box. The touch must be outside
+  the box and at most 24 px from that corner. A touch inside the box
+  moves the selection. The bottom right corner of
+  the box stays in place. The selection keeps its proportions: the drag
+  counts along the diagonal of the box. The width of each stroke follows
+  the size, and takes the nearest width of the tray's steps.
+
   Background:
     Given a blank pad
     And the pen drew a stroke "a" through "100,100 200,100"
@@ -64,6 +72,35 @@ Feature: Gestures
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger drags from (150,100) to (150,150)
     Then the stroke "a" goes through "100,150 200,150"
+
+  Scenario: A drag from the top left corner shrinks the selection
+    Given the pen drew a stroke "b" through "100,200 200,200"
+    And one finger circled through "50,50 250,50 250,250 50,250 50,60"
+    When one finger drags from (92,92) to (132,132)
+    Then the stroke "a" goes through "140,140 200,140"
+    And the stroke "b" goes through "140,200 200,200"
+
+  Scenario: A resize keeps the proportions of the selection
+    Given the pen drew a stroke "b" through "100,200 200,200"
+    And one finger circled through "50,50 250,50 250,250 50,250 50,60"
+    When one finger drags from (92,92) to (132,102)
+    Then the stroke "a" goes through "125,125 200,125"
+    And the stroke "b" goes through "125,200 200,200"
+
+  Scenario: A drag from the top left corner grows the selection
+    Given the pen drew a stroke "b" through "100,200 200,200"
+    And one finger circled through "50,50 250,50 250,250 50,250 50,60"
+    When one finger drags from (92,92) to (42,42)
+    Then the stroke "a" goes through "50,50 200,50"
+    And the stroke "b" goes through "50,200 200,200"
+
+  Scenario: A resize gives each stroke the nearest width step
+    Given the stroke "a" is set to the width 3
+    And the pen drew a stroke "b" with the width 8 through "100,200 200,200"
+    And one finger circled through "50,50 250,50 250,250 50,250 50,60"
+    When one finger drags from (92,92) to (132,132)
+    Then the stroke "a" has the width 1.75
+    And the stroke "b" has the width 5
 
   Scenario: Delete removes the selection
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"

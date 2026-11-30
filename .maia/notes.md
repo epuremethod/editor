@@ -1,18 +1,13 @@
-::: plan Link card and pen selection
-1. [x] **Link card in the editor** green
-   - [x] Remove ⌘-click and its hint
-   - [x] A card under a link with the caret: Open, Edit, Remove
-   - [x] onFollow for the host
-   - [x] Escape and a caret that leaves close the card
-2. [/] **Link card in minidoc** waits for your "you can build" in minidoc
-   - [x] Brief for minidoc-2d
-   - [ ] onFollow and the card's look in minidoc
-3. [/] **Pen: change the selected strokes** built, try on the iPad
-   - [x] Redraw the selected strokes while the pen moves
-   - [x] Keep the pen's own color and width
-   - [x] Give the pen's width back after unselect
-   - [x] Show the width at the page's zoom
-   - [ ] Anna tries it on the iPad (label v2)
+::: plan Corner resize
+1. [/] **Resize a selection from its corner** try on the iPad
+   - [x] Scenarios in Gestures.feature
+   - [x] Steps for the width
+   - [x] One shift from the drag: offset, anchor, scale
+   - [x] A Sizing hand from the top left corner, k held at 0.05 or more
+   - [x] The GPU scales the selection while the finger drags
+   - [x] The drop scales points, curves and cuts, and snaps each width
+   - [x] A handle on the frame
+   - [ ] Try it on the iPad: the shaders are not tested on a GPU
 :::
 
 # Todo
