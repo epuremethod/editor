@@ -113,11 +113,13 @@ let holds = (element: Dom.element, ~kind, ~word) =>
 
 let text = (on: given, written: string, ~editable, ~highlight: option<View.highlight>) => {
   let received: ref<array<string>> = ref([])
+  let editable = ref(editable)
+  let held = ref(unescaped(written))
   let element = markdown =>
     <MarkdownField
       markdown
       pause=0
-      editable
+      editable=editable.contents
       ?highlight
       onChange={markdown => received := received.contents->Array.concat([markdown])}
     />
@@ -169,9 +171,14 @@ let text = (on: given, written: string, ~editable, ~highlight: option<View.highl
     let block = code(index)
     typeIn(editor(), block, ~at=0, ~removed=languageOf(block)->String.length, language)
   })
-  on.step("the host gives the text {string}", (markdown: string) =>
-    act(() => root->ReactDOM.Client.Root.render(element(unescaped(markdown))))
-  )
+  on.step("the host gives the text {string}", (markdown: string) => {
+    held := unescaped(markdown)
+    act(() => root->ReactDOM.Client.Root.render(element(held.contents)))
+  })
+  on.step("the host turns the edit off", () => {
+    editable := false
+    act(() => root->ReactDOM.Client.Root.render(element(held.contents)))
+  })
 
   on.step("the host receives {string}", (markdown: string) =>
     expect(received.contents->Array.at(-1)).toEqual(Some(unescaped(markdown)))

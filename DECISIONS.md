@@ -1689,3 +1689,19 @@ on in the next line after a lone backslash, as markdown does.
 Refused: two spaces at the end of a line on write. They are invisible, and
 many editors strip them. Cost: a new line at the end of a block is lost on
 reload, since markdown draws no break there.
+
+## 2026-11-30 — A frontmatter text is a line, a list of texts is a list of lines
+
+`FrontFields` draws a text as a `Block`, with the host's blocks, so a title
+holds inline math. A list that holds at least one item, and only texts, is
+a `<ul>` of `Block` lines keyed by index. Enter cuts an item in two.
+Backspace at the start removes an empty item, or joins an item to the one
+before. `Page.readLine` and `Page.writeLine` read and write one line with
+the host's notations; a line is never a heading or an item. The YAML
+writer puts a changed item in place of its scalar alone, and writes a list
+between brackets again between brackets.
+
+Refused: a `View` in a forced list mode, which needs a section and a
+storage for each list. One `Block` for the whole list. `editable` on the
+engine: one page holds many engines, so minidoc keeps one page signal.
+Cost: a list with a number, a list of maps and a map stay YAML, read-only.

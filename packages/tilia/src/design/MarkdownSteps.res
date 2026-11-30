@@ -77,12 +77,13 @@ let field = (on: given, written: string, ~pause, ~editable=true): field => {
   let blocks = ref([])
   let mounts = ref(0)
   let held = ref(unescaped(written))
+  let editable = ref(editable)
   let element = markdown =>
     <MarkdownField
       key={Int.toString(mounts.contents)}
       markdown
       pause
-      editable
+      editable=editable.contents
       options={blocks: blocks.contents}
       onChange={markdown => received := received.contents->Array.concat([markdown])}
     />
@@ -106,6 +107,10 @@ let field = (on: given, written: string, ~pause, ~editable=true): field => {
     held := unescaped(markdown)
     act(() => root->ReactDOM.Client.Root.render(element(held.contents)))
   })
+  on.step("the host turns the edit off", () => {
+    editable := false
+    act(() => root->ReactDOM.Client.Root.render(element(held.contents)))
+  })
   on.step("{number} ms pass", (time: int) => act(() => advanceTimersByTime(time)))
 
   on.step("the host receives {string}", (markdown: string) =>
@@ -117,6 +122,9 @@ let field = (on: given, written: string, ~pause, ~editable=true): field => {
   )
   on.step("the field reads {string}", (text: string) =>
     expect(Browser.plainText(editor())).toBe(text)
+  )
+  on.step("the field takes no caret", () =>
+    expect(editor()->getAttribute("contenteditable")->Nullable.toOption).toEqual(Some("false"))
   )
   on.step("the field shows {number} empty paragraphs", (count: int) =>
     expect(

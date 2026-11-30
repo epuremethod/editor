@@ -1332,13 +1332,15 @@ let removedAt = (id: Doc.id, ~list) => {
 type halves = {before: string, after: string}
 
 // A block editor: the element its root draws as, and what it tells its
-// host. `onEdit` hears the document after each act.
+// host. `onEdit` hears the document after each act, and `write` gives the
+// markdown of a document.
 type block = {
   tag: string,
   onEnter: halves => unit,
   onBackspaceAtStart: unit => unit,
   onLeave: unit => unit,
   onEdit: Doc.t => unit,
+  write: Doc.t => string,
 }
 
 // The markdown of one block of a block editor.
@@ -1745,7 +1747,10 @@ let make = (
       prevent()
       switch Edit.split(doc, ~id=own()).blocks {
       | [first, second] =>
-        host.onEnter({before: markdownOf(doc, first), after: markdownOf(doc, second)})
+        host.onEnter({
+          before: host.write({...doc, blocks: [first]}),
+          after: host.write({...doc, blocks: [second]}),
+        })
       | _ => ()
       }
     | ("deleteContentBackward", Some(host))

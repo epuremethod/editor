@@ -1,5 +1,29 @@
 # TODO
 
+## The link card (next goal, agreed 2026-11-30)
+
+Start after the frontmatter lines and lists are green. A card replaces
+⌘-click.
+
+- ⌘-click and the hint "⌘-click to open" go away.
+- A caret in a link shows a card under it: the address, Open, Edit, Remove.
+- Open calls the host's `onFollow(href)`. With none, an address on the same
+  site opens in the same tab, and one on another site in a new tab.
+- Edit turns the address into a field. Enter writes it, Escape keeps the
+  old one, and an empty address removes the link.
+- Remove keeps the words and removes the link.
+- Escape, or a caret that leaves the link, closes the card. `paneAt`
+  places it, as an atom's pane.
+- A reader's click follows the link, with no card.
+- minidoc gives `onFollow`: a `#slug` scrolls, a page opens by its router.
+
+## A Block's DOM id
+
+A `Block` line's id is `block-<useId>-block`, so it shares the `block-`
+prefix of a page's text blocks. minidoc-2d found a page block with
+`[id^='block-']` and took a frontmatter line first (2026-11-30). Decide
+whether `Block` takes another prefix, such as `line-`.
+
 ## Markdown input helpers
 
 Decide whether the editor offers the usual Markdown shortcuts while typing.

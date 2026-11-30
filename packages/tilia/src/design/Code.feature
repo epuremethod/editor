@@ -58,6 +58,13 @@ Feature: Code in colours
     Then code block 1 holds no span
     And code block 1 has class "code"
 
+  Scenario: A code block the host turns read-only draws its host's spans in place
+    Given a host that highlights code
+    And a text "```python\nfinite(cover)\n```\n"
+    When the host turns the edit off
+    Then code block 1 holds a span of class "token function" with "finite"
+    And code block 1 holds no layer
+
   Scenario: A server draws a read-only code block as its browser does
     Given a host that highlights code
     And a text "```python\nreturn finite(cover)\n```\n" to read

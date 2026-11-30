@@ -967,6 +967,15 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~notations, ~single) =>
     }
   })
 
+/** The forms of an atom that the merged blocks name, with the ids of the atoms that stay references. */
+let rulesOf = (merged: Blocks.t, ~ids) => {
+  formats: merged.formats->Option.getOr([]),
+  notations: merged.notations
+  ->Option.getOr([])
+  ->Array.filter(notation => notation.start != "" && notation.end != ""),
+  ids,
+}
+
 /**
  A file's text, read into a section, with the host's `blocks` merged. Their
  kinds make callouts, and their `:::` blocks atoms of their format. A `:::`
@@ -993,13 +1002,10 @@ let read = (
   let merged = Blocks.merge(blocks)
   let kinds = merged.kinds->Option.getOr([])->Array.map(kind => kind.name)
   let owned = merged.colons->Option.getOr(Dict.make())
-  let rules = {
-    formats: merged.formats->Option.getOr([]),
-    notations: merged.notations
-    ->Option.getOr([])
-    ->Array.filter(notation => notation.start != "" && notation.end != ""),
-    ids: base->Option.mapOr([], base => base.atoms->Array.map(atom => atom.id)),
-  }
+  let rules = rulesOf(
+    merged,
+    ~ids=base->Option.mapOr([], base => base.atoms->Array.map(atom => atom.id)),
+  )
   let front = switch RegExp.exec(frontmatter, text) {
   | Some(found) => RegExp.Result.fullMatch(found)
   | None => ""
@@ -1347,6 +1353,31 @@ let hollow = (kept: kept) =>
 let topRule = "***"
 
 /**
+ A row's text as a file holds it, with a mark in place of each reference
+ that `spelling` spells. Braces behind a backslash are text in the row: the
+ file holds them bare, or guarded.
+*/
+let spelt = (text, rules, ~spelling: string => option<string>) =>
+  outside(
+    text,
+    ~escaped=index =>
+      if text->String.startsWithFrom("{{", index + 1) {
+        switch guarded(text, index + 1, rules) {
+        | Keep(size) =>
+          Put(text->String.slice(~start=index + 1, ~end=index + 1 + size), index + 1 + size)
+        | step => step
+        }
+      } else {
+        Keep(2)
+      },
+    index =>
+      switch Inline.referenceAt(text, index) {
+      | Some((id, after)) if spelling(id)->Option.isSome => Put(mark(id), after)
+      | _ => guarded(text, index, rules)
+      },
+  )->Pair.first
+
+/**
  The file's text, from the section the editor holds. An inline atom whose
  value is a string is written as the file spelled it, or in its notation, or
  as `{{format value}}`. A display atom is written in its block notation.
@@ -1375,28 +1406,7 @@ let write = (page: t, section: Section.t): string => {
     | (Some(_), _) => Some("{{" ++ id ++ "}}")
     | (None, _) => None
     }
-  // A row's text as the file holds it, with a mark in place of each atom.
-  // A reference to an atom takes its mark. Braces behind a backslash are
-  // text in the row: the file holds them bare, or guarded.
-  let spell = text =>
-    outside(
-      text,
-      ~escaped=index =>
-        if text->String.startsWithFrom("{{", index + 1) {
-          switch guarded(text, index + 1, rules) {
-          | Keep(size) =>
-            Put(text->String.slice(~start=index + 1, ~end=index + 1 + size), index + 1 + size)
-          | step => step
-          }
-        } else {
-          Keep(2)
-        },
-      index =>
-        switch Inline.referenceAt(text, index) {
-        | Some((id, after)) if spelling(id)->Option.isSome => Put(mark(id), after)
-        | _ => guarded(text, index, rules)
-        },
-    )->Pair.first
+  let spell = text => spelt(text, rules, ~spelling)
   let expand = lines =>
     lines
     ->Array.join("\n")
@@ -1554,4 +1564,48 @@ let write = (page: t, section: Section.t): string => {
   close()
   push(page.tail)
   page.front ++ out->Array.join("\n")
+}
+
+// ── A line ──────────────────────────────────────────────────────────────
+
+/** A line of inline markdown as the editor holds it: its content, with a reference in place of each inline atom, and those atoms by id. */
+type line = {content: Doc.text, atoms: dict<Doc.atom>}
+
+/**
+ A line of inline markdown, read with the host's `blocks`: their formats and
+ notations make its inline atoms. A line is never a heading or an item, so
+ `- a` stays text.
+*/
+let readLine = (markdown: string, ~blocks: array<Blocks.t>=[]): line => {
+  let rules = rulesOf(Blocks.merge(blocks), ~ids=[])
+  let atoms = Dict.make()
+  let (marked, _) = outside(markdown, index =>
+    switch starting(markdown, index, rules) {
+    | Atom({format, value}, after, _) =>
+      let id = "a" ++ Int.toString(atoms->Dict.keysToArray->Array.length + 1)
+      atoms->Dict.set(id, {Doc.format, value: String(value), placement: Dict.make()})
+      Put(mark(id), after)
+    | Open(size) | Skip(size) => Keep(size)
+    | Ref(_) | No => Keep(1)
+    }
+  )
+  let row = escape(marked)->swap(id => "{{" ++ id ++ "}}")
+  {content: Inline.read(row, ~notation=false).text, atoms}
+}
+
+/** A line written back with the host's `blocks`. An inline atom takes its first notation that reads back as the atom, or `{{format value}}`. */
+let writeLine = (content: Doc.text, ~atoms: dict<Doc.atom>, ~blocks: array<Blocks.t>=[]) => {
+  let rules = rulesOf(Blocks.merge(blocks), ~ids=[])
+  let spelling = id =>
+    atoms
+    ->Dict.get(id)
+    ->Option.map(({format, value}) =>
+      switch value {
+      | String(value) => inline(~format, ~value, rules)
+      | _ => "{{" ++ id ++ "}}"
+      }
+    )
+  spelt(Inline.write(content, ~notation=false), rules, ~spelling)->swap(id =>
+    spelling(id)->Option.getOr("{{" ++ id ++ "}}")
+  )
 }

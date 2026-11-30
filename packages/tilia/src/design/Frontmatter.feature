@@ -35,11 +35,20 @@ Feature: The frontmatter of a markdown text
   another one with the new text.
 
   A markdown field shows the frontmatter as fields above the text, one for
-  each key, in the order of the file. A text, a number, a date and a yes
-  or no each have a field of their kind. A text of the form `2026-12-01`
-  is a date. A list or a map shows as its YAML, and the person cannot
-  change it there. The host may turn the fields off and draw the value
-  itself.
+  each key, in the order of the file. A text is a line of markdown, so it
+  can hold inline math. A number, a date and a yes or no each have a field
+  of their kind. A text of the form `2026-12-01` is a date. The host may
+  turn the fields off and draw the value itself. The fields keep writing
+  when their host draws again, as when the host sets its own state at
+  mount.
+
+  A list of texts is a list of lines, one for each item. Enter in an item
+  adds an item after it. Backspace at the start of an empty item removes
+  it, and at the start of another item joins it to the item before. A
+  changed item writes only its own bytes. An added or a removed item writes
+  the list again in its form: one item on each line, or all the items
+  between brackets. Any other list, and a map, show as their YAML, and the
+  person cannot change them there.
 
   # ── The value ──────────────────────────────────────────────────────────
 
@@ -375,21 +384,80 @@ Feature: The frontmatter of a markdown text
     When the person chooses "2026-12-15" in the field "due"
     Then the host receives "---\nchapter: 2\ndue: 2026-12-15\n---\n\n# Compactness\n"
 
-  Scenario: A list shows as its YAML
+  Scenario: A text field draws its inline math
+    Given a markdown field "---\nspace: the unit circle $S^1$\n---\n\n# Compactness\n"
+    Then the field "space" draws the math "S^1"
+
+  # ── A list ─────────────────────────────────────────────────────────────
+
+  Scenario: A list of texts shows one line for each item
     Given a markdown field "---\nchapter: 2\nspaces:\n  - the unit circle\n  - the closed interval\n---\n\n# Compactness\n"
     Then the field shows the fields
-      | key     | kind   | value                                     |
-      | chapter | number | 2                                         |
-      | spaces  | YAML   | - the unit circle\n- the closed interval |
+      | key     | kind   | value                                 |
+      | chapter | number | 2                                     |
+      | spaces  | list   | the unit circle\nthe closed interval |
 
-  Scenario: The person cannot change a list in its field
+  Scenario: A changed item writes only that item
+    Given a markdown field "---\nspaces:\n    - the unit circle\n    - the closed interval\n---\n\n# Compactness\n"
+    When the person types " in the plane" after "the unit circle" in the field "spaces"
+    Then the host receives "---\nspaces:\n    - the unit circle in the plane\n    - the closed interval\n---\n\n# Compactness\n"
+
+  Scenario: A changed item keeps a comment beside another item
+    Given a markdown field "---\nspaces:\n  - the unit circle\n  - the closed interval # Heine-Borel\n---\n\n# Compactness\n"
+    When the person types " in the plane" after "the unit circle" in the field "spaces"
+    Then the host receives "---\nspaces:\n  - the unit circle in the plane\n  - the closed interval # Heine-Borel\n---\n\n# Compactness\n"
+
+  Scenario: Enter in an item adds an item after it
     Given a markdown field "---\nspaces:\n  - the unit circle\n  - the closed interval\n---\n\n# Compactness\n"
+    When the person presses Enter after "the unit circle" in the field "spaces"
+    And the person types "the real line"
+    Then the host receives "---\nspaces:\n  - the unit circle\n  - the real line\n  - the closed interval\n---\n\n# Compactness\n"
+
+  Scenario: Backspace at the start of an empty item removes it
+    Given a markdown field "---\nspaces:\n  - the unit circle\n  - ''\n  - the closed interval\n---\n\n# Compactness\n"
+    When the person presses Backspace in item 2 of the field "spaces"
+    Then the host receives "---\nspaces:\n  - the unit circle\n  - the closed interval\n---\n\n# Compactness\n"
+
+  Scenario: Backspace at the start of an item joins it to the item before
+    Given a markdown field "---\nspaces:\n  - the unit circle\n  - the closed interval\n---\n\n# Compactness\n"
+    When the person presses Backspace before "the closed interval" in the field "spaces"
+    Then the host receives "---\nspaces:\n  - the unit circlethe closed interval\n---\n\n# Compactness\n"
+
+  Scenario: An added item keeps the form of a list between brackets
+    Given a markdown field "---\nspaces: [the unit circle, the closed interval]\n---\n\n# Compactness\n"
+    When the person presses Enter after "the closed interval" in the field "spaces"
+    And the person types "the real line"
+    Then the host receives "---\nspaces: [the unit circle, the closed interval, the real line]\n---\n\n# Compactness\n"
+
+  Scenario: A list with a number shows as its YAML
+    Given a markdown field "---\nchapters: [2, 3]\n---\n\n# Compactness\n"
+    Then the field shows the fields
+      | key      | kind | value      |
+      | chapters | YAML | - 2\n- 3 |
+
+  Scenario: The person cannot change a list with a number
+    Given a markdown field "---\nchapters: [2, 3]\n---\n\n# Compactness\n"
+    Then the field "chapters" is read-only
+
+  Scenario: A map shows as its YAML
+    Given a markdown field "---\nspace:\n  name: the unit circle\n  compact: true\n---\n\n# Compactness\n"
+    Then the field shows the fields
+      | key   | kind | value                                 |
+      | space | YAML | name: the unit circle\ncompact: true |
+
+  Scenario: A person who may only read cannot change an item
+    Given a markdown field "---\nspaces:\n  - the unit circle\n  - the closed interval\n---\n\n# Compactness\n" that the person may only read
     Then the field "spaces" is read-only
 
   Scenario: A change beside a list keeps the list's bytes
     Given a markdown field "---\nchapter: 2\nspaces:\n  - the unit circle\n  - the closed interval\n---\n\n# Compactness\n"
     When the person writes "3" in the field "chapter"
     Then the host receives "---\nchapter: 3\nspaces:\n  - the unit circle\n  - the closed interval\n---\n\n# Compactness\n"
+
+  Scenario: A field still writes after its host draws again at mount
+    Given fields over notes "---\nchapter: 2\nrevised: false\n---\n\n# Compactness\n" in a host that draws again at mount
+    When the person ticks the field "revised"
+    Then the host receives "---\nchapter: 2\nrevised: true\n---\n\n# Compactness\n"
 
   Scenario: A new text from the host shows in its field
     Given a markdown field "---\nchapter: 2\nrevised: false\n---\n\n# Compactness\n"

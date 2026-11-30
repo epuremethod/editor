@@ -1,6 +1,9 @@
 // The editor over one block of inline markdown, for a host that edits
 // short texts in place. It is the section's editor in block mode, draws no
-// look of its own, and its root is the element the host names.
+// look of its own, and its root is the element the host names. The host's
+// blocks give the line its inline atoms and the rules that draw them.
+
+module ViewBlocks = Blocks
 
 open Editor
 
@@ -26,18 +29,36 @@ let ignored: Section.storage = {
   merge: (~base as _, ~local as _, ~remote) => remote,
 }
 
+let core = (blocks: array<ViewBlocks.t>) => blocks->Array.map(ViewBlocks.core)
+
+/** The length of a line in the unit of `focus`. An atom counts as its reference. */
+let length = (markdown: string, ~blocks: array<ViewBlocks.t>=[]) =>
+  Editor.Page.readLine(markdown, ~blocks=core(blocks)).content.text->String.length
+
 // The block read, with its caret at `offset` when it has one, kept within
 // the text.
-let read = (markdown: string, ~offset: option<int>): Doc.t => {
-  let doc = Storage.readBlock(markdown, ~id)
+let read = (markdown: string, ~blocks, ~offset: option<int>): Doc.t => {
+  let {content, atoms} = Editor.Page.readLine(markdown, ~blocks)
+  let doc: Doc.t = {
+    blocks: [{id, form: Paragraph, content}],
+    selection: None,
+    atoms,
+    uses: [],
+    editing: None,
+    block: true,
+  }
   switch offset {
   | Some(offset) =>
-    let length = (doc.blocks->Array.getUnsafe(0)).content.text->String.length
-    let point: Doc.point = {block: id, offset: Math.Int.min(offset, length)}
+    let point: Doc.point = {block: id, offset: Math.Int.min(offset, content.text->String.length)}
     {...doc, selection: Some({anchor: point, focus: point, pending: []})}
   | None => doc
   }
 }
+
+let write = (doc: Doc.t, ~blocks) =>
+  doc.blocks
+  ->Array.map(block => Editor.Page.writeLine(block.content, ~atoms=doc.atoms, ~blocks))
+  ->Array.join(" ")
 
 @react.component
 let make = (
@@ -47,27 +68,30 @@ let make = (
   ~onBackspaceAtStart: unit => unit=() => (),
   ~onLeave: unit => unit=() => (),
   ~shortcuts: array<Shortcut.t>=Shortcut.block,
+  ~blocks: array<ViewBlocks.t>=[],
   ~tag: tag=Span,
   ~editable=true,
   ~ref: option<React.ref<Nullable.t<handle>>>=?,
 ) => {
   TiliaReact.useTilia()
   let prefix = prefixOf(React.useId())
-  let state = React.useMemo0(() =>
-    View.prepare(
-      {id, blocks: [(id, markdown)], atoms: [], uses: []},
-      ~blocks=[{shortcuts: shortcuts}],
-      ~doc=read(markdown, ~offset=None),
+  let (state, lineBlocks) = React.useMemo0(() => {
+    let lineBlocks = core(blocks)
+    let doc = read(markdown, ~blocks=lineBlocks, ~offset=None)
+    (
+      View.prepare(Storage.write(doc, ~id), ~blocks=[...blocks, {shortcuts: shortcuts}], ~doc),
+      lineBlocks,
     )
-  )
+  })
+  let write = doc => write(doc, ~blocks=lineBlocks)
   // The markdown last given or written, and the block as it writes it then.
   let given = React.useRef(markdown)
-  let written = React.useRef(Storage.writeBlock(View.doc(state)))
+  let written = React.useRef(write(View.doc(state)))
   let callbacks = React.useRef((onChange, onEnter, onBackspaceAtStart, onLeave))
   callbacks.current = (onChange, onEnter, onBackspaceAtStart, onLeave)
 
   let onEdit = (doc: Doc.t) => {
-    let now = Storage.writeBlock(doc)
+    let now = write(doc)
     if now != written.current {
       written.current = now
       given.current = now
@@ -90,6 +114,7 @@ let make = (
       onLeave()
     },
     onEdit,
+    write,
   }
 
   // A new markdown from the host, once no composition is under way. The
@@ -98,10 +123,10 @@ let make = (
   React.useEffect2(() => {
     if markdown != given.current && !composing {
       let offset = View.doc(state).selection->Option.map(({focus}) => focus.offset)
-      let loaded = read(markdown, ~offset)
+      let loaded = read(markdown, ~blocks=lineBlocks, ~offset)
       View.load(state, loaded)
       given.current = markdown
-      written.current = Storage.writeBlock(loaded)
+      written.current = write(loaded)
     }
     None
   }, (markdown, composing))

@@ -179,6 +179,11 @@ Feature: A markdown field
 
   # ── No block ───────────────────────────────────────────────────────────
 
+  Scenario: A field the host turns read-only takes no caret
+    Given a markdown field "A space is compact when every open cover has a finite subcover.\n"
+    When the host turns the edit off
+    Then the field takes no caret
+
   Scenario: A click in a field with no block puts the caret in it
     Given a markdown field ""
     When the person clicks in the field

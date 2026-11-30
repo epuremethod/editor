@@ -70,6 +70,13 @@ export type PageFile = {
   spelt: Record<Id, { format: string; value: string; source: string }>;
 };
 
+/** A line of inline markdown as the model holds it. The content's shape is
+ * ReScript's. */
+export type PageLine = {
+  content: { text: string; marks: Array<unknown> };
+  atoms: Record<Id, { format: string; value: unknown; placement: Record<string, unknown> }>;
+};
+
 /** What a shortcut receives: the documents before and after an input, the
  * block typed in, the text inserted and the caret. */
 export type Typed = {
@@ -123,6 +130,17 @@ export declare const Page: {
   /** Write the section back into the file it was read from. A page read
    * from an empty text writes a section that has no file yet. */
   write: (page: PageFile, section: Section) => string;
+  /** Read one line of inline markdown with the host's `blocks`: its
+   * content, with a reference in place of each inline atom, and those
+   * atoms by id. A line is never a heading or an item. */
+  readLine: (markdown: string, blocks?: Array<Blocks>) => PageLine;
+  /** Write a line back with the host's `blocks`: an inline atom takes its
+   * first notation that reads back as the atom, or `{{format value}}`. */
+  writeLine: (
+    content: PageLine["content"],
+    atoms: PageLine["atoms"],
+    blocks?: Array<Blocks>,
+  ) => string;
   [name: string]: any;
 };
 

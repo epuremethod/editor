@@ -932,8 +932,8 @@ goes through the port's `merge` with the row and the displayed section, and
 the answer is displayed. Shortcuts turn typed markdown, or a host's own
 markers, into the edit they stand for. `Identity.read` reads lines that
 hold no ids back into a section, with the ids of the base blocks they
-were. A block editor's document holds one paragraph, with no form and no
-reference. A callout is a start block and the blocks marked as in it, and
+were. A block editor's document holds one paragraph, with no form. It
+takes no new reference: its atoms are the ones its line reads. A callout is a start block and the blocks marked as in it, and
 a removable one, such as a comment, goes whole in one edit. A
 code block is one block that holds its language and its code. A table is a
 header block and its rows, each a block whose cells a newline parts.
@@ -1004,9 +1004,16 @@ as a tilia object read through an encoder, YAML by default. A change to the
 frontmatter is an edit, and a YAML write changes only the bytes of the
 changed value. `MarkdownField` draws its own engine or one the host made,
 and shows `FrontFields` above the text: one field for each key, by the kind
-of its value. `Block` edits one paragraph for a host's short
+of its value. A text is a line of markdown in a `Block`, so it can hold
+inline math. A list of texts is a list of `Block`s: Enter adds an item, and
+Backspace removes an empty item or joins an item to the one before. A
+changed item writes only its bytes, and an added or removed item writes the
+list again in its form. Any other list, and a map, show as their YAML,
+read-only. `Block` edits one paragraph for a host's short
 texts, with no look of its own and the root element the host names, and
-may sit inside an atom's editor. A callout of a kind the host names
+may sit inside an atom's editor. It reads and writes its line with
+`Page.readLine` and `Page.writeLine`, so the host's blocks give it inline
+atoms and the rules that draw them. A callout of a kind the host names
 removable draws a × that removes it. A drag with Alt over a table selects
 cells and draws them as selected. A grip in the margin drags a block, a
 selection, a callout or a row to a new place, with a mouse, a pen or a
@@ -1083,7 +1090,7 @@ format, and keeps a conflict as three rows on the device.
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |
-| The frontmatter: read and written through an encoder, edited in fields | done in the core and the view; not yet in minidoc's page editor |
+| The frontmatter: read and written through an encoder, edited in fields | done in the core and the view: texts as lines of markdown, lists of texts as lists of lines; not yet in minidoc's page editor |
 | Conflicts: three versions, merge buttons, Done | done for blocks and atoms; a proposed draft to show the same way |
 | Radif: text diff3, the sequence merge, rows through the port | prose diff3, the sequence merge, rows through the port, and atoms merged by their rule's data done |
 

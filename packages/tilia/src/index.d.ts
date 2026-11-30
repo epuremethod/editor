@@ -7,7 +7,9 @@ export type At = "start" | "end" | number;
 export type BlockHandle = { focus: (at: At) => void };
 
 /** The props of a `Block`: one line of markdown edited in place. The
- * shortcuts are `@epure/editor`'s. */
+ * shortcuts are `@epure/editor`'s. `blocks` are the host's blocks: their
+ * formats and notations make the line's inline atoms, such as `$S^1$`, and
+ * their rules draw them. A line is never a heading or an item. */
 export type BlockProps = {
   markdown: string;
   onChange: (markdown: string) => void;
@@ -15,7 +17,9 @@ export type BlockProps = {
   onBackspaceAtStart?: () => void;
   onLeave?: () => void;
   shortcuts?: Array<(typed: any) => any>;
+  blocks?: Array<Blocks>;
   tag?: "span" | "p" | "li" | "h3";
+  editable?: boolean;
   ref?: { current: BlockHandle | null };
 };
 
@@ -24,6 +28,9 @@ export declare const Block: {
   id: string;
   /** A DOM id prefix made from `React.useId()`. */
   prefixOf: (raw: string) => string;
+  /** The length of a line in the unit of `focus`, read with the same
+   * blocks. An atom counts as its reference. */
+  length: (markdown: string, blocks?: Array<Blocks>) => number;
   make: (props: BlockProps) => ReactElement;
   [name: string]: any;
 };
@@ -208,10 +215,18 @@ export declare const MarkdownField: {
   [name: string]: any;
 };
 
-/** The frontmatter of an engine as fields, one for each key: a text, a
- * number, a date, a yes or no. A list or a map shows as its encoder writes
- * it, read-only. Each field is a label with `data-front` and `data-kind`
- * around a bare input. */
+/** The frontmatter of an engine as fields, one for each key. Each field
+ * is a label with `data-front`, its key, and `data-kind`, its kind:
+ * - `text`: a line of markdown, a `Block` drawn as a `span` with the
+ *   engine's blocks, so it can hold inline math. An empty value reads as
+ *   an empty line.
+ * - `list`: a list that holds at least one item, and only texts. A `ul`
+ *   of `Block`s drawn as `li`. Enter adds an item after the caret's;
+ *   Backspace at the start of an item removes it when it is empty, or
+ *   joins it to the item before.
+ * - `number`, `date`, `box`: a bare input.
+ * - `source`: any other list, and a map, as the encoder writes it,
+ *   read-only. */
 export declare const FrontFields: {
   make: (props: { engine: MarkdownEngine<any>; editable?: boolean }) => ReactElement;
   [name: string]: any;
