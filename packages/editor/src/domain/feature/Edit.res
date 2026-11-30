@@ -1263,6 +1263,76 @@ let link = (doc: Doc.t, ~href: string): Doc.t =>
     })
   }
 
+// A link in a block: the span of its mark and its address.
+type linked = {block: Doc.id, start: int, stop: int, href: string}
+
+// The link that holds the caret. A caret holds a link it falls strictly
+// inside, and a link at whose edge it sits when its pending marks hold that
+// link. A range holds no link.
+let linkAt = (doc: Doc.t): option<linked> =>
+  switch doc.selection {
+  | Some(selection) if collapsed(selection) =>
+    let {block, offset} = selection.focus
+    Doc.block(doc, block)->Option.flatMap(found =>
+      found.content.marks->Array.findMap(mark =>
+        switch mark.kind {
+        | Link(href)
+          if (mark.start < offset && offset < mark.stop) ||
+            ((offset == mark.start || offset == mark.stop) &&
+              Runs.has(selection.pending, mark.kind)) =>
+          Some({block, start: mark.start, stop: mark.stop, href})
+        | _ => None
+        }
+      )
+    )
+  | _ => None
+  }
+
+let holdsLink = (doc: Doc.t, ~block, ~start, ~stop) =>
+  linkAt(doc)->Option.mapOr(false, held =>
+    held.block == block && held.start == start && held.stop == stop
+  )
+
+// The link from `start` to `stop` in a block, given a new address. The
+// selection stays.
+let relink = (doc: Doc.t, ~block: Doc.id, ~start, ~stop, ~href: string): Doc.t => {
+  let index = indexOf(doc, block)
+  let content = blockAt(doc, index).content
+  let marks =
+    content.marks->Array.map(mark =>
+      Runs.isLink(mark.kind) && mark.start == start && mark.stop == stop
+        ? {...mark, kind: Link(href)}
+        : mark
+    )
+  let holds = holdsLink(doc, ~block, ~start, ~stop)
+  let doc = replace(doc, index, Runs.normalize({...content, marks}))
+  switch doc.selection {
+  | Some(selection) if holds =>
+    let pending = selection.pending->Array.map(kind => Runs.isLink(kind) ? Doc.Link(href) : kind)
+    {...doc, selection: Some({...selection, pending})}
+  | _ => doc
+  }
+}
+
+// The link from `start` to `stop` in a block removed, its words kept. The
+// caret stays where it was.
+let unlink = (doc: Doc.t, ~block: Doc.id, ~start, ~stop): Doc.t => {
+  let index = indexOf(doc, block)
+  let content = blockAt(doc, index).content
+  let marks =
+    content.marks->Array.filter(mark =>
+      !(Runs.isLink(mark.kind) && mark.start == start && mark.stop == stop)
+    )
+  let holds = holdsLink(doc, ~block, ~start, ~stop)
+  let doc = replace(doc, index, Runs.normalize({...content, marks}))
+  switch doc.selection {
+  | Some(selection) if holds =>
+    let pending = selection.pending->Array.filter(kind => !Runs.isLink(kind))
+    {...doc, selection: Some({...selection, pending})}
+  | _ => doc
+  }
+}
+
 // Places the selection where a click or a drag put it. A caret takes the
 // marks of its place, and never sits inside an atom: it steps out of a
 // reference, forward unless told otherwise. A range holds no pending marks,

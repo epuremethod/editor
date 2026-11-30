@@ -859,6 +859,14 @@ body {
 .box { z-index: 10; background: #fff; border: 2px solid var(--black); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); padding: 0.4rem; }
 .box__source { display: block; width: 24rem; max-width: 80vw; min-height: 1.6em; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }
 
+/* The card of the link that holds the caret. */
+
+.link-card { z-index: 10; display: flex; align-items: center; gap: 0.75rem; padding: 0.3rem 0.6rem; background: #fff; border: 1px solid var(--grey); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font-size: 0.85rem; }
+.link-card__address { font-family: var(--mono); color: var(--grey); white-space: nowrap; }
+.link-card__field { width: 20rem; max-width: 60vw; padding: 0.1rem 0; font-family: var(--mono); font-size: 0.85rem; border: 0; border-bottom: 1px solid var(--black); outline: none; }
+.link-card__button { padding: 0; border: 0; background: none; font: inherit; color: var(--black); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link-card__button:hover { color: var(--grey); }
+
 @media (max-width: 58rem) {
   .contents {
     position: static;

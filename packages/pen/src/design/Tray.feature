@@ -36,6 +36,13 @@ Feature: Tray
   next one hides it. A reload keeps it hidden or shown. A tap that clears a
   selection keeps the tray.
 
+  While lines are selected, a change of color or width goes to the selected
+  lines only, and they show it while the pen moves. The pen and the wells
+  keep their own. The tray shows the look of the selected lines and starts
+  each change from it. When the selected lines differ, it starts from the
+  pen. The line of a width shows at the zoom of the page: a width of 3 at
+  zoom 2 is 6 px wide.
+
   The first tray holds the text color, the accent, red, blue and amber, then
   three brushes of width 1.5, 3 and 8, and a highlighter: amber, 16 wide, at
   35%. The scenarios name these wells "text", "accent", "red", "blue",
@@ -399,16 +406,31 @@ Feature: Tray
     And the pen lifts
     Then the pen has the width 8 at 100%
 
-  Scenario: The line shows where the pen entered wider
-    Given the pen opened the tools of the "red" well
+  Scenario: The line shows above the pen
+    Given the tray is at (700,660) in a window of 1024 by 768
+    And the pen opened the tools of the "red" well
     When the pen moves to "wider"
-    Then the line shows at the place where the pen entered "wider"
+    Then the line shows above the pen
 
-  Scenario: The line stays there while the pen moves
-    Given the pen opened the tools of the "red" well
+  Scenario: The line follows the pen
+    Given the tray is at (700,660) in a window of 1024 by 768
+    And the pen opened the tools of the "red" well
     And the pen moved to "wider"
     When the pen moves up 48 px
-    Then the line shows at the place where the pen entered "wider"
+    Then the line shows above the pen
+
+  Scenario: With no room above, the line shows left of the pen
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the pen opened the tools of the "red" well
+    When the pen moves to "wider"
+    Then the line shows left of the pen
+
+  Scenario: With no room above, a left hand sees the line right of the pen
+    Given a left hand
+    And the tray is at (700,16) in a window of 1024 by 768
+    And the pen opened the tools of the "red" well
+    When the pen moves to "wider"
+    Then the line shows right of the pen
 
   Scenario: Four steps in wider double the width
     Given the pen opened the tools of the "brush 8" well
@@ -664,6 +686,11 @@ Feature: Tray
   Scenario: A hold on the eraser shows its width
     When the pen holds the tool "eraser"
     Then the line shows the width 12
+
+  Scenario: A hold on the eraser shows the line above the pen
+    Given the tray is at (700,660) in a window of 1024 by 768
+    When the pen holds the tool "eraser"
+    Then the line shows above the pen
 
   Scenario: A move up from a hold on the eraser widens it
     Given the pen held the tool "eraser"
@@ -1092,7 +1119,7 @@ Feature: Tray
     When the page gives the purple "#112233ff"
     Then the line shows the color "#112233"
 
-  # A change of the pen changes the selected strokes too
+  # A change with a selection goes to the selected strokes
 
   Scenario: A tap on a color gives the color to the selected line
     Given the pen drew 2 lines on the page
@@ -1142,16 +1169,17 @@ Feature: Tray
     And the pen held the "red" well
     When the pen moves a quarter turn along the band
     And the pen lifts
-    Then the first line has the color of the "red" well
+    Then the first line has the color the pen reached
 
   Scenario: A width set with wider goes to the selected line
-    Given the pen drew 2 lines on the page
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
     And a finger circled the first line
     And the pen opened the tools of the "brush 8" well
     And the pen moved to "wider"
     When the pen moves up 36 px
     And the pen lifts
-    Then the first line has the width 16 at 100%
+    Then the first line has the width 6 at 100%
 
   Scenario: The line stays selected after a change
     Given the pen drew 2 lines on the page
@@ -1165,6 +1193,180 @@ Feature: Tray
     And the pen tapped the "red" well
     When the pen taps the tool "undo"
     Then the first line has the color of the "text" well
+
+  Scenario: A double tap on a well with a selection keeps the selected line as it was
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    When the pen opens the tools of the "brush 8" well
+    Then the first line has the width 3 at 100%
+
+  # The selected strokes change while the pen moves
+
+  Scenario: A move on the ring shows its color on the selected line
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen held the "red" well
+    When the pen moves a quarter turn along the band
+    Then the first line has the color under the pen
+
+  Scenario: A move in wider shows the width on the selected line
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    Then the first line has the width 6 at 100%
+
+  Scenario: A move in less shows the opacity on the selected line
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "less"
+    When the pen moves down 18 px
+    Then the first line has the width 3 at 90%
+
+  Scenario: A move in wider keeps the line that is not selected
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    Then the second line has the width 3 at 100%
+
+  Scenario: One undo gives back the width from before a move in wider
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    And the pen moved up 36 px
+    And the pen lifted
+    When the pen taps the tool "undo"
+    Then the first line has the width 3 at 100%
+
+  Scenario: A cancel of the pen gives the selected line back its color
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen held the "red" well
+    And the pen moved a quarter turn along the band
+    When the browser cancels the pen
+    Then the first line has the color of the "text" well
+
+  # A change with a selection keeps the pen
+
+  Scenario: A tap on a color with a selection keeps the pen's color
+    Given the pen tapped the "blue" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    When the pen taps the "red" well
+    Then the pen has the color of the "blue" well
+
+  Scenario: A width set with a selection keeps the pen's width
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the pen has the width 3 at 100%
+
+  Scenario: A width set with a selection keeps the brush of the well
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at 100%
+
+  Scenario: A color set on the ring with a selection keeps the color of the well
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen held the "red" well
+    When the pen moves a quarter turn along the band
+    And the pen lifts
+    Then the "red" well keeps what it held
+
+  # The tray shows the look of the selected strokes
+
+  Scenario: The well with the look of the selected line has the outline
+    Given the pen tapped the "red" well
+    And the pen drew 2 lines on the page
+    And the pen tapped the "blue" well
+    When a finger circles the first line
+    Then the "red" well has the outline
+
+  Scenario: The pen's well has no outline when the selected line differs
+    Given the pen tapped the "red" well
+    And the pen drew 2 lines on the page
+    And the pen tapped the "blue" well
+    When a finger circles the first line
+    Then the "blue" well has no outline
+
+  Scenario: Wider starts from the pen's width when the selected lines differ
+    Given the pen tapped the "brush 3" well
+    And the pen drew 1 lines on the page
+    And the pen tapped the "brush 8" well
+    And the pen drew 1 lines on the page
+    And the pen tapped the "brush 1.5" well
+    And a finger circled the first two lines
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the second line has the width 3 at 100%
+
+  Scenario: A tap that clears the selection gives the outline back to the pen's color
+    Given the pen tapped the "blue" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen tapped the "red" well
+    When one finger taps the page
+    Then the "blue" well has the outline
+
+  Scenario: A tap that clears the selection gives the outline back to the pen's brush
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    And the pen moved up 36 px
+    And the pen lifted
+    When one finger taps the page
+    Then the "brush 3" well has the outline
+
+  # The line of a width shows at the zoom of the page
+
+  Scenario: At zoom 2, the line of a width 3 is 6 px wide
+    Given the page is zoomed to 2
+    And the pen opened the tools of the "brush 3" well
+    When the pen moves to "wider"
+    Then the line above the pen is 6 px wide
+
+  Scenario: At zoom 0.5, the line of a width 1.5 is 0.75 px wide
+    Given the page is zoomed to 0.5
+    And the pen opened the tools of the "brush 1.5" well
+    When the pen moves to "thinner"
+    Then the line above the pen is 0.75 px wide
+
+  Scenario: At zoom 2, the line of the eraser is twice its width
+    Given the page is zoomed to 2
+    When the pen holds the tool "eraser"
+    Then the line above the pen is 24 px wide
+
+  Scenario: A width set at zoom 2 keeps its width on the page
+    Given the page is zoomed to 2
+    And the pen opened the tools of the "brush 3" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the "brush 3" well holds the width 6 at 100%
 
   # What a reload keeps
 

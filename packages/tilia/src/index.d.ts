@@ -96,7 +96,8 @@ export type Highlight = (
 /** The editor's view. `View.prepare` makes the state of an editor over a
  * section, with the host's blocks merged. `View.make` is the React
  * component that edits the sections of a storage; its props are ReScript's
- * labeled arguments, and `highlight` is a `Highlight`. */
+ * labeled arguments, `highlight` is a `Highlight`, and `onFollow` receives
+ * the address of a link the person opens from its card. */
 export declare const View: {
   prepare: (section: Section, blocks?: Array<Blocks>, doc?: unknown) => any;
   make: (props: any) => ReactElement;
@@ -198,7 +199,9 @@ export declare const Markdown: {
  * after `pause` milliseconds without an edit (300 by default). Or the host
  * gives the `engine` it made with `Markdown.make`. `fields: false` draws
  * no field of the frontmatter. `editable: false` is for a person who may
- * only read. `highlight` colours the code blocks. */
+ * only read. `highlight` colours the code blocks. `onFollow` receives the
+ * address of a link the person opens from its card; with none, an address
+ * on the same site opens in the same tab, and any other in a new tab. */
 export type MarkdownFieldProps = {
   markdown?: string;
   onChange?: (markdown: string) => void;
@@ -208,6 +211,7 @@ export type MarkdownFieldProps = {
   fields?: boolean;
   editable?: boolean;
   highlight?: Highlight;
+  onFollow?: (href: string) => void;
 };
 
 export declare const MarkdownField: {
@@ -246,7 +250,8 @@ export type SectionEditorHandle = { flush: () => void };
  * by default), or at once for an act that changes the list of blocks. The
  * host passes no merge; `text` replaces the editor's merge of a text.
  * `blocks` are the blocks of its packages, merged. `highlight` colours the
- * code blocks. */
+ * code blocks. `onFollow` receives the address of a link the person opens
+ * from its card, as on a `MarkdownField`. */
 export type SectionEditorProps<Version> = {
   section: Section;
   version: Version;
@@ -261,6 +266,7 @@ export type SectionEditorProps<Version> = {
   paste?: (file: File) => { format: string; value: unknown; uses: Array<[string, string]> } | undefined;
   editable?: boolean;
   paneAt?: Element;
+  onFollow?: (href: string) => void;
   prefix?: string;
   ref?: { current: SectionEditorHandle | null };
   highlight?: Highlight;

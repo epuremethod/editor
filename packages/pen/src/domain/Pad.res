@@ -57,6 +57,9 @@ type t = {
   mutable selection: array<string>,
   /** The box around the selected strokes, before a move. */
   selectionBox: option<Ink.bounds>,
+  /** The color, the width and the opacity that every selected stroke has,
+   * or none when they differ. */
+  selectionLook: option<Tray.pen>,
   /** The pane's size in CSS pixels, as the view gives it. */
   mutable pane: size,
   /** The middle of the delete cross on the screen, while a selection shows. */
@@ -473,10 +476,10 @@ let colorsOf = (palette: Palette.palette, pad: t) => {
   )
 }
 
-/** The color of the pen's ink, with no opacity. The text color and a
- * Teacher color follow the theme and the page. */
-let inkOf = (pad: t): Ink.ink =>
-  switch Tray.teacherOf(pad.settings.color) {
+/** The ink of a color as a well holds one, with no opacity. The text color
+ * and a Teacher color follow the theme and the page. */
+let inkOfColor = (color: string): Ink.ink =>
+  switch Tray.teacherOf(color) {
   | Some(place) => {
       let palette = teacherPalette()
       let hexOf = colors => colors[place]->Option.mapOr(Ink.accent, Color.hex)
@@ -487,28 +490,64 @@ let inkOf = (pad: t): Ink.ink =>
         dark: hexOf(palette.dark->Option.getOr(palette.colors)),
       })
     }
-  | None => pad.settings.color == Tray.text ? Ink.textInk : Plain(pad.settings.color)
+  | None => color == Tray.text ? Ink.textInk : Plain(color)
   }
+
+/** The color of the pen's ink, with no opacity. */
+let inkOf = (pad: t): Ink.ink => inkOfColor(pad.settings.color)
 
 /** What a new stroke is drawn with. */
 let inkNow = (pad: t): Ink.ink => inkOf(pad)->Ink.faded(pad.settings.opacity)
 
 let brushNow = (_pad: t) => Brush.pen
 
-/** A stroke with the pen's color, the pen's brush, or both. Under a new
- * color it keeps its own opacity, and under a new brush its own color. A
- * paint area takes only the color. The stroke is the same when nothing
- * changes. */
-let restyled = (pad: t, stroke: stroke, ~color: bool, ~brush: bool) => {
-  let brush = brush && !isArea(stroke)
-  let opacity = brush ? pad.settings.opacity : stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=pad.theme))
-  let ink = switch color ? Some(inkOf(pad)) : stroke.ink {
+/** A stroke with a color as a well holds one, a brush (a width and an
+ * opacity), or both. Under a new color it keeps its own opacity, and under a
+ * new brush its own color. A paint area takes only the color. The stroke is
+ * the same when nothing changes. */
+let restyled = (pad: t, stroke: stroke, ~color: option<string>, ~brush: option<(float, float)>) => {
+  let brush = isArea(stroke) ? None : brush
+  let opacity = switch brush {
+  | Some((_, opacity)) => opacity
+  | None => stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=pad.theme))
+  }
+  let ink = switch color->Option.map(inkOfColor)->Option.orElse(stroke.ink) {
   | None if opacity == 1. => None
   | ink => Some(ink->Option.getOr(Ink.textInk)->Ink.withOpacity(opacity))
   }
-  let width = brush ? Some(pad.settings.width) : stroke.width
+  let width = brush->Option.mapOr(stroke.width, ((width, _)) => Some(width))
   ink == stroke.ink && width == stroke.width ? stroke : {...stroke, ?ink, ?width}
 }
+
+/** The color of a stroke as a well holds one. */
+let wellColorOf = (pad: t, stroke: stroke) =>
+  switch stroke.ink {
+  | None | Some(Lane({lane: 0})) => Tray.text
+  | Some(Cell({palette: "Teacher", place})) => Tray.teacher(place)
+  | Some(ink) => `${Ink.opaque(Ink.shown(ink, ~theme=pad.theme))}ff`
+  }
+
+/** The look of a stroke as the tray shows it. The opacity is in whole
+ * percents, as the tray steps it: the ink keeps it in one byte. */
+let lookOf = (pad: t, stroke: stroke): Tray.pen => {
+  color: wellColorOf(pad, stroke),
+  width: widthOf(stroke, pad.settings),
+  opacity: Math.round(stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=pad.theme)) *. 100.) /. 100.,
+  pressure: pad.settings.pressure,
+}
+
+let selectionLookOf = (pad: t) => {
+  let selected = Set.fromArray(pad.selection)
+  switch pad.strokes->Array.filter(stroke => selected->Set.has(stroke.id))->Array.map(stroke => lookOf(pad, stroke)) {
+  | [] => None
+  | looks => {
+      let first = looks->Array.getUnsafe(0)
+      looks->Array.every(look => look == first) ? Some(first) : None
+    }
+  }
+}
+
+let selects = (pad: t) => pad.selection->Array.length > 0
 
 /** A color of the tray as it shows, as "#rrggbbaa". */
 let shownColor = (pad: t, color: string) =>
@@ -529,12 +568,17 @@ let penColor = (pad: t) => pad.settings.color
 let sameColor = (pad: t, a: string, b: string) =>
   Ink.opaque(shownColor(pad, a)) == Ink.opaque(shownColor(pad, b))
 
-let trayPen = (pad: t): Tray.pen => {
+/** The pen's own color, width, opacity and pressure. */
+let ownPen = (pad: t): Tray.pen => {
   color: penColor(pad),
   width: pad.settings.width,
   opacity: pad.settings.opacity,
   pressure: pad.settings.pressure,
 }
+
+/** The look the tray shows: the look of the selected strokes when they
+ * share one, or the pen's. */
+let trayPen = (pad: t): Tray.pen => pad.selectionLook->Option.getOr(ownPen(pad))
 
 /** Under the Teacher picker, the first row shows the fixed Teacher colors
  * in place of its wells. */
@@ -580,10 +624,11 @@ let trayContext = (pad: t): Tray.context => {
   window: pad.window,
   wells: pad.wells,
   pen: trayPen(pad),
+  selected: selects(pad),
   eraser: pad.settings.eraser,
   color: index =>
     Color.ofHex(
-      shownColor(pad, wellOf(pad, index)->Option.flatMap(well => well.color)->Option.getOr(penColor(pad))),
+      shownColor(pad, wellOf(pad, index)->Option.flatMap(well => well.color)->Option.getOr(trayPen(pad).color)),
     ),
   fixed: index => fixed(pad, index),
 }
@@ -635,6 +680,12 @@ let make = (
   }
   // What the eraser cut, since it touched: the strokes before it, to undo.
   let erased: ref<option<array<stroke>>> = ref(None)
+  // While the pen moves on the tray with a selection, the selected strokes
+  // show what the lift would give: the strokes before it, and what they show.
+  let pending: ref<option<array<stroke>>> = ref(None)
+  let showing: ref<option<Tray.reach>> = ref(None)
+  // The strokes before a tap gave its well to the selection.
+  let tapped: ref<option<array<stroke>>> = ref(None)
   let tells = (pad: t) =>
     onSettings(saving(pad.settings, pad.wells, pad.trayAt, ~hidden=pad.trayHidden, ~board=pad.board))
   let keepsHistory = (pad: t) => {
@@ -861,36 +912,72 @@ let make = (
     pad.wells->Array.setUnsafe(index, well)
     tells(pad)
   }
-  // The selected strokes take the pen's color, its brush, or both, as one
-  // step of the history.
-  let restyles = (pad: t, ~color, ~brush) =>
-    if pad.selection->Array.length > 0 && (color || brush) {
-      let selected = Set.fromArray(pad.selection)
-      let before = pad.strokes
-      let after =
-        before->Array.map(stroke => selected->Set.has(stroke.id) ? restyled(pad, stroke, ~color, ~brush) : stroke)
-      if after->Array.someWithIndex((stroke, index) => stroke !== before->Array.getUnsafe(index)) {
-        stores(pad, after)
-        remembers(pad, before)
+  let restyledAll = (pad: t, strokes: array<stroke>, ~color, ~brush) => {
+    let selected = Set.fromArray(pad.selection)
+    strokes->Array.map(stroke => selected->Set.has(stroke.id) ? restyled(pad, stroke, ~color, ~brush) : stroke)
+  }
+  let partsOf = (reach: Tray.reach) =>
+    switch reach {
+    | Tint(color) => (Some(Color.hex(color)), None)
+    | Width(width, opacity) => (None, Some((width, opacity)))
+    }
+  // The selected strokes take a color, a brush, or both, as one step of the
+  // history, from where they were before the pen moved. It answers whether
+  // they changed.
+  let restyles = (pad: t, ~color, ~brush) => {
+    let before = pending.contents->Option.getOr(pad.strokes)
+    pending := None
+    showing := None
+    let after = restyledAll(pad, before, ~color, ~brush)
+    let changed = after->Array.someWithIndex((stroke, index) => stroke !== before->Array.getUnsafe(index))
+    if changed {
+      stores(pad, after)
+      remembers(pad, before)
+    } else if pad.strokes !== before {
+      stores(pad, before)
+    }
+    changed
+  }
+  // While the pen moves on the tray, the selected strokes show what the lift
+  // would give. When nothing would, they are as before.
+  let shows = (pad: t) =>
+    switch (Tray.reached(pad.tray), selects(pad)) {
+    | (Some(reach), true) if showing.contents != Some(reach) => {
+        let before = pending.contents->Option.getOr(pad.strokes)
+        let (color, brush) = partsOf(reach)
+        pending := Some(before)
+        showing := Some(reach)
+        stores(pad, restyledAll(pad, before, ~color, ~brush))
+      }
+    | (Some(_), true) => ()
+    | _ => {
+        pending.contents->Option.forEach(before => stores(pad, before))
+        pending := None
+        showing := None
       }
     }
-  // The pen takes what a well holds, and keeps the rest.
-  let takesWell = (pad: t, well: Tray.well) => {
-    let settings = pad.settings
-    setting(
-      pad,
-      {
-        ...settings,
-        color: well.color->Option.getOr(settings.color),
-        tool: well.color != None && settings.tool == "eraser" ? "ink" : settings.tool,
-        width: well.width->Option.getOr(settings.width),
-        opacity: well.width == None ? settings.opacity : Tray.opacityOf(well),
-        pressure: well.pressure->Option.getOr(settings.pressure),
-        drop: well.drop->Option.getOr(settings.drop),
-      },
-    )
-    restyles(pad, ~color=well.color != None, ~brush=well.width != None)
-  }
+  // The pen takes what a well holds, and keeps the rest. With a selection,
+  // the selected strokes take its color and its brush, and the pen keeps
+  // all it has. It answers whether the selected strokes changed.
+  let takesWell = (pad: t, well: Tray.well) =>
+    if selects(pad) && (well.color != None || well.width != None) {
+      restyles(pad, ~color=well.color, ~brush=well.width->Option.map(width => (width, Tray.opacityOf(well))))
+    } else {
+      let settings = pad.settings
+      setting(
+        pad,
+        {
+          ...settings,
+          color: well.color->Option.getOr(settings.color),
+          tool: well.color != None && settings.tool == "eraser" ? "ink" : settings.tool,
+          width: well.width->Option.getOr(settings.width),
+          opacity: well.width == None ? settings.opacity : Tray.opacityOf(well),
+          pressure: well.pressure->Option.getOr(settings.pressure),
+          drop: well.drop->Option.getOr(settings.drop),
+        },
+      )
+      false
+    }
   let next = (all: array<string>, now: string) =>
     all->Array.getUnsafe(mod(all->Array.indexOf(now) + 1, all->Array.length))
   let places = (pad: t, at: Ink.place) => {
@@ -904,21 +991,42 @@ let make = (
     switch action {
     | Takes(index) if fixed(pad, index) =>
       if index < 5 {
-        takesWell(pad, {color: Tray.teacher(index)})
+        takesWell(pad, {color: Tray.teacher(index)})->ignore
       }
     | Takes(index) =>
       switch wellOf(pad, index) {
-      | Some(well) => takesWell(pad, well)
+      | Some(well) => {
+          let before = pending.contents->Option.getOr(pad.strokes)
+          tapped := (takesWell(pad, well) ? Some(before) : None)
+        }
       | None => setsWell(pad, index, Some({color: penColor(pad)}))
       }
+    // The tap of a double tap gave the selected strokes nothing: its step
+    // of the history goes away.
+    | Untaps(_) => {
+        switch (tapped.contents, past.contents->Array.at(-1)) {
+        | (Some(before), Some(last)) if before === last => {
+            stores(pad, before)
+            past := past.contents->Array.slice(~start=0, ~end=past.contents->Array.length - 1)
+            keepsHistory(pad)
+          }
+        | _ => ()
+        }
+        tapped := None
+      }
+    // With a selection, the well keeps what it holds.
     | Colors(index, color) => {
         let color = Color.hex(color)
-        setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), color}))
-        takesWell(pad, {color: color})
+        if !selects(pad) {
+          setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), color}))
+        }
+        takesWell(pad, {color: color})->ignore
       }
     | Brushes(index, width, opacity) => {
-        setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), width, opacity}))
-        takesWell(pad, {width, opacity})
+        if !selects(pad) {
+          setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), width, opacity}))
+        }
+        takesWell(pad, {width, opacity})->ignore
       }
     | Erases(eraser) => setting(pad, {...pad.settings, eraser, tool: "eraser"})
     | Clears(index) => setsWell(pad, index, None)
@@ -933,12 +1041,12 @@ let make = (
           setsWell(pad, index, Tray.kept({...well, drop: ?None}))
         } else {
           setsWell(pad, index, Some({...well, drop}))
-          takesWell(pad, {drop: drop})
+          takesWell(pad, {drop: drop})->ignore
         }
       }
     | Pressures(index, pressure) => {
         setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), pressure}))
-        takesWell(pad, {pressure: pressure})
+        takesWell(pad, {pressure: pressure})->ignore
       }
     | Acts(Undo) => undo(pad)
     | Acts(Redo) => redo(pad)
@@ -971,7 +1079,7 @@ let make = (
             paints(pad)
             tells(pad)
           }
-        | (Some(color), _) => takesWell(pad, {color: Color.hex(color)})
+        | (Some(color), _) => takesWell(pad, {color: Color.hex(color)})->ignore
         | (None, Pen) => {
             Board.dab(pad.board, penPaint(pad), p)->ignore
             paints(pad)
@@ -1004,7 +1112,7 @@ let make = (
     | Lifts(at) => {
         switch brush.contents {
         | Some(color) =>
-          takesWell(pad, {color: Color.hex(Board.at(pad.board, onBoard(pad, at))->Option.getOr(color))})
+          takesWell(pad, {color: Color.hex(Board.at(pad.board, onBoard(pad, at))->Option.getOr(color))})->ignore
         | None => tells(pad)
         }
         brush := None
@@ -1017,6 +1125,7 @@ let make = (
     points: 0,
     selection: [],
     selectionBox: derived(selectionBoxOf),
+    selectionLook: derived(selectionLookOf),
     pane: {width: 1000., height: 800.},
     crossAt: derived(crossOf),
     view: origin,
@@ -1083,6 +1192,7 @@ let make = (
           let (next, actions) = Tray.step(pad.tray, event, trayContext(pad))
           pad.tray = next
           actions->Array.forEach(action => appliesTray(pad, action))
+          shows(pad)
           if carried && next == Idle {
             tells(pad)
           }

@@ -1,8 +1,10 @@
 /* The pad: one sheet of paper, sober. The host gives the tokens, as maia's
  * themes do: --bg, --panel, --muted, --faint, --line, --border, --bad and
  * --mono. --pen-teach-main and --pen-teach-contrast are the page's text and contrast
- * colors, and the pen has its own without them. Every rule holds inside
- * `.scribble`. */
+ * colors, and the pen has its own without them. The tray (the palette) can
+ * have its own colors: --pen-palette-bg, --pen-palette-text, --pen-palette-line,
+ * --pen-palette-border and --pen-palette-contrast. Without them, it takes the
+ * page's. Every rule holds inside `.scribble`. */
 
 .scribble, .scribble * { box-sizing: border-box; }
 
@@ -19,12 +21,20 @@
   inset: 0;
   --pen-text: var(--pen-teach-main, #121212);
   --pen-contrast: var(--pen-teach-contrast, #0e7896);
-  /* The greys of the tray: 3 is selected, 2 is enabled, 1 is disabled. */
-  --pen-grey-3: color-mix(in srgb, var(--pen-text) 62%, var(--bg, #fff));
-  --pen-grey-2: color-mix(in srgb, var(--pen-text) 32%, var(--bg, #fff));
-  --pen-grey-1: color-mix(in srgb, var(--pen-text) 12%, var(--bg, #fff));
 }
 .scribble:has(.scribble__ink--dark) { --pen-text: var(--pen-teach-main, #e8e8e8); }
+/* The colors of the tray: the host's, or the page's. A sign has the text
+ * color, a selected sign or well the contrast color. The greys: 2 for a
+ * number or a mark, 1 for a disabled sign. */
+.scribble {
+  --pen-tray-bg: var(--pen-palette-bg, var(--panel, var(--bg, #fff)));
+  --pen-tray-text: var(--pen-palette-text, var(--pen-text));
+  --pen-tray-line: var(--pen-palette-line, var(--line));
+  --pen-tray-border: var(--pen-palette-border, var(--border));
+  --pen-tray-contrast: var(--pen-palette-contrast, var(--pen-contrast));
+  --pen-grey-2: color-mix(in srgb, var(--pen-tray-text) 62%, var(--pen-tray-bg));
+  --pen-grey-1: color-mix(in srgb, var(--pen-tray-text) 30%, var(--pen-tray-bg));
+}
 .scribble__surface { position: absolute; inset: 0; touch-action: none; }
 .scribble__paper {
   position: absolute;
@@ -115,7 +125,8 @@
 .scribble input[type="range"]::-moz-range-track { height: 1px; background: var(--border); }
 .scribble input[type="range"]::-moz-range-thumb { width: 3px; height: 22px; border: 0; border-radius: 0; background: var(--pen-text); }
 
-/* The tray: flat, with thin lines and grey signs. Only the paint has color.
+/* The tray: flat, with thin lines and signs in the text color. Only the
+ * paint and the selection have color.
  * It is fixed in the window, and a drag changes only its transform. */
 .scribble .tray {
   position: fixed;
@@ -124,24 +135,24 @@
   z-index: 5;
   display: flex;
   border-radius: 6px;
-  background: var(--panel, var(--bg));
-  box-shadow: 0 0 0 1px var(--border), 0 1px 5px rgba(0, 0, 0, .12);
-  color: var(--pen-grey-2);
+  background: var(--pen-tray-bg);
+  box-shadow: 0 0 0 1px var(--pen-tray-border), 0 1px 5px rgba(0, 0, 0, .12);
+  color: var(--pen-tray-text);
   touch-action: none;
   will-change: transform;
 }
 .scribble .tray__rows { display: flex; flex-direction: column; }
-.scribble .tray__row { display: flex; width: 288px; height: 36px; border-top: 1px solid var(--line); }
+.scribble .tray__row { display: flex; width: 288px; height: 36px; border-top: 1px solid var(--pen-tray-line); }
 .scribble .tray__row:first-child { border-top: 0; }
 .scribble .tray__cell { position: relative; display: grid; place-items: center; width: 36px; height: 36px; }
 .scribble .tray__cell.on::after {
   content: "";
   position: absolute;
   inset: 3px;
-  border: 1.5px solid var(--pen-grey-3);
+  border: 1.5px solid var(--pen-tray-contrast);
   border-radius: 5px;
 }
-.scribble .tray__tool.on { color: var(--pen-grey-3); }
+.scribble .tray__tool.on { color: var(--pen-tray-contrast); }
 .scribble .tray__tool.on::after { content: none; }
 .scribble .tray__tool.idle { color: var(--pen-grey-1); }
 .scribble .tray__square { display: block; width: 24px; height: 24px; border-radius: 3px; }
@@ -155,7 +166,7 @@
   font: 400 8px/1 var(--mono, ui-monospace, monospace);
 }
 /* An option of a well: a small dot in a corner. */
-.scribble .tray__mark { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--pen-grey-3); }
+.scribble .tray__mark { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--pen-grey-2); }
 .scribble .tray__mark--left { top: 4px; left: 4px; }
 .scribble .tray__mark--right { top: 4px; right: 4px; }
 .scribble .tray__mark--drop { bottom: 4px; left: 4px; }
@@ -172,21 +183,21 @@
   touch-action: none;
 }
 .scribble .tray__grip:first-child + .tray__rows .tray__board { border-top-left-radius: 0; border-top-right-radius: 6px; }
-.scribble .tray__grip { display: grid; place-content: center; gap: 4px; width: 18px; border-left: 1px solid var(--line); }
-.scribble .tray__grip:first-child { border-left: 0; border-right: 1px solid var(--line); }
-.scribble .tray__grip i { display: block; width: 2px; height: 2px; background: var(--muted); }
+.scribble .tray__grip { display: grid; place-content: center; gap: 4px; width: 18px; border-left: 1px solid var(--pen-tray-line); }
+.scribble .tray__grip:first-child { border-left: 0; border-right: 1px solid var(--pen-tray-line); }
+.scribble .tray__grip i { display: block; width: 2px; height: 2px; background: var(--pen-grey-2); }
 
 /* The ring of a well, over the window. */
 .scribble .tray__ring { position: fixed; inset: 0; z-index: 6; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
-.scribble .tray__swatch { stroke: var(--bg); stroke-width: 2; }
-.scribble .tray__under { fill: none; stroke: var(--pen-grey-3); stroke-width: 2; }
-.scribble .tray__lining rect { fill: var(--bg); stroke: var(--border); }
-.scribble .tray__lining text { fill: var(--pen-text); font: 400 12px var(--mono, ui-monospace, monospace); }
+.scribble .tray__swatch { stroke: var(--pen-tray-bg); stroke-width: 2; }
+.scribble .tray__under { fill: none; stroke: var(--pen-tray-contrast); stroke-width: 2; }
+.scribble .tray__lining rect { fill: var(--pen-tray-bg); stroke: var(--pen-tray-border); }
+.scribble .tray__lining text { fill: var(--pen-tray-text); font: 400 12px var(--mono, ui-monospace, monospace); }
 
 /* The hexagons of a choice, the palettes and the tools: the background color
- * of the tray, every sign in the grey of the tray, and a thin outline. The
- * center under the pen is transparent. */
-.scribble .tray__sober { color: var(--pen-grey-2); }
-.scribble .tray__sober.on { color: var(--pen-grey-3); }
-.scribble .tray__sober > polygon { fill: var(--panel, var(--bg)); stroke: var(--border); stroke-width: 1; }
+ * of the tray, every sign in the text color of the tray, and a thin outline.
+ * The center under the pen is transparent. */
+.scribble .tray__sober { color: var(--pen-tray-text); }
+.scribble .tray__sober.on { color: var(--pen-tray-contrast); }
+.scribble .tray__sober > polygon { fill: var(--pen-tray-bg); stroke: var(--pen-tray-border); stroke-width: 1; }
 .scribble .tray__sober.center > polygon { fill: transparent; }

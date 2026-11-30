@@ -17,6 +17,7 @@ let make = (
   ~fields: bool=true,
   ~editable: bool=true,
   ~highlight: option<View.highlight>=?,
+  ~onFollow: option<string => unit>=?,
 ) => {
   TiliaReact.useTilia()
   let callback = React.useRef(onChange)
@@ -60,6 +61,6 @@ let make = (
 
   <>
     {fields ? <FrontFields engine editable /> : React.null}
-    <View state=engine.state storage=engine.storage editable ?highlight />
+    <View state=engine.state storage=engine.storage editable ?highlight ?onFollow />
   </>
 }

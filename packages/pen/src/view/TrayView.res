@@ -141,7 +141,9 @@ module Well = {
         ? pad.settings.tool != "eraser" && pad.settings.color == Tray.teacher(index)
         : Pad.hasWell(pad, index)
     )
-    let well = useComputed(() => Tray.shownWell(pad.tray, index, pad.wells[index]->Option.flatMap(well => well)))
+    let well = useComputed(() =>
+      Tray.shownWell(pad.tray, index, pad.wells[index]->Option.flatMap(well => well), ~selected=Pad.selects(pad))
+    )
     let half = Tray.side /. 2.
     let content = switch teacher {
     | Some("") => React.null
@@ -477,20 +479,20 @@ module Frame = {
   })
 }
 
-/** The line of a width at the place it shows, with its width and its
- * opacity. */
-let lining = ({at, width, opacity}: Tray.line, ~stroke) => {
-  let shown = Math.min(width, 200.)
-  let w = Math.max(132., shown +. 60.)
-  let h = Math.max(62., shown +. 44.)
-  let top = at.y -. (h -. 18.) /. 2. -. 2.
+/** The line of a width in its box, with its width and its opacity, at the
+ * zoom of the page. */
+let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
+  let zoom = pad.view.zoom
+  let {x, y: top, w, h} = Tray.lineBox(line, ~window=pad.window, ~hand=pad.settings.hand, ~zoom)
+  let shown = Tray.shownWidth(line, ~zoom)
+  let at: Tray.spot = {x: x +. w /. 2., y: top +. h /. 2. -. 7.}
   let inset = Math.min(22. +. shown /. 2., w /. 2.)
   <g className="tray__lining">
-    <rect x={number(at.x -. w /. 2.)} y={number(top)} width={number(w)} height={number(h)} rx="8" />
+    <rect x={number(x)} y={number(top)} width={number(w)} height={number(h)} rx="8" />
     <line
-      x1={number(at.x -. w /. 2. +. inset)}
+      x1={number(x +. inset)}
       y1={number(at.y)}
-      x2={number(at.x +. w /. 2. -. inset +. 0.01)}
+      x2={number(x +. w -. inset +. 0.01)}
       y2={number(at.y)}
       stroke
       strokeWidth={number(shown)}
@@ -512,7 +514,7 @@ module Ring = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch (pad.tray, Tray.menuOf(pad.tray)) {
-    | (Sizing({line}), _) => <svg className="tray__ring"> {lining(line, ~stroke="var(--pen-text)")} </svg>
+    | (Sizing({line}), _) => <svg className="tray__ring"> {lining(pad, line, ~stroke="var(--pen-text)")} </svg>
     | (_, None) => React.null
     | (_, Some(menu)) => {
         let hand = pad.settings.hand
@@ -563,8 +565,11 @@ module Ring = {
           />
         | Lining(line) =>
           lining(
+            pad,
             line,
-            ~stroke=well->Option.flatMap(well => well.color)->Option.mapOr("var(--pen-text)", color => cssOf(pad, color)),
+            ~stroke=Pad.selects(pad)
+              ? cssOf(pad, Pad.trayPen(pad).color)
+              : well->Option.flatMap(well => well.color)->Option.mapOr("var(--pen-text)", color => cssOf(pad, color)),
           )
         }
         <svg className="tray__ring"> body </svg>

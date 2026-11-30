@@ -40,12 +40,6 @@ external commandMouseEvent: (
   {"bubbles": bool, "cancelable": bool, "metaKey": bool, "ctrlKey": bool},
 ) => Dom.event = "MouseEvent"
 
-// The system the browser says it runs on, until the scenario ends.
-let onSystem: (string, (unit => unit) => unit) => unit = %raw(`(platform, onFinished) => {
-  Object.defineProperty(navigator, "platform", {value: platform, configurable: true})
-  onFinished(() => delete navigator.platform)
-}`)
-
 // The tabs the page opens, in place of the browser's, until the scenario
 // ends.
 let tabsOpened: ((unit => unit) => unit) => array<(string, string)> = %raw(`onFinished => {

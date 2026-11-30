@@ -983,7 +983,13 @@ rule's. A click selects an atom in a sentence and shows its pane, in the
 host's slot or under the atom. A first click on a display selects it
 whole, and a second click or a double click shows its pane. A click on a
 rule selects it, and the host's CSS draws its line. A pasted atom shows no
-pane. A person
+pane. A caret in a link shows the link's card, in the host's slot or under
+the link, with the address, Open, Edit and Remove. A click on a link puts
+the caret in it, so the click shows the card; ⌘-click is gone. Open gives
+the address to the host's `onFollow`, or with none opens an address on the
+same site in the same tab and any other in a new tab. Escape closes the
+card. A person who may only read follows a link with a click and sees no
+card. A person
 who may only read sees the pane on one click. The image rule's pane is a placement widget: it floats the
 image left or right, sets its width from four sizes or its own, and
 replaces it with a file through the host. The host gives the image of each

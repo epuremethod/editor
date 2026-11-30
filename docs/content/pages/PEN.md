@@ -78,7 +78,7 @@ right for a left hand. The color preview stays on that side too.
 
 The eraser has a width of its own, 12 at first. Choose it, then drag: it cuts every line it
 crosses and removes the ink under it. A pen hold on the eraser shows the line of
-its width at the touch. Up widens it and down thins it, as for a well. The lift
+its width above the pen, at the zoom of the page. Up widens it and down thins it, as for a well. The lift
 sets the width and chooses the eraser. The pen keeps its own width. A color
 brings the pen back.
 
@@ -220,9 +220,10 @@ Every hook reads these uniforms and helpers:
 
 ### How the pen draws them
 
-Each vertex keeps how far along its stroke it lies, the stroke's number, the
-time the pen wrote it and the stroke's normal: 52 bytes instead of 32. Only a
-stroke the pen writes on this page keeps its times. A stroke from before has
+A ribbon pass draws the same curves as the ink. Its vertex shader reads from
+them how far along its stroke a vertex lies, the stroke's number, the time the
+pen wrote it and the stroke's normal. Only a stroke the pen writes on this page
+keeps its times. A stroke from before has
 none, so a live effect does not play on it. Two float textures hold the
 strokes and the points written on this page. A particle finds its point by a
 binary search on the time.
@@ -236,7 +237,6 @@ nothing, and the pen logs why.
 
 - A redraw on each frame while an effect is on: on the iPad, this uses the
   battery.
-- 20 more bytes for each vertex, always.
 - Over a PDF in glaze mode, the layer multiplies: a light aura does not show
   on white paper. lea keeps the PDF's ink without effects.
 - A ribbon pass does not draw the paint areas.
@@ -1070,8 +1070,13 @@ under it. A left hand mirrors them.
   well.
 
 **Wider, thinner, more and less.** The place where the pen enters the
-hexagon is the start. The line of the brush shows there, in the well's
-color. The distance from the start sets the amount, in any direction. Each
+hexagon is the start. The line of the brush shows above the pen, in the
+well's color, and follows the pen, so the pen never hides it. The line
+shows at the zoom of the page: what shows is what the stroke will be on the
+screen. A width of 3 at zoom 2 shows 6 px wide, and a thin line shows thin.
+The width that the well keeps is in pad units, so the same drawing has the
+same width on the page at every zoom. With no room
+above, the line shows on the side away from the hand. The distance from the start sets the amount, in any direction. Each
 9 px is one step. Four steps double or halve the width, with no widest
 line. A step of opacity is 5%, from 10% to 100%. The brush starts from the
 well's brush, or from the pen's when the well has none. The hexagon that
@@ -1094,6 +1099,26 @@ rest. Each one is a small sign in a top corner of the well. The pressure is
 at the left: a wedge for on, a bar for off. The drop is at the right, with
 the same sign as in the tools. A well with no sign leaves the pen's
 pressure and drop as they are.
+
+### A change with a selection
+
+While lines are selected, a change of color or width goes to the selected
+lines only. The pen keeps its own color, width and opacity, and the wells
+keep what they hold. A tap on a well gives the selected lines its color, its
+brush, or both. A move on the ring, on the hexagons, or in wider, thinner,
+more or less redraws the selected lines as the pen moves, and the lift
+keeps the last look as one step of the history. A cancel of the pen gives
+the lines back their look.
+
+The tray shows the look of the selected lines. When they share one color,
+width and opacity, the wells that hold it have the outline, and wider,
+thinner, more and less start from it. When the selected lines differ, the
+change starts from the pen's width and opacity and goes to all of them. The
+ring still opens on the well's color. A double tap on a well opens its
+tools and leaves the selected lines as they were.
+
+A tap that clears the selection gives the tray back the pen, as it was
+before the selection.
 
 ### The other gestures
 
@@ -1351,9 +1376,11 @@ so a small negative number stays small.
 | 2 | The table of brushes |
 | 3 | The table of widths |
 | 4 | The band table. For each band: its number, its lowest point, its stroke count and its byte length |
+| 5 | The band boxes. For each band, in the order of the band table: the left, top, right and bottom of its ink, in quarters of a pad unit, rounded outward |
 
 An app skips a part with a tag that it does not know. It can read the band table and
-decompress only the bands that it shows.
+decompress only the bands that it shows. A file from an older pen has no band boxes, and
+its format number is the same.
 
 | Field of a stroke | Content |
 |---|---|
@@ -1447,7 +1474,13 @@ The brush adds about one byte to each stroke, before compression.
 
 A band is 2,000 pad units high and holds the strokes that start in it. Its entry in the band
 table gives its lowest point, so the app knows when a stroke from a band above reaches the
-view. A long note loads only the bands that it shows. The points of a stroke stay in pen
+view. A long note loads only the bands that it shows.
+
+A band's box holds all its ink, with the width: each line is grown by its widest half
+width, as the painter's R-tree grows it, and a paint area keeps its outline. A stroke that
+goes down into the next band stays in its own band's box. `File.bandsIn(table, view)`
+gives the bands whose box meets the view. A band with no box, from an older pen, counts as
+meeting every view. `File.encode(…, ~withBoxes=false)` writes a file as an older pen did. The points of a stroke stay in pen
 order, so the order by position applies to strokes, not to points.
 
 A move changes only the start point and the box of a stroke, because every other value is
@@ -1456,21 +1489,49 @@ a difference.
 ### Painting
 
 The cost of a pen move must not grow with the number of strokes, and a pan, a zoom or a
-resize must not paint pixels again. So the GPU draws the ink. Each frame draws every stroke
-again into one canvas the size of the view, over the page the app gives.
+resize must not paint pixels again. So the GPU draws the ink. Each frame draws the strokes
+that meet the view again into one canvas the size of the view, over the page the app gives.
 
-**Each finished stroke is a ribbon of triangles,** built once. The ribbon follows the
-fitted line at half the width on each side. Each end has a round cap, and each sharp turn
-is round on its outer side. A curve is cut into straight pieces until each piece is within
-0.02 pad units of it, so the line stays smooth at the largest zoom. A vertex keeps its point
-on the line and a direction, and the GPU puts it at half the width along that direction.
+**Each finished stroke is a list of cubic curves,** and the vertex shader cuts each curve
+into straight pieces. It counts the pieces on the screen with Wang's formula, so each piece
+stays within a quarter pixel of the curve. A zoom changes the count and builds nothing
+again, and a straight line is one piece. A curve takes 16 pieces at most: when the pen
+fits a curve, the CPU splits it in two until it needs 16 pieces or fewer at zoom 8 on a
+screen of pixel ratio 3. A straight line becomes curves with their controls at the thirds,
+and a dot is one curve of no length.
 
-**All the finished lines lie in one buffer** and draw in one call. A new stroke is always on
-top, so its triangles are added at the end of the buffer. A delete, an undo, the end of a
-move or a new theme builds the buffer again: for 2,000 strokes, this takes about 20 ms.
+**The ribbon follows the curves** at half the width on each side. A half disc at each end
+of each curve makes a round cap at each end of the stroke, and a round outer side at each
+sharp turn. A half disc is a polygon, so the edge keeps its 4 samples to a pixel. Its count
+of sides follows its radius on the screen, within a quarter pixel too. The half width and
+the time the pen wrote the ink go from one end of a curve to the other.
 
-**A pan or a zoom changes one matrix,** and a resize changes the size of the one canvas. No
-pixels are kept outside the view, and no part of the drawing is painted again.
+**A curve takes 4 texels of a float texture:** its four points, the half width and the
+time at each end, how far along its stroke it starts, its length and its stroke. A second
+texture gives each stroke its color, its depth, its number and its length. The shader reads
+them with `texelFetch`. A draw call gives each curve the same count of vertices in one
+triangle strip: as many as the most pieces and the most sides that the zoom and the widest
+stroke of the call need. A vertex finds its curve, its place on the curve and its side from
+its number. A vertex that its curve does not need lies on the curve's end and draws nothing.
+At zoom 1 on an iPad, a curve of a thin line takes 18 vertices; at zoom 8, 44.
+
+**All the finished curves lie in one table,** in the order of the strokes. Translucent ink
+needs that order to blend right. A new stroke is always on top, so its curves are added at
+the end of the table, and only they are sent to the GPU. A delete, an undo, the end of a
+move or a new theme builds the table again.
+
+**A frame draws only the ink that meets the view.** An R-tree holds the box of each stroke,
+grown by its widest half width, and the box of each paint area. A new stroke adds its box,
+and a new buffer builds the tree again. The painter asks the tree when the view, the size
+of the canvas or the strokes change, and keeps the answer until the next change. The
+strokes it finds are ranges of the table. Two ranges are drawn in one call when they touch,
+or when fewer than 64 curves lie between them: the GPU clips a few out of view faster than
+it takes one more call. So the cost of a frame follows the ink in view, not the whole
+note.
+
+**A pan or a zoom changes a few uniforms,** and a resize changes the size of the one
+canvas. No pixels are kept outside the view. The ink that comes into view is drawn from the
+table: no part of it is built again.
 
 **The ink is transparent and stays apart from the page.** Its layer takes
 `isolation: isolate`, so a PDF or a score under it keeps its own colors. Each stroke is
@@ -1487,18 +1548,23 @@ itself. Each stroke has a depth, the newest nearest, and the depth test lets one
 write a pixel only once. The canvas has 4 samples to a pixel, and each sample is fully in
 or fully out, so the edges are smooth and the test stays exact.
 
-**A paint area** is drawn behind every line, through the stencil. A fan of triangles from
+**A paint area** is a mesh of triangles, built on the CPU, and drawn behind every line,
+through the stencil. A fan of triangles from
 the first point of its outline inverts the stencil: the pixels that an odd number of
 triangles cover are inside, even where the outline crosses itself. The eraser's cuts clear
 the stencil, and one rectangle lays the area's color where the stencil is set.
 
-**While the pen writes,** the live stroke has a small buffer of its own, drawn last. Each
-curve the pen freezes is added once. The tail of points behind the pen is built again at
-each move, so a move costs only the tail.
+**While the pen writes,** the live stroke has two small textures of its own, drawn last.
+Each curve the pen freezes is written once. The tail of points behind the pen becomes
+straight curves, written again at each move, so a move sends only the tail.
 
-**A selection that moves** keeps its place in the buffer. The frame draws the other
-strokes, then the moving ones on top, at the finger's offset. When the finger lifts, the
-strokes take their new place, and the buffer is built again.
+**A hit test** asks the R-tree for the strokes near the point, then measures the distance
+from the point to each of their curves. A ribbon covers a point within half the width of
+one of its curves. A paint area keeps its triangles for the test.
+
+**A selection that moves** keeps its place in the table. The frame draws the other
+strokes, then the moving ones whole, on top, at the finger's offset. When the finger lifts,
+the strokes take their new place, and the table is built again.
 
 ### What other products do
 

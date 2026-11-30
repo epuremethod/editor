@@ -1,8 +1,9 @@
 open EpureVitest
 
 // Steps for Painting.feature. The view is at the top left corner with zoom
-// 1, so screen points and pad points are the same. After each act, the
-// finished ink and the live stroke follow the pad, as the painter does.
+// 1, so screen points and pad points are the same, and it is 1024 by 768.
+// After each act, the finished ink and the live stroke follow the pad, as
+// the painter does.
 
 given("a blank pad", ({step}) => {
   let pad = Fixture.pad(Fixture.host())
@@ -28,10 +29,17 @@ given("a blank pad", ({step}) => {
   let nameOf = id =>
     named->Dict.toArray->Array.find(((_, one)) => one == id)->Option.mapOr(id, ((name, _)) => name)
   let point = (x, y): Gesture.spot => {x, y}
-  // The color of the first vertex of the finished lines.
+  let view = (): Ink.bounds => {
+    let {x, y, zoom} = pad.view
+    {left: x, top: y, right: x +. 1024. /. zoom, bottom: y +. 768. /. zoom}
+  }
   let firstColor = () => {
-    let byte = k => TypedArray.get(ribbons.lines.b, 28 + k)->Option.getOr(0)
-    (byte(0), byte(1), byte(2), byte(3))
+    let color = Ribbons.colorOf(ribbons, 0)
+    (color.r, color.g, color.b, color.a)
+  }
+  let curves = () => {
+    let last = pad.strokes->Array.at(-1)->Option.getOrThrow(~message="the pad has no stroke")
+    Ribbons.curvesOf(ribbons, last.id)
   }
 
   step("I set the width to {number}", width => pad.sets({...pad.settings, width}))
@@ -62,6 +70,61 @@ given("a blank pad", ({step}) => {
       }),
     )
     follows()
+  })
+  step("the pen draws a half circle of radius {number} from ({number},{number}) over ({number},{number}) to ({number},{number})", (
+    r,
+    x0,
+    y0,
+    xm,
+    ym,
+    x1,
+    y1,
+  ) => {
+    let cx = (x0 +. x1) /. 2.
+    let cy = (y0 +. y1) /. 2.
+    let start = Math.atan2(~y=y0 -. cy, ~x=x0 -. cx)
+    let middle = turn => (cx +. r *. Math.cos(start +. turn /. 2.), cy +. r *. Math.sin(start +. turn /. 2.))
+    let (mx, my) = middle(Math.Constants.pi)
+    let turn = Math.hypot(mx -. xm, my -. ym) < 1. ? Math.Constants.pi : -.Math.Constants.pi
+    Fixture.draws(
+      pad,
+      Array.fromInitializer(~length=181, index => {
+        let angle = start +. turn *. Int.toFloat(index) /. 180.
+        ({x: cx +. r *. Math.cos(angle), y: cy +. r *. Math.sin(angle), p: 1.}: Ink.point)
+      }),
+    )
+    follows()
+  })
+  step("I zoom to {number}", zoom => {
+    pad.view = {...pad.view, zoom}
+    follows()
+  })
+  step("I pan the view to ({number},{number})", (x, y) => {
+    pad.view = {...pad.view, x, y}
+    follows()
+  })
+  let checks = []
+  step("the pen writes through {string} without lifting", text => {
+    let points = Fixture.points(text)
+    let at = (p: Ink.point) => Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=p.x, ~y=p.y)
+    pad.takes(Down(at(points->Array.getUnsafe(0))))
+    follows()
+    points->Array.forEachWithIndex((p, index) =>
+      if index > 0 {
+        let frozen = live.frozen
+        let before = Ribbons.liveCurves(live)->Array.slice(~start=0, ~end=frozen)
+        pad.takes(Move(at(p)))
+        follows()
+        checks->Array.push(
+          live.written >= frozen && Ribbons.liveCurves(live)->Array.slice(~start=0, ~end=frozen) == before,
+        )
+      }
+    )
+  })
+  step("the live ribbon froze at least {number} curve", (count: int) => expect(live.frozen >= count).toBe(true))
+  step("each new point leaves the curves the live ribbon sent before the tail as they were", () => {
+    expect(checks->Array.length > 0).toBe(true)
+    expect(checks->Array.every(kept => kept)).toBe(true)
   })
   let goes = (x0, y0, p0, x1, y1, p1) => {
     let at = (x, y, pressure) => Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y, ~pressure)
@@ -157,36 +220,21 @@ given("a blank pad", ({step}) => {
     pad.loads([{id: "loaded", raw, line: Straight(raw)}])
     follows()
   })
-  // The vertices whose center is the point.
-  let floatOf = (vertex, k) =>
-    TypedArray.get(ribbons.lines.f, vertex * Ribbon.floats + k)->Option.getOr(0.)
-  let at = (x, y) =>
-    Array.fromInitializer(~length=ribbons.lines.vertices, index => index)->Array.filter(vertex =>
-      Math.abs(floatOf(vertex, 0) -. x) < 1e-3 && Math.abs(floatOf(vertex, 1) -. y) < 1e-3
-    )
-  let all = (vertices, k, expected) => {
-    expect(vertices->Array.length > 0).toBe(true)
-    vertices->Array.forEach(vertex =>
-      expect(Math.abs(floatOf(vertex, k) -. expected) < 1e-3).toBe(true)
-    )
-  }
-  step("the vertices at ({number},{number}) lie {number} along their stroke", (x, y, along) =>
-    all(at(x, y), 8, along)
+  let ink = (x, y) =>
+    Ribbons.inkAt(ribbons, point(x, y))->Option.getOrThrow(~message=`no ink at (${x->Float.toString},${y->Float.toString})`)
+  step("the ink at ({number},{number}) lies {number} along its stroke", (x, y, along) =>
+    expect(ink(x, y).along).toBeCloseTo(along, ~digits=3)
   )
-  step("the vertices at ({number},{number}) were written at {number} s", (x, y, time) =>
-    all(at(x, y), 9, time)
+  step("the ink at ({number},{number}) lies {number} along its stroke, within {number}", (x, y, along, most) =>
+    expect(Math.abs(ink(x, y).along -. along) <= most).toBe(true)
   )
-  step("the vertices at ({number},{number}) were written long ago", (x, y) =>
-    all(at(x, y), 9, Ribbons.never)
+  step("the ink at ({number},{number}) was written at {number} s", (x, y, time) =>
+    expect(ink(x, y).born).toBeCloseTo(time, ~digits=2)
   )
-  step("the vertices of the stroke {string} have the number {number}", (name, seed) => {
-    let index = ribbons.places->Dict.get(idOf(name))->Option.getOrThrow
-    let (start, count) = ribbons.ranges->Array.getUnsafe(index)
-    let vertices = Array.fromInitializer(
-      ~length=count,
-      k => TypedArray.get(ribbons.lines.indices, start + k)->Option.getOr(0),
-    )
-    all(vertices, 10, seed)
+  step("the ink at ({number},{number}) was written long ago", (x, y) => expect(ink(x, y).born).toBe(Ribbons.never))
+  step("the ink of the stroke {string} has the number {number}", (name, number) => {
+    let first = Ribbons.curvesOf(ribbons, idOf(name))->Array.getUnsafe(0)
+    expect(ink(first.p0.x, first.p0.y).number).toBe(number)
   })
 
   step("the ribbon covers ({number},{number})", (x, y) =>
@@ -201,36 +249,39 @@ given("a blank pad", ({step}) => {
   step("the live ribbon does not cover ({number},{number})", (x, y) =>
     expect(Ribbons.liveCovers(live, point(x, y))).toBe(false)
   )
-  step("the middle of the ribbon is within {number} of the stroke's curves", most => {
-    let line = pad.strokes->Array.at(-1)->Option.getOrThrow->Pad.lineOf(pad.settings)
-    let middle = Ribbon.pointsOf(line)
-    let curves = switch line {
-    | Bezier(curves) => curves
-    | _ => []
-    }
-    let distance = (p: Gesture.spot, a: Gesture.spot, b: Gesture.spot) => {
-      let dx = b.x -. a.x
-      let dy = b.y -. a.y
-      let length = dx *. dx +. dy *. dy
-      let t = length == 0. ? 0. : Math.max(0., Math.min(1., ((p.x -. a.x) *. dx +. (p.y -. a.y) *. dy) /. length))
-      Math.hypot(p.x -. a.x -. t *. dx, p.y -. a.y -. t *. dy)
-    }
-    let farthest = curves->Array.reduce(0., (most, curve) =>
-      Array.fromInitializer(~length=33, index => Ink.bezier(curve, Int.toFloat(index) /. 32.))->Array.reduce(
-        most,
-        (most, on) => {
-          let p = point(on.x, on.y)
-          let nearest = ref(Float.Constants.positiveInfinity)
-          for index in 0 to middle->Array.length - 2 {
-            nearest :=
-              Math.min(nearest.contents, distance(p, middle->Array.getUnsafe(index), middle->Array.getUnsafe(index + 1)))
-          }
-          Math.max(most, nearest.contents)
-        },
-      )
-    )
-    expect(curves->Array.length > 0).toBe(true)
-    expect(farthest <= most +. 1e-9).toBe(true)
+  // The farthest the pieces of the curves lie from the curves, in pixels.
+  let farthest = zoom =>
+    curves()->Array.reduce(0., (most, curve) => {
+      let n = Curve.pieces(curve, ~scale=zoom)
+      let on = t => Ink.bezier(curve, t)
+      Array.fromInitializer(~length=n, k => k)->Array.reduce(most, (most, k) => {
+        let a = on(Int.toFloat(k) /. Int.toFloat(n))
+        let b = on(Int.toFloat(k + 1) /. Int.toFloat(n))
+        Array.fromInitializer(~length=17, j => j)->Array.reduce(most, (most, j) => {
+          let p = on((Int.toFloat(k) +. Int.toFloat(j) /. 16.) /. Int.toFloat(n))
+          let dx = b.x -. a.x
+          let dy = b.y -. a.y
+          let length = dx *. dx +. dy *. dy
+          let t = length == 0. ? 0. : Math.max(0., Math.min(1., ((p.x -. a.x) *. dx +. (p.y -. a.y) *. dy) /. length))
+          Math.max(most, Math.hypot(p.x -. a.x -. t *. dx, p.y -. a.y -. t *. dy) *. zoom)
+        })
+      })
+    })
+  let pieces = zoom => curves()->Array.reduce(0, (sum, curve) => sum + Curve.pieces(curve, ~scale=zoom))
+  step("at zoom {number} every piece is within {number} px of the stroke's curves", (zoom, most) => {
+    expect(curves()->Array.length > 0).toBe(true)
+    expect(farthest(zoom) <= most).toBe(true)
+  })
+  step("the curves take more pieces at zoom {number} than at zoom {number}", (more, less) =>
+    expect(pieces(more) > pieces(less)).toBe(true)
+  )
+  step("at zoom {number} each curve of the stroke takes {number} piece", (zoom, count: int) => {
+    expect(curves()->Array.length > 0).toBe(true)
+    curves()->Array.forEach(curve => expect(Curve.pieces(curve, ~scale=zoom)).toBe(count))
+  })
+  step("at zoom {number} each curve of the stroke takes {number} pieces at most", (zoom, most) => {
+    expect(curves()->Array.length > 0).toBe(true)
+    curves()->Array.forEach(curve => expect(Math.ceil(Curve.need(curve, ~scale=zoom)) <= most).toBe(true))
   })
   step("the stroke {string} is nearer than the stroke {string}", (near, far) => {
     let depth = name => Ribbons.depthOf(ribbons.places->Dict.get(idOf(name))->Option.getOrThrow)
@@ -241,9 +292,19 @@ given("a blank pad", ({step}) => {
     expect(ribbons.builds > 0).toBe(true)
     expect(Int.toFloat(ribbons.known->Array.length)).toBe(count)
   })
+  let parts = () => Ribbons.parts(ribbons, ~view=view(), ~moving=pad.hand == Moving ? pad.selection : [])
+  let names = ranges => ranges->Array.flatMap(range => Ribbons.idsIn(ribbons, range))->Array.map(nameOf)->Array.join(" ")
+  step("the frame draws {string}", still => {
+    let (stays, _) = parts()
+    expect(names(stays)).toBe(still)
+  })
+  step("the frame draws the lines in {number} call", (count: int) => {
+    let (stays, _) = parts()
+    expect(stays->Array.length).toBe(count)
+  })
+  step("the frame draws no paint area", () => expect(Ribbons.areasIn(ribbons, ~view=view())).toEqual([]))
   step("the frame draws {string}, then {string} moved by ({number},{number})", (still, moved, dx, dy) => {
-    let (stays, moves) = Ribbons.parts(ribbons, ~moving=pad.hand == Moving ? pad.selection : [])
-    let names = ranges => ranges->Array.flatMap(range => Ribbons.idsIn(ribbons, range))->Array.map(nameOf)->Array.join(" ")
+    let (stays, moves) = parts()
     expect(names(stays)).toBe(still)
     expect(names(moves)).toBe(moved)
     expect((pad.moved.x, pad.moved.y)).toEqual((dx, dy))

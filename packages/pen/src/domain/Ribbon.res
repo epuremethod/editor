@@ -1,27 +1,17 @@
-// A stroke as a ribbon of triangles for the GPU. The ribbon follows the
-// flattened line: two vertices at each point, one on each side, a half disc
-// at each end, and a fan on the outer side of a sharp turn. A vertex keeps
-// its center and a direction; the vertex shader puts it at the center plus
-// the direction times the half width, so the ribbon is the same at every
-// zoom.
+// A mesh of triangles, for the paint areas on the GPU and for a host that
+// needs a stroke's outline as triangles, such as a PDF: an area's fan, its
+// quad, and the ribbons of its cuts or of a line. A ribbon follows a line of
+// points: two
+// vertices at each point, one on each side, a half disc at each end, and a
+// fan on the outer side of a sharp turn. A vertex keeps its center and a
+// direction; the vertex shader puts it at the center plus the direction
+// times the half width, so the ribbon is the same at every zoom.
 
-/** A vertex is 13 floats, 52 bytes: its center (2), its direction (2), its
+/** A vertex is 8 floats, 32 bytes: its center (2), its direction (2), its
  * side (1), its half width (1) and its depth (1), then its color as 4 bytes
- * in the next float's place. For the shader effects, it then keeps where it
- * lies on its stroke: the distance from the stroke's start (1), the time the
- * pen wrote it, in seconds (1), the stroke's number (1) and the stroke's
- * normal there (2). */
-let stride = 52
-let floats = 13
-
-/** Where the next vertices lie on their stroke. */
-type place = {
-  mutable along: float,
-  mutable born: float,
-  mutable seed: float,
-  mutable nx: float,
-  mutable ny: float,
-}
+ * in the last float's place. */
+let stride = 32
+let floats = 8
 
 type mesh = {
   mutable data: ArrayBuffer.t,
@@ -30,7 +20,6 @@ type mesh = {
   mutable vertices: int,
   mutable indices: Uint32Array.t,
   mutable count: int,
-  place: place,
 }
 
 let copies: ('a, 'a) => unit = %raw(`(to, from) => to.set(from)`)
@@ -44,7 +33,6 @@ let make = (~vertices=4096, ~indices=12288) => {
     vertices: 0,
     indices: Uint32Array.fromLength(indices),
     count: 0,
-    place: {along: 0., born: 0., seed: 0., nx: 0., ny: 0.},
   }
 }
 
@@ -117,12 +105,6 @@ let vertex = (mesh: mesh, look: look, ~x, ~y, ~dx, ~dy, ~side) => {
   TypedArray.set(mesh.b, byte + 1, look.color.g)
   TypedArray.set(mesh.b, byte + 2, look.color.b)
   TypedArray.set(mesh.b, byte + 3, look.color.a)
-  let place = mesh.place
-  TypedArray.set(f, at + 8, place.along)
-  TypedArray.set(f, at + 9, place.born)
-  TypedArray.set(f, at + 10, place.seed)
-  TypedArray.set(f, at + 11, place.nx)
-  TypedArray.set(f, at + 12, place.ny)
   mesh.vertices = index + 1
   index
 }
@@ -135,9 +117,9 @@ let triangle = (mesh: mesh, a, b, c) => {
   mesh.count = at + 3
 }
 
-/** The chord stays within this many pad units of the curve, and a side of a
- * fan within this many pad units of its circle: under 0.25 px on the screen
- * up to zoom 12.5, past the largest zoom of 8. */
+/** A piece of a cut curve stays within this many pad units of the curve,
+ * and a side of a fan within this many pad units of its circle: under
+ * 0.25 px on the screen up to zoom 12.5, past the largest zoom of 8. */
 let tolerance = 0.02
 
 /** A step of a fan turns by at most 15 degrees, and a whole turn takes at
@@ -175,19 +157,9 @@ let pi = Math.Constants.pi
 /** A sharp turn gets a fan; a gentle one a mitered pair. */
 let sharp = Math.cos(pi /. 7.)
 
-/** Adds the ribbon of a line, given as points in pad units. The line starts
- * `from` pad units along its stroke, `born` gives the time the pen wrote the
- * point at a distance along it, and `halfAt` its half width there, when it
- * is not the look's. Returns the distance at its end. */
-let adds = (
-  mesh: mesh,
-  points: array<Gesture.spot>,
-  look: look,
-  ~from=0.,
-  ~born: float => float=_ => 0.,
-  ~halfAt: option<float => float>=?,
-  ~seed=0.,
-) => {
+/** Adds the ribbon of a line, given as points in pad units. `halfAt` gives
+ * its half width at a distance along it, when it is not the look's. */
+let adds = (mesh: mesh, points: array<Gesture.spot>, look: look, ~halfAt: option<float => float>=?) => {
   let kept = []
   points->Array.forEach(point =>
     switch kept->Array.at(-1) {
@@ -196,49 +168,19 @@ let adds = (
     }
   )
   let n = kept->Array.length
-  let alongs = Array.make(~length=n, from)
+  let alongs = Array.make(~length=n, 0.)
   for index in 1 to n - 1 {
     let a = kept->Array.getUnsafe(index - 1)
     let b = kept->Array.getUnsafe(index)
     alongs->Array.setUnsafe(index, alongs->Array.getUnsafe(index - 1) +. Math.hypot(b.x -. a.x, b.y -. a.y))
   }
-  let place = mesh.place
-  place.seed = seed
-  let shown = ref(look)
-  // The vertices that follow lie at this point, where the stroke's normal is
-  // the turn of the mean of its tangents.
-  let at = index => {
-    let along = alongs->Array.getUnsafe(index)
-    let toward = (k: int) =>
-      if k < 0 || k + 1 >= n {
-        (0., 0.)
-      } else {
-        let a = kept->Array.getUnsafe(k)
-        let b = kept->Array.getUnsafe(k + 1)
-        let length = Math.max(1e-9, Math.hypot(b.x -. a.x, b.y -. a.y))
-        ((b.x -. a.x) /. length, (b.y -. a.y) /. length)
-      }
-    let (ax, ay) = toward(index - 1)
-    let (bx, by) = toward(index)
-    let (tx, ty) = (ax +. bx, ay +. by)
-    let length = Math.hypot(tx, ty)
-    place.along = along
-    place.born = born(along)
-    shown := halfAt->Option.mapOr(look, halfAt => {...look, half: halfAt(along)})
-    if length > 1e-9 {
-      place.nx = -.ty /. length
-      place.ny = tx /. length
-    } else {
-      place.nx = 0.
-      place.ny = 0.
-    }
-  }
+  let lookAt = index =>
+    halfAt->Option.mapOr(look, halfAt => {...look, half: halfAt(alongs->Array.getUnsafe(index))})
   switch n {
   | 0 => ()
   | 1 => {
       let one = kept->Array.getUnsafe(0)
-      at(0)
-      fan(mesh, shown.contents, one.x, one.y, ~from=0., ~turn=2. *. pi)
+      fan(mesh, lookAt(0), one.x, one.y, ~from=0., ~turn=2. *. pi)
     }
   | _ => {
       let point = index => kept->Array.getUnsafe(index)
@@ -252,10 +194,9 @@ let adds = (
       }
       grows(mesh, ~vertices=2 * n + 2, ~indices=6 * n)
       let pair = (index, nx, ny) => {
-        at(index)
         let p = point(index)
-        let left = vertex(mesh, shown.contents, ~x=p.x, ~y=p.y, ~dx=nx, ~dy=ny, ~side=1.)
-        let right = vertex(mesh, shown.contents, ~x=p.x, ~y=p.y, ~dx=-.nx, ~dy=-.ny, ~side=-1.)
+        let left = vertex(mesh, lookAt(index), ~x=p.x, ~y=p.y, ~dx=nx, ~dy=ny, ~side=1.)
+        let right = vertex(mesh, lookAt(index), ~x=p.x, ~y=p.y, ~dx=-.nx, ~dy=-.ny, ~side=-1.)
         (left, right)
       }
       let joins = ((l0, r0), (l1, r1)) => {
@@ -264,8 +205,7 @@ let adds = (
       }
       let (tx, ty) = tangent(0)
       let first = point(0)
-      at(0)
-      fan(mesh, shown.contents, first.x, first.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=pi)
+      fan(mesh, lookAt(0), first.x, first.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=pi)
       grows(mesh, ~vertices=2 * n + 2, ~indices=6 * n)
       let last = ref(pair(0, -.ty, tx))
       for index in 1 to n - 2 {
@@ -288,8 +228,7 @@ let adds = (
           // The outer side is the one the line turns away from.
           let side = cross > 0. ? -1. : 1.
           let p = point(index)
-          at(index)
-          fan(mesh, shown.contents, p.x, p.y, ~from=Math.atan2(~y=side *. ax, ~x=-.side *. ay), ~turn)
+          fan(mesh, lookAt(index), p.x, p.y, ~from=Math.atan2(~y=side *. ax, ~x=-.side *. ay), ~turn)
           grows(mesh, ~vertices=2 * n + 2, ~indices=6 * n)
           last := pair(index, -.by, bx)
         }
@@ -298,11 +237,9 @@ let adds = (
       let end = pair(n - 1, -.ty, tx)
       joins(last.contents, end)
       let p = point(n - 1)
-      at(n - 1)
-      fan(mesh, shown.contents, p.x, p.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=-.pi)
+      fan(mesh, lookAt(n - 1), p.x, p.y, ~from=Math.atan2(~y=tx, ~x=-.ty), ~turn=-.pi)
     }
   }
-  n == 0 ? from : alongs->Array.getUnsafe(n - 1)
 }
 
 /** The points of a cubic, until the control points are within `tolerance`
@@ -330,7 +267,8 @@ let rec flattens = (c: Ink.cubic, tolerance, depth, out: array<Gesture.spot>) =>
   }
 }
 
-/** A line as points in pad units. */
+/** A line as points in pad units, its curves cut until each piece is
+ * within `tolerance` of them. */
 let pointsOf = (line: Ink.line) =>
   switch line {
   | Single(one) => [({x: one.x, y: one.y}: Gesture.spot)]
@@ -377,3 +315,4 @@ let holding = (mesh: mesh, ~start=0, ~count=mesh.count, point: Gesture.spot) => 
 
 /** One of the triangles holds the point. */
 let covers = (mesh: mesh, ~start=0, ~count=mesh.count, point) => holding(mesh, ~start, ~count, point) > 0
+

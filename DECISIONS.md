@@ -1705,3 +1705,51 @@ Refused: a `View` in a forced list mode, which needs a section and a
 storage for each list. One `Block` for the whole list. `editable` on the
 engine: one page holds many engines, so minidoc keeps one page signal.
 Cost: a list with a number, a list of maps and a map stay YAML, read-only.
+
+## 2026-11-30 — A change with a selection goes to the selected strokes only
+
+While strokes are selected, the tray's colors and brushes go to the
+selected strokes. The pen and the wells keep their own, so a tap that
+clears the selection gives the tray back the pen as it was. The tray shows
+the look the selected strokes share, and starts wider, thinner, more and
+less from it, or from the pen when they differ. While the pen moves on the
+tray, the selected strokes show what the lift would give: the pad keeps the
+strokes from before the move and restyles them from there, and the lift
+makes one step of the history. A double tap takes back what its tap gave
+the selection. The line of a width shows at the zoom of the page, so what
+shows is what the stroke draws; the width stays in pad units.
+
+Refused: changing the pen with the selection, as before. A width chosen for
+one line then became the width of the next line drawn. Refused: opening the
+ring on the look of the selection. The text color has no strength, so the
+band of hues would show only grey. Cost: each move that changes a step
+restyles every selected stroke, and the painter sends them to the GPU
+again. The wells still draw their width as a sign, on a scale of their own.
+Pressure and drop still go to the pen, because a stroke does not hold
+them. The ring's color shows on the strokes after a move of 6 px; a
+shorter move is a tap. Anna kept these choices on 2026-11-30.
+
+## 2026-11-30 — A link card replaces ⌘-click, and `onFollow` lets the host follow a link
+
+This replaces the command click of 2026-11-11. A caret in a link shows the
+link's card under it, or in the host's `paneAt`: the address, Open, Edit and
+Remove. A click on a link puts the caret in it, so the click shows the card.
+The browser may put that caret just outside the link at its edge, so a click
+that leaves the caret outside the link puts it at the link's end. Edit turns
+the address into a field: Enter writes it, Escape keeps the old one, and an
+empty address removes the link. Remove keeps the words. Escape, or a caret
+that leaves the link, closes the card. A person who may only read follows a
+link with a click, and sees no card.
+
+Open gives the address to the host's `onFollow`. A host that routes its own
+pages, such as minidoc, follows a `#slug` or a page there. With no
+`onFollow`, an address on the page's own site opens in the same tab, and
+any other in a new tab, both through `window.open`.
+
+Refused: ⌘-click, which opened a new tab the host never saw, so in minidoc a
+⌘-click on `#compactness` opened the same page again. `location.assign` for
+the same tab, which jsdom does not implement, so no scenario could see it. A
+card held in the document: the card is the view's, and opening it should
+not change the document. A card for a range: a selection over a link is for
+marking text. Cost: a link's card takes the space under the line while the
+caret is in the link, and Escape is one more key to learn.

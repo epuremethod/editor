@@ -286,7 +286,7 @@ let stepWidth = (width: float, steps: int) => {
 
 // The ring of a well.
 
-type line = {change: change, at: spot, base: float, alpha: float, width: float, opacity: float}
+type line = {change: change, at: spot, pen: spot, base: float, alpha: float, width: float, opacity: float}
 
 type phase =
   /** The ring of hue, lightness or strength. `value` is the color the pen
@@ -329,7 +329,12 @@ type context = {
   wet: bool,
   window: size,
   wells: array<option<well>>,
+  /** The look the tray shows: the pen's, or the look of the selected strokes
+   * when they share one. */
   pen: pen,
+  /** Strokes are selected: a change of width or opacity starts from `pen`,
+   * not from the well's brush. */
+  selected: bool,
   /** The width of the eraser. */
   eraser: float,
   color: int => Color.t,
@@ -431,13 +436,14 @@ let toolsOf = (menu: menu) =>
   | _ => None
   }
 
-/** A change starts from the brush of the well, or from the pen's. */
+/** A change starts from the brush of the well, or from the pen's. With a
+ * selection, it starts from the look the tray shows. */
 let lining = (menu: menu, change, p: spot, context: context) => {
   let (width, opacity) = switch wellAt(context, menu.well) {
-  | Some({width} as well) => (width, opacityOf(well))
+  | Some({width} as well) if !context.selected => (width, opacityOf(well))
   | _ => (context.pen.width, context.pen.opacity)
   }
-  Lining({change, at: p, base: width, alpha: opacity, width, opacity})
+  Lining({change, at: p, pen: p, base: width, alpha: opacity, width, opacity})
 }
 
 /** The opacity some steps away, in whole percents. */
@@ -447,7 +453,43 @@ let stepOpacity = (opacity, steps) =>
 let steps = (distance, size) => Math.trunc(distance /. size)->Float.toInt
 
 /** Up widens the line, and down thins it. */
-let widens = (line: line, p: spot) => {...line, width: stepWidth(line.base, steps(line.at.y -. p.y, widthStep))}
+let widens = (line: line, p: spot) => {
+  ...line,
+  pen: p,
+  width: stepWidth(line.base, steps(line.at.y -. p.y, widthStep)),
+}
+
+/** Where a line shows. */
+type box = {x: float, y: float, w: float, h: float}
+
+/** The widest line that shows, in pixels. */
+let widestShown = 200.
+
+/** The width of the line as it shows, in pixels: at the zoom of the page, as
+ * the stroke will be drawn. */
+let shownWidth = (line: line, ~zoom: float) => Math.min(line.width *. zoom, widestShown)
+
+/** The gap between the pen and the box of its line. */
+let lift = 24.
+
+
+/** The box of a line sits above the pen, so the pen does not hide it. With
+ * no room above, it sits on the side away from the hand. */
+let lineBox = (line: line, ~window: size, ~hand, ~zoom) => {
+  let shown = shownWidth(line, ~zoom)
+  let w = Math.max(132., shown +. 60.)
+  let h = Math.max(62., shown +. 44.)
+  let pen = line.pen
+  let above = pen.y -. lift -. h
+  above >= 0.
+    ? {x: Rings.clamp(pen.x -. w /. 2., 0., window.width -. w), y: above, w, h}
+    : {
+        x: hand == "left" ? pen.x +. lift : pen.x -. lift -. w,
+        y: Rings.clamp(pen.y -. h /. 2., 0., window.height -. h),
+        w,
+        h,
+      }
+}
 
 let moves = (menu: menu, p: spot, context: context): menu => {
   let phase = switch menu.phase {
@@ -480,7 +522,7 @@ let moves = (menu: menu, p: spot, context: context): menu => {
       Lining(
         switch change {
         | Wider | Thinner => widens(line, p)
-        | More | Less => {...line, opacity: stepOpacity(alpha, steps(up +. right, opacityStep))}
+        | More | Less => {...line, pen: p, opacity: stepOpacity(alpha, steps(up +. right, opacityStep))}
         },
       )
     }
@@ -532,6 +574,9 @@ type action =
   | Colors(int, Color.t)
   /** The well and the pen take a brush: a width and an opacity. */
   | Brushes(int, float, float)
+  /** The second touch of a double tap: what the tap gave the selected
+   * strokes goes back. */
+  | Untaps(int)
   /** The eraser takes this width and is chosen. */
   | Erases(float)
   | Clears(int)
@@ -589,7 +634,7 @@ let step = (state: state, event: event, context: context): (state, array<action>
           context,
         ),
       }),
-      filled ? [Clears(index)] : [],
+      filled ? [Clears(index)] : [Untaps(index)],
     )
   | (Idle | Tapped(_), Down(pointer, Tool(Picker))) => (
       Picking({id: Some(pointer.id), center: spotOf(pointer), on: None}),
@@ -638,7 +683,7 @@ let step = (state: state, event: event, context: context): (state, array<action>
     | Well(index) if !context.fixed(index) => (Open({id, menu: opens(index, start, context)}), [])
     | Tool(Eraser) if kind == Pen => {
         let width = context.eraser
-        (Sizing({id, line: {change: Wider, at: start, base: width, alpha: 1., width, opacity: 1.}}), [])
+        (Sizing({id, line: {change: Wider, at: start, pen: start, base: width, alpha: 1., width, opacity: 1.}}), [])
       }
     | Tool((Undo | Redo) as tool) => (Repeating({id, tool}), [Acts(tool)])
     | _ => (state, [])
@@ -698,6 +743,20 @@ let lineOf = (state: state) =>
   | _ => None
   }
 
+/** What the lift gives a well while the pen moves: a color, or a width and
+ * an opacity. */
+type reach = Tint(Color.t) | Width(float, float)
+
+/** What the lift would give now, if the pen moved on a ring, on the
+ * hexagons or on a change. */
+let reached = (state: state) =>
+  switch state {
+  | Open({menu: {phase: Coloring({value: Some(color), away: true}) | Hexagons({value: Some(color)})}}) =>
+    Some(Tint(color))
+  | Open({menu: {phase: Lining({width, opacity})}}) => Some(Width(width, opacity))
+  | _ => None
+  }
+
 /** The open ring, hexagons or tools, if one is. */
 let menuOf = (state: state) =>
   switch state {
@@ -715,10 +774,11 @@ let swatch = (menu: menu): option<(spot, Color.t)> =>
   }
 
 /** What a well shows: while the pen moves on its ring, the color the pen
- * reached. The well takes that color only at the lift. */
-let shownWell = (state: state, index, well: option<well>) =>
+ * reached. The well takes that color only at the lift. With a selection,
+ * the selected strokes show it, and the well keeps its own. */
+let shownWell = (state: state, index, well: option<well>, ~selected=false) =>
   switch state {
-  | Open({menu: {well: ringed, phase: Coloring({value: Some(color)})}}) if ringed == index =>
+  | Open({menu: {well: ringed, phase: Coloring({value: Some(color)})}}) if ringed == index && !selected =>
     Some({...well->Option.getOr({}), color: Color.hex(color)})
   | _ => well
   }

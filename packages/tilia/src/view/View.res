@@ -33,6 +33,9 @@ type state = {
   // A focus asked for: the root takes it once the DOM shows the document,
   // so the caret lands on the text the model holds.
   mutable focusing: bool,
+  // The link whose card Escape closed, by its block and the start of its
+  // mark. A caret that leaves that link clears it.
+  mutable dismissed: option<(Doc.id, int)>,
   // The host's blocks, merged.
   blocks: ViewBlocks.t,
   // What typed markdown, or a host's own markers, turn into: tried in
@@ -60,6 +63,7 @@ let prepare = (
     at: 0,
     version: None,
     focusing: false,
+    dismissed: None,
     blocks,
     shortcuts: Doc.isBlock(doc)
       ? blocks.shortcuts->Option.getOr([])
@@ -72,12 +76,27 @@ let doc = (state: state) => state.live.typed.doc
 let bump = (state: state, id: Doc.id) =>
   state.revisions->Dict.set(id, state.revisions->Dict.get(id)->Option.getOr(0) + 1)
 
+let linkKey = (link: Edit.linked) => (link.block, link.start)
+
+// The link whose card shows: the link that holds the caret, unless Escape
+// closed its card.
+let carded = (state: state) =>
+  Edit.linkAt(doc(state))->Option.filter(link => state.dismissed != Some(linkKey(link)))
+
+let undismiss = (state: state) =>
+  switch state.dismissed {
+  | Some(dismissed) if Edit.linkAt(doc(state))->Option.map(linkKey) != Some(dismissed) =>
+    state.dismissed = None
+  | _ => ()
+  }
+
 // Replaces the document outright, every block rebuilt, and makes it the
 // row. For a host that swaps the section, and for a test that loads a
 // scenario.
 let load = (state: state, loaded: Doc.t) => {
   loaded.blocks->Array.forEach(block => bump(state, block.id))
   state.selected = None
+  state.dismissed = None
   state.live.typed = Typed.make(
     ~row=Storage.write(loaded, ~id=state.live.typed.row.id),
     ~doc=loaded,
@@ -120,6 +139,7 @@ let act = (state: state, storage: Section.storage, edit: Doc.t => Doc.t, ~shows=
   rebuild(state, ~before, ~after=typed.doc)
   state.live.typed = typed
   Live.sync(state.live)
+  undismiss(state)
   let added =
     typed.doc.atoms
     ->Dict.toArray
@@ -150,6 +170,7 @@ let travel = (
   rebuild(state, ~before, ~after=typed.doc)
   state.live.typed = typed
   Live.sync(state.live)
+  undismiss(state)
 }
 
 // Writes the typed text to the port. The host decides when.
@@ -171,6 +192,7 @@ let land = (state: state, storage: Section.storage, remote: Section.t) => {
   rebuilt->Array.forEach(block => bump(state, block.id))
   state.live.typed = typed
   Live.sync(state.live)
+  undismiss(state)
   rebuilt->Array.map(block => block.id)
 }
 
@@ -285,6 +307,75 @@ module Floater = {
     >
       {children}
     </div>
+  }
+}
+
+// An address over 48 characters shows its first 24 and its last 20.
+let shortened = (href: string) =>
+  href->String.length > 48
+    ? href->String.slice(~start=0, ~end=24) ++ "…" ++ href->String.slice(~start=-20)
+    : href
+
+@get external valueOf: Dom.element => string = "value"
+@get external relatedTarget: ReactEvent.Focus.t => Nullable.t<Browser.node> = "relatedTarget"
+
+// The card of the link that holds the caret: its address, and Open, Edit
+// and Remove. Edit swaps the address for a field. Enter writes the field,
+// and Escape gives the old address back; either way `onBack` returns the
+// focus to the text. The buttons keep the focus and the caret in the text.
+module LinkCard = {
+  @react.component
+  let make = (
+    ~href: string,
+    ~onOpen: unit => unit,
+    ~onWrite: string => unit,
+    ~onRemove: unit => unit,
+    ~onBack: unit => unit,
+  ) => {
+    let (editing, setEditing) = React.useState(() => false)
+    let (draft, setDraft) = React.useState(() => href)
+    let button = (label, onPress) =>
+      <button
+        type_="button"
+        className="link-card__button"
+        onMouseDown=ReactEvent.Mouse.preventDefault
+        onClick={_ => onPress()}
+      >
+        {React.string(label)}
+      </button>
+    <>
+      {editing
+        ? <input
+            className="link-card__field"
+            value=draft
+            autoFocus=true
+            ariaLabel="Address"
+            onChange={event => {
+              let value = event->ReactEvent.Form.currentTarget->Obj.magic->valueOf
+              setDraft(_ => value)
+            }}
+            onKeyDown={event =>
+              switch event->ReactEvent.Keyboard.key {
+              | "Enter" =>
+                event->ReactEvent.Keyboard.preventDefault
+                setEditing(_ => false)
+                onWrite(draft->String.trim)
+              | "Escape" =>
+                event->ReactEvent.Keyboard.preventDefault
+                event->ReactEvent.Keyboard.stopPropagation
+                setEditing(_ => false)
+                onBack()
+              | _ => ()
+              }}
+          />
+        : <span className="link-card__address" title=href> {React.string(shortened(href))} </span>}
+      {button("Open", onOpen)}
+      {button("Edit", () => {
+        setDraft(_ => href)
+        setEditing(_ => true)
+      })}
+      {button("Remove", onRemove)}
+    </>
   }
 }
 
@@ -539,14 +630,20 @@ let caretAt = (doc: Doc.t, ~atStart) =>
   | _ => false
   }
 
-// A link the person may edit holds the hint that tells how to open it. A
-// code span that a host's mark names takes the mark's classes.
-let wrap = (kind: Doc.kind, inner: React.element, ~hint, ~codeClass=?) =>
+// A link holds the start of its mark in `data-link`, so the card finds it
+// in its block. A code span that a host's mark names takes the mark's
+// classes.
+let wrap = (kind: Doc.kind, inner: React.element, ~linkStart, ~codeClass=?) =>
   switch kind {
   | Bold => <strong> {inner} </strong>
   | Italic => <em> {inner} </em>
   | Code => <code className=?codeClass> {inner} </code>
-  | Link(href) => <a href title=?hint> {inner} </a>
+  | Link(href) =>
+    ReactDOM.createElement(
+      "a",
+      ~props=Obj.magic({"href": href, "data-link": Int.toString(linkStart)}),
+      [inner],
+    )
   | Ref(_) => inner
   }
 
@@ -859,7 +956,6 @@ module Block = {
     ~bare=false,
     ~aligns: array<Doc.align>=[],
     ~cells: option<(int, int)>=?,
-    ~linkHint: option<string>=?,
     ~onTick: option<Doc.id => unit>=?,
     ~onHold: option<(Doc.id, ~extend: bool) => unit>=?,
     ~editable=true,
@@ -981,10 +1077,17 @@ module Block = {
             | (None, None) => referenced(text, ~start)
             }
             let codeClass = span->Option.map(span => span.className)
+            let linkStart =
+              base +
+              content.marks
+              ->Array.find(mark =>
+                Runs.isLink(mark.kind) && mark.start <= start && start < mark.stop
+              )
+              ->Option.mapOr(start, mark => mark.start)
             <React.Fragment key={Int.toString(index)}>
               {kinds
               ->Array.toReversed
-              ->Array.reduce(core, (inner, kind) => wrap(kind, inner, ~hint=linkHint, ~codeClass?))}
+              ->Array.reduce(core, (inner, kind) => wrap(kind, inner, ~linkStart, ~codeClass?))}
             </React.Fragment>
           })
           ->React.array
@@ -1367,6 +1470,7 @@ let make = (
   ~onDone: unit => unit=() => (),
   ~editable: bool=true,
   ~paneAt: option<Dom.element>=?,
+  ~onFollow: option<string => unit>=?,
   ~block as lone: option<block>=?,
   ~prefix="",
   ~highlight: option<highlight>=?,
@@ -1890,6 +1994,9 @@ let make = (
       }
     }
     switch event->ReactEvent.Keyboard.key {
+    | "Escape" if editable && carded(state) != None =>
+      event->ReactEvent.Keyboard.preventDefault
+      state.dismissed = carded(state)->Option.map(linkKey)
     | "Enter" if command && (inCode(doc(state)) || inTable(doc(state))) =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.below(doc, ~id=mint()))
@@ -1993,20 +2100,54 @@ let make = (
     | None => onTextKeyDown(event)
     }
 
+  // The link of the model a node sits in, read from its `data-link` and its
+  // block.
+  let linkAt = (node: Browser.node): option<Edit.linked> =>
+    root.current
+    ->Nullable.toOption
+    ->Option.flatMap(root =>
+      (Browser.isText(node) ? node->Browser.parent->Nullable.toOption : Some(node))
+      ->Option.flatMap(element => element->Browser.closest("a[data-link]")->Nullable.toOption)
+      ->Option.filter(link => owns(root, link))
+    )
+    ->Option.flatMap(link =>
+      switch (
+        link->Browser.attribute("data-link")->Nullable.toOption->Option.flatMap(Int.fromString(_)),
+        blockId(link),
+      ) {
+      | (Some(start), Some((_, id))) =>
+        Doc.block(doc(state), id)->Option.flatMap(block =>
+          block.content.marks->Array.findMap(
+            mark =>
+              switch mark.kind {
+              | Link(href) if mark.start == start =>
+                Some({Edit.block: id, start, stop: mark.stop, href})
+              | _ => None
+              },
+          )
+        )
+      | _ => None
+      }
+    )
+  // A press on a link that ends as a click shows its card. The browser
+  // places the caret, but it can put it just outside the link at its edge,
+  // and jsdom gives no caret from a point: a caret that is not in the link
+  // goes to its end.
+  let pressLink = (link: Edit.linked) =>
+    follow(
+      ~holds=point =>
+        point.block == link.block && point.offset >= link.start && point.offset <= link.stop,
+      ~onClick=() => {
+        state.dismissed = None
+        if Edit.linkAt(doc(state))->Option.map(linkKey) != Some(linkKey(link)) {
+          let point = {Doc.block: link.block, offset: link.stop}
+          apply(doc => Edit.placeAt(doc, point)->Edit.link(~href=link.href))
+        }
+      },
+    )
   // A mouse down in the text hides the pane, and the browser places the
   // caret. A mouse down in an atom drawn as its editor selects it, and an
-  // atom drawn otherwise selects itself. A click places the caret in a
-  // section the person may edit, so a command click opens a link there,
-  // and the caret stays. A mouse down gives the page the right to open a
-  // tab.
-  let linkAt = (node: Browser.node) =>
-    node
-    ->Browser.closest("a[href]")
-    ->Nullable.toOption
-    ->Option.filter(link =>
-      root.current->Nullable.toOption->Option.mapOr(false, root => root->Browser.contains(link))
-    )
-    ->Option.flatMap(link => link->Browser.attribute("href")->Nullable.toOption)
+  // atom drawn otherwise selects itself.
   let onTextMouseDown = target =>
     switch target->Option.flatMap(atomAt) {
     | None => state.selected = None
@@ -2057,12 +2198,12 @@ let make = (
   let onMouseDown = (event: ReactEvent.Mouse.t) => {
     let target = event->Browser.mouseTarget->Nullable.toOption
     switch (target->Option.flatMap(linkAt), target->Option.flatMap(cellAt)) {
-    | (Some(href), _) if editable && Browser.commandClick(event) =>
-      event->ReactEvent.Mouse.preventDefault
-      Browser.openTab(href)
     | (_, Some(cell)) if editable && event->ReactEvent.Mouse.altKey =>
       event->ReactEvent.Mouse.preventDefault
       pickCells(cell)
+    | (Some(link), _) if editable =>
+      onTextMouseDown(target)
+      pressLink(link)
     | _ => onTextMouseDown(target)
     }
   }
@@ -2648,6 +2789,49 @@ let make = (
   | None => React.null
   }
 
+  // The card of the link that holds the caret: in the host's slot when it
+  // gives one, under the link otherwise. A reader's view has no card.
+  let card = switch (editable, carded(state)) {
+  | (true, Some(link)) =>
+    let edit = change => {
+      apply(change)
+      focusRoot()
+    }
+    let drawn =
+      <LinkCard
+        key={link.block ++ ":" ++ Int.toString(link.start)}
+        href=link.href
+        onOpen={() =>
+          switch onFollow {
+          | Some(onFollow) => onFollow(link.href)
+          | None => Browser.follow(link.href)
+          }}
+        onWrite={href =>
+          edit(doc =>
+            href == ""
+              ? Edit.unlink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop)
+              : Edit.relink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop, ~href)
+          )}
+        onRemove={() =>
+          edit(doc => Edit.unlink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop))}
+        onBack=focusRoot
+      />
+    let anchor = () =>
+      root.current
+      ->Nullable.toOption
+      ->Option.flatMap(root =>
+        root
+        ->Browser.queryAll(`a[data-link="${Int.toString(link.start)}"]`)
+        ->Browser.listed
+        ->Array.find(found => blockId(found)->Option.map(((_, id)) => id) == Some(link.block))
+      )
+    switch paneAt {
+    | Some(slot) => ReactDOM.createPortal(<div className="link-card"> {drawn} </div>, slot)
+    | None => <Floater key="link-card" anchor className="link-card"> {drawn} </Floater>
+    }
+  | _ => React.null
+  }
+
   // An atom of a version, opened from its versions: its rule's pane with no
   // change, or the box read-only.
   let closeVersion = () => state.version = None
@@ -2833,41 +3017,51 @@ let make = (
     | _ => []
     }
   let marks = state.blocks.marks->Option.getOr([])
+  let intoCard = (event: ReactEvent.Focus.t) =>
+    relatedTarget(event)
+    ->Nullable.toOption
+    ->Option.flatMap(node => node->Browser.closest(".link-card")->Nullable.toOption)
+    ->Option.isSome
   switch (lone, doc(state).blocks) {
   | (Some(host), [block]) =>
-    ReactDOM.createElement(
-      host.tag,
-      ~props={
-        style: {whiteSpace: "pre-wrap"},
-        ref: ReactDOM.Ref.domRef(root),
-        contentEditable: editable,
-        suppressContentEditableWarning: true,
-        onKeyDown,
-        onMouseDown,
-        onBlur: _ => host.onLeave(),
-        onCompositionStart,
-        onCompositionEnd: _ => {
-          state.composing = false
-          readBack()
+    <>
+      {ReactDOM.createElement(
+        host.tag,
+        ~props={
+          style: {whiteSpace: "pre-wrap"},
+          ref: ReactDOM.Ref.domRef(root),
+          contentEditable: editable,
+          suppressContentEditableWarning: true,
+          onKeyDown,
+          onMouseDown,
+          onBlur: event =>
+            if !intoCard(event) {
+              host.onLeave()
+            },
+          onCompositionStart,
+          onCompositionEnd: _ => {
+            state.composing = false
+            readBack()
+          },
         },
-      },
-      [
-        <Block
-          key={block.id ++
-          ":" ++
-          Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
-          block
-          live=state.live
-          onOpen=open_
-          prefix
-          bare=true
-          linkHint=?{editable ? Some(Browser.linkHint()) : None}
-          editable
-          carets={caretsOf(block)}
-          marks
-        />,
-      ],
-    )
+        [
+          <Block
+            key={block.id ++
+            ":" ++
+            Int.toString(state.revisions->Dict.get(block.id)->Option.getOr(0))}
+            block
+            live=state.live
+            onOpen=open_
+            prefix
+            bare=true
+            editable
+            carets={caretsOf(block)}
+            marks
+          />,
+        ],
+      )}
+      {card}
+    </>
   | _ =>
     <>
       {bar}
@@ -2929,7 +3123,6 @@ let make = (
                           prefix
                           aligns
                           cells=?{cellsOf(block)}
-                          linkHint=?{editable ? Some(Browser.linkHint()) : None}
                           onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
                           onHold=?{editable ? Some(holdRule) : None}
                           editable
@@ -3136,6 +3329,7 @@ let make = (
       </div>
       {box}
       {pane}
+      {card}
       {version}
     </>
   }

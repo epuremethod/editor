@@ -386,9 +386,51 @@ let tableOf = (values: array<'a>, keyOf: 'a => string) => {
   (table, index)
 }
 
-/** The file of these strokes, with pressure and time only if asked: a band
- * is stored raw if the browser cannot deflate it. */
-let encode = async (strokes: array<Pad.stroke>, settings: Ink.settings, ~withPressure=false, ~withTime=false): bytes => {
+/** A line as a reader reads it, on quarters of a pad unit. */
+let onQuarters = (line: Ink.line) => {
+  let on = (point: Ink.point) => {...point, x: onQuarter(point.x), y: onQuarter(point.y)}
+  switch line {
+  | Single(one) => Ink.Single(on(one))
+  | Straight(points) => Straight(points->Array.map(on))
+  | Bezier(curves) => Bezier(curves->Array.map(c => {...c, p0: on(c.p0), c1: on(c.c1), c2: on(c.c2), p3: on(c.p3)}))
+  }
+}
+
+/** The box of a stroke's ink as a reader draws it: a line with its widest
+ * half width, as the painter's R-tree holds it, or a paint area's outline. */
+let inkBoxOf = (prepared: prepared, settings: Ink.settings) => {
+  let line = onQuarters(prepared.line)
+  switch prepared.stroke.area {
+  | Some(_) => Ink.lineBox(line)
+  | None => {
+      let (_, box) = Ribbons.inkBoxOf(prepared.stroke, line, ~settings)
+      box
+    }
+  }
+}
+
+/** A band's box in quarters of a pad unit, rounded outward: left, top,
+ * right, bottom. */
+let writesBox = (out: writer, box: Ink.bounds) =>
+  if box.left <= box.right && box.top <= box.bottom {
+    zigzag(out, Math.floor(box.left *. 4.)->Float.toInt)
+    zigzag(out, Math.floor(box.top *. 4.)->Float.toInt)
+    zigzag(out, Math.ceil(box.right *. 4.)->Float.toInt)
+    zigzag(out, Math.ceil(box.bottom *. 4.)->Float.toInt)
+  } else {
+    [0, 0, 0, 0]->Array.forEach(value => zigzag(out, value))
+  }
+
+/** The file of these strokes, with pressure and time only if asked, and the
+ * box of each band unless asked not to, as an older pen wrote it: a band is
+ * stored raw if the browser cannot deflate it. */
+let encode = async (
+  strokes: array<Pad.stroke>,
+  settings: Ink.settings,
+  ~withPressure=false,
+  ~withTime=false,
+  ~withBoxes=true,
+): bytes => {
   let prepared = prepares(strokes, settings)
   let (inkTable, inks) = tableOf(prepared->Array.map(one => one.ink), inkKey)
   let (brushTable, brushes) = tableOf(prepared->Array.map(one => one.brush), one => one.id)
@@ -425,7 +467,8 @@ let encode = async (strokes: array<Pad.stroke>, settings: Ink.settings, ~withPre
     | Some(data) => (data, true)
     | None => (raw, false)
     }
-    bands->Array.push((number, lowest, group->Array.length, data, compressed))
+    let box = group->Array.reduce(Ink.empty, (box, one) => Rtree.union(box, inkBoxOf(one, settings)))
+    bands->Array.push((number, lowest, group->Array.length, data, compressed, box))
   }
   let inkPart: writer = []
   varint(inkPart, inkTable->Array.length)
@@ -441,7 +484,7 @@ let encode = async (strokes: array<Pad.stroke>, settings: Ink.settings, ~withPre
   widthTable->Array.forEach(one => varint(widthPart, one))
   let bandPart: writer = []
   varint(bandPart, bands->Array.length)
-  bands->Array.forEach(((number, lowest, count, data, compressed)) => {
+  bands->Array.forEach(((number, lowest, count, data, compressed, _)) => {
     zigzag(bandPart, number)
     zigzag(bandPart, Math.ceil(lowest)->Float.toInt)
     varint(bandPart, count)
@@ -449,14 +492,19 @@ let encode = async (strokes: array<Pad.stroke>, settings: Ink.settings, ~withPre
   })
   let header: writer = []
   varint(header, format)
+  let boxPart: writer = []
+  bands->Array.forEach(((_, _, _, _, _, box)) => writesBox(boxPart, box))
   let parts = [(1, inkPart), (2, brushPart), (3, widthPart), (4, bandPart)]
+  if withBoxes {
+    parts->Array.push((5, boxPart))
+  }
   varint(header, parts->Array.length)
   parts->Array.forEach(((tag, part)) => {
     varint(header, tag)
     varint(header, part->Array.length)
     appends(header, part)
   })
-  let body = bands->Array.flatMap(((_, _, _, data, _)) => toInts(data))
+  let body = bands->Array.flatMap(((_, _, _, data, _, _)) => toInts(data))
   ofInts([...header, ...body])
 }
 
@@ -520,8 +568,17 @@ let readsInk = (r: reader): Ink.ink => {
   ink
 }
 
-/** The table of bands, and where the bands start. */
-type band = {number: int, lowest: float, strokes: int, length: int, deflated: bool, offset: int}
+/** The table of bands, and where the bands start. A band's box holds its
+ * ink: a file from an older pen has none. */
+type band = {
+  number: int,
+  lowest: float,
+  strokes: int,
+  length: int,
+  deflated: bool,
+  offset: int,
+  box: option<Ink.bounds>,
+}
 
 type table = {
   inks: array<Ink.ink>,
@@ -542,6 +599,7 @@ let table = (data: bytes): table => {
   let brushes: ref<array<Brush.t>> = ref([])
   let widths = ref([])
   let entries = ref([])
+  let boxes = ref([])
   let parts = readsVarint(r)
   for _ in 1 to parts {
     let tag = readsVarint(r)
@@ -566,18 +624,31 @@ let table = (data: bytes): table => {
           let coded = readsVarint(r)
           (number, lowest, strokes, coded / 2, mod(coded, 2) == 1)
         })
+    | 5 =>
+      while r.at < finish {
+        let left = ofQuarter(readsZigzag(r))
+        let top = ofQuarter(readsZigzag(r))
+        let right = ofQuarter(readsZigzag(r))
+        let bottom = ofQuarter(readsZigzag(r))
+        boxes.contents->Array.push(({left, top, right, bottom}: Ink.bounds))
+      }
     | _ => ()
     }
     r.at = finish
   }
   let bands = []
   let offset = ref(r.at)
-  entries.contents->Array.forEach(((number, lowest, strokes, length, deflated)) => {
-    bands->Array.push({number, lowest, strokes, length, deflated, offset: offset.contents})
+  entries.contents->Array.forEachWithIndex(((number, lowest, strokes, length, deflated), index) => {
+    let box = boxes.contents[index]
+    bands->Array.push({number, lowest, strokes, length, deflated, offset: offset.contents, box})
     offset := offset.contents + length
   })
   {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, data}
 }
+
+/** The bands that meet a view. A band with no box may meet any view. */
+let bandsIn = (file: table, view: Ink.bounds) =>
+  file.bands->Array.filter(band => band.box->Option.mapOr(true, box => Ink.near(box, view, 0.)))
 
 let readsPoint = (r: reader, last: ref<(int, int)>): Ink.point => {
   let (lx, ly) = last.contents

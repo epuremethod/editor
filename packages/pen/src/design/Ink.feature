@@ -8,6 +8,12 @@ Feature: Ink
   the stroke's diagonal, between 0.3 and 3 pad units. So a small "2" keeps
   its detail, and a large Σ loses its tremor.
 
+  A file keeps the strokes in bands of 2000 pad units, by where they
+  start. The table at the start of the file gives each band its place and
+  the box of its ink, with the width. So a reader can decompress only the
+  bands that meet the view. A reader that does not know the boxes skips
+  them.
+
   A list of points is written "x,y x,y …", in pad units. The settings are
   sliders and words, so I need no keyboard.
 
@@ -76,6 +82,25 @@ Feature: Ink
     When the pen draws through (0,0) at pressure 0.01 and (10,0) at pressure 0.5
     And the strokes are written to a file and read
     Then the stroke paints 2 wide at (0,0) and 2 wide at (10,0)
+
+  Scenario: The file gives each band the box of its ink
+    Given the setting "width" is 2
+    When the pen draws through "100,100 300,200"
+    And the strokes are written to a file
+    Then the file's band 0 has the box from (99,99) to (301,201)
+
+  Scenario: A band's box holds a stroke that goes down into the next band
+    Given the setting "width" is 2
+    When the pen draws through "100,100 200,100"
+    And the pen draws through "500,1900 500,2600"
+    And the strokes are written to a file
+    Then the file's band 0 has the box from (99,99) to (501,2601)
+
+  Scenario: A file with no boxes still gives its strokes
+    Given a file with no band boxes and a stroke through "100,100 200,100"
+    When the file is read
+    Then the pad has 1 stroke
+    And the file's band 0 has no box
 
   Scenario: A light touch draws a sixteenth of the width
     Given the setting "pressure" is on

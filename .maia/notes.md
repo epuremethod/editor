@@ -1,25 +1,18 @@
-::: plan Frontmatter lines, lists and drawer
-1. [x] **Lines and lists in the fields**
-   - [x] A text value is a markdown line (Block with host notations)
-   - [x] A list of texts is a list of lines
-   - [x] Enter and Backspace add, remove and join items
-   - [x] YAML writes a changed item in place, keeps a flow list's form
-   - [x] A view turned read-only draws as a reader sees it
-2. [x] **Fix FrontFields after a host's redraw** gone with Block lines
-   - [x] A field still writes after its host draws again at mount
-   - [x] Find the cause: gone with the Block lines, per minidoc-2d
-3. [x] **Edit toggle in minidoc** built by minidoc-2d
-   - [x] Brief for minidoc's agent
-   - [x] One page signal for editing
-   - [x] A toggle on the page writes it
-4. [x] **Frontmatter drawer in minidoc** built by minidoc-2d
-   - [x] Brief for minidoc's agent
-   - [x] Tell minidoc when FrontFields lands
-   - [x] minidoc's look for lines and lists
-5. [ ] **Link card** next goal
-   - [ ] Remove ⌘-click and its hint
-   - [ ] A card under a link with the caret: Open, Edit, Remove
-   - [ ] onFollow for the host
+::: plan Link card and pen selection
+1. [x] **Link card in the editor** green
+   - [x] Remove ⌘-click and its hint
+   - [x] A card under a link with the caret: Open, Edit, Remove
+   - [x] onFollow for the host
+   - [x] Escape and a caret that leaves close the card
+2. [/] **Link card in minidoc** waits for your "you can build" in minidoc
+   - [x] Brief for minidoc-2d
+   - [ ] onFollow and the card's look in minidoc
+3. [/] **Pen: change the selected strokes** built, try on the iPad
+   - [x] Redraw the selected strokes while the pen moves
+   - [x] Keep the pen's own color and width
+   - [x] Give the pen's width back after unselect
+   - [x] Show the width at the page's zoom
+   - [ ] Anna tries it on the iPad (label v2)
 :::
 
 # Todo

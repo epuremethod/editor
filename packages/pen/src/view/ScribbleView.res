@@ -100,17 +100,30 @@ module Eraser = {
 }
 
 
+/** Another painter of the ink, for a dev page that compares painters: it
+ * paints the pad on the canvas, and gives the way to let it go. */
+type painting = (Pad.t, ~host: Dom.element, ~canvas: Dom.element) => option<unit => unit>
+
 /** The canvas of the ink, painted by the painter. A browser with no WebGL2
  * shows no ink. */
 module Layers = {
   @react.component
-  let make = (~pad: Pad.t, ~glaze: bool, ~dark: bool) => {
+  let make = (
+    ~pad: Pad.t,
+    ~glaze: bool,
+    ~dark: bool,
+    ~meter: option<Painter.meter>=?,
+    ~painter: option<painting>=?,
+  ) => {
     let host = React.useRef(Nullable.null)
     let canvas = React.useRef(Nullable.null)
     React.useEffect0(() =>
       switch (host.current->Nullable.toOption, canvas.current->Nullable.toOption) {
       | (Some(host), Some(canvas)) =>
-        Painter.make(pad, ~host, ~canvas)->Option.map(painter => () => Painter.dispose(painter))
+        switch painter {
+        | Some(paints) => paints(pad, ~host, ~canvas)
+        | None => Painter.make(pad, ~host, ~canvas, ~meter?)->Option.map(painter => () => Painter.dispose(painter))
+        }
       | _ => None
       }
     )
@@ -195,6 +208,8 @@ let make = leaf((
   ~onEvent: (string, Browser.pointerEvent) => unit=(_, _) => (),
   ~onPoint: (string, Browser.pointerEvent, Gesture.pointer) => unit=(_, _, _) => (),
   ~tools: React.element=React.null,
+  ~meter: option<Painter.meter>=?,
+  ~painter: option<painting>=?,
 ) => {
   let surface = React.useRef(Nullable.null)
   React.useEffect1(() => {
@@ -381,7 +396,7 @@ let make = leaf((
   <main className="scribble">
     <div className="scribble__surface" ref={ReactDOM.Ref.domRef(surface)}>
       <Paper pad>
-        <Layers pad glaze={mode == #glaze && pad.backdrop->Option.isNone} dark={pad.theme == "dark"} />
+        <Layers pad glaze={mode == #glaze && pad.backdrop->Option.isNone} dark={pad.theme == "dark"} ?meter ?painter />
         <Selection pad />
         <Eraser pad />
       </Paper>

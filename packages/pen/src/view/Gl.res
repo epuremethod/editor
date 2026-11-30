@@ -61,6 +61,9 @@ type framebuffer
 @send external activeTexture: (t, int) => unit = "activeTexture"
 @send
 external texImageFloats: (t, @as(0x0DE1) _, @as(0) _, @as(0x8814) _, int, int, @as(0) _, @as(0x1908) _, @as(0x1406) _, Float32Array.t) => unit = "texImage2D"
+/** Floats into a part of an RGBA32F texture. */
+@send
+external texSubFloats: (t, @as(0x0DE1) _, @as(0) _, int, int, int, int, @as(0x1908) _, @as(0x1406) _, Float32Array.t) => unit = "texSubImage2D"
 @send
 external texImageEmpty: (t, @as(0x0DE1) _, @as(0) _, @as(0x8058) _, int, int, @as(0) _, @as(0x1908) _, @as(0x1401) _, @as(json`null`) _) => unit = "texImage2D"
 @send external uniform1i: (t, location, int) => unit = "uniform1i"

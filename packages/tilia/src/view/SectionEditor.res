@@ -25,6 +25,7 @@ let make = (
   ~paste: option<View.paste>=?,
   ~editable: bool=true,
   ~paneAt: option<Dom.element>=?,
+  ~onFollow: option<string => unit>=?,
   ~prefix: option<string>=?,
   ~ref: option<React.ref<Nullable.t<handle>>>=?,
   ~highlight: option<View.highlight>=?,
@@ -68,6 +69,7 @@ let make = (
     ?mintAtom
     ?paste
     ?paneAt
+    ?onFollow
     ?prefix
     ?highlight
   />

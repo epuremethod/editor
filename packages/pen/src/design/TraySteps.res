@@ -138,7 +138,6 @@ given("a blank pad with its first tray", ({step}) => {
   // Where the pointer on the tray is, and where it went down.
   let at: ref<Tray.spot> = ref({Gesture.x: 0., y: 0.})
   let press: ref<Tray.spot> = ref({Gesture.x: 0., y: 0.})
-  let lineAt: ref<Tray.spot> = ref({Gesture.x: 0., y: 0.})
   let drew = Array.make(~length=Tray.wells, 0)
 
   let place = (): Tray.spot => {
@@ -162,6 +161,8 @@ given("a blank pad with its first tray", ({step}) => {
     pad.contents.trays(Down(pointer(~id, ~kind, spot), cell))
   }
   let crossing: ref<option<Tray.spot>> = ref(None)
+  // The color under the pen on the ring, after its last move.
+  let lastUnder: ref<option<Color.t>> = ref(None)
   let centerBefore: ref<option<Tray.spot>> = ref(None)
   let center = () =>
     switch Tray.menuOf(pad.contents.tray) {
@@ -173,6 +174,11 @@ given("a blank pad with its first tray", ({step}) => {
     let was = center()
     at := spot
     pad.contents.trays(Move(pointer(~id, ~kind, spot)))
+    switch Tray.menuOf(pad.contents.tray) {
+    | Some({phase: Coloring({ring})}) =>
+      lastUnder := Some(Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, spot).f, pad.contents.settings.gaps))
+    | _ => ()
+    }
     if was != None && center() != was {
       crossing := Some(from)
       centerBefore := was
@@ -229,11 +235,13 @@ given("a blank pad with its first tray", ({step}) => {
     pad.contents.wells->Array.setUnsafe(indexOf(name), Some(change(well(name)->Option.getOr({}))))
   let line = () => Fixture.only(pad.contents)
   let heightOf = index => 300. +. Int.toFloat(index) *. 40.
-  let draws = count =>
-    for index in 1 to count {
+  let draws = count => {
+    let drawn = pad.contents.strokes->Array.length
+    for index in drawn + 1 to drawn + count {
       let y = heightOf(index)
       Fixture.draws(pad.contents, Fixture.points(`100,${Float.toString(y)} 160,${Float.toString(y)} 220,${Float.toString(y)}`))
     }
+  }
   let nth = (index: int) =>
     pad.contents.strokes[index - 1]->Option.getOrThrow(
       ~message=`the page has no line ${index->Int.toString}`,
@@ -269,7 +277,6 @@ given("a blank pad with its first tray", ({step}) => {
       | _ => false
       }
     glidesTo(spot, ~stops=reached)
-    lineAt := at.contents
   }
 
   step("the pen is set to the width {number} at {number}%", (width, percent) =>
@@ -406,6 +413,10 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen opens the tools of the {string} well", opensTools)
   step("the pen opened the tools of the {string} well", opensTools)
   step("the pen lifts", () => lifts())
+  step("the browser cancels the pen", () =>
+    pad.contents.trays(Cancel(pointer(~id=Fixture.pen, ~kind=Pen, at.contents)))
+  )
+  step("the page is zoomed to {number}", zoom => pad.contents.view = {...pad.contents.view, zoom})
   step("the pen lifted", () => lifts())
   let radial = (center: Tray.spot, radius) => {
     let from = at.contents
@@ -416,7 +427,9 @@ given("a blank pad with its first tray", ({step}) => {
     let from = Rings.sub(at.contents, center)
     glides(t => Rings.add(center, Rings.turned(from, turn *. t)), Rings.magnitude(from) *. Math.abs(turn))
   }
-  step("the pen moves a quarter turn along the band", () => arc(current().apex, Math.Constants.pi /. 2.))
+  let quarterTurn = () => arc(current().apex, Math.Constants.pi /. 2.)
+  step("the pen moves a quarter turn along the band", quarterTurn)
+  step("the pen moved a quarter turn along the band", quarterTurn)
   step("the pen moves {number} px along the band", distance => {
     let center = current().apex
     arc(center, distance /. Rings.dist(at.contents, center))
@@ -505,6 +518,11 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen's pressure is {string}", state => expect(pad.contents.settings.pressure ? "on" : "off").toBe(state))
   step("the tool is {string}", tool => expect(pad.contents.settings.tool).toBe(tool))
   step("the eraser has the width {number}", width => expect(pad.contents.settings.eraser).toBe(width))
+  step("the line above the pen is {number} px wide", width =>
+    expect(
+      Tray.lineOf(pad.contents.tray)->Option.map(line => Tray.shownWidth(line, ~zoom=pad.contents.view.zoom)),
+    ).toEqual(Some(width))
+  )
   step("the line shows the width {number}", width =>
     expect(Tray.lineOf(pad.contents.tray)->Option.map(line => line.width)).toEqual(Some(width))
   )
@@ -581,12 +599,21 @@ given("a blank pad with its first tray", ({step}) => {
   step("the line has the color of the {string} well", name => hasColorOf(line(), name))
   step("the first line has the color of the {string} well", name => hasColorOf(nth(1), name))
   step("the second line has the color of the {string} well", name => hasColorOf(nth(2), name))
+  let hasColor = (stroke: Pad.stroke, color: option<Color.t>) =>
+    expect(Some(Ink.opaque(Look.colorOf(stroke, ~theme=pad.contents.theme, ~tokens=pad.contents.tokens)))).toEqual(
+      color->Option.map(color => Ink.opaque(Color.hex(color))),
+    )
+  step("the first line has the color under the pen", () => hasColor(nth(1), lastUnder.contents))
+  step("the first line has the color the pen reached", () => hasColor(nth(1), lastUnder.contents))
   step("the line has the width {number} at {number}%", (width, percent) => hasWidth(line(), width, percent))
+  step("the second line has the width {number} at {number}%", (width, percent) =>
+    hasWidth(nth(2), width, percent)
+  )
   step("the first line has the width {number} at {number}%", (width, percent) =>
     hasWidth(nth(1), width, percent)
   )
-  step("a finger circled the first line", () => {
-    let (top, bottom) = (heightOf(1) -. 20., heightOf(1) +. 18.)
+  let circles = lines => {
+    let (top, bottom) = (heightOf(1) -. 20., heightOf(lines) +. 18.)
     Fixture.traces(
       pad.contents,
       [(80., top), (240., top), (240., bottom), (80., bottom), (80., top +. 5.)]->Array.map(((x, y)): Ink.point => {
@@ -595,7 +622,10 @@ given("a blank pad with its first tray", ({step}) => {
         p: 1.,
       }),
     )
-  })
+  }
+  step("a finger circled the first line", () => circles(1))
+  step("a finger circles the first line", () => circles(1))
+  step("a finger circled the first two lines", () => circles(2))
   step("the first line is selected", () => expect(pad.contents.selection).toEqual([nth(1).id]))
   step("the line shows the color {string}", color =>
     expect(Look.colorOf(line(), ~theme=pad.contents.theme, ~tokens=pad.contents.tokens)).toBe(color)
@@ -778,13 +808,22 @@ given("a blank pad with its first tray", ({step}) => {
   step("the hexagon at the top is lighter than the start color {string}", start =>
     expect(Rings.compassColor(group(), 0).l).toBeGreaterThan(startOf(start).l)
   )
-  step("the line shows at the place where the pen entered {string}", _ =>
-    expect(
-      switch menu().phase {
-      | Lining({at}) => Some(at)
-      | _ => None
-      },
-    ).toEqual(Some(lineAt.contents))
+  let lineBox = () =>
+    Tray.lineOf(pad.contents.tray)
+    ->Option.getOrThrow(~message="no line shows")
+    ->Tray.lineBox(~window=pad.contents.window, ~hand=pad.contents.settings.hand, ~zoom=pad.contents.view.zoom)
+  step("the line shows above the pen", () => {
+    let box = lineBox()
+    expect(box.y +. box.h).toBeCloseTo(at.contents.y -. Tray.lift, ~digits=6)
+    expect(box.x < at.contents.x && at.contents.x < box.x +. box.w).toBe(true)
+  })
+  step("the line shows left of the pen", () => {
+    let box = lineBox()
+    expect(box.x +. box.w).toBeCloseTo(at.contents.x -. Tray.lift, ~digits=6)
+    expect(box.y >= 0.).toBe(true)
+  })
+  step("the line shows right of the pen", () =>
+    expect(lineBox().x).toBeCloseTo(at.contents.x +. Tray.lift, ~digits=6)
   )
   step("the {string} well shows {string}", (name, picture) =>
     expect(
@@ -822,10 +861,11 @@ given("a blank pad with its first tray", ({step}) => {
     glued(palettes()->Array.map(Pair.second), shown.center)
   })
   // The view names the class of every hexagon of a choice after the look,
-  // and pen.css fills that class with the background color of the tray.
+  // and pen.css fills that class with the background color of the tray
+  // (--pen-tray-bg: the host's palette, or the panel).
   let looks = look => {
     expect(Tray.look).toBe(look)
-    expect(penCss()).toContain(`.scribble .tray__${look} > polygon { fill: var(--panel, var(--bg));`)
+    expect(penCss()).toContain(`.scribble .tray__${look} > polygon { fill: var(--pen-tray-bg);`)
   }
   step("the hexagons of the palettes have the look {string}", look => {
     expect(palettes()->Array.length > 0).toBe(true)

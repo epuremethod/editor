@@ -40,8 +40,12 @@ if printed {
 
 let (saved, says) = Tilia.signal("")
 
-/** Keeps the drawing in the browser's storage, as the file. */
-let saves = async () => {
+/** The ink as drawn, while the meter shows it several times. */
+let original: ref<option<array<Pad.stroke>>> = ref(None)
+
+/** Keeps the drawing in the browser's storage, as the file: never while
+ * the meter shows the ink several times. */
+let saves = async () => if original.contents == None {
   let bytes = await File.encode(pad.strokes, pad.settings)
   Browser.stores(drawingKey, File.toBase64(bytes))
   let kib = Int.toFloat(bytes->File.byteCount) /. 1024.
@@ -152,6 +156,152 @@ let snapshots = () => {
   )
 }
 
+/** How many times the meter shows the ink. */
+let (factor, setsFactor) = Tilia.signal(1)
+
+/** A stroke moved down, as a copy of its own. */
+let movedDown = (stroke: Pad.stroke, ~dy, ~copy) => {
+  let down = (point: Ink.point) => Ink.translate(point, 0., dy)
+  {
+    ...stroke,
+    id: `${stroke.id}-copy${copy->Int.toString}`,
+    raw: stroke.raw->Array.map(down),
+    line: ?stroke.line->Option.map(line => Ink.moved(line, 0., dy)),
+    area: ?stroke.area->Option.map(cuts => cuts->Array.map(cut => {...cut, a: down(cut.a), b: down(cut.b)})),
+  }
+}
+
+/** Shows the ink `times` times, each copy under the one before, as lea's
+ * ×2 does. The ink as drawn comes back at 1. */
+let scales = times => {
+  let own = original.contents->Option.getOr(pad.strokes)
+  if times <= 1 {
+    original := None
+    pad.loads(own)
+    setsFactor(1)
+  } else {
+    original := Some(own)
+    let points = own->Array.flatMap(stroke => stroke.raw)
+    let box = Ink.bounds(points)
+    let step = points == [] ? 0. : box.bottom -. box.top +. 50.
+    pad.loads(
+      Array.fromInitializer(~length=times, copy =>
+        copy == 0 ? own : own->Array.map(stroke => movedDown(stroke, ~dy=step *. Int.toFloat(copy), ~copy))
+      )->Array.flat,
+    )
+    setsFactor(times)
+  }
+}
+
+/** Lines of the topology course, written by the pen in the Hershey font. */
+let course = [
+  "Definition. A subset $U$ of a metric space $X$ is open when every point of $U$ is the center of a ball that lies inside $U$.",
+  "Theorem. A union of open sets is open, and a finite intersection of open sets is open.",
+  "Proof. Let $x$ lie in the union. Then $x$ lies in one of the sets, and a ball around $x$ lies inside it.",
+  "Definition. A set is closed when its complement is open. The closure of a set is the smallest closed set that holds it.",
+  "Definition. A map $f : X \\to Y$ is continuous when $f^{-1}(V)$ is open for every open set $V$ of $Y$.",
+  "Theorem. A closed subset of a compact space is compact, and the image of a compact space by a continuous map is compact.",
+]->Array.join("\n\n")
+
+/** Writes the course under the ink, as the ink as drawn. */
+let writesCourse = () => {
+  scales(1)
+  let box = Ink.bounds(pad.strokes->Array.flatMap(stroke => stroke.raw))
+  let y = pad.strokes == [] ? 40. : box.bottom +. 60.
+  let from = pad.strokes->Array.reduce(0, (most, stroke) => Math.Int.max(most, stroke.order->Option.getOr(0))) + 1
+  switch Written.writes(course, ~font=Hershey.font, ~size=12., ~width=760., ~x=40., ~y, ~from) {
+  | Ok((strokes, _)) => pad.loads([...pad.strokes, ...strokes])
+  | Error(reason) => says(reason)
+  }
+}
+
+/** What the painter measures of itself, read by the meter. */
+let meter = Painter.meterOf()
+
+/** The meter's choice of painter: the new one, or the one of 9f0c557, with
+ * its mesh of triangles and no culling, to compare. */
+let (old, setsOld) = Tilia.signal(false)
+
+let oldPaints: ScribbleView.painting = (pad, ~host, ~canvas) =>
+  OldPainter.make(pad, ~host, ~canvas, ~meter)->Option.map(painter => () => OldPainter.dispose(painter))
+
+let animates: (float => unit) => unit = %raw(`callback => requestAnimationFrame(callback)`)
+
+/** The ink's factor and its buttons. */
+module MeterButtons = {
+  @react.component
+  let make = leaf(() =>
+    <div className="meter__buttons">
+      <button className="word" onClick={_ => scales(factor.value / 2)}> {React.string("/2")} </button>
+      <span> {React.string(`×${factor.value->Int.toString}`)} </span>
+      <button className="word" onClick={_ => scales(factor.value * 2)}> {React.string("×2")} </button>
+      <button className="word" onClick={_ => writesCourse()}> {React.string("course")} </button>
+      <button className={old.value ? "word" : "word on"} onClick={_ => setsOld(false)}>
+        {React.string("new")}
+      </button>
+      <button className={old.value ? "word on" : "word"} onClick={_ => setsOld(true)}>
+        {React.string("old")}
+      </button>
+    </div>
+  )
+}
+
+/** Raised at each change the page serves, so a reload shows that it took. */
+let version = "v2"
+
+/** The frame rate of the page and the painter's own time, over the last
+ * second, with the buttons that show the ink several times. */
+module Meter = {
+  @react.component
+  let make = () => {
+    let (shown, setsShown) = React.useState(() => [])
+    React.useEffect0(() => {
+      let frames = []
+      let running = ref(true)
+      let rec loop = now => {
+        frames->Array.push(now)
+        while frames->Array.get(0)->Option.mapOr(false, at => at < now -. 1000.) {
+          frames->Array.shift->ignore
+        }
+        if running.contents {
+          animates(loop)
+        }
+      }
+      animates(loop)
+      let ms = value => value->Float.toFixed(~digits=1)
+      let timer = setInterval(() => {
+        let worst = ref(0.)
+        frames->Array.forEachWithIndex((at, index) =>
+          if index > 0 {
+            worst := Math.max(worst.contents, at -. frames->Array.getUnsafe(index - 1))
+          }
+        )
+        let draws = meter.draws->Array.map(((_, took)) => took)
+        let sum = draws->Array.reduce(0., (sum, took) => sum +. took)
+        let average = draws == [] ? 0. : sum /. Int.toFloat(draws->Array.length)
+        let most = draws->Array.reduce(0., Math.max)
+        setsShown(_ => [
+          `${frames->Array.length->Int.toString} fps · worst ${ms(worst.contents)} ms`,
+          `draws ${draws->Array.length->Int.toString}/s · js ${ms(average)} ms · worst ${ms(most)} ms`,
+          old.value
+            ? `indices ${meter.curves->Int.toString} of ${meter.total->Int.toString}`
+            : `curves ${meter.curves->Int.toString} of ${meter.total->Int.toString}`,
+          `strokes ${pad.strokes->Array.length->Int.toString}`,
+        ])
+      }, 250)
+      Some(() => {
+        running := false
+        clearInterval(timer)
+      })
+    })
+    <div className="meter">
+      <div> {React.string(version)} </div>
+      {shown->Array.map(line => <div key=line> {React.string(line)} </div>)->React.array}
+      <MeterButtons />
+    </div>
+  }
+}
+
 /** The size of the saved file, a blank page and a picture of the view. */
 module Drawing = {
   @react.component
@@ -159,6 +309,8 @@ module Drawing = {
     <div className="setting drawing">
       <span> {React.string(saved.value)} </span>
       <button className="word" onClick={_ => {
+        original := None
+        setsFactor(1)
         pad.clears()
         saves()->ignore
       }}> {React.string("blank")} </button>
@@ -253,6 +405,8 @@ module Page = {
       None
     }, [current])
     <ScribbleView
+      key={old.value ? "old" : "new"}
+      painter=?{old.value ? Some(oldPaints) : None}
       pad
       theme=current
       mode={printed ? #glaze : #cover}
@@ -264,7 +418,9 @@ module Page = {
         <Drawing />
         {dev || debug ? <Shown /> : React.null}
         {debug ? <Debug /> : React.null}
+        {dev || debug ? <Meter /> : React.null}
       </>}
+      meter
     />
   })
 }

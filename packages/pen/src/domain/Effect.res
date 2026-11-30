@@ -28,20 +28,6 @@ type pass = Ink | Ribbon(ribbon) | Particles(particles) | Screen(screen)
  * pen's own ink. */
 let animates = (passes: array<pass>) => passes->Array.some(pass => pass != Ink)
 
-/** The ribbon's attributes, at these places for every program. */
-let attributes = [
-  "a_center",
-  "a_dir",
-  "a_side",
-  "a_half",
-  "a_depth",
-  "a_color",
-  "a_along",
-  "a_born",
-  "a_seed",
-  "a_normal",
-]
-
 /** What every stage reads: the clock, the view, the written points and the
  * strokes, the host's numbers, and some noise. */
 let common = `
@@ -170,31 +156,27 @@ let varyings = [
   ("float", "seed"),
   ("float", "born"),
   ("vec4", "color"),
+  ("vec2", "out"),
 ]
 
 let declares = way => varyings->Array.map(((kind, name)) => `${way} ${kind} v_${name};`)->Array.join("\n")
 
+/** A ribbon pass draws the curves as the pen's ink does: `v_out` is the
+ * vertex's direction out of the center line, of length 1 at the edge. */
 let ribbonVertex = (hook: option<string>) =>
   `${vertexHead}
-in vec2 a_center;
-in vec2 a_dir;
-in float a_side;
-in float a_half;
-in float a_depth;
-in vec4 a_color;
-in float a_along;
-in float a_born;
-in float a_seed;
-in vec2 a_normal;
+${Curve.glsl}
 ${declares("out")}
 ${hook->Option.getOr("void vertex(inout Ink k) {}")}
 void main() {
-  vec2 center = a_center + u_offset;
-  vec2 at = center + a_dir * abs(a_side) * (a_half + u_grow / u_zoom);
-  Ink k = Ink(center, a_normal, at, a_along, stroke(a_seed).x, a_side, 0.0, a_half * u_zoom, a_seed, a_born, a_color);
+  Spot s = spot(gl_VertexID, u_zoom * u_ratio, u_grow / u_zoom);
+  vec2 center = s.center + u_offset;
+  vec2 at = center + s.dir * (s.halfWidth + u_grow / u_zoom);
+  Ink k = Ink(center, s.normal, at, alongOf(s), s.total, s.across, 0.0, s.halfWidth * u_zoom, s.seed, bornOf(s), s.color);
   vertex(k);
   vec2 clip = (k.at - u_origin) * u_zoom * u_ratio / u_size * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, a_depth * 2.0 - 1.0, 1.0);
+  gl_Position = vec4(clip.x, -clip.y, s.depth * 2.0 - 1.0, 1.0);
+  v_out = s.dir;
   v_center = k.center;
   v_normal = k.normal;
   v_at = k.at;
@@ -212,7 +194,7 @@ let ribbonFragment = (hook: option<string>) =>
 ${declares("in")}
 ${hook->Option.getOr("vec4 fragment(Ink k) { return k.color; }")}
 void main() {
-  float r = abs(v_side) * (v_width + u_grow);
+  float r = length(v_out) * (v_width + u_grow);
   Ink k = Ink(v_center, v_normal, v_at, v_along, v_total, v_side, max(r - v_width, 0.0), v_width, v_seed, v_born, v_color);
   vec4 c = fragment(k);
   c.a = clamp(c.a, 0.0, 1.0);

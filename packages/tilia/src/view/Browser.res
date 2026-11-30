@@ -250,17 +250,23 @@ let caretUnder: (node, event) => Nullable.t<(node, int)> = %raw(`(root, event) =
   return null
 }`)
 
-// The command key of a click: ⌘ on macOS, where a Ctrl-click opens the
-// context menu, and Ctrl on other systems. Chrome names the system "macOS"
-// in `userAgentData` and "MacIntel" in `platform`.
+// Whether the browser runs on macOS, where the command key is ⌘ and not
+// Ctrl. Chrome names the system "macOS" in `userAgentData` and "MacIntel"
+// in `platform`.
 let isMac: unit => bool = %raw(`() => {
   const nav = globalThis.navigator
   return /mac|iphone|ipad/i.test(nav?.userAgentData?.platform ?? nav?.platform ?? "")
 }`)
-let commandClick = (event: ReactEvent.Mouse.t) =>
-  isMac() ? event->ReactEvent.Mouse.metaKey : event->ReactEvent.Mouse.ctrlKey
-let linkHint = () => (isMac() ? "⌘" : "Ctrl") ++ "-click to open"
-@val @scope("window") external openTab: (string, @as("_blank") _, @as("noopener") _) => unit = "open"
+
+// Follows a link with no host to follow it: an address on the page's own
+// site opens in the same tab, and any other in a new tab. Both go through
+// `window.open`: jsdom implements no `location.assign`.
+let follow: string => unit = %raw(`href => {
+  let same = false
+  try { same = new URL(href, location.href).origin === location.origin } catch {}
+  if (same) window.open(href, "_self")
+  else window.open(href, "_blank", "noopener")
+}`)
 
 // Every unit of text under a node, in document order: a text node or an
 // atom, never the nodes an atom draws.

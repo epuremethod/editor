@@ -172,6 +172,31 @@ given("a blank pad", ({step}) => {
     let bytes = await File.encode(pad.contents.strokes, pad.contents.settings, ~withPressure=true)
     read := File.decode(bytes)->Array.at(-1)
   })
+  let file = ref(None)
+  let written = () => file.contents->Option.getOrThrow(~message="no file was written")
+  let band = number =>
+    File.table(written()).bands
+    ->Array.find(one => one.number == number)
+    ->Option.getOrThrow(~message=`the file has no band ${number->Int.toString}`)
+  step("the strokes are written to a file", async () => {
+    file := Some(await File.encode(pad.contents.strokes, pad.contents.settings))
+  })
+  step("a file with no band boxes and a stroke through {string}", async text => {
+    Fixture.draws(pad.contents, Fixture.points(text))
+    file := Some(await File.encode(pad.contents.strokes, pad.contents.settings, ~withBoxes=false))
+  })
+  step("the file is read", () => {
+    pad := Fixture.pad(host)
+    pad.contents.loads(File.decode(written()))
+  })
+  step("the file's band {number} has the box from ({number},{number}) to ({number},{number})", (
+    number,
+    left,
+    top,
+    right,
+    bottom,
+  ) => expect(band(number).box).toEqual(Some({left, top, right, bottom})))
+  step("the file's band {number} has no box", number => expect(band(number).box).toEqual(None))
   step(
     "the stroke paints {number} wide at ({number},{number}) and {number} wide at ({number},{number})",
     (w0, x0, y0, w1, x1, y1) => {
