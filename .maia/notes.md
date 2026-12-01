@@ -1,5 +1,5 @@
 ::: plan Corner resize
-1. [/] **Resize a selection from its corner** try on the iPad
+1. [/] **Resize a selection from its corner** committed; try on the iPad
    - [x] Scenarios in Gestures.feature
    - [x] Steps for the width
    - [x] One shift from the drag: offset, anchor, scale

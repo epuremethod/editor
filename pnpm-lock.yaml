@@ -14,11 +14,11 @@ importers:
         specifier: workspace:^
         version: link:../packages/editor
       '@minidoc/blocks':
-        specifier: file:../../minidoc/packages/blocks
-        version: file:../minidoc/packages/blocks(@types/markdown-it@14.2.0)
+        specifier: file:../../old-minidoc/packages/blocks
+        version: file:../old-minidoc/packages/blocks(@types/markdown-it@14.2.0)
       '@minidoc/core':
-        specifier: file:../../minidoc/packages/core
-        version: file:../minidoc/packages/core(rescript@12.3.1)
+        specifier: file:../../old-minidoc/packages/core
+        version: file:../old-minidoc/packages/core(rescript@12.3.1)
       katex:
         specifier: 0.18.9
         version: 0.18.9
@@ -65,8 +65,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       '@tilia/react':
-        specifier: 6.0.2
-        version: 6.0.2(react@19.3.0)
+        specifier: 6.0.3
+        version: 6.0.3(react@19.3.0)
       mathjax-full:
         specifier: 3.2.2
         version: 3.2.2
@@ -83,8 +83,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.2
-        version: 6.0.2
+        specifier: 6.0.3
+        version: 6.0.3
       vite:
         specifier: 7.3.7
         version: 7.3.7(yaml@2.9.0)
@@ -129,8 +129,8 @@ importers:
         specifier: ^0.1.1
         version: 0.1.1
       '@tilia/react':
-        specifier: 6.0.2
-        version: 6.0.2(react@19.3.0)
+        specifier: 6.0.3
+        version: 6.0.3(react@19.3.0)
       react:
         specifier: ^19.2.0
         version: 19.3.0
@@ -141,8 +141,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.2
-        version: 6.0.2
+        specifier: 6.0.3
+        version: 6.0.3
       vite:
         specifier: ^7.1.0
         version: 7.3.6(yaml@2.9.0)
@@ -178,8 +178,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       '@tilia/react':
-        specifier: 6.0.2
-        version: 6.0.2(react@19.3.0)
+        specifier: 6.0.3
+        version: 6.0.3(react@19.3.0)
       clean-package:
         specifier: 2.2.0
         version: 2.2.0
@@ -199,8 +199,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.2
-        version: 6.0.2
+        specifier: 6.0.3
+        version: 6.0.3
       vite:
         specifier: ^7.1.0
         version: 7.3.6(yaml@2.9.0)
@@ -609,12 +609,12 @@ packages:
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
-  '@minidoc/blocks@file:../minidoc/packages/blocks':
-    resolution: {directory: ../minidoc/packages/blocks, type: directory}
+  '@minidoc/blocks@file:../old-minidoc/packages/blocks':
+    resolution: {directory: ../old-minidoc/packages/blocks, type: directory}
     engines: {node: '>=22'}
 
-  '@minidoc/core@file:../minidoc/packages/core':
-    resolution: {directory: ../minidoc/packages/core, type: directory}
+  '@minidoc/core@file:../old-minidoc/packages/core':
+    resolution: {directory: ../old-minidoc/packages/core, type: directory}
     engines: {node: '>=22'}
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
@@ -810,8 +810,8 @@ packages:
   '@tilia/query@0.1.1':
     resolution: {integrity: sha512-aXWRl6/NMo1X653Dt0Grab54DoCoANo/yEYkKeKSuPtWi/rXdh62xoWlk6F8CQZkzaPQldoWF+2u/zOatWbPyA==}
 
-  '@tilia/react@6.0.2':
-    resolution: {integrity: sha512-h/MP4NEZ4WJHrekGSqaZeMWm/S7W/LXSqlKi4ev9etXGHWWRC0tOAHKxDQB5FmcanyRN8e8isl7MKEP/a5xG+A==}
+  '@tilia/react@6.0.3':
+    resolution: {integrity: sha512-HLDiqcr108PC4KNvuPW6BxT5W8A2l7yWh4PUwBxILRMMGpxMMU6oEAJnqiYx5O4veoytDWbzkyT/7e2UH+aZ4g==}
     peerDependencies:
       react: '*'
 
@@ -1176,11 +1176,11 @@ packages:
       rescript:
         optional: true
 
-  tilia@6.0.1:
-    resolution: {integrity: sha512-Wc1ivrXjZnqyY1FD2TAhL+qV57ThqeC2Q2RcjCoYhO76zGT4YwrlT4ks1wIh4AeVlMIf+3Lta3vJhPpSKjJPUQ==}
-
   tilia@6.0.2:
     resolution: {integrity: sha512-KfZnUNDPpzHZML1sLAzzz25yHvlQQ+ancqR25XtWHmnonbMOI7aO111teD5uHsFKwaZNcyiG2IDkn3dyaygy5g==}
+
+  tilia@6.0.3:
+    resolution: {integrity: sha512-D2m4/O6Iu1AjWpLjCSGFJM2QimsWA6U3XPVq/D7dEico2aoLCdaR68paMsC/VU+SUPbxVeMe357IzD6ecJJDqQ==}
 
   tiny-inflate@1.0.3:
     resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}
@@ -1633,7 +1633,7 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
-  '@minidoc/blocks@file:../minidoc/packages/blocks(@types/markdown-it@14.2.0)':
+  '@minidoc/blocks@file:../old-minidoc/packages/blocks(@types/markdown-it@14.2.0)':
     dependencies:
       '@rescript/runtime': 12.3.1
       css-tree: 3.2.1
@@ -1643,13 +1643,13 @@ snapshots:
     transitivePeerDependencies:
       - '@types/markdown-it'
 
-  '@minidoc/core@file:../minidoc/packages/core(rescript@12.3.1)':
+  '@minidoc/core@file:../old-minidoc/packages/core(rescript@12.3.1)':
     dependencies:
       '@rescript/runtime': 12.3.1
       marked: 18.0.14
       prismjs: 1.30.0
       sury: 11.1.0(rescript@12.3.1)
-      tilia: 6.0.1
+      tilia: 6.0.2
       yaml: 2.9.0
     transitivePeerDependencies:
       - rescript
@@ -1761,12 +1761,12 @@ snapshots:
 
   '@tilia/query@0.1.1':
     dependencies:
-      tilia: 6.0.2
+      tilia: 6.0.3
 
-  '@tilia/react@6.0.2(react@19.3.0)':
+  '@tilia/react@6.0.3(react@19.3.0)':
     dependencies:
       react: 19.3.0
-      tilia: 6.0.2
+      tilia: 6.0.3
 
   '@types/chai@5.2.3':
     dependencies:
@@ -2173,9 +2173,9 @@ snapshots:
     optionalDependencies:
       rescript: 12.3.1
 
-  tilia@6.0.1: {}
-
   tilia@6.0.2: {}
+
+  tilia@6.0.3: {}
 
   tiny-inflate@1.0.3: {}
 
