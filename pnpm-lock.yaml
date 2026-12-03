@@ -40,9 +40,6 @@ importers:
       '@floating-ui/dom':
         specifier: ^1.8.0
         version: 1.8.0
-      katex:
-        specifier: ^0.18.9
-        version: 0.18.9
       yaml:
         specifier: ^2.9.0
         version: 2.9.0
@@ -71,6 +68,9 @@ importers:
       jsdom:
         specifier: ^30.1.2
         version: 30.1.2
+      katex:
+        specifier: ^0.18.9
+        version: 0.18.9
       react:
         specifier: ^19.2.0
         version: 19.3.0

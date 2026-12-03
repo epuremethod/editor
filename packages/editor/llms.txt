@@ -89,6 +89,8 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
 - `highlight(language, code, before, after)` colours code blocks. Return
   `{html?, attributes?}` or `undefined`. In ReScript its arguments are
   labeled and it returns an option. Keep the same function between renders.
+- Cmd+M inserts an atom of format `latex`. The host gives its rule, and
+  installs `katex` if the rule uses it.
 - `editable={false}` is for a person who may only read.
 - The package ships no stylesheet. The host styles its class names, such as
   `editor`, `editor__frame` and `editor__gutter`.
