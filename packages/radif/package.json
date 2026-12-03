@@ -5,7 +5,8 @@
   "files": [
     "src",
     "!src/**/*.res.mjs",
-    "rescript.json"
+    "rescript.json",
+    "llms.txt"
   ],
   "type": "module",
   "engines": {

@@ -1,0 +1,139 @@
+# @radif/editor
+
+> The radif binding of the `@epure/editor` block editor. It opens one
+> section row of a radif client in the editor, saves the typed text back
+> as a row, lands what other devices write, and keeps radif's conflicts.
+> It also turns a pasted image into a radif `Image` row. ReScript only:
+> there is no `.d.ts`, no `main` and no `exports`. Version 0.1.0-beta.2,
+> not yet on npm.
+
+## Exact API contracts
+
+These files are authoritative. If prose differs, follow the contracts.
+There is no `.resi`: every top-level value in them is public.
+
+Repository (`packages/radif`) and installed package alike:
+
+- Sections: `./src/domain/feature/Sections.res`
+- Images: `./src/domain/feature/Images.res`
+- Namespace and public modules: `./rescript.json`
+
+The namespace is `RadifEditor`. The public modules are
+`RadifEditor.Sections` and `RadifEditor.Images`, and nothing else.
+`src/design` and `src/croquis` are dev sources: scenarios and a demo
+page. They are not API.
+
+The package ships its sources, not compiled JavaScript. A consumer lists
+`@radif/editor` in the `dependencies` of its own `rescript.json` and
+compiles it. The package's `rescript.json` needs `@radif/types`,
+`@radif/db`, `@radif/tilia`, `@epure/text`, `@epure/editor`,
+`@tilia/query`, `tilia`, `@tilia/react` and `@rescript/react`.
+`@epure/text` and `@epure/editor` are dependencies. The rest are peer
+dependencies, with `@rescript/runtime`, `react` and `react-dom`.
+
+## Key facts
+
+- A section crosses as a `RadifStore.Section.t` on the radif side and a
+  `Text.Section.t` on the editor side. `Sections.port` maps the row to
+  the editor's section. `Sections.stored` maps it back to a
+  `RadifStore.Section.part`.
+- An atom's placement is stored as a JSON object in the format
+  `placement`. A placement in any other shape reads as an empty dict.
+- `Sections.written(section, port)` writes the port into the row. It
+  drops each use whose atom the section no longer holds. A use key is
+  `<atom id>.<slot>`.
+- `Sections.make(~client, ~binding, ~rules, ~images=?, first)` opens a
+  section and answers a `Sections.t`. `first` must be the record
+  `binding.load` handed out. The binding folds every answer onto it, and
+  a watch lands each fold in the editor.
+- `Sections.t` is a tilia object. Pass its `state` and `storage` to
+  `Editor.View`. `saved` counts the saves written. `changed` counts the
+  blocks a delivery changed. `held` counts the blocks a fold left alone.
+- A save goes out `Sections.pause` (1000) milliseconds after the first
+  unsaved change. It calls `client.edit(~over, record)` over the record
+  as it stood, so radif merges what landed since.
+- `Sections.pending(t)` says whether typed text waits. `Sections.flush(t)`
+  writes it now. `Sections.close(t)` writes it, then stops the watches.
+- `Sections.done(t)` flushes, then calls `client.resolve` on the
+  section. It answers `promise<unit>`. It rejects with the refusal's text.
+- The section's conflicts come from `binding.conflicts` and reach the
+  editor's `Sync`. `Sections.merging(~rules)` is the `merge` prop for
+  `Editor.View`: the editor's merge with radif's word merge for a block.
+- `Sections.merges(~rules)` answers a `dict<Merge.custom>` for the
+  `merges` field of `Client.make`. It holds one merge per rule that has
+  one, keyed by format, and one for `placement`.
+- `Sections.prose` is radif's word merge (`RadifDb.App.Merge.prose`) as
+  an editor merge: `Clash` becomes `Conflict`. Use it as `data.merge` of a
+  rule whose value is a string.
+- `Images.make(~client, ~binding, ~document, ~measure)` answers an
+  `Images.t`: `{paste, image, hold, pasted, take}`. `measure` gives a
+  file's width and height as `promise<(int, int)>`.
+- `paste` takes only a file whose type starts with `image/`. It makes a
+  `RadifStore.Image` row under `document` and answers
+  `Some({format: "image", value: String(""), uses: [("src", id)]})`.
+- The row's description is a generated name: `paste01`, then one past
+  the highest. Its title is the file's name.
+- A pasted row is written with the save of the section that uses it, in
+  the same push. Radif refuses a section whose uses name a row it does
+  not hold. So pass the same `Images.t` to `Sections.make` as `~images`.
+- `image(id)` answers the `Editor.Image.t` of a row, read from tilia. It
+  follows `client.transfers` and `client.blob`: `Loading`, `Uploading`,
+  `Downloading`, `Ready` or `Missing`.
+- `hold(id)` answers a release. When no holder is left, the row's image
+  and its object URLs go one tick later.
+- Give `image` and `hold` to `Editor.Image.rule`, under the rule key
+  `image`. Give `paste` to `Editor.View`.
+
+## Minimal ReScript
+
+```rescript
+open RadifDb.App
+open Radif.Query
+
+let rulesOf = (images: RadifEditor.Images.t) =>
+  Dict.fromArray([
+    ("image", Editor.Rule.make(Editor.Image.rule(~image=images.image, ~hold=images.hold))),
+  ])
+
+// `first` is the section row once `binding.load` reads it `Loaded`.
+let start = async (~base, ~token, ~kv, ~document, ~measure) => {
+  let client = await Client.make({base, token, kv, merges: RadifEditor.Sections.merges(~rules=Dict.make())})
+  let binding = RadifTilia.make(~client, ~clock=SystemClock.make())
+  let images = RadifEditor.Images.make(~client, ~binding, ~document, ~measure)
+  (client, binding, images)
+}
+
+let opens = (~client, ~binding, ~images, ~id) =>
+  switch binding.RadifTilia.load(RadifStore.Section.one->at(id)) {
+  | Radif.Loaded({data}) =>
+    Some(RadifEditor.Sections.make(~client, ~binding, ~rules=rulesOf(images), ~images, data))
+  | _ => None
+  }
+
+module Page = {
+  @react.component
+  let make = (~opened: RadifEditor.Sections.t, ~images: RadifEditor.Images.t) =>
+    <Editor.View
+      state=opened.state
+      storage=opened.storage
+      paste=images.paste
+      merge={RadifEditor.Sections.merging(~rules=opened.state.live.rules)}
+      onDone={() => RadifEditor.Sections.done(opened)->Promise.ignore}
+    />
+}
+```
+
+## Docs
+
+- [@epure/editor machine guide](../editor/llms.txt): the editor this
+  binds. Installed: `node_modules/@epure/editor/llms.txt`.
+- [@epure/text machine guide](../text/llms.txt): the core and its
+  storage port. Installed: `node_modules/@epure/text/llms.txt`.
+- `node_modules/@radif/db/llms.txt`: the client, its `edit`, `resolve`,
+  `merges` and files.
+- `node_modules/@radif/tilia/llms.txt`: the binding, its `load` and
+  `conflicts`.
+- `node_modules/@radif/types/llms.txt`: `Radif` and `RadifStore`.
+- `node_modules/@radif/server/llms.txt`: the server the client syncs with.
+- Repository: <https://github.com/epuremethod/editor>, package
+  directory `packages/radif`. Its `CONTRIBUTING.md` holds the method.

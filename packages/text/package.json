@@ -5,9 +5,11 @@
   "files": [
     "src",
     "!src/design",
+    "!src/**/*.res.mjs",
     "dist",
     "rescript.json",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "llms.txt"
   ],
   "type": "module",
   "main": "./dist/index.cjs",

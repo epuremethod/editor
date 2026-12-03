@@ -80,9 +80,9 @@ src/
 
 `src/domain/` is the diagonal: `api/` declares and `feature/` implements,
 and `api/` depends on no other layer. `src/view/` is a projection: it reads
-the domain, and the domain reads no view. A `view/app` subdirectory holds
-the dev page and the demo, and is a dev source. Lower layers never depend on
-the test runner or views.
+the domain, and the domain reads no view. In `@epure/editor`, `src/app/`
+holds the dev page and the demo. It is a dev source, and it is not in the npm
+package. Lower layers never depend on the test runner or views.
 
 ## Session order
 

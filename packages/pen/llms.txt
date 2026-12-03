@@ -1,0 +1,146 @@
+# @epure/pen
+
+> An ink surface for the iPad, in ReScript and React. The pen draws. A
+> finger selects and scrolls. A tray of wells holds the colors and the
+> tools. The strokes save to a binary file. `Pen.Written` turns a markdown
+> text with formulas into strokes. WebGL2 draws the ink. The host can add
+> shader effects and lay images under the ink.
+
+## Exact API contracts
+
+These files are authoritative. If prose differs, follow the code. The
+package has no `.resi` files: every module is public, and its `.res` file
+is its contract.
+
+Repository (`packages/pen`):
+
+- Namespace and sources: `rescript.json` (namespace `Pen`; sources
+  `src/domain`, `src/view`, `src/written`)
+- The pad, its state and its actions: `src/domain/Pad.res`
+- The view: `src/view/ScribbleView.res`
+- The file: `src/domain/File.res`
+- Text in ink: `src/written/Written.res`, `src/written/Font.res`,
+  `src/written/Hershey.res`, `src/written/LatinModern.res`
+- Effects and backdrop: `src/domain/Effect.res`, `src/domain/Backdrop.res`
+- Points and settings: `src/domain/Ink.res`
+- Styles: `src/view/pen.css`
+
+Installed npm package: the same paths under `node_modules/@epure/pen/`. It
+ships `src/domain`, `src/view`, `src/written`, `written/glyphs.mjs`,
+`rescript.json`, `CHANGELOG.md` and `llms.txt`.
+
+ReScript only. The package has no `main`, no `exports` and no `.d.ts`. The
+tarball holds the compiled `.mjs` beside each `.res`, but no JS entry. Use
+it from ReScript, as `Pen.<Module>`.
+
+## Setup
+
+- Install the peers: `react`, `react-dom`, `@rescript/react`,
+  `@rescript/runtime`, `tilia`, `@tilia/react`. `mathjax-full` is an
+  optional peer: install it only to use `Pen.Written`.
+- Add `"@epure/pen"` to `dependencies` in your `rescript.json`, beside
+  `tilia`, `@tilia/react` and `@rescript/react`.
+- Import `@epure/pen/src/view/pen.css`. Its rules hold inside `.scribble`.
+  The host gives the tokens `--bg`, `--panel`, `--muted`, `--faint`,
+  `--line`, `--border`, `--bad` and `--mono`.
+- Use a bundler such as Vite. `src/view/Icon.res` imports SVG files with
+  `?raw`. `Pen.Hershey` and `Pen.LatinModern` import JSON modules.
+
+## Key facts
+
+- `Pen.Pad.make` returns a `Pen.Pad.t`. Its labeled arguments are all
+  optional: `~settings`, `~onSettings`, `~onTheme`, `~onTap` and `~wet`.
+- The pad is a tilia object. Read its fields in a `TiliaReact.leaf` or a
+  `Tilia.watch`.
+- The pad keeps no storage. `onSettings` hears each change as JSON: the
+  settings, the wells, the place of the tray and the board. Give that JSON
+  back as `~settings` on the next `make`.
+- `onTheme` shows the Theme switch, and hears `"light"` or `"dark"`.
+- `onTap` hears a tap at a pad point. It returns `true` to take the tap.
+- `wet=true` allows wet paper in the tray.
+- `<Pen.ScribbleView pad />` draws the pad, the selection and the tray, and
+  sends the pointer events to the pad. Its other props are `theme`, `mode`
+  (`#cover` or `#glaze`), `effect`, `onEvent`, `onPoint`, `tools`, `meter`
+  and `painter`. `theme` is `"light"` or `"dark"`.
+- With no `theme` prop, the view reads `--bg` on the surface and watches the
+  `data-theme` and `class` attributes of the document element.
+- The pen and the mouse draw. A finger never draws: it selects with a loop,
+  moves a selection, scrolls, and taps.
+- A browser with no WebGL2 shows no ink.
+- `pad.strokes` is a frozen `array<Pen.Pad.stroke>`. Each change replaces
+  it.
+- A `Pen.Pad.stroke` has `id` and `raw` (its `Pen.Ink.point`s). Its other
+  fields are optional: `order`, `ink`, `brush`, `width`, `pressure`, `line`
+  and `area`.
+- `pad.loads(strokes)` replaces the drawing and starts a new history.
+  `pad.clears()` gives a blank page.
+- `Pen.File.encode(strokes, settings)` returns `promise<Pen.File.bytes>`.
+  Its optional flags are `~withPressure`, `~withTime` (both `false`) and
+  `~withBoxes` (`true`).
+- `Pen.File.decode(bytes)` returns the strokes. It throws on a file that is
+  not of format 2.
+- `Pen.File.toBase64` and `Pen.File.ofBase64` convert the bytes to text and
+  back. `Pen.File.table` reads the header and the table of bands, and
+  decompresses no band.
+- `Pen.Written.writes(text, ~font, ~size, ~width)` returns
+  `result<(array<Pen.Pad.stroke>, float), string>`: the strokes and their
+  height, or the reason of a refusal. Its optional arguments are `~x`, `~y`,
+  `~from` (the first order number) and `~stroke` (the line width).
+- `size` is the height of a capital. `$…$` is an inline formula. `$$…$$` is
+  a formula on its own line. The written points have the time 0.
+- `Pen.Hershey.font` is a line font. `Pen.LatinModern.font` is a fill font.
+  `Pen.Font.ofJson` reads a font file the host made.
+- `Pen.Written` imports MathJax. An app that does not use `Pen.Written`
+  does not load MathJax.
+- `pad.effect` takes an `array<Pen.Effect.pass>`: `Ink`, `Ribbon(...)`,
+  `Particles(...)` or `Screen(...)`. The host writes the hooks in GLSL.
+  `pad.host` gives four numbers that the hooks read as `u_host`.
+- `pad.lays(Some(backdrop))` lays a `Pen.Backdrop.t` under the ink.
+  `pad.lays(None)` takes it away. Wrap an image with `Pen.Backdrop.image`.
+- `pad.snapshot(~x, ~y, ~width, ~height, ~scale)` returns
+  `promise<option<string>>`: a PNG as base64 with no `data:` prefix.
+- On the iPad, a listener that is not passive for `touchmove`,
+  `gesturestart` or `gesturechange` under the surface freezes the touches.
+  The view then warns once per page in the console.
+- `node written/glyphs.mjs --otf <font.otf> --name <name> --out
+  <font.json>` makes a fill font. It imports `opentype.js`, which the
+  package does not install.
+
+## Minimal ReScript
+
+```rescript
+// `saved: option<JSON.t>` and `keep: (string, string) => unit` are the host's.
+let pad = Pen.Pad.make(~settings=?saved, ~onSettings=json => keep("pen-settings", JSON.stringify(json)))
+
+module Page = {
+  @react.component
+  let make = () => <Pen.ScribbleView pad theme="light" mode=#cover />
+}
+
+let saves = async () => {
+  let bytes = await Pen.File.encode(pad.strokes, pad.settings)
+  keep("drawing", Pen.File.toBase64(bytes))
+}
+
+let opens = text => pad.loads(Pen.File.decode(Pen.File.ofBase64(text)))
+```
+
+## Text in ink
+
+```rescript
+switch Pen.Written.writes(statement, ~font=Pen.LatinModern.font, ~size=18., ~width=560.) {
+| Ok((strokes, _height)) => pad.loads(strokes)
+| Error(reason) => Console.log(reason)
+}
+```
+
+## Docs
+
+- [CHANGELOG](https://github.com/epuremethod/editor/blob/main/packages/pen/CHANGELOG.md)
+- [Repository](https://github.com/epuremethod/editor), package directory
+  `packages/pen`
+- [Pen page](https://github.com/epuremethod/editor/blob/main/docs/content/pages/PEN.md):
+  the gestures, the effects, the backdrop, the snapshot and the file format
+- [Written page](https://github.com/epuremethod/editor/blob/main/docs/content/pages/WRITTEN.md):
+  text in ink and its fonts
+- `node_modules/tilia/llms.txt`: the reactive core of the pad

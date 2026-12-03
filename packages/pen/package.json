@@ -9,7 +9,8 @@
     "written/glyphs.mjs",
     "!src/**/*.res.mjs",
     "rescript.json",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "llms.txt"
   ],
   "type": "module",
   "engines": {

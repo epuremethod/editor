@@ -1,0 +1,174 @@
+# @epure/text
+
+> The core of a block editor over sections of markdown. It holds the types,
+> the pure model, markdown in and out, the test notation and a storage port
+> of plain data. It draws nothing. Its only peer dependency is
+> `@rescript/runtime`. A rendering binding, such as `@epure/editor`, draws
+> the model in the browser.
+
+## Exact API contracts
+
+These files are authoritative. If prose differs, follow the contracts.
+
+Repository (`packages/text`):
+
+- TypeScript: `./src/index.d.ts`
+- JavaScript entry: `./src/index.js`
+- ReScript: `./src/domain/api/*.res` and `./src/domain/feature/*.res`. There
+  are no `.resi` files: the `.res` files are the contract.
+- Public ReScript modules: `./rescript.json`
+
+Installed npm package:
+
+- TypeScript: `./dist/index.d.ts`, a copy of `src/index.d.ts`
+- JavaScript: `./dist/index.mjs` (`module`) and `./dist/index.cjs` (`main`)
+- ReScript: `./src/domain/**/*.res`, with `./rescript.json`, namespace `Text`
+
+Published contracts:
+
+- TypeScript: <https://github.com/epuremethod/editor/blob/main/packages/text/src/index.d.ts>
+- ReScript: <https://github.com/epuremethod/editor/tree/main/packages/text/src/domain>
+
+## Two surfaces
+
+- JavaScript sees eleven modules: `Doc`, `Section`, `Identity`, `Notation`,
+  `Page`, `Frontmatter`, `Blocks`, `Shortcut`, `Storage`, `Merger`, `Typed`.
+- `index.d.ts` types a few functions of each module. Each module but
+  `Section` also has `[name: string]: any`, so its other members are
+  untyped.
+- `Section` is empty at run time. It holds types only.
+- The names `Doc`, `Section` and `Typed` are both a type and a value in
+  TypeScript. The type `Typed` is a shortcut's input. The value `Typed` is
+  the module.
+- ReScript sees every module of `src/domain/api` and `src/domain/feature`
+  under `Text`: `Text.Doc`, `Text.Section`, `Text.Page`, `Text.Edit`,
+  `Text.History` and the rest.
+- `Text.Edit` holds the pure edits, such as `Edit.input`, `Edit.split`,
+  `Edit.select` and `Edit.toggle`. JavaScript cannot reach it.
+- A ReScript labeled argument is positional in JavaScript, in declaration
+  order. `Storage.write(doc, ~id)` is `Storage.write(doc, id)` in JavaScript.
+
+## Key facts
+
+- A section is what a host stores: `id`, `blocks`, `atoms` and `uses`. Each
+  block is `[id, row]`, and the row is canonical markdown.
+- Each line of the row of a block in a callout starts with `> `, or is `>`
+  alone.
+- `atoms` are sorted by id. Each atom has `id`, `format`, `value` and
+  `placement`. The core reads no value but a string and no key of a
+  placement.
+- `uses` are `[<atom id>.<slot>, <row id>]` pairs.
+- The model is `Doc.t` (TypeScript: the opaque `Doc`). Every edit is a pure
+  function from one `Doc.t` to the next.
+- A mark spans plain-text offsets of its block, `stop` excluded. Offsets
+  count UTF-16 code units, as the browser does.
+- An inline atom is a `Ref(id)` mark in the model. Its text is `{{id}}`.
+- `Page.read(text, blocks?, single?, base?, mint?)` reads a markdown file.
+  `page.section` is the section to edit, and `page.front` is the
+  frontmatter.
+- `Page.write(page, section)` writes the file back. A block that nobody
+  edited writes back with the same bytes.
+- Lines of a shape the reader does not know stay one atom of format
+  `Page.format`, which is `"markdown"`.
+- Without `base`, the section id is `"page"`. Without `mint`, block ids are
+  `b0`, `b1`, … and atom ids are `a1`, `a2`, ….
+- With `base`, a block that stays keeps its id, through `Identity.read`.
+- `Page.readLine(markdown, blocks?)` reads one line of inline markdown. A
+  line is never a heading or an item. `Page.writeLine(content, atoms,
+  blocks?)` writes it back.
+- `Storage.read(section)` gives the `Doc`. `Storage.write(doc, id)` gives
+  the section. `Storage.commit(storage, id, doc)` calls
+  `storage.update([section])`.
+- The port is `SectionStorage` (ReScript: `Section.storage`): `sections`,
+  `update` and `merge`. The core observes nothing and never writes into
+  `sections`.
+- `Merger.section(base, local, remote, entries?)` is the default merge. The
+  blocks, atoms and uses merge by key, and the remote order stands.
+- On a conflict the local entry stays. An entry that one side changed and
+  the other removed is kept.
+- `Merger.plain` merges a block row with `Merger.text`, by words, and an atom
+  and a use with `Merger.whole`.
+- A merge answer is `{TAG: "Merged", _0: value}` or the string `"Conflict"`
+  in JavaScript. In ReScript it is `Merged(value)` or `Conflict`.
+- `Blocks` is what a package adds: `colons`, `kinds`, `formats`,
+  `notations` and `shortcuts`. All fields are optional.
+- `{{format value}}` in a line is an inline atom when `formats` names the
+  format. A notation, such as `$` and `$` for `latex`, is a shorter
+  spelling.
+- `Blocks.merge(all)` joins several packages. The later blocks win a name,
+  and their shortcuts come first.
+- `Blocks.shortcuts(blocks)` lists the editor's shortcuts: the blocks' own,
+  `Shortcut.colon`, `Shortcut.markdown`, then `Shortcut.callout`. The first
+  that answers wins.
+- A shortcut takes a `Typed` and returns a new `Doc` or `undefined`
+  (ReScript: `Shortcut.t`, which returns `option<Doc.t>`).
+- `Frontmatter.read(page.front, Frontmatter.json)` gives the frontmatter as
+  a map, or `undefined`. `Frontmatter.write(front, encoder, value)` gives
+  the frontmatter with a new value.
+- `Typed.changes(base, next)` gives the entries that changed, for a store
+  that keeps a section entry by entry.
+- In ReScript, `Typed.make(~row, ~doc)` starts the editor state.
+  `Typed.act(state, storage, edit)` saves only when the block ids or their
+  order change. Call `Typed.save(state, storage)` to save typed text.
+- `Typed.land(state, storage, remote)` merges a row that landed through
+  `storage.merge`, and carries the selection over. `Typed.undo` and `Typed.redo`
+  replay the person's own acts.
+- `Edit.toggle(doc, ~mark)` takes `"bold"`, `"italic"` or `"code"`. Another
+  name panics.
+- `Notation.read(source, plain?, block?)` and `Notation.write(doc, labels?)`
+  are the test notation: one line per block, `|` for the caret, `{` and `}`
+  around a selection. `Notation.read` throws on a source it cannot read.
+
+## Minimal TypeScript
+
+```typescript
+import { Merger, Page, Storage, type SectionStorage } from "@epure/text";
+
+const text = "# Open sets\n\nA set is open when it holds a ball around each point.\n";
+const page = Page.read(text, [{ kinds: [{ name: "note", label: "Note" }] }]);
+const doc = Storage.read(page.section);
+
+const storage: SectionStorage = {
+  sections: [page.section],
+  update: (sections) => console.log(sections),
+  merge: (base, local, remote) => Merger.section(base, local, remote),
+};
+
+Storage.commit(storage, page.section.id, doc);
+const file = Page.write(page, Storage.write(doc, page.section.id));
+```
+
+## Minimal ReScript
+
+Add `@epure/text` to the `dependencies` of `rescript.json`.
+
+```rescript
+let text = "# Open sets\n\nA set is open when it holds a ball around each point.\n"
+let page = Text.Page.read(text, ~blocks=[{kinds: [{name: "note", label: "Note"}]}])
+
+let storage: Text.Section.storage = {
+  sections: [page.section],
+  update: sections => Console.log(sections),
+  merge: (~base, ~local, ~remote) => Text.Merger.section(~base, ~local, ~remote),
+}
+
+let state = Text.Typed.make(~row=page.section, ~doc=Text.Storage.read(page.section))
+let state = Text.Typed.act(state, storage, doc =>
+  doc
+  ->Text.Edit.select(~anchor={block: "b1", offset: 9}, ~focus={block: "b1", offset: 13})
+  ->Text.Edit.toggle(~mark="bold")
+)
+let state = Text.Typed.save(state, storage)
+let file = Text.Page.write(page, state.row)
+```
+
+## Docs
+
+- [README](README.md): install, and the first read in both languages
+- [CHANGELOG](CHANGELOG.md): what each version changed
+- [editor machine guide](../editor/llms.txt): `@epure/editor`, the React
+  binding that draws this model
+- [Markdown](https://github.com/epuremethod/editor/blob/main/docs/content/pages/MARKDOWN.md):
+  how a file becomes sections and atoms, and back
+- [Operations](https://github.com/epuremethod/editor/blob/main/docs/content/pages/OPERATIONS.md):
+  each edit as a card, before and after

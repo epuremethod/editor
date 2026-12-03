@@ -16,13 +16,11 @@
         "MarkdownField",
         "FrontFields",
         "Yaml"
-      ],
-      "subdirs": [
-        {
-          "dir": "app",
-          "type": "dev"
-        }
       ]
+    },
+    {
+      "dir": "src/app",
+      "type": "dev"
     },
     {
       "dir": "src/design",

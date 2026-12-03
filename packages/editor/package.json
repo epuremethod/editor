@@ -4,9 +4,12 @@
   "description": "The rendering of @epure/text: React over contentEditable, input events into acts, block views keyed by id through tilia.",
   "files": [
     "src",
+    "!src/design",
+    "!src/app",
     "dist",
     "rescript.json",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "llms.txt"
   ],
   "type": "module",
   "main": "./dist/index.cjs",

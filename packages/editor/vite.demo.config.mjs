@@ -9,7 +9,7 @@ export default defineConfig({
     outDir: "dist-demo",
     emptyOutDir: true,
     rollupOptions: {
-      input: fileURLToPath(new URL("src/view/app/Demo.mjs", import.meta.url)),
+      input: fileURLToPath(new URL("src/app/Demo.mjs", import.meta.url)),
       output: {format: "es", entryFileNames: "demo.js"},
     },
   },

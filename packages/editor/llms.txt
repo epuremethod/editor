@@ -1,0 +1,169 @@
+# @epure/editor
+
+> The rendering of `@epure/text`: React components over contentEditable.
+> The browser edits text inside a block, and the model reads it back. The
+> view intercepts every structural input and applies it to the model as an
+> act. Each block view is keyed by its id. The state is a tilia tree that
+> the view observes. The ReScript namespace is `Editor`.
+
+## Exact API contracts
+
+These files are authoritative. If prose differs, follow the contracts.
+
+Repository (`packages/editor`):
+
+- TypeScript: `./src/index.d.ts`
+- JavaScript entry: `./src/index.js`
+- ReScript: `./src/view/*.res` (no `.resi`: every top-level binding is the API)
+- Modules a ReScript dependent sees: the `public` list in `./rescript.json`
+
+Installed npm package:
+
+- TypeScript: `./dist/index.d.ts` (`types`)
+- JavaScript: `./dist/index.mjs` (`module`), `./dist/index.cjs` (`main`)
+- ReScript: `./src/view/*.res`, with compiled `./src/view/*.mjs`
+- `./rescript.json`
+
+JavaScript exports: `Block`, `Blocks`, `Rule`, `View`, `Markdown`,
+`MarkdownField`, `FrontFields`, `Yaml`, `SectionEditor`, `Sync`.
+
+ReScript public modules: `Editor.View`, `Editor.Blocks`, `Editor.Rule`,
+`Editor.Block`, `Editor.Image`, `Editor.Live`, `Editor.Browser`,
+`Editor.Markdown`, `Editor.MarkdownField`, `Editor.FrontFields`,
+`Editor.Yaml`. `SectionEditor` and `Sync` are not in this list. ReScript
+12 does not enforce the list: `Editor.SectionEditor` and `Editor.Sync`
+compile in a dependent.
+
+Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
+`@rescript/runtime`, `@rescript/react`. It depends on `@epure/text`.
+
+## Key facts
+
+- A component is the module's `make`. In TypeScript, write `<View.make />`,
+  `<MarkdownField.make />`, `<Block.make />`, `<SectionEditor.make />`.
+- In JavaScript, a component's labeled arguments are props of the same
+  name. A plain function's labeled arguments are positional, in their
+  declared order.
+- `View.prepare(section, blocks?, doc?)` makes the state of an editor over
+  one `@epure/text` `Section`. It merges the host's `blocks`.
+- `View.make` takes `state` and `storage`, a `@epure/text` `SectionStorage`.
+  Other props: `mint`, `mintAtom`, `paste`, `merge`, `onDone`, `editable`,
+  `paneAt`, `onFollow`, `block`, `prefix`, `highlight`.
+- `View.make` saves at once only an act that changes the block list.
+  Typed text reaches `storage.update` when the host calls
+  `View.save(state, storage)`. TypeScript types `View.save` and
+  `View.land` loosely.
+- `View.land(state, storage, section)` merges a section that landed through
+  `storage.merge`. It returns the ids of the blocks it rebuilt.
+- `SectionEditor.make` edits one section kept on a server. It takes
+  `section`, `version` and `onUpdate(section, over)`. It saves `pause`
+  milliseconds after the first unsaved change (1000 by default). A new
+  `version` lands the section. Its `ref` exposes `flush()`.
+- `Sync.make(section, version, onUpdate, pause?, blocks?, text?)` is
+  `SectionEditor` with no drawing. Pass its `state`, `storage` and `merge`
+  to `View.make`.
+- `MarkdownField.make` edits one markdown text, saved whole. Either give
+  `markdown` and `onChange`, or give an `engine` from `Markdown.make`.
+  `onChange` fires `pause` milliseconds after the last edit (300 by
+  default). The frontmatter shows as fields above the text; `fields={false}`
+  hides them.
+- `Markdown.make(markdown, onChange, options?, pause?, encoder?, front?,
+  defaultValue?)` is the engine with no drawing. It has `json`,
+  `front.value`, `text()`, `land(markdown, base?)`, `unsaved()`, `flush()`,
+  `start()` and `close()`. `Yaml.encoder` is the default frontmatter encoder.
+- `Block.make` edits one line of inline markdown in place. Props:
+  `markdown`, `onChange`, `onEnter`, `onBackspaceAtStart`, `onLeave`,
+  `shortcuts`, `blocks`, `tag` (`"span" | "p" | "li" | "h3"`, `"span"` by
+  default), `editable`, `ref`. The `ref` exposes `focus(at)`, where `at` is
+  `"start"`, `"end"` or an offset.
+- A `Blocks` value is what a package adds: `colons`, `kinds`, `formats`,
+  `notations`, `shortcuts` (the `@epure/text` part), plus `rules` by format
+  and `marks` for code spans. `Blocks.merge(all)` joins several; the later
+  blocks win.
+- A rule draws and edits the atoms of one format. Build it with
+  `Rule.make({data: {parse, encode, merge?}, view: {render, editor?,
+  pane?}})`. `render` receives `atom`, `value`, `placement` and `display`.
+- ReScript only: `Editor.Image.rule(~image, ~hold, ~replace=?)` is the
+  image rule, a `Rule.rule<string>` to pass to `Rule.make`. It shows the
+  atom's use `src`.
+- `highlight(language, code, before, after)` colours code blocks. Return
+  `{html?, attributes?}` or `undefined`. In ReScript its arguments are
+  labeled and it returns an option. Keep the same function between renders.
+- `editable={false}` is for a person who may only read.
+- The package ships no stylesheet. The host styles its class names, such as
+  `editor`, `editor__frame` and `editor__gutter`.
+
+## Minimal TypeScript
+
+```tsx
+import { createRoot } from "react-dom/client";
+import { MarkdownField, View } from "@epure/editor";
+import { Merger, type Section, type SectionStorage } from "@epure/text";
+
+const section: Section = {
+  id: "notes",
+  blocks: [
+    ["a", "# Open sets"],
+    ["b", "A set is **open** when it holds a ball around each point."],
+  ],
+  atoms: [],
+  uses: [],
+};
+
+const storage: SectionStorage = {
+  sections: [section],
+  update: (sections) => console.log(sections),
+  merge: (base, local, remote) => Merger.section(base, local, remote),
+};
+
+const state = View.prepare(section);
+
+createRoot(document.getElementById("editor")!).render(
+  <View.make state={state} storage={storage} />,
+);
+
+// One markdown text saved whole: the field makes its own engine.
+const Notes = ({ text, save }: { text: string; save: (markdown: string) => void }) => (
+  <MarkdownField.make markdown={text} onChange={save} />
+);
+```
+
+## Minimal ReScript
+
+Add `@epure/editor`, `@epure/text` and `@rescript/react` to the
+`dependencies` of `rescript.json`.
+
+```rescript
+let section: Text.Section.t = {
+  id: "notes",
+  blocks: [("a", "# Open sets"), ("b", "A set is **open** when it holds a ball around each point.")],
+  atoms: [],
+  uses: [],
+}
+
+let storage: Text.Section.storage = {
+  sections: [section],
+  update: sections => Console.log(sections),
+  merge: (~base, ~local, ~remote) => Text.Merger.section(~base, ~local, ~remote),
+}
+
+let state = Editor.View.prepare(section)
+
+ReactDOM.querySelector("#editor")->Option.forEach(root =>
+  ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Editor.View state storage />)
+)
+
+module Notes = {
+  @react.component
+  let make = (~text, ~save) => <Editor.MarkdownField markdown=text onChange=save />
+}
+```
+
+## Docs
+
+- [README](README.md): install, and the entry points in both languages
+- [CHANGELOG](CHANGELOG.md): releases
+- [@epure/text machine guide](../text/llms.txt): the model, the section,
+  the storage port and the merge
+- Repository: <https://github.com/epuremethod/editor>, package directory
+  `packages/editor`
