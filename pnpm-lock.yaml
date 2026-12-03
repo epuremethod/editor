@@ -60,8 +60,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       '@tilia/react':
-        specifier: 6.0.3
-        version: 6.0.3(react@19.3.0)
+        specifier: 6.0.4
+        version: 6.0.4(react@19.3.0)
       clean-package:
         specifier: 2.2.0
         version: 2.2.0
@@ -81,8 +81,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.3
-        version: 6.0.3
+        specifier: 6.0.4
+        version: 6.0.4
       vite:
         specifier: ^7.1.0
         version: 7.3.7(yaml@2.9.0)
@@ -102,8 +102,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       '@tilia/react':
-        specifier: 6.0.3
-        version: 6.0.3(react@19.3.0)
+        specifier: 6.0.4
+        version: 6.0.4(react@19.3.0)
       mathjax-full:
         specifier: 3.2.2
         version: 3.2.2
@@ -120,8 +120,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.3
-        version: 6.0.3
+        specifier: 6.0.4
+        version: 6.0.4
       vite:
         specifier: 7.3.7
         version: 7.3.7(yaml@2.9.0)
@@ -166,8 +166,8 @@ importers:
         specifier: ^0.1.1
         version: 0.1.1
       '@tilia/react':
-        specifier: 6.0.3
-        version: 6.0.3(react@19.3.0)
+        specifier: 6.0.4
+        version: 6.0.4(react@19.3.0)
       react:
         specifier: ^19.2.0
         version: 19.3.0
@@ -178,8 +178,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.3
-        version: 6.0.3
+        specifier: 6.0.4
+        version: 6.0.4
       vite:
         specifier: ^7.1.0
         version: 7.3.6(yaml@2.9.0)
@@ -810,8 +810,8 @@ packages:
   '@tilia/query@0.1.1':
     resolution: {integrity: sha512-aXWRl6/NMo1X653Dt0Grab54DoCoANo/yEYkKeKSuPtWi/rXdh62xoWlk6F8CQZkzaPQldoWF+2u/zOatWbPyA==}
 
-  '@tilia/react@6.0.3':
-    resolution: {integrity: sha512-HLDiqcr108PC4KNvuPW6BxT5W8A2l7yWh4PUwBxILRMMGpxMMU6oEAJnqiYx5O4veoytDWbzkyT/7e2UH+aZ4g==}
+  '@tilia/react@6.0.4':
+    resolution: {integrity: sha512-Krrh8uU4Xk4aGlDw6og4pvohq6Cs9vibPWWYZYx81ztC65L+YAz6MyZgZ7ehg39hqok5Vs1+5fCvY7tDEJRmtQ==}
     peerDependencies:
       react: '*'
 
@@ -1176,8 +1176,8 @@ packages:
       rescript:
         optional: true
 
-  tilia@6.0.3:
-    resolution: {integrity: sha512-D2m4/O6Iu1AjWpLjCSGFJM2QimsWA6U3XPVq/D7dEico2aoLCdaR68paMsC/VU+SUPbxVeMe357IzD6ecJJDqQ==}
+  tilia@6.0.4:
+    resolution: {integrity: sha512-T5qshABEK2II8NnMWrtJhMrLkBuUC1RwZZjPL7Y4D/lh+iOgb9MDNwH686qfuJTr5tgKXVYnUKYVMz4Q6TG/mw==}
 
   tiny-inflate@1.0.3:
     resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}
@@ -1646,7 +1646,7 @@ snapshots:
       marked: 18.0.14
       prismjs: 1.30.0
       sury: 11.1.0(rescript@12.3.1)
-      tilia: 6.0.3
+      tilia: 6.0.4
       yaml: 2.9.0
     transitivePeerDependencies:
       - rescript
@@ -1758,12 +1758,12 @@ snapshots:
 
   '@tilia/query@0.1.1':
     dependencies:
-      tilia: 6.0.3
+      tilia: 6.0.4
 
-  '@tilia/react@6.0.3(react@19.3.0)':
+  '@tilia/react@6.0.4(react@19.3.0)':
     dependencies:
       react: 19.3.0
-      tilia: 6.0.3
+      tilia: 6.0.4
 
   '@types/chai@5.2.3':
     dependencies:
@@ -2170,7 +2170,7 @@ snapshots:
     optionalDependencies:
       rescript: 12.3.1
 
-  tilia@6.0.3: {}
+  tilia@6.0.4: {}
 
   tiny-inflate@1.0.3: {}
 
