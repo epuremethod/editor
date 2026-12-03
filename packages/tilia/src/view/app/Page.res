@@ -3,12 +3,12 @@
 // `/?block` it holds block editors instead, for the operations a block
 // editor runs.
 
-open Editor
+open Text
 open Course
 
 // The kinds of callout the dev page knows, each with its label. A click on
 // the × of a comment removes it.
-let kinds: array<Editor.Blocks.kind> = [
+let kinds: array<Text.Blocks.kind> = [
   {name: "note", label: "Note"},
   {name: "proposed", label: "Proposed"},
   {name: "quote", label: "Quote"},

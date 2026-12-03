@@ -9,9 +9,9 @@ import {readFileSync} from "node:fs"
 import katex from "katex"
 import * as Blocks from "@minidoc/blocks"
 import {parse} from "yaml"
-import {read} from "@epure/editor/src/domain/feature/Notation.mjs"
-import * as Storage from "@epure/editor/src/domain/feature/Storage.mjs"
-import {selectedCells} from "@epure/editor/src/domain/feature/Edit.mjs"
+import {read} from "@epure/text/src/domain/feature/Notation.mjs"
+import * as Storage from "@epure/text/src/domain/feature/Storage.mjs"
+import {selectedCells} from "@epure/text/src/domain/feature/Edit.mjs"
 import {slugify} from "./markdown.mjs"
 
 function escape(value) {

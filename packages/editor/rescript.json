@@ -1,6 +1,6 @@
 {
-  "name": "@epure/editor",
-  "namespace": "Editor",
+  "name": "@epure/text",
+  "namespace": "Text",
   "sources": [
     {
       "dir": "src/domain",

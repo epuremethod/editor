@@ -5,7 +5,7 @@
 // rule has an editor, and the theorem rule's editor is a block editor.
 
 open EpureVitest
-open Editor
+open Text
 
 %%raw("globalThis.IS_REACT_ACT_ENVIRONMENT = true")
 

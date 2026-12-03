@@ -4,7 +4,7 @@
 // page and reads the document back in the notation.
 
 import {expect, test} from "@playwright/test"
-import {read, write} from "@epure/editor/src/domain/feature/Notation.mjs"
+import {read, write} from "@epure/text/src/domain/feature/Notation.mjs"
 
 const acute = {dead: "´", next: "e", made: "é"}
 

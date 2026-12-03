@@ -402,7 +402,7 @@ byte under them. A file with no frontmatter gets its fences and an empty
 line.
 
 The core holds one encoder, `json`, which writes with an indent of two
-spaces. `@tilia/editor` holds a YAML encoder, its default. A change there
+spaces. `@epure/editor` holds a YAML encoder, its default. A change there
 writes only the bytes of the changed value, so a comment, the order of the
 keys and the spaces stay. The cards also use `lines`, a format of the tests:
 one `key = value` on each line, and a comment after `;`.

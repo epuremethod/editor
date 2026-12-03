@@ -1,7 +1,7 @@
 open EpureVitest
 open Radif.Query
 open! World
-open Editor
+open Text
 
 // Steps for Conflict.feature. Ben's client is a real one over a memory kv,
 // against the `radif dev` that `server.mjs` starts, and his section opens
@@ -136,7 +136,7 @@ given1("Ben's course {string}", async (on, title: string) => {
 
   let act = (edit: Doc.t => Doc.t) => {
     let opened = ben()
-    TiliaEditor.View.act(opened.state, opened.storage, edit)
+    Editor.View.act(opened.state, opened.storage, edit)
   }
   let saves = async () => {
     let opened = ben()
@@ -145,9 +145,9 @@ given1("Ben's course {string}", async (on, title: string) => {
     await until(() => opened.saved > saved)
   }
   let conflicts = () => ben().state.conflicts
-  let rowsOf = (shown: TiliaEditor.View.shown, number) => {
+  let rowsOf = (shown: Editor.View.shown, number) => {
     let {original, local} = shown.conflict
-    let ids = TiliaEditor.Conflict.order(~current=local, ~versions=[original])
+    let ids = Editor.Conflict.order(~current=local, ~versions=[original])
     let line = (section: Section.t, id) =>
       section.blocks
       ->Array.find(((other, _)) => other == id)
@@ -233,16 +233,16 @@ given1("Ben's course {string}", async (on, title: string) => {
     let opened = ben()
     switch conflicts()->Array.get(opened.state.at) {
     | Some(shown) =>
-      let current = Storage.write(TiliaEditor.View.doc(opened.state), ~id="")
+      let current = Storage.write(Editor.View.doc(opened.state), ~id="")
       let offered =
-        TiliaEditor.Conflict.layout(shown.conflict, ~current)
+        Editor.Conflict.layout(shown.conflict, ~current)
         ->Array.flatMap(place => place.entries)
         ->Array.find(entry =>
-          TiliaEditor.Conflict.kindOf(entry) == kind && TiliaEditor.Conflict.idOf(entry) == id
+          Editor.Conflict.kindOf(entry) == kind && Editor.Conflict.idOf(entry) == id
         )
-        ->Option.flatMap(entry => TiliaEditor.Conflict.offered(Sections.merging(~rules), entry))
+        ->Option.flatMap(entry => Editor.Conflict.offered(Sections.merging(~rules), entry))
       switch offered {
-      | Some(entry) => act(doc => TiliaEditor.Conflict.merged(doc, shown.conflict, entry))
+      | Some(entry) => act(doc => Editor.Conflict.merged(doc, shown.conflict, entry))
       | None => raise(`the merge offers nothing for ${kind} ${id}`)
       }
     | None => raise("no conflict shows")
@@ -290,12 +290,12 @@ given1("Ben's course {string}", async (on, title: string) => {
   })
   on.step("the editor shows", async (table: array<array<string>>) => {
     await settled()
-    let shown = () => Storage.write(TiliaEditor.View.doc(ben().state), ~id="").blocks
+    let shown = () => Storage.write(Editor.View.doc(ben().state), ~id="").blocks
     await until(() => shown() == blocksOf(table))
     expect(shown()).toEqual(blocksOf(table))
   })
   let atomOf = id =>
-    Storage.write(TiliaEditor.View.doc(ben().state), ~id="").atoms->Array.find(atom =>
+    Storage.write(Editor.View.doc(ben().state), ~id="").atoms->Array.find(atom =>
       atom.id == id
     )
   on.step("the editor's atom {string} reads {string}", async (id: string, text: string) => {

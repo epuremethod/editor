@@ -2,7 +2,7 @@
 // object for each atom, and the footnotes by label, written in place so
 // that a change reaches only what reads the part that changed.
 
-open Editor
+open Text
 
 type t = {
   mutable typed: Typed.t,

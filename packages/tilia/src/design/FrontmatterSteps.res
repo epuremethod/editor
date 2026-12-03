@@ -1,6 +1,6 @@
 open EpureVitest
 open World
-open Editor
+open Text
 
 // Steps for Frontmatter.feature. The notes are an engine with the parser
 // of the host's settings, and a host that keeps what it hears. A field

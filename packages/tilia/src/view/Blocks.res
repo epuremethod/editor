@@ -6,7 +6,7 @@
 /** A code span whose text starts with `prefix` draws with the class `code--<name>`. */
 type mark = {prefix: string, name: string}
 
-type t = {...Editor.Blocks.t, rules?: dict<Rule.t>, marks?: array<mark>}
+type t = {...Text.Blocks.t, rules?: dict<Rule.t>, marks?: array<mark>}
 
 // One mark for each prefix: the later blocks win.
 let marksOf = (all: array<array<mark>>) =>
@@ -17,7 +17,7 @@ let marksOf = (all: array<array<mark>>) =>
   )
 
 /** The core's part of the blocks, as `Page.read` takes it. */
-let core = (blocks: t): Editor.Blocks.t => {
+let core = (blocks: t): Text.Blocks.t => {
   colons: ?blocks.colons,
   kinds: ?blocks.kinds,
   formats: ?blocks.formats,
@@ -27,7 +27,7 @@ let core = (blocks: t): Editor.Blocks.t => {
 
 /** The blocks of several packages as one. The later blocks win a format that both draw, and a prefix of a code span that both mark. */
 let merge = (all: array<t>): t => {
-  let merged = Editor.Blocks.merge(all->Array.map(core))
+  let merged = Text.Blocks.merge(all->Array.map(core))
   let rules = switch all->Array.filterMap(blocks => blocks.rules) {
   | [] => None
   | drawn => Some(Dict.fromArray(drawn->Array.flatMap(Dict.toArray)))

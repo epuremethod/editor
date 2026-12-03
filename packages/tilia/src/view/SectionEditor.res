@@ -3,10 +3,10 @@
 // as the whole section with the version the text was typed over. The host
 // passes no merge. `Sync` holds what it does; this draws it.
 
-// Named before `open Editor`, whose `Blocks` shadows this package's.
+// Named before `open Text`, whose `Blocks` shadows this package's.
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 type handle = {flush: unit => unit}
 

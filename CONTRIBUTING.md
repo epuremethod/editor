@@ -23,18 +23,18 @@ editor. What the editor is lives there; what it refused lives in
 
 ## Packages
 
-One pnpm workspace. The root holds no code. The directory under `packages/`
-is the package's own name: `packages/editor` is `@epure/editor`,
-`packages/tilia` is `@tilia/editor`, and `packages/radif` will be
+One pnpm workspace. The root holds no code. The directories under
+`packages/` keep the names they had before the rename of 2026-12-03:
+`packages/editor` is `@epure/text`, `packages/tilia` is `@epure/editor`,
+and `packages/radif` will be
 `@radif/editor`. The dependency runs one way, from the core out.
 
-- `packages/editor/` is the core, package `@epure/editor`, namespace
-  `Editor`: the types, the pure model, the notation, markdown in and out, and
+- `packages/editor/` is the core, package `@epure/text`, namespace
+  `Text`: the types, the pure model, the notation, markdown in and out, and
   the storage port. It depends on nothing.
-- `packages/tilia/` renders, package `@tilia/editor`, namespace
-  `TiliaEditor`: React over contentEditable, input events into acts, the
-  block views keyed by id through tilia. It is built here so that its shape
-  can move, and migrates to tilia's own repository once it has settled.
+- `packages/tilia/` renders, package `@epure/editor`, namespace
+  `Editor`: React over contentEditable, input events into acts, the
+  block views keyed by id through tilia.
 - `packages/radif/` will fill the port with rows, package `@radif/editor`.
   It migrates to radif once it has settled. Until radif publishes the
   packages it needs, it links to `../radif/packages/*`.
@@ -121,3 +121,14 @@ comments after changing code.
 Before using a library, read its version-matched
 `node_modules/<package>/llms.txt` or `README.md`. If the reference does not
 describe an API, ask before using it.
+
+## Release
+
+`@epure/text` releases to npm by hand, from `packages/editor`:
+
+1. Set its `version`, and add the entry to its `CHANGELOG.md`.
+2. Run `pnpm publish --access public` in `packages/editor`.
+3. Tag `text-v<version>`, push the tag, and make the GitHub release.
+
+`bin/publish.sh` publishes the betas of the three packages to the local
+registry, between two releases.

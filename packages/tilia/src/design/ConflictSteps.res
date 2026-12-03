@@ -1,5 +1,5 @@
 open EpureVitest
-open Editor
+open Text
 open World
 
 // Steps for Conflict.feature. The host gives the section, its conflicts

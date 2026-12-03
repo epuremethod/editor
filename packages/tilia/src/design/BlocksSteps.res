@@ -38,7 +38,7 @@ let added = (blocks: Blocks.t, row: blocksRow): Blocks.t => {
   | "" => blocks.kinds->Option.getOr([])
   | written =>
     let (name, label) = parted(written, ~by=": ")
-    blocks.kinds->Option.getOr([])->Array.concat([{Editor.Blocks.name, label}])
+    blocks.kinds->Option.getOr([])->Array.concat([{Text.Blocks.name, label}])
   }
   let rules = blocks.rules->Option.getOr(Dict.make())
   rules->Dict.set(row.format, card(row.draws))
@@ -59,14 +59,14 @@ let blocksList = (table): array<Blocks.t> => {
 }
 
 given1("a section", (on, table: array<array<string>>) => {
-  let section: ref<Editor.Section.t> = ref({
-    Editor.Section.id: "s",
+  let section: ref<Text.Section.t> = ref({
+    Text.Section.id: "s",
     blocks: blocksOf(table),
     atoms: [],
     uses: [],
   })
   let blocks = ref([])
-  let storage: Editor.Section.storage = {
+  let storage: Text.Section.storage = {
     sections: [],
     update: _ => (),
     merge: (~base as _, ~local as _, ~remote) => remote,

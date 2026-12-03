@@ -3,7 +3,7 @@
 // The page is its own demo: its title, its prose, its headings and its list
 // of keys are blocks of the section, and all of it can be edited.
 
-open Editor
+open Text
 
 type shown = {mutable last: string}
 

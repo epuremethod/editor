@@ -6,14 +6,14 @@
     "node": ">=22"
   },
   "scripts": {
-    "prebuild": "pnpm --filter @epure/editor res:build && pnpm --filter @tilia/editor build:demo && pnpm --filter @epure/pen lab",
+    "prebuild": "pnpm --filter @epure/text res:build && pnpm --filter @epure/editor build:demo && pnpm --filter @epure/pen lab",
     "build": "node src/build.mjs",
     "dev": "node src/dev.mjs",
     "check": "pnpm build && node --test src/*.test.mjs",
     "test": "pnpm check"
   },
   "dependencies": {
-    "@epure/editor": "workspace:^",
+    "@epure/text": "workspace:^",
     "@minidoc/blocks": "file:../../old-minidoc/packages/blocks",
     "@minidoc/core": "file:../../old-minidoc/packages/core",
     "katex": "0.18.9",

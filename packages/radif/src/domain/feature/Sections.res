@@ -6,7 +6,7 @@
 
 open RadifDb.App
 open RadifDb.Data
-open Editor
+open Text
 
 let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
   Promise.make((resolve, reject) =>
@@ -55,13 +55,13 @@ let written = (section: RadifStore.Section.t, port: Section.t): RadifStore.Secti
 // ── the merges ──────────────────────────────────────────────────────────
 
 // Radif's word merge, as the editor's merge of a text and of a rule's data.
-let prose = (~original, ~local, ~remote): TiliaEditor.Merge.merged<string> =>
+let prose = (~original, ~local, ~remote): Editor.Merge.merged<string> =>
   switch Merge.prose(~original, ~local, ~remote) {
   | Merged(text) => Merged(text)
   | Clash => Conflict
   }
 
-let custom = (merge: TiliaEditor.Rule.merger): Merge.custom =>
+let custom = (merge: Editor.Rule.merger): Merge.custom =>
   (~original, ~local, ~remote) =>
     switch merge(~original, ~local, ~remote) {
     | Merged(value) => Merged(value)
@@ -70,10 +70,10 @@ let custom = (merge: TiliaEditor.Rule.merger): Merge.custom =>
 
 // The placement as radif stores it: a JSON object in the format
 // `placement`.
-let placement: TiliaEditor.Rule.merger = (~original, ~local, ~remote) =>
+let placement: Editor.Rule.merger = (~original, ~local, ~remote) =>
   switch (original, local, remote) {
   | (Object(original), Object(local), Object(remote)) =>
-    switch TiliaEditor.Merge.placement(~original, ~local, ~remote) {
+    switch Editor.Merge.placement(~original, ~local, ~remote) {
     | Merged(placement) => Merged(Object(placement))
     | Conflict => Conflict
     }
@@ -82,7 +82,7 @@ let placement: TiliaEditor.Rule.merger = (~original, ~local, ~remote) =>
 
 // The merges radif runs on a row that lands: one for each format whose
 // rule has one, and the placement's.
-let merges = (~rules: dict<TiliaEditor.Rule.t>): dict<Merge.custom> =>
+let merges = (~rules: dict<Editor.Rule.t>): dict<Merge.custom> =>
   rules
   ->Dict.toArray
   ->Array.filterMap(((format, rule)) => rule.merge->Option.map(merge => (format, custom(merge))))
@@ -91,13 +91,13 @@ let merges = (~rules: dict<TiliaEditor.Rule.t>): dict<Merge.custom> =>
 
 // The merge a merge button writes: the editor's, with radif's word merge
 // for a block, so the button never merges what radif would not.
-let merging = (~rules): TiliaEditor.Conflict.merge =>
-  TiliaEditor.Conflict.offers(~blocks={rules: rules}, ~text=prose)
+let merging = (~rules): Editor.Conflict.merge =>
+  Editor.Conflict.offers(~blocks={rules: rules}, ~text=prose)
 
 let conflictsOf = (binding: RadifTilia.t, id) =>
   switch binding.conflicts(RadifStore.Section.klass, Some(id)) {
   | Radif.Loaded({data}) =>
-    data->Array.map(({original, local}): TiliaEditor.Conflict.t => {
+    data->Array.map(({original, local}): Editor.Conflict.t => {
       original: port(original),
       local: port(local),
     })
@@ -114,8 +114,8 @@ type t = {
   client: Client.t,
   binding: RadifTilia.t,
   /** The editor's part. Its version is the record as it stood. */
-  sync: TiliaEditor.Sync.t<Radif.record>,
-  state: TiliaEditor.View.state,
+  sync: Editor.Sync.t<Radif.record>,
+  state: Editor.View.state,
   storage: Section.storage,
   /** The live record the binding hands out: every fold lands on it. */
   section: RadifStore.Section.t,
@@ -157,7 +157,7 @@ let done = async (self: t) => {
 let make = (
   ~client: Client.t,
   ~binding: RadifTilia.t,
-  ~rules: dict<TiliaEditor.Rule.t>,
+  ~rules: dict<Editor.Rule.t>,
   ~images: option<Images.t>=?,
   first: RadifStore.Section.t,
 ) => {
@@ -197,7 +197,7 @@ let make = (
         ->Promise.finally(() => waiting := waiting.contents - 1)
     }
   }
-  let sync = TiliaEditor.Sync.make(
+  let sync = Editor.Sync.make(
     ~section=port(first),
     ~version=copy(RadifStore.Section.record(first)),
     ~onUpdate,
@@ -224,7 +224,7 @@ let make = (
   let stopsLanding = Tilia.watch(
     () => copy(RadifStore.Section.record(self.section)),
     record => {
-      let held = TiliaEditor.View.typed(sync.state).blocks->Array.length
+      let held = Editor.View.typed(sync.state).blocks->Array.length
       let changed = sync.land(port(self.section), record)
       self.changed = self.changed + changed->Array.length
       self.held = self.held + held

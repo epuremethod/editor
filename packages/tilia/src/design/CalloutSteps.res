@@ -1,5 +1,5 @@
 open EpureVitest
-open Editor
+open Text
 open World
 
 // Steps for Callout.feature. The view renders into jsdom with the host's
@@ -30,7 +30,7 @@ given2("a section whose host removes {string}", (on, kind: string, table) => {
   }
   let pressed: ref<option<Dom.event>> = ref(None)
   let kinds = [("comment", "Comment"), ("note", "Note")]->Array.map(((name, label)) => {
-    Editor.Blocks.name,
+    Text.Blocks.name,
     label,
     removable: name == kind,
   })

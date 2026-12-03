@@ -1,6 +1,6 @@
 {
-  "name": "@tilia/editor",
-  "namespace": "TiliaEditor",
+  "name": "@epure/editor",
+  "namespace": "Editor",
   "sources": [
     {
       "dir": "src/view",
@@ -37,6 +37,6 @@
   "jsx": {
     "version": 4
   },
-  "dependencies": ["@epure/editor", "tilia", "@tilia/react", "@rescript/react"],
+  "dependencies": ["@epure/text", "tilia", "@tilia/react", "@rescript/react"],
   "dev-dependencies": ["@epure/vitest"]
 }

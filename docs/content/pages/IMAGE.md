@@ -88,8 +88,8 @@ and the binding writes them back.
 
 Four parts share the work:
 
-- **`@epure/editor`** knows no image. It holds the atom like any other.
-- **`@tilia/editor`** knows no image either. It follows the rule each type
+- **`@epure/text`** knows no image. It holds the atom like any other.
+- **`@epure/editor`** knows no image either. It follows the rule each type
   declares, and it knows nothing of what that rule draws.
 - **`storage/binding`** is the code that fills the editor's storage port.
   It gives the image of each row, and it turns a pasted file into an atom.
@@ -108,16 +108,16 @@ does not have yet.
 | blob | the pasted file, typed over the bytes until they are stored | `storage/binding`, from `paste` | the renderer, before the bytes |
 | bytes | the stored file, and how far its download is | the storage, after the upload | `storage/binding`, which fetches them for the renderer |
 | image row | the record: title, description, size, and the name of the bytes | `storage/binding`; the rule's editor through it | the renderer, which draws a placeholder of that size |
-| typed | the atom's value, placement and uses on screen, typed over the section row until it is saved | `@epure/editor` | `@tilia/editor`, which gives them to the rule |
-| atom | `{format: image, value: "", placement}` and its use `src` in the section row | `@epure/editor`, from the atom that `paste` returns | `@tilia/editor` |
-| block | the display block that places the atom | `@epure/editor`, by `embed` | `@tilia/editor` |
+| typed | the atom's value, placement and uses on screen, typed over the section row until it is saved | `@epure/text` | `@epure/editor`, which gives them to the rule |
+| atom | `{format: image, value: "", placement}` and its use `src` in the section row | `@epure/text`, from the atom that `paste` returns | `@epure/editor` |
+| block | the display block that places the atom | `@epure/text`, by `embed` | `@epure/editor` |
 
 The drawing reads the three lower layers through the typed text: its
 use `src` names the row. The binding gives the image of that row from the
 three upper layers of data: the image row, the bytes and the blob. The
 drawing never reads a row.
 
-`@epure/editor` manages a new atom. A paste into an empty paragraph keeps
+`@epure/text` manages a new atom. A paste into an empty paragraph keeps
 the block list, so the atom stays typed and is not saved at once. The
 drawing reads the use on screen, and not the saved row, or that image
 would not load until the save.
@@ -164,7 +164,7 @@ onChange: {value?, placement?, uses?} => unit    typed; the view encodes the val
 onLeave:  unit => unit                            gives the caret back to the text, after the atom
 ```
 
-`onChange` goes through `@epure/editor`, like a typed letter. The change is
+`onChange` goes through `@epure/text`, like a typed letter. The change is
 typed until the save, it can be undone, and it merges. A new file is not a
 value: the pane hands it to `paste` first, and writes the row it returns
 as the use `src`.
@@ -185,7 +185,7 @@ not blink.
 ### The editor holds stable objects
 
 The core is a value: every act returns a new document, and its atoms are
-new records. `@tilia/editor` holds the section in `Live`: the core's row
+new records. `@epure/editor` holds the section in `Live`: the core's row
 and document, and one tilia object for each atom id.
 
 After every act, save and landing, `Live.sync` writes the new document
@@ -220,7 +220,7 @@ source sets the image at once, in the same tick.
 A section arrives with an atom `{type: image, text: <record id>}`.
 
 ```flow An image already stored, drawn when its section opens
-@tilia/editor | opens the section and draws the atom through its rule
+@epure/editor | opens the section and draws the atom through its rule
 app | the image drawing reads the image of the row its use names
 storage/binding | builds the row's source, fetches the record and the bytes, and sets each state it reaches
 app | draws each state
@@ -228,7 +228,7 @@ app | draws each state
 
 A draw reads the source, so it runs again each time the source sets. The
 editor does not see the change. The image model is `Image.t` in
-`@tilia/editor`:
+`@epure/editor`:
 
 ```
 image:
@@ -256,7 +256,7 @@ download: Offline | Receiving | Checking
 
 An image that only came down shows no overlay once it is ready.
 
-`@tilia/editor` ships no styles. A host draws an image's display atom as a
+`@epure/editor` ships no styles. A host draws an image's display atom as a
 block, `.atom--display { display: block; }`. An atom otherwise shrinks to
 its content, and a placeholder wider than the column would overflow it.
 
@@ -281,9 +281,9 @@ value that the record's `bytes` field holds. The client uploads the blob
 before the push that names it, and the push carries the value only.
 
 ```flow One pasted image, from the clipboard to the screen
-@tilia/editor | reads the file from the clipboard and hands it to storage/binding
+@epure/editor | reads the file from the clipboard and hands it to storage/binding
 storage/binding | makes an image record, keeps the blob under its id, and returns an atom
-@epure/editor | puts the atom in a display block, and the section is saved
+@epure/text | puts the atom in a display block, and the section is saved
 app | draws the atom, as for a stored image
 storage/binding | sets Uploading with the blob at once, then Ready once its bytes are stored
 app | draws the blob from the first draw
@@ -292,7 +292,7 @@ app | draws the blob from the first draw
 - `paste(file)` makes the record and returns the atom at once. The editor
   never waits for the bytes or the save. The size and the bytes come
   after, and one upsert writes the row.
-- `@epure/editor` gains one edit, `embed`. It puts an atom in a new display
+- `@epure/text` gains one edit, `embed`. It puts an atom in a new display
   block after the block that holds the caret. An empty paragraph becomes the
   display block itself. `embed` knows no image and serves any embed: an
   image, a video, a quiz. Its cards are on the Operations page.

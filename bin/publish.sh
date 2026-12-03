@@ -1,12 +1,13 @@
 #!/bin/bash
 #
-# Publish @epure/editor, @tilia/editor and @radif/editor to the local
+# Publish @epure/text, @epure/editor and @radif/editor to the local
 # registry. The three move together under one version, a beta counter
 # `0.1.0-beta.N` raised on every publish. The version stays in each
 # package.json, so what was published is what is committed.
 #
-# This is temporary. @radif/editor moves to radif and @tilia/editor to tilia
-# once they are stable, and they publish with those repositories then.
+# This is temporary. @radif/editor moves to radif once it is stable, and
+# publishes with radif then. @epure/text publishes its releases to npm by
+# hand (see CONTRIBUTING.md); this script makes the local betas between them.
 #
 # Each tarball carries ReScript sources and no compiled output: the app that
 # installs it compiles it. That is also why nothing is built here. A
@@ -52,7 +53,8 @@ export NPM_CONFIG_USERCONFIG=$NPMRC
 VERSION=$(node -p '
   const at = require("./packages/editor/package.json").version
   const beta = at.match(/^(.*)-beta\.(\d+)$/)
-  beta ? `${beta[1]}-beta.${Number(beta[2]) + 1}` : `${at.split("-")[0]}-beta.1`
+  const [major, minor, patch] = at.split("-")[0].split(".").map(Number)
+  beta ? `${beta[1]}-beta.${Number(beta[2]) + 1}` : `${major}.${minor}.${patch + 1}-beta.1`
 ')
 
 # Every package is stamped before any is packed: pnpm rewrites a

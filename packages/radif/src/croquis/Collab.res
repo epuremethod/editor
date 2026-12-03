@@ -3,7 +3,7 @@ open RadifDb.Data
 open Radif.Query
 
 // Two people, one document: the croquis. The page opens a radif client on
-// the session in its address and mounts today's `@tilia/editor` over the
+// the session in its address and mounts today's `@epure/editor` over the
 // document's first section. The founder finds or makes the document under
 // their Personal node, with one section attached to it, and invites every
 // other member to edit the document. A member joins through the Domain's
@@ -170,10 +170,10 @@ let sections = (binding: RadifTilia.t, ~document: Radif.id) =>
 type katexOptions = {displayMode: bool, throwOnError: bool}
 @module("katex") external renderToString: (string, katexOptions) => string = "renderToString"
 
-let latex = TiliaEditor.Rule.make({
-  data: {parse: TiliaEditor.Rule.string, encode: text => String(text), merge: Sections.prose},
+let latex = Editor.Rule.make({
+  data: {parse: Editor.Rule.string, encode: text => String(text), merge: Sections.prose},
   view: {
-    render: ({value, display}: TiliaEditor.Rule.shown<string>) =>
+    render: ({value, display}: Editor.Rule.shown<string>) =>
       <span
         className="math"
         dangerouslySetInnerHTML={{
@@ -185,7 +185,7 @@ let latex = TiliaEditor.Rule.make({
 
 // The size a pasted file decodes to.
 type bitmap = {width: int, height: int}
-@val external createImageBitmap: TiliaEditor.Browser.file => promise<bitmap> = "createImageBitmap"
+@val external createImageBitmap: Editor.Browser.file => promise<bitmap> = "createImageBitmap"
 let measure = async file => {
   let {width, height} = await createImageBitmap(file)
   (width, height)
@@ -198,8 +198,8 @@ let rules = (images: Images.t) =>
     ("latex", latex),
     (
       "image",
-      TiliaEditor.Rule.make(
-        TiliaEditor.Image.rule(~image=images.image, ~hold=images.hold, ~replace=file =>
+      Editor.Rule.make(
+        Editor.Image.rule(~image=images.image, ~hold=images.hold, ~replace=file =>
           images.paste(file)->Option.flatMap(pasted =>
             pasted.uses->Array.find(((slot, _)) => slot == "src")->Option.map(((_, row)) => row)
           )
@@ -626,7 +626,7 @@ module Editor = {
   let make = (~opened: opened) =>
     <main>
       <h1> {React.string(opened.document.titled.title)} </h1>
-      <TiliaEditor.View
+      <Editor.View
         state=opened.opened.state
         storage=opened.opened.storage
         paste=opened.images.paste

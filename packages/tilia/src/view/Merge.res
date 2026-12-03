@@ -2,7 +2,7 @@
 // a placement field by field. The merge of a value whole and of a text are
 // the core's, named here for the rules that use them.
 
-open Editor
+open Text
 
 type merged<'v> = Merger.merged<'v> = Merged('v) | Conflict
 

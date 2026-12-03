@@ -1,5 +1,5 @@
 open EpureVitest
-open Editor
+open Text
 open World
 
 // Steps for Cells.feature. The view renders into jsdom, and the person's

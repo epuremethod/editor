@@ -19,7 +19,7 @@ already markdown, and writes it. It reads no block and no atom.
 
 ## Reading a file
 
-`Page.read` of `@epure/editor` takes the text of a file and gives one section.
+`Page.read` of `@epure/text` takes the text of a file and gives one section.
 A file is a frontmatter and a body. The frontmatter is the text between the two
 `---` lines at the top. `Page` keeps it as text and writes it back as it was.
 The section below says how it is read and edited.
@@ -105,14 +105,14 @@ of minidoc check this on every page of its documentation.
 
 ## The frontmatter
 
-`Frontmatter` of `@epure/editor` reads the frontmatter that `Page` keeps, and
+`Frontmatter` of `@epure/text` reads the frontmatter that `Page` keeps, and
 writes it again. It knows the fences and no format. The host injects an
 encoder, `{read, write}`: `read` turns the text into JSON, and `write` turns a
 value back into text, over the old text. The value is a map, or nothing. The
 core holds a JSON encoder. The Frontmatter cards of the Operations page show
 these rules.
 
-`@tilia/editor` adds the rest. `Yaml` is its default encoder. A write changes
+`@epure/editor` adds the rest. `Yaml` is its default encoder. A write changes
 only the bytes of a changed value, so a comment, the order of the keys and the
 spaces stay. `Markdown` is an engine with no React. It takes the text, the
 host's `onChange`, an encoder, a parser and a default. It exposes the

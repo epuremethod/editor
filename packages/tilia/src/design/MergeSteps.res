@@ -71,14 +71,14 @@ given2("the versions of atom {string}", (on, id: string, table: array<array<stri
     }
   )
   // The three versions as sections, one block that names the atom each.
-  let sectionOf = (held: option<Conflict.held>): Editor.Section.t => {
+  let sectionOf = (held: option<Conflict.held>): Text.Section.t => {
     id: "s",
     blocks: [("a", `The empty set is open: {{${id}}}.`)],
     atoms: held->Option.mapOr([], held => [held.atom]),
     uses: held->Option.mapOr([], held => held.uses),
   }
   on.step("the merged section holds atom {string} as", (_: string, table: array<array<string>>) => {
-    let merged = Editor.Merger.section(
+    let merged = Text.Merger.section(
       ~base=sectionOf(version("before")),
       ~local=sectionOf(version("your edit")),
       ~remote=sectionOf(version("section")),

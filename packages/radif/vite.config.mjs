@@ -13,7 +13,7 @@ const ports = saved()
 // Chrome counts as a secure context: radif signs each object read with
 // `crypto.subtle`, which a plain http origin does not have.
 // `@radif/tilia` is linked from radif and brings its own tilia beside the one
-// `@tilia/editor` holds; one copy serves the page, or a proxy made by one
+// `@epure/editor` holds; one copy serves the page, or a proxy made by one
 // is not tracked by the other.
 export default defineConfig({
   resolve: {dedupe: ["tilia", "@tilia/query", "react", "react-dom"]},

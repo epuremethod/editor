@@ -4,10 +4,10 @@
 // third version is the section as it stands. The view labels the first two
 // Before and Your edit.
 
-// Named before `open Editor`, whose `Blocks` shadows this package's.
+// Named before `open Text`, whose `Blocks` shadows this package's.
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 type t = {original: Section.t, local: Section.t}
 

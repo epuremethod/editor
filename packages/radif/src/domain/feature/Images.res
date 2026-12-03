@@ -17,9 +17,9 @@ open Radif.Query
 // whichever atoms show it.
 
 type t = {
-  paste: TiliaEditor.View.paste,
+  paste: Editor.View.paste,
   /** The image of a row, read from tilia. */
-  image: Radif.id => TiliaEditor.Image.t,
+  image: Radif.id => Editor.Image.t,
   /** Keeps the image of a row until the release it answers runs. */
   hold: Radif.id => unit => unit,
   /** An object URL of each blob this device pasted, by row id. */
@@ -32,8 +32,8 @@ type t = {
 
 @val @scope("URL") external createObjectURL: 'blob => string = "createObjectURL"
 @val @scope("URL") external revokeObjectURL: string => unit = "revokeObjectURL"
-@get external media: TiliaEditor.Browser.file => string = "type"
-@get external name: TiliaEditor.Browser.file => string = "name"
+@get external media: Editor.Browser.file => string = "type"
+@get external name: Editor.Browser.file => string = "name"
 
 let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
   Promise.make((resolve, reject) =>
@@ -49,7 +49,7 @@ let reasonOf = (reason: Transfer.Upload.reason) =>
   | RowRefused(refusal) | Transport(refusal) => Radif.Refusal.text(refusal.reason)
   }
 
-let uploadOf = (state: Transfer.Upload.t): TiliaEditor.Image.upload =>
+let uploadOf = (state: Transfer.Upload.t): Editor.Image.upload =>
   switch state {
   | Waiting | Done => Waiting
   | Offline => Offline
@@ -81,7 +81,7 @@ let make = (
   ~client: Client.t,
   ~binding: RadifTilia.t,
   ~document: Radif.id,
-  ~measure: TiliaEditor.Browser.file => promise<(int, int)>,
+  ~measure: Editor.Browser.file => promise<(int, int)>,
 ): t => {
   let pasted: dict<string> = Dict.make()
   // The row of each paste that no save has taken, by id.
@@ -130,7 +130,7 @@ let make = (
 
   // The row is made first, so its id answers the paste at once. The size
   // and the bytes come after.
-  let paste = (file: TiliaEditor.Browser.file) =>
+  let paste = (file: Editor.Browser.file) =>
     if !(file->media->String.startsWith("image/")) {
       None
     } else {
@@ -159,10 +159,10 @@ let make = (
           Promise.resolve(None)
         }),
       )
-      Some({TiliaEditor.View.format: "image", value: String(""), uses: [("src", id)]})
+      Some({Editor.View.format: "image", value: String(""), uses: [("src", id)]})
     }
 
-  let load = (id: Radif.id, previous: TiliaEditor.Image.t, set) => {
+  let load = (id: Radif.id, previous: Editor.Image.t, set) => {
     let blob = pasted->Dict.get(id)
     let run = runs->Dict.get(id)->Option.getOr(0) + 1
     runs->Dict.set(id, run)
@@ -170,7 +170,7 @@ let make = (
     unfollow(id)
     let uploading = meta =>
       blob->Option.forEach(src =>
-        set(TiliaEditor.Image.Uploading({record: id, meta, src, progress: None}))
+        set(Editor.Image.Uploading({record: id, meta, src, progress: None}))
       )
     // A no match claims fresh only while the client is in step, and then
     // the row is absent. Out of step it claims partial: the row may still
@@ -189,7 +189,7 @@ let make = (
     | Error() => set(Loading(id))
     | Ok(None) => set(Missing(id))
     | Ok(Some(row)) =>
-      let meta: TiliaEditor.Image.meta = {
+      let meta: Editor.Image.meta = {
         record: id,
         object: row.file.bytes.object,
         width: row.sized.width->Float.toInt,
@@ -276,13 +276,13 @@ let make = (
   }
 
   // One tilia source for each row, made on its first read.
-  let images: dict<{"image": TiliaEditor.Image.t}> = Dict.make()
+  let images: dict<{"image": Editor.Image.t}> = Dict.make()
   let image = (id: Radif.id) =>
     switch images->Dict.get(id) {
     | Some(held) => held["image"]
     | None =>
       let held = Tilia.tilia({
-        "image": Tilia.source(TiliaEditor.Image.Loading(id), (previous, set) =>
+        "image": Tilia.source(Editor.Image.Loading(id), (previous, set) =>
           load(id, previous, set)
         ),
       })

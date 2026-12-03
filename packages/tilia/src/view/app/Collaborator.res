@@ -8,7 +8,7 @@
 // write on every act is not a save here: the host saves after each landing,
 // so the typed text is everything since the last one.
 
-open Editor
+open Text
 
 type t = {
   mutable on: bool,

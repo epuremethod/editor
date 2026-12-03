@@ -43,8 +43,8 @@
   "dependencies": [
     "@radif/types",
     "@radif/db",
+    "@epure/text",
     "@epure/editor",
-    "@tilia/editor",
     "@radif/tilia",
     "@tilia/query",
     "tilia",

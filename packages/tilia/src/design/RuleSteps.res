@@ -1,5 +1,5 @@
 open EpureVitest
-open Editor
+open Text
 open World
 
 // Steps for Rule.feature. The section editor renders into jsdom from the

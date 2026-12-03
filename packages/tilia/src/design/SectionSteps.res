@@ -1,5 +1,5 @@
 open EpureVitest
-open Editor
+open Text
 open World
 
 // Steps for Section.feature. The section renders into jsdom, with a prefix

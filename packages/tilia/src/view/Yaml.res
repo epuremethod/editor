@@ -2,7 +2,7 @@
 // write changes only the bytes of a value that differs, so a comment, the
 // order of the keys and the spaces stay.
 
-open Editor
+open Text
 
 type document
 @module("yaml") external parseDocument: string => document = "parseDocument"

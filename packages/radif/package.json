@@ -1,7 +1,7 @@
 {
   "name": "@radif/editor",
   "version": "0.1.0-beta.2",
-  "description": "The radif binding of @epure/editor: the port filled with rows, a section as one record whose blocks and atoms are two lists.",
+  "description": "The radif binding of @epure/text: the port filled with rows, a section as one record whose blocks and atoms are two lists.",
   "files": [
     "src",
     "!src/**/*.res.mjs",
@@ -19,8 +19,8 @@
     "test": "rescript && vitest run"
   },
   "dependencies": {
+    "@epure/text": "workspace:^",
     "@epure/editor": "workspace:^",
-    "@tilia/editor": "workspace:^",
     "katex": "^0.18.9"
   },
   "devDependencies": {

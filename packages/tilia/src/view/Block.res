@@ -5,7 +5,7 @@
 
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 type halves = View.halves = {before: string, after: string}
 
@@ -33,12 +33,12 @@ let core = (blocks: array<ViewBlocks.t>) => blocks->Array.map(ViewBlocks.core)
 
 /** The length of a line in the unit of `focus`. An atom counts as its reference. */
 let length = (markdown: string, ~blocks: array<ViewBlocks.t>=[]) =>
-  Editor.Page.readLine(markdown, ~blocks=core(blocks)).content.text->String.length
+  Text.Page.readLine(markdown, ~blocks=core(blocks)).content.text->String.length
 
 // The block read, with its caret at `offset` when it has one, kept within
 // the text.
 let read = (markdown: string, ~blocks, ~offset: option<int>): Doc.t => {
-  let {content, atoms} = Editor.Page.readLine(markdown, ~blocks)
+  let {content, atoms} = Text.Page.readLine(markdown, ~blocks)
   let doc: Doc.t = {
     blocks: [{id, form: Paragraph, content}],
     selection: None,
@@ -57,7 +57,7 @@ let read = (markdown: string, ~blocks, ~offset: option<int>): Doc.t => {
 
 let write = (doc: Doc.t, ~blocks) =>
   doc.blocks
-  ->Array.map(block => Editor.Page.writeLine(block.content, ~atoms=doc.atoms, ~blocks))
+  ->Array.map(block => Text.Page.writeLine(block.content, ~atoms=doc.atoms, ~blocks))
   ->Array.join(" ")
 
 @react.component

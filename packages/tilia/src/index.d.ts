@@ -7,7 +7,7 @@ export type At = "start" | "end" | number;
 export type BlockHandle = { focus: (at: At) => void };
 
 /** The props of a `Block`: one line of markdown edited in place. The
- * shortcuts are `@epure/editor`'s. `blocks` are the host's blocks: their
+ * shortcuts are `@epure/text`'s. `blocks` are the host's blocks: their
  * formats and notations make the line's inline atoms, such as `$S^1$`, and
  * their rules draw them. A line is never a heading or an item. */
 export type BlockProps = {
@@ -66,7 +66,7 @@ export declare const Blocks: {
    * `:::` block, kind, format or code prefix, the later blocks win. Their
    * shortcuts come first. */
   merge: (all: Array<Blocks>) => Blocks;
-  /** The blocks without their rules, as `@epure/editor`'s `Page.read`
+  /** The blocks without their rules, as `@epure/text`'s `Page.read`
    * takes them. */
   core: (blocks: Blocks) => Omit<Blocks, "rules">;
   [name: string]: any;
@@ -104,7 +104,7 @@ export declare const View: {
   [name: string]: any;
 };
 
-/** A section as `@epure/editor` stores it. */
+/** A section as `@epure/text` stores it. */
 export type Section = {
   id: string;
   blocks: Array<[id: string, markdown: string]>;

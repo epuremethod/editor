@@ -1,7 +1,7 @@
 {
-  "name": "@tilia/editor",
+  "name": "@epure/editor",
   "version": "0.1.0-beta.2",
-  "description": "The rendering of @epure/editor: React over contentEditable, input events into acts, block views keyed by id through tilia.",
+  "description": "The rendering of @epure/text: React over contentEditable, input events into acts, block views keyed by id through tilia.",
   "files": [
     "src",
     "dist",
@@ -50,7 +50,7 @@
     "postpack": "clean-package restore"
   },
   "dependencies": {
-    "@epure/editor": "workspace:^",
+    "@epure/text": "workspace:^",
     "@floating-ui/dom": "^1.8.0",
     "katex": "^0.18.9",
     "yaml": "^2.9.0"

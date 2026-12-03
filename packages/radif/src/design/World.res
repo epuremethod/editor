@@ -7,7 +7,7 @@
 open RadifDb.App
 open RadifDb.Data
 open RadifDb.Wire
-open Editor
+open Text
 
 type radif = {base: string, session: string}
 @module("vitest") external inject: string => radif = "inject"
@@ -188,10 +188,10 @@ let remembered = () => {
 }
 
 // The formula's rule: its text, drawn as it is, merged word by word.
-let latex = TiliaEditor.Rule.make({
-  data: {parse: TiliaEditor.Rule.string, encode: text => String(text), merge: Sections.prose},
+let latex = Editor.Rule.make({
+  data: {parse: Editor.Rule.string, encode: text => String(text), merge: Sections.prose},
   view: {
-    render: ({value}: TiliaEditor.Rule.shown<string>) =>
+    render: ({value}: Editor.Rule.shown<string>) =>
       <span className="math"> {React.string(value)} </span>,
   },
 })

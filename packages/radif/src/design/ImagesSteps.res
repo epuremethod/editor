@@ -15,7 +15,7 @@ open! World
 // to markup and reads it.
 
 @new
-external file: (array<Uint8Array.t>, string, {"type": string}) => TiliaEditor.Browser.file = "File"
+external file: (array<Uint8Array.t>, string, {"type": string}) => Editor.Browser.file = "File"
 @module("react-dom/server")
 external markup: React.element => string = "renderToStaticMarkup"
 
@@ -31,10 +31,10 @@ type ben = {
 let image = (binding: RadifTilia.t, id) => binding.load(RadifStore.Image.one->withDrafts->at(id))
 
 // The row an atom shows in the slot `src`, or the empty id.
-let src = (atom: TiliaEditor.Rule.atom) => TiliaEditor.Rule.use(atom, "src")->Option.getOr("")
+let src = (atom: Editor.Rule.atom) => Editor.Rule.use(atom, "src")->Option.getOr("")
 
 // The row a paste answers in a slot.
-let usedBy = (pasted: TiliaEditor.View.pasted, slot) =>
+let usedBy = (pasted: Editor.View.pasted, slot) =>
   pasted.uses->Array.find(((name, _)) => name == slot)->Option.map(((_, row)) => row)
 
 given1("Ben's course {string}", async (on, title: string) => {
@@ -83,9 +83,9 @@ given1("Ben's course {string}", async (on, title: string) => {
 
   // The atom a scenario follows, the release of the row it holds, and what
   // the paste answered.
-  let atom: ref<option<TiliaEditor.Rule.atom>> = ref(None)
+  let atom: ref<option<Editor.Rule.atom>> = ref(None)
   let release: ref<option<unit => unit>> = ref(None)
-  let answered: ref<option<option<TiliaEditor.View.pasted>>> = ref(None)
+  let answered: ref<option<option<Editor.View.pasted>>> = ref(None)
   let pushedBefore = ref(0)
 
   // Ben's other device, and the rows it makes, by the name a scenario
@@ -107,8 +107,8 @@ given1("Ben's course {string}", async (on, title: string) => {
     }
 
   let follow = (~slot="src", id: string) => {
-    let followed: TiliaEditor.Rule.atom = Tilia.tilia({
-      TiliaEditor.Rule.id: "f2",
+    let followed: Editor.Rule.atom = Tilia.tilia({
+      Editor.Rule.id: "f2",
       format: "image",
       value: String(""),
       placement: Dict.make(),
@@ -124,7 +124,7 @@ given1("Ben's course {string}", async (on, title: string) => {
     | None => raise("no atom names an image yet")
     }
   let value = () => ben.images.image(src(followed()))
-  let drawn = () => markup(TiliaEditor.Image.draw(value(), ~placement=TiliaEditor.Placement.none))
+  let drawn = () => markup(Editor.Image.draw(value(), ~placement=Editor.Placement.none))
   let source = () =>
     switch drawn()->String.match(/<img[^>]* src="([^"]*)"/) {
     | Some([_, Some(src)]) => Some(src)
@@ -162,14 +162,14 @@ given1("Ben's course {string}", async (on, title: string) => {
     answered := Some(answer)
     answer->Option.forEach(
       ({format, value, uses}) => {
-        let caret: Editor.Doc.point = {block: "a", offset: line->String.length}
-        TiliaEditor.View.act(
+        let caret: Text.Doc.point = {block: "a", offset: line->String.length}
+        Editor.View.act(
           section.state,
           section.storage,
           doc =>
             doc
-            ->Editor.Edit.select(~anchor=caret, ~focus=caret)
-            ->Editor.Edit.embed(~atom="f2", ~block="b", ~format, ~value, ~uses),
+            ->Text.Edit.select(~anchor=caret, ~focus=caret)
+            ->Text.Edit.embed(~atom="f2", ~block="b", ~format, ~value, ~uses),
         )
       },
     )

@@ -1,7 +1,7 @@
 open EpureVitest
 open Radif.Query
 open! World
-open Editor
+open Text
 
 // Steps for Uses.feature. Ben's client is a real one over a memory kv,
 // against the `radif dev` that `server.mjs` starts, and his section opens
@@ -86,7 +86,7 @@ given1("Ben's course {string}", async (on, title: string) => {
   let act = async (edit: Doc.t => Doc.t) => {
     let opened = await opened()
     savedAtAct := opened.saved
-    TiliaEditor.View.act(opened.state, opened.storage, edit)
+    Editor.View.act(opened.state, opened.storage, edit)
   }
 
   // The section as a second device reads it, once the record it pulls

@@ -14,10 +14,10 @@
 // core merges a section. The frontmatter merges key by key, and is written
 // over the new text's frontmatter, so its comments and spaces stay.
 
-// Named before `open Editor`, whose `Blocks` shadows this package's.
+// Named before `open Text`, whose `Blocks` shadows this package's.
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 // What the host knows about its text, read once when the engine is made:
 // the blocks of its packages, merged.

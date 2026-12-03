@@ -8,11 +8,11 @@ Operations page holds the contract, one card per edit. The section "Where it
 stands", near the end, says which of this exists and which is still a plan.
 
 Three packages share the work, and the dependency runs one way.
-`@epure/editor` is the core: the types, the pure model, the notation,
+`@epure/text` is the core: the types, the pure model, the notation,
 markdown in and out, and one small storage port of plain data. It depends on
 nothing, and it is the third instrument of the method beside `@epure/vitest`,
 which runs the scenarios, and `@minidoc/core`, which publishes them: this
-one writes them. `@tilia/editor` renders: React over contentEditable, input
+one writes them. `@epure/editor` renders: React over contentEditable, input
 events into acts, the block views keyed by id through tilia. `@radif/editor`
 fills the port with rows and adds what only radif can give: drafts, proposals,
 sharing, a section in two documents.
@@ -582,7 +582,7 @@ form and no atom, so the form keys and the formula key change nothing,
 italic and code. `Storage.readBlock` and `Storage.writeBlock` carry it as
 its markdown alone.
 
-`TiliaEditor.Block` takes `markdown` and gives each edit back through
+`Editor.Block` takes `markdown` and gives each edit back through
 `onChange` as the whole text, in the canonical form; a text the person
 leaves alone is never written. A new `markdown` from the host shows, and
 the caret keeps its offset where the text allows, once no composition is
@@ -922,7 +922,7 @@ own block. The previous answer was to split into blocks past ten items.
 
 ## Where it stands
 
-`@epure/editor` exists and is the model described here: the types, runs,
+`@epure/text` exists and is the model described here: the types, runs,
 the inline markdown reader, which follows CommonMark and never fails on a
 line, and the writer, which escapes only what would pair and fences a
 code span as CommonMark does, one backtick longer than the longest run of
@@ -973,7 +973,7 @@ with its label, `[^label]: ` on the port, typed or read from a file with
 its indented lines. A reference, `[^label]`, stays text. Nine hundred and
 fifty-two scenarios pass with no browser.
 
-`@tilia/editor` exists as an experiment in this workspace, to move to tilia's
+`@epure/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
 included, splits input by type between the browser and the model, rebuilds
 the block the browser touched, keeps the model's selection level with the

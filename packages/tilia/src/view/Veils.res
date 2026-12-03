@@ -4,10 +4,10 @@
 // draws the source as text. The model holds the source as plain text either
 // way.
 
-// Named before `open Editor`, whose `Blocks` shadows this package's.
+// Named before `open Text`, whose `Blocks` shadows this package's.
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 // `[^label]` in a block's text: a reference to the footnote of that label.
 type reference = {label: string, start: int, stop: int}

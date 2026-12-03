@@ -8,10 +8,10 @@
 // host receives each update as the whole section, with the version that
 // stood at the first unsaved change.
 
-// Named before `open Editor`, whose `Blocks` shadows this package's.
+// Named before `open Text`, whose `Blocks` shadows this package's.
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 type text = (~original: string, ~local: string, ~remote: string) => Merge.merged<string>
 

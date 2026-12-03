@@ -2,10 +2,10 @@
 // core's merge of a section, with an atom merged by the rules of the host's
 // blocks.
 
-// Named before `open Editor`, whose `Blocks` shadows this package's.
+// Named before `open Text`, whose `Blocks` shadows this package's.
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 let merge = (~blocks: ViewBlocks.t, ~text=?) => {
   let entries = Conflict.entries(~blocks, ~text?)

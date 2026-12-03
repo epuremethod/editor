@@ -3,10 +3,10 @@
 // the model reads it back; every structural act is intercepted and applied
 // to the model, and the block whose content changed is rebuilt from it.
 
-// Named before `open Editor`, whose `Blocks` shadows this package's.
+// Named before `open Text`, whose `Blocks` shadows this package's.
 module ViewBlocks = Blocks
 
-open Editor
+open Text
 
 // A conflict the host gave, with a read-only live section for each of its
 // two versions, so their atoms load and draw through their rules.
@@ -67,7 +67,7 @@ let prepare = (
     blocks,
     shortcuts: Doc.isBlock(doc)
       ? blocks.shortcuts->Option.getOr([])
-      : Editor.Blocks.shortcuts(ViewBlocks.core(blocks)),
+      : Text.Blocks.shortcuts(ViewBlocks.core(blocks)),
   })
 }
 

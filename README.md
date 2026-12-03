@@ -9,9 +9,9 @@ The site is published at <https://epuremethod.github.io/editor/>.
 
 ## Packages
 
-- `@epure/editor` holds the types, the pure model, the notation and the
+- `@epure/text` holds the types, the pure model, the notation and the
   storage port. It depends on nothing.
-- `@tilia/editor` renders the model with React over contentEditable, the
+- `@epure/editor` renders the model with React over contentEditable, the
   block views keyed by id through [tilia](https://tiliajs.dev).
 - `docs` builds the site with `@minidoc/core`.
 

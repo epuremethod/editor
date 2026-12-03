@@ -10,7 +10,7 @@ importers:
 
   docs:
     dependencies:
-      '@epure/editor':
+      '@epure/text':
         specifier: workspace:^
         version: link:../packages/editor
       '@minidoc/blocks':
@@ -96,10 +96,10 @@ importers:
     dependencies:
       '@epure/editor':
         specifier: workspace:^
-        version: link:../editor
-      '@tilia/editor':
-        specifier: workspace:^
         version: link:../tilia
+      '@epure/text':
+        specifier: workspace:^
+        version: link:../editor
       katex:
         specifier: ^0.18.9
         version: 0.18.9
@@ -152,7 +152,7 @@ importers:
 
   packages/tilia:
     dependencies:
-      '@epure/editor':
+      '@epure/text':
         specifier: workspace:^
         version: link:../editor
       '@floating-ui/dom':
