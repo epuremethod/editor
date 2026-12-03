@@ -1,25 +1,31 @@
 {
-  "name": "@epure/text",
-  "namespace": "Text",
+  "name": "@epure/editor",
+  "namespace": "Editor",
   "sources": [
     {
-      "dir": "src/domain",
-      "public": [],
+      "dir": "src/view",
+      "public": [
+        "View",
+        "Blocks",
+        "Rule",
+        "Block",
+        "Image",
+        "Live",
+        "Browser",
+        "Markdown",
+        "MarkdownField",
+        "FrontFields",
+        "Yaml"
+      ],
       "subdirs": [
         {
-          "dir": "api",
-          "public": "all"
-        },
-        {
-          "dir": "feature",
-          "public": "all"
+          "dir": "app",
+          "type": "dev"
         }
       ]
     },
     {
       "dir": "src/design",
-      "subdirs": true,
-      "public": [],
       "type": "dev"
     }
   ],
@@ -28,8 +34,9 @@
     "in-source": true
   },
   "suffix": ".mjs",
-  "dependencies": [],
-  "dev-dependencies": [
-    "@epure/vitest"
-  ]
+  "jsx": {
+    "version": 4
+  },
+  "dependencies": ["@epure/text", "tilia", "@tilia/react", "@rescript/react"],
+  "dev-dependencies": ["@epure/vitest"]
 }

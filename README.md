@@ -30,7 +30,7 @@ changes.
 ## Read first
 
 `docs/content/pages/EDITOR.md` settles the vocabulary, the model, the input
-layer and the order of work. The fixtures under `packages/editor/src/design/`
+layer and the order of work. The fixtures under `packages/text/src/design/`
 are the editor's contract, and every scenario writes its document in the
 notation described on the Operations page.
 

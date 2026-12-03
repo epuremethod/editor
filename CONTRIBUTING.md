@@ -23,16 +23,15 @@ editor. What the editor is lives there; what it refused lives in
 
 ## Packages
 
-One pnpm workspace. The root holds no code. The directories under
-`packages/` keep the names they had before the rename of 2026-12-03:
-`packages/editor` is `@epure/text`, `packages/tilia` is `@epure/editor`,
-and `packages/radif` will be
+One pnpm workspace. The root holds no code. The directory under `packages/`
+is the package's own name: `packages/text` is `@epure/text`,
+`packages/editor` is `@epure/editor`, and `packages/radif` will be
 `@radif/editor`. The dependency runs one way, from the core out.
 
-- `packages/editor/` is the core, package `@epure/text`, namespace
+- `packages/text/` is the core, package `@epure/text`, namespace
   `Text`: the types, the pure model, the notation, markdown in and out, and
   the storage port. It depends on nothing.
-- `packages/tilia/` renders, package `@epure/editor`, namespace
+- `packages/editor/` renders, package `@epure/editor`, namespace
   `Editor`: React over contentEditable, input events into acts, the
   block views keyed by id through tilia.
 - `packages/radif/` will fill the port with rows, package `@radif/editor`.
@@ -129,8 +128,8 @@ Each package publishes on its own, as tilia publishes `@tilia/query`. Its
 
 | Package | Folder | Tag |
 | --- | --- | --- |
-| `@epure/text` | `packages/editor` | `text-v<version>` |
-| `@epure/editor` | `packages/tilia` | `editor-v<version>` |
+| `@epure/text` | `packages/text` | `text-v<version>` |
+| `@epure/editor` | `packages/editor` | `editor-v<version>` |
 | `@epure/pen` | `packages/pen` | `pen-v<version>` |
 
 1. Set the `version` in `package.json`, and add its entry to `CHANGELOG.md`.

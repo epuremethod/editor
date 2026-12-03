@@ -8,7 +8,7 @@ packages/*/src/**/*.mjs
 !packages/radif/src/croquis/dev.mjs
 !packages/radif/src/croquis/ports.mjs
 !packages/radif/src/design/server.mjs
-!packages/tilia/src/design/*.spec.mjs
+!packages/editor/src/design/*.spec.mjs
 
 docs/dist/
 
@@ -16,13 +16,13 @@ docs/dist/
 .claude/settings.local.json
 
 # The core's esbuild bundle.
-packages/editor/dist/
+packages/text/dist/
 
 # The binding's Vite bundle.
-packages/tilia/dist/
-packages/tilia/dist-demo/
-packages/tilia/dist-app/
-packages/tilia/test-results/
+packages/editor/dist/
+packages/editor/dist-demo/
+packages/editor/dist-app/
+packages/editor/test-results/
 
 # The croquis: its dev deployment, its saved ports and its bundle.
 packages/radif/.data*/
@@ -31,3 +31,6 @@ packages/radif/dist/
 
 # The pen playground's bundle.
 packages/pen/dist/
+
+# maia keeps its open notes here while it runs.
+.maia/open-notes.json

@@ -168,4 +168,4 @@ build:
   - output: "{{output}}/style.css"
     input: { copy: ../assets/style.css }
   - output: "{{output}}/demo.js"
-    input: { copy: ../../packages/tilia/dist-demo/demo.js }
+    input: { copy: ../../packages/editor/dist-demo/demo.js }

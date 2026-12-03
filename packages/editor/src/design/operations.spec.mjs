@@ -8,7 +8,7 @@ import {expect, test} from "@playwright/test"
 import {parse} from "yaml"
 import {read, write} from "@epure/text/src/domain/feature/Notation.mjs"
 
-const dir = new URL("../../../editor/src/design/operations/", import.meta.url)
+const dir = new URL("../../../text/src/design/operations/", import.meta.url)
 const actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
 
 const keys = {

@@ -1,6 +1,6 @@
 # Changelog
 
-@epure/text.
+@epure/editor.
 
-- 2026-12-03 **0.1.0**
-  - Add the first release: the types, the pure model, the notation, markdown in and out, and the storage port of a block editor over sections of markdown. It depends on nothing.
+- Unreleased
+  - Add the first release: the rendering of @epure/text, React over contentEditable, input events into acts, block views keyed by id through tilia.

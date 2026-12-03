@@ -1,27 +1,24 @@
-# @epure/text
+# @epure/editor
 
-The core of a block editor over sections of markdown: the types, the pure
-model, the notation and the storage port. It depends on nothing but the
-ReScript runtime.
-
-A rendering binding, such as [`@epure/editor`](https://www.npmjs.com/package/@epure/editor),
-draws the model in the browser.
+The rendering of [`@epure/text`](https://www.npmjs.com/package/@epure/text):
+React over contentEditable, input events into acts, and block views keyed by
+id through [tilia](https://tiliajs.dev).
 
 ## Install
 
 ```sh
-npm install @epure/text @rescript/runtime
+npm install @epure/editor @epure/text tilia @tilia/react react react-dom @rescript/runtime
 ```
+
+ReScript projects also need `@rescript/react`.
 
 ## ReScript
 
-Add `@epure/text` to the `dependencies` of `rescript.json`, and use the
-`Text` namespace:
-
-```rescript
-let page = Text.Page.read(text, ~blocks=[{kinds: [{name: "note", label: "Note"}]}])
-let doc = Text.Storage.read(page.section)
-```
+Add `@epure/editor` and `@epure/text` to the `dependencies` of
+`rescript.json`, and use the `Editor` namespace: `Editor.View`
+edits the sections of a storage, `Editor.Block` edits one line of
+markdown in place, and `Editor.Rule` draws and edits the atoms of a
+format.
 
 The package ships its sources and their compiled modules, with the suffix
 `.mjs`, under `src/`.
@@ -29,15 +26,11 @@ The package ships its sources and their compiled modules, with the suffix
 ## JavaScript
 
 ```js
-import { Page, Storage } from "@epure/text";
-
-const page = Page.read(text, [{ kinds: [{ name: "note", label: "Note" }] }]);
-const doc = Storage.read(page.section);
+import { Block, Rule, View } from "@epure/editor";
 ```
 
-The entry exports `Doc`, `Section`, `Notation`, `Page`, `Blocks`,
-`Shortcut` and `Storage`. Its types are written by hand and cover the functions above;
-the rest is typed loosely.
+Its types are written by hand: `Block` is typed, and `View` and `Rule`
+loosely.
 
 ## License
 

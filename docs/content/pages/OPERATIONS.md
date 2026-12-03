@@ -3,7 +3,7 @@
 Every edit is a pure function on the model. This page shows each one as a
 card: the document before, the act, and the document after. The cards are
 drawn from the same YAML fixtures that `@epure/vitest` runs, under
-`packages/editor/src/design/operations/`, so a card and its test cannot drift
+`packages/text/src/design/operations/`, so a card and its test cannot drift
 apart.
 
 ## The notation
@@ -351,7 +351,7 @@ block.
 
 A host reads a markdown file into a section, and writes the section back into
 the file. The cards of this group come from
-`packages/editor/src/design/storage/Page.yaml`.
+`packages/text/src/design/storage/Page.yaml`.
 
 A card shows the file beside the blocks the editor holds. A block is its row on
 the port, drawn as the editor draws it. Lines that the reader does not know are
@@ -389,7 +389,7 @@ reference, the view shows its source.
 A file may start with a frontmatter: a few settings of the page between two
 `---` lines, such as its chapter and whether it is revised. `Page` keeps the
 frontmatter as text. The cards of this group come from
-`packages/editor/src/design/storage/Frontmatter.yaml`.
+`packages/text/src/design/storage/Frontmatter.yaml`.
 
 The core knows the fences and no format. The host injects an encoder: a
 `read` that turns the text between the fences into JSON, and a `write` that

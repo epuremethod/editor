@@ -24,7 +24,7 @@ set -e
 
 cd "$(dirname "$0")/.."
 
-PACKAGES="packages/editor packages/tilia packages/radif"
+PACKAGES="packages/text packages/editor packages/radif"
 
 # The registry is whatever npm is configured to use. Nothing here pins one.
 REGISTRY=$(npm config get registry)
@@ -52,7 +52,7 @@ printf '//%s/:_authToken="local"\n' "${REGISTRY#*://}" >"$NPMRC"
 export NPM_CONFIG_USERCONFIG=$NPMRC
 
 VERSION=$(node -p '
-  const at = require("./packages/editor/package.json").version
+  const at = require("./packages/text/package.json").version
   const beta = at.match(/^(.*)-beta\.(\d+)$/)
   const [major, minor, patch] = at.split("-")[0].split(".").map(Number)
   beta ? `${beta[1]}-beta.${Number(beta[2]) + 1}` : `${major}.${minor}.${patch + 1}-beta.1`

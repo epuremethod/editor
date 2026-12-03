@@ -570,7 +570,7 @@ function fileCard(example, feature) {
   ].join("")
 }
 
-const fixtures = new URL("../../packages/editor/src/design/operations/", import.meta.url)
+const fixtures = new URL("../../packages/text/src/design/operations/", import.meta.url)
 
 export function operations(name) {
   const source = readFileSync(new URL(`${name.trim()}.yaml`, fixtures), "utf8")
