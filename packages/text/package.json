@@ -1,9 +1,10 @@
 {
   "name": "@epure/text",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The core of a block editor over sections of markdown: the types, the pure model, the notation and the storage port. Depends on nothing.",
   "files": [
     "src",
+    "!src/design",
     "dist",
     "rescript.json",
     "CHANGELOG.md"
