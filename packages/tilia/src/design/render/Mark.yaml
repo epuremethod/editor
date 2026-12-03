@@ -1,0 +1,113 @@
+feature: Mark
+background:
+  given: a drawn page
+examples:
+  - scenario: a code span that starts with the prefix and a space draws marked without them
+    marks: {"!": mark}
+    page: |
+      A closed subset of a compact space is compact: `! proof to write`.
+    draws:
+      - <code class="code--mark">proof to write</code>
+
+  - scenario: a code span in French that starts with the prefix and a space draws marked
+    marks: {"!": mark}
+    page: |
+      A closed subset of a compact space is compact: `! à préciser`.
+    draws:
+      - <code class="code--mark">à préciser</code>
+
+  - scenario: a word and a space after the prefix name the mark
+    marks: {"!": mark}
+    page: |
+      Every compact subset of a Hausdorff space is closed: `!blue keep this proof`.
+    draws:
+      - <code class="code--mark code--mark-blue">keep this proof</code>
+
+  - scenario: a word with no space after the prefix draws as code
+    marks: {"!": mark}
+    page: |
+      Every compact subset of a `!Hausdorff` space is closed.
+    draws:
+      - <code>!Hausdorff</code>
+
+  - scenario: the prefix alone draws as code
+    marks: {"!": mark}
+    page: |
+      Every compact subset of a Hausdorff space is closed `!`.
+    draws:
+      - <code>!</code>
+
+  - scenario: an image with no text after the prefix draws as code
+    marks: {"!": mark}
+    page: |
+      The figure `![](cover.png)` shows a finite subcover.
+    draws:
+      - <code>![](cover.png)</code>
+
+  - scenario: an image with a text after the prefix draws as code
+    marks: {"!": mark}
+    page: |
+      The figure `![an open cover](cover.png)` shows a finite subcover.
+    draws:
+      - <code>![an open cover](cover.png)</code>
+
+  - scenario: an operator after the prefix draws as code
+    marks: {"!": mark}
+    page: |
+      A space is Hausdorff when two points with `!=` between them have disjoint open neighbourhoods.
+    draws:
+      - <code>!=</code>
+
+  - scenario: an operator and a space after the prefix draw as code
+    marks: {"!": mark}
+    page: |
+      A space is Hausdorff when `x != y` have disjoint open neighbourhoods, as `!= x` says.
+    draws:
+      - <code>x != y</code>
+      - <code>!= x</code>
+
+  - scenario: a code span with no prefix draws as code
+    marks: {"!": mark}
+    page: |
+      Every compact subset of a `T_2` space is closed.
+    draws:
+      - <code>T_2</code>
+
+  - scenario: a code span draws as code when the host names no prefix
+    page: |
+      A closed subset of a compact space is compact: `! proof to write`.
+    draws:
+      - <code>! proof to write</code>
+
+  - scenario: the caret in a marked code span shows its prefix
+    marks: {"!": mark}
+    page: |
+      A closed subset of a compact space is compact: `! proof| to write`.
+    shows: |
+      A closed subset of a compact space is compact: ! proof to write.
+
+  - scenario: the caret in a named mark shows its word
+    marks: {"!": mark}
+    page: |
+      Every compact subset of a Hausdorff space is closed: `!blue keep| this proof`.
+    shows: |
+      Every compact subset of a Hausdorff space is closed: !blue keep this proof.
+
+  - scenario: the caret that leaves a marked code span hides its prefix
+    marks: {"!": mark}
+    page: |
+      A closed subset of a compact space is compact: `! proof| to write`.
+
+      Every compact subset of a Hausdorff space is closed.
+    when: down
+    shows: |
+      A closed subset of a compact space is compact: proof to write.
+      Every compact subset of a Hausdorff space is closed.
+
+  - scenario: a word typed in a marked code span keeps its prefix in the text
+    marks: {"!": mark}
+    page: |
+      A closed subset of a compact space is compact: `! proof to write|`.
+    when: "input(A closed subset of a compact space is compact: ! proof to write by Heine-Borel|.)"
+    writes: |
+      A closed subset of a compact space is compact: `! proof to write by Heine-Borel`.

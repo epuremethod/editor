@@ -1,0 +1,89 @@
+feature: Footnote
+background:
+  given: a drawn page
+examples:
+  - scenario: a reference draws its number as a link to its definition
+    page: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+    draws:
+      - <sup class="footnote-ref"><a href="#fn-cover" id="fnref-cover">1</a></sup>
+
+  - scenario: a definition draws its number, its text and a link back
+    page: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+    draws:
+      - <div class="footnote" id="fn-cover"><span class="footnote__number">1</span> An open cover of X is a family of open sets whose union is X. <a href="#fnref-cover" class="footnote__back">↩</a></div>
+
+  - scenario: references take their numbers in the order of the first reference to each label
+    page: |
+      A set is open[^open] when it holds a ball around each of its points.
+
+      A union of open[^open] sets is open, and X is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+
+      [^open]: In a metric space.
+    shows: |
+      A set is open1 when it holds a ball around each of its points.
+      A union of open1 sets is open, and X is compact2 when every open cover has a finite subcover.
+      2 An open cover of X is a family of open sets whose union is X. ↩
+      1 In a metric space. ↩
+
+  - scenario: a reference with no definition stays as text
+    page: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+    shows: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+
+  - scenario: a definition that no reference names draws no number
+    page: |
+      A space is compact when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+    shows: |
+      A space is compact when every open cover has a finite subcover.
+      An open cover of X is a family of open sets whose union is X.
+
+  - scenario: the text of a definition takes its marks
+    page: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An **open cover** of X is a family of open sets whose union is X.
+    draws:
+      - <div class="footnote" id="fn-cover"><span class="footnote__number">1</span> An <strong>open cover</strong> of X is a family of open sets whose union is X. <a href="#fnref-cover" class="footnote__back">↩</a></div>
+
+  - scenario: the caret in a reference shows its source
+    page: |
+      A space is compact[^co|ver] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+    shows: |
+      A space is compact[^cover] when every open cover has a finite subcover.
+      1 An open cover of X is a family of open sets whose union is X. ↩
+
+  - scenario: the caret that leaves a reference hides its source
+    page: |
+      A space is compact[^co|ver] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets whose union is X.
+    when: down
+    shows: |
+      A space is compact1 when every open cover has a finite subcover.
+      1 An open cover of X is a family of open sets whose union is X. ↩
+
+  - scenario: footnotes the person leaves alone keep their bytes
+    page: |
+      A| space is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets
+          whose union is X.
+    when: input(A Hausdorff| space is compact[^cover] when every open cover has a finite subcover.)
+    writes: |
+      A Hausdorff space is compact[^cover] when every open cover has a finite subcover.
+
+      [^cover]: An open cover of X is a family of open sets
+          whose union is X.
