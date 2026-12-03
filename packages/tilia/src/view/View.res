@@ -416,12 +416,15 @@ module Box = {
       )
       None
     })
+    let lines = text->String.split("\n")
+    let longest = lines->Array.reduce(0, (widest, line) => Math.Int.max(widest, line->String.length))
     <textarea
       className="box__source"
       ref={ReactDOM.Ref.domRef(source)}
       value=text
       readOnly=readonly
-      rows=1
+      rows={Math.Int.max(3, lines->Array.length)}
+      cols={Math.Int.min(96, Math.Int.max(48, longest + 2))}
       onChange={event => {
         let node = ReactEvent.Form.target(event)
         onChange(node["value"], node["selectionStart"])
@@ -1127,7 +1130,12 @@ module Block = {
           let start = base.contents
           base := start + cell.text->String.length + 1
           let key = Int.toString(index)
-          let style = alignStyle(aligns->Array.get(index))
+          let align = alignStyle(aligns->Array.get(index))
+          // A host's white space, such as `nowrap`, would drop the spaces
+          // the person types.
+          let style = editable
+            ? Some({...align->Option.getOr({}), whiteSpace: "pre-wrap"})
+            : align
           let body =
             <>
               {index > 0 ? <CellEdge /> : React.null}
@@ -1428,6 +1436,15 @@ let removedAt = (id: Doc.id, ~list) => {
   list
     ? <li key={"removed-" ++ id} className="removed" contentEditable=false ref=tag> {text} </li>
     : <div key={"removed-" ++ id} className="removed" contentEditable=false ref=tag> {text} </div>
+}
+
+type native = {
+  beforeInput: Browser.event => unit,
+  input: Browser.event => unit,
+  paste: Browser.event => unit,
+  copy: Browser.event => unit,
+  cut: Browser.event => unit,
+  selection: Browser.event => unit,
 }
 
 // The two halves Enter cuts in a block editor, each written back as
@@ -1974,12 +1991,34 @@ let make = (
     } else if key->String.startsWith("Arrow") || key == "Home" || key == "End" {
       setTyping(_ => false)
     }
-    let atEdgeLine = (~up) =>
+    let atEdgeLine = (~up, ~atFocus=false) =>
       Edit.heldAlone(doc(state)) != None ||
         root.current
         ->Nullable.toOption
         ->Option.flatMap(root => Browser.selectionIn(root)->Nullable.toOption)
-        ->Option.mapOr(true, selection => Browser.onEdgeLine(selection, up))
+        ->Option.mapOr(true, selection => Browser.onEdgeLine(selection, up, atFocus))
+    let shifted =
+      event->ReactEvent.Keyboard.shiftKey &&
+      !(event->ReactEvent.Keyboard.altKey) &&
+      !(event->ReactEvent.Keyboard.metaKey) &&
+      !(event->ReactEvent.Keyboard.ctrlKey)
+    // Shift+Up and Shift+Down in a table are the core's: they select cells.
+    // In a cell that wraps, the browser keeps them until the focus reaches
+    // the cell's first or last line.
+    let byRows = (~up) =>
+      shifted &&
+      Edit.inOneTable(doc(state)) &&
+      (Edit.selectedCells(doc(state)) != None || atEdgeLine(~up, ~atFocus=true))
+    // Shift+Left and Shift+Right in a table are the core's: the browser stops
+    // the focus at the invisible mark that counts as a cell's newline.
+    let byCharacter = shifted && inTable(doc(state)) && Edit.selectedCells(doc(state)) == None
+    // Cmd+Shift+Left and Cmd+Shift+Right in a table are the core's: they
+    // stop at the cell's edge, then select cells.
+    let byCell =
+      command &&
+      event->ReactEvent.Keyboard.shiftKey &&
+      !(event->ReactEvent.Keyboard.altKey) &&
+      inTable(doc(state))
     // An arrow is the core's when it moves the selection, and the browser's
     // otherwise. In a table the browser would take the caret out of the
     // rows to no block, so an arrow the core leaves there does nothing.
@@ -2009,6 +2048,12 @@ let make = (
       event->ReactEvent.Keyboard.shiftKey
         ? apply(Edit.shiftTab)
         : apply(doc => Shortcut.tab(doc, ~id=mint()))
+    | "ArrowUp" if byRows(~up=true) => arrow(Edit.shiftUp)
+    | "ArrowDown" if byRows(~up=false) => arrow(Edit.shiftDown)
+    | "ArrowLeft" if byCharacter => arrow(Edit.shiftLeft)
+    | "ArrowRight" if byCharacter => arrow(Edit.shiftRight)
+    | "ArrowLeft" if byCell => arrow(Edit.cmdShiftLeft)
+    | "ArrowRight" if byCell => arrow(Edit.cmdShiftRight)
     | "ArrowUp" if plain && atEdgeLine(~up=true) => arrow(Edit.up)
     | "ArrowDown" if plain && atEdgeLine(~up=false) => arrow(Edit.down)
     | "Backspace"
@@ -2646,42 +2691,53 @@ let make = (
     None
   })
 
-  // The native listeners: `beforeinput` has no faithful React event.
+  let onSelection = _ =>
+    switch root.current->Nullable.toOption {
+    | Some(root) if !state.composing =>
+      let now = selected(root)
+      switch now {
+      | Some((anchor, focus))
+        if !same(now, doc(state).selection) &&
+        shows(root, doc(state), [anchor, focus], ~prefix) =>
+        apply(doc => Edit.select(doc, ~anchor, ~focus))
+      | _ => ()
+      }
+    | _ => ()
+    }
+
+  // The native listeners: `beforeinput` has no faithful React event. They
+  // are attached once, and call the handlers of the latest render, since a
+  // host changes the props of a mounted editor.
+  let native = {
+    beforeInput: event => outsideAtoms(onBeforeInput, event),
+    input: event => outsideAtoms(onInput, event),
+    paste: event => outsideAtoms(onPaste, event),
+    copy: event => outsideAtoms(onCopy(_, ~cut=false), event),
+    cut: event => outsideAtoms(onCopy(_, ~cut=true), event),
+    selection: onSelection,
+  }
+  let latest = React.useRef(native)
+  React.useLayoutEffectOnEveryRender(() => {
+    latest.current = native
+    None
+  })
   React.useEffect0(() => {
     switch root.current->Nullable.toOption {
     | None => None
     | Some(node) =>
-      let beforeInput = event => outsideAtoms(onBeforeInput, event)
-      let input = event => outsideAtoms(onInput, event)
-      let paste = event => outsideAtoms(onPaste, event)
-      let copy = event => outsideAtoms(onCopy(_, ~cut=false), event)
-      let cut = event => outsideAtoms(onCopy(_, ~cut=true), event)
-      node->Browser.on("beforeinput", beforeInput)
-      node->Browser.on("input", input)
-      node->Browser.on("paste", paste)
-      node->Browser.on("copy", copy)
-      node->Browser.on("cut", cut)
-      let onSelection = _ =>
-        switch root.current->Nullable.toOption {
-        | Some(root) if !state.composing =>
-          let now = selected(root)
-          switch now {
-          | Some((anchor, focus))
-            if !same(now, doc(state).selection) &&
-            shows(root, doc(state), [anchor, focus], ~prefix) =>
-            apply(doc => Edit.select(doc, ~anchor, ~focus))
-          | _ => ()
-          }
-        | _ => ()
-        }
+      let listeners = [
+        ("beforeinput", event => latest.current.beforeInput(event)),
+        ("input", event => latest.current.input(event)),
+        ("paste", event => latest.current.paste(event)),
+        ("copy", event => latest.current.copy(event)),
+        ("cut", event => latest.current.cut(event)),
+      ]
+      let onSelection = event => latest.current.selection(event)
+      listeners->Array.forEach(((name, listener)) => node->Browser.on(name, listener))
       Browser.listen("selectionchange", onSelection)
       Some(
         () => {
-          node->Browser.off("beforeinput", beforeInput)
-          node->Browser.off("input", input)
-          node->Browser.off("paste", paste)
-          node->Browser.off("copy", copy)
-          node->Browser.off("cut", cut)
+          listeners->Array.forEach(((name, listener)) => node->Browser.off(name, listener))
           Browser.unlisten("selectionchange", onSelection)
         },
       )

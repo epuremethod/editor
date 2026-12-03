@@ -276,7 +276,7 @@ let style = `
   .atom__missing, .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }
   .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
   .box { z-index: 10; background: #fff; border: 2px solid var(--black); box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 0.4rem; }
-  .box__source { display: block; width: 24rem; min-height: 1.6em; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }
+  .box__source { display: block; max-width: 80vw; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }
   .widget { z-index: 10; background: #fff; border: 2px solid var(--bad); box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 0.4rem; }
   .widget__source { display: block; width: 24rem; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; }
   .conflict-pill { margin: 0 0 0.75rem; padding: 0.15rem 0.7rem; border: 1px solid var(--bad); border-radius: 1rem; background: #fff; color: var(--bad); font: inherit; font-size: 0.8rem; cursor: pointer; }

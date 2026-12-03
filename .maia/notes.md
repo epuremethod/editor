@@ -1,13 +1,29 @@
-::: plan Corner resize
-1. [/] **Resize a selection from its corner** committed; try on the iPad
-   - [x] Scenarios in Gestures.feature
-   - [x] Steps for the width
-   - [x] One shift from the drag: offset, anchor, scale
-   - [x] A Sizing hand from the top left corner, k held at 0.05 or more
-   - [x] The GPU scales the selection while the finger drags
-   - [x] The drop scales points, curves and cuts, and snaps each width
-   - [x] A handle on the frame
-   - [ ] Try it on the iPad: the shaders are not tested on a GPU
+::: plan Editor bugs and upgrades
+1. [x] **Upgrade tilia to 6.0.3**
+   - [x] pen, tilia and radif on 6.0.3
+   - [x] old-minidoc core on 6.0.3, waiting for minidoc-2d's commit
+2. [/] **Fix the radif editor** waiting for radif-dc
+   - [x] Port the calls that radif replaced
+   - [ ] radif brings withDrafts back
+   - [ ] radif answers on the Inbox and the sharing calls
+3. [/] **Spaces lost in a gdos cell** reload the gdos page
+   - [x] A cell the person may edit keeps its spaces
+   - [x] A cell the person may only read takes the host's white space
+   - [ ] Spaces stay on the gdos page
+4. [/] **Cmd+X in a block editor** reload the gdos page
+   - [x] Two scenarios in Block.feature
+   - [x] The native listeners use the latest render
+   - [ ] Cmd+X works on the gdos page
+5. [x] **Backspace over selected rows**
+   - [x] Seven scenarios in cells.yaml
+   - [x] Whole rows are removed, a part is cleared
+   - [x] The 10 paste scenarios pass again
+6. [/] **Shift+arrows in a table** waiting for minidoc main's editor.css
+   - [x] Shift+Up and Shift+Down grow the selection by a row of cells
+   - [x] Shift+Left and Shift+Right cross a cell edge in one press
+   - [x] Cmd+Shift+Left and Cmd+Shift+Right select the next cell
+   - [x] old-minidoc's editor.css draws selected cells
+   - [ ] minidoc main's editor.css draws selected cells, for gdos
 :::
 
 # Todo
@@ -15,10 +31,6 @@
 - Inline reader: keep an unclosed mark as text. `Inline.read` panics on markdown it did not write: an underscore inside a word (`snake_case`), a bracket with no link after it (`[x]`), an unclosed backtick, a trailing backslash. Paste goes through the same reader.
 - CommonMark keeps an underscore inside a word as text, and an unmatched mark as text. The editor's own writer escapes them, so only text written elsewhere fails: by hand, by Claude, or pasted.
 - Until then, maia escapes such a line before the editor reads it (see `readable` in maia's `Notebook.res`), and the file keeps the escaped line.
-# NEXT
-Fix:
-- Put opacity in top strong hexagon position (currently empty). Remove from line width.
-- [ ] Rings always show with the center of the circle down from pen position.
 # Plan
 - [x] Close the atoms session.
 - [x] Session 1: follow radif's compound kinds; rules parse with the app's function, and the placement is a JSON object the view owns.

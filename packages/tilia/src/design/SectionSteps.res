@@ -6,10 +6,6 @@ open World
 // when the scenario gives one, and the acts go through the DOM.
 
 type lineRow = {line: string}
-type clipboard = {getData: string => string, setData: (string, string) => unit}
-@val @scope("Object")
-external defineCopied: (Dom.event, @as("clipboardData") _, {"value": clipboard}) => unit =
-  "defineProperty"
 
 let section = (on: given, table, ~prefix=?) => {
   let given = sectionOf(table)

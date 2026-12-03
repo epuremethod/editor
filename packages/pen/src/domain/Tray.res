@@ -56,6 +56,9 @@ let cols = 8
 let rows = 2
 let grip = 18.
 
+/** A finger tap shows the tray this high above the finger: three rows. */
+let lifted = 3. *. side
+
 /** A pointer that moves farther than this, in pixels, does not tap. */
 let slop = 6.
 
@@ -219,12 +222,12 @@ let opacityOf = (well: well) => well.opacity->Option.getOr(1.)
 
 // What a well shows.
 
-type picture = Dot | Square(string) | Diagonal | Horizontal(string)
+type picture = Dot | Square(string) | Diagonal(string) | Horizontal
 
 let picture = (well: option<well>) =>
   switch well {
-  | Some({color, width: _}) => Horizontal(color)
-  | Some({width: _}) => Diagonal
+  | Some({color, width: _}) => Diagonal(color)
+  | Some({width: _}) => Horizontal
   | Some({color}) => Square(color)
   | _ => Dot
   }

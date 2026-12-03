@@ -1753,3 +1753,35 @@ card held in the document: the card is the view's, and opening it should
 not change the document. A card for a range: a selection over a link is for
 marking text. Cost: a link's card takes the space under the line while the
 caret is in the link, and Escape is one more key to learn.
+
+## 2026-11-29 — The vertex shader cuts the curves, and a frame draws only the ink in view
+
+A finished stroke goes to the GPU as its cubics, and the vertex shader cuts
+each one into pieces by Wang's formula on the screen, with a quarter pixel
+of tolerance and 16 pieces at most. A zoom never builds the buffer again.
+An R-tree finds the ink that meets the view, and the file gives each band
+the box of its ink. PEN.md holds the details.
+
+Refused: instanced drawing, because WebGL2 on iPad Safari has no base
+instance, so each range would bind its attributes again. A CPU cut done
+again at each zoom step, because it builds the buffer again. A distance to
+the cubic in the fragment shader, because it costs at each pixel and a
+width that changes makes it hard. A packed R-tree with a loose list,
+because the dynamic tree existed and was used. A buffer sorted by place,
+because translucent ink would blend in the wrong order. Cost: the curves
+and the strokes' colors live in two float textures, and the GLSL repeats
+the math of `Curve.res`; a test checks that their constants agree.
+
+## 2026-12-01 — Backspace over whole selected rows removes them
+
+When selected cells fill every column of their rows, Backspace, Delete and
+cut remove those rows. A part of the rows is cleared, as before, and so is
+a selected column. The header stays: its cells are cleared. A row is a line
+of the markdown, and a person who selects whole lines and presses Backspace
+expects them to go.
+
+Refused: removing whole columns too, because a selected column is the usual
+way to empty its values, and a removed column loses its title. Keeping the
+clear, because it left empty rows to remove one by one. Cost: the same
+keys clear or remove, by the shape of the selection. Anna chose this on
+2026-12-01.

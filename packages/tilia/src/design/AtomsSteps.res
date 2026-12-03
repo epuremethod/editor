@@ -276,6 +276,11 @@ given1("a section", (on, table: array<array<string>>) => {
   on.step("the person edits atom {string} to read {string}", (id: string, text: string) =>
     apply(doc => Edit.edit(doc, ~id, ~text))
   )
+  on.step("the person edits atom {string} to read the lines", (id: string, table) =>
+    apply(doc =>
+      Edit.edit(doc, ~id, ~text=toRecords(table)->Array.map((row: textRow) => row.text)->Array.join("\n"))
+    )
+  )
   on.step("the person places atom {string} at {string}", (id: string, placement: string) =>
     apply(doc => Edit.place(doc, ~id, ~placement=placementOf(placement)))
   )
@@ -550,6 +555,19 @@ given1("a section", (on, table: array<array<string>>) => {
     let (_, container) = settled()
     switch container->querySelector(".box textarea")->Nullable.toOption {
     | Some(box) => expect(box->readOnly).toBe(true)
+    | None => panic("No box is drawn")
+    }
+  })
+  on.step("the box is {number} rows by {number} columns", (rows: int, cols: int) => {
+    let (_, container) = settled()
+    switch container->querySelector(".box textarea")->Nullable.toOption {
+    | Some(box) => expect((
+        box->getAttribute("rows")->Nullable.toOption,
+        box->getAttribute("cols")->Nullable.toOption,
+      )).toEqual((
+        Some(rows->Int.toString),
+        Some(cols->Int.toString),
+      ))
     | None => panic("No box is drawn")
     }
   })

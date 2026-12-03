@@ -105,6 +105,19 @@ Feature: A block editor
     When the person presses "Backspace"
     Then the host hears no backspace at the start
 
+  Scenario: A cut gives the host the text without the selection
+    Given a block editor "Every open ball in a metric space is open."
+    When the person selects " in a metric space"
+    And the person cuts
+    Then the host receives "Every open ball is open."
+
+  Scenario: A cut after the host lets the person edit removes the selection
+    Given a block editor "Every open ball in a metric space is open." that the person may not edit
+    When the host lets the person edit
+    And the person selects " in a metric space"
+    And the person cuts
+    Then the host receives "Every open ball is open."
+
   # ── Leaving ────────────────────────────────────────────────────────────
 
   Scenario: Escape tells the host that the person left

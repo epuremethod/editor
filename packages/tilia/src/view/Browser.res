@@ -306,10 +306,15 @@ let isCellEdge = (node: node) => !isText(node) && !(node->attribute("data-cell")
 
 // Whether the caret stands on the first line of its cell, or of its block
 // outside a table, or on its last. A cell or a block that wraps keeps Up and
-// Down for the browser inside it. jsdom measures no line.
-let onEdgeLine: (selection, bool) => bool = %raw(`(selection, up) => {
+// Down for the browser inside it. With `atFocus` the line is the focus's,
+// not the start's. jsdom measures no line.
+let onEdgeLine: (selection, bool, bool) => bool = %raw(`(selection, up, atFocus) => {
   if (selection.rangeCount === 0) return true
-  const range = selection.getRangeAt(0)
+  let range = selection.getRangeAt(0)
+  if (atFocus) {
+    range = document.createRange()
+    range.setStart(selection.focusNode, selection.focusOffset)
+  }
   const rect = range.getClientRects?.()[0]
   const node = range.startContainer
   const cell = (node.nodeType === 3 ? node.parentNode : node).closest('td, th, [id^="block-"]')

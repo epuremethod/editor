@@ -137,6 +137,88 @@ examples:
       ¦= Space ¦= Compact ¦= Connected ¦
       ¦ The real line ¦ | ¦ yes ¦
 
+  - scenario: backspace over whole selected rows removes them
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: backspace
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ |The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: delete over one whole selected row removes it
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦« The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: delete
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ |The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: backspace over the whole last rows puts the caret in the row above
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦« The real line ¦ no ¦ yes ¦
+      ¦ The Cantor set ¦ yes ¦ no »¦
+    when: backspace
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ |The unit circle ¦ yes ¦ yes ¦
+
+  - scenario: backspace over the header and whole rows clears the header and removes the rows
+    before: |
+      ¦=« Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: backspace
+    after: |
+      ¦=  ¦=  ¦=  ¦
+      ¦ |The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: backspace over the whole table keeps an empty header
+    before: |
+      ¦=« Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+    when: backspace
+    after: |
+      ¦= | ¦=  ¦=  ¦
+
+  - scenario: undo after backspace over whole rows gives them back
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: [backspace, undo]
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+
+  - scenario: cut over whole selected rows writes them and removes them
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes ¦ yes ¦
+      ¦ The real line ¦ no ¦ yes »¦
+      ¦ The Cantor set ¦ yes ¦ no ¦
+    when: cut
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ |The Cantor set ¦ yes ¦ no ¦
+    copied: |-
+      | The unit circle | yes | yes |
+      | --- | --- | --- |
+      | The real line | no | yes |
+
   - scenario: copy over selected cells writes those cells as a GitHub table
     before: |
       ¦= Space ¦= Compact ¦= Connected ¦
@@ -330,3 +412,157 @@ examples:
       ¦= Space ¦= Compact ¦= Connected ¦
       ¦ The unit circle ¦ | ¦  ¦
       ¦ The real line ¦  ¦  ¦
+
+  - scenario: shiftUp over a whole row selects the row above too
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ yes ¦
+      ¦ {The real line ¦ no} ¦
+    when: shiftUp
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦« yes ¦
+      ¦ The real line »¦ no ¦
+
+  - scenario: shiftUp over the first row selects the header too
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ {The unit circle ¦ yes} ¦
+    when: shiftUp
+    after: |
+      ¦= Space ¦=« Compact ¦
+      ¦ The unit circle »¦ yes ¦
+
+  - scenario: shiftDown over a whole row selects the row below too
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ {The unit circle ¦ yes} ¦
+      ¦ The real line ¦ no ¦
+    when: shiftDown
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦« The unit circle ¦ yes ¦
+      ¦ The real line ¦ no »¦
+
+  - scenario: shiftUp twice selects two rows above
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ yes ¦
+      ¦ {The real line ¦ no} ¦
+    when: [shiftUp, shiftUp]
+    after: |
+      ¦= Space ¦=« Compact ¦
+      ¦ The unit circle ¦ yes ¦
+      ¦ The real line »¦ no ¦
+
+  - scenario: shiftDown after shiftUp gives back the first row
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ yes ¦
+      ¦ {The real line ¦ no} ¦
+    when: [shiftUp, shiftDown]
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ yes ¦
+      ¦« The real line ¦ no »¦
+
+  - scenario: shiftUp from a caret in a cell selects that cell and the cell above
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ yes ¦
+      ¦ The real line ¦ n|o ¦
+    when: shiftUp
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦« yes ¦
+      ¦ The real line ¦ no »¦
+
+  - scenario: shiftUp at the header changes nothing more
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ {The unit circle ¦ yes} ¦
+    when: [shiftUp, shiftUp]
+    after: |
+      ¦= Space ¦=« Compact ¦
+      ¦ The unit circle »¦ yes ¦
+
+  - scenario: shiftLeft at the start of a cell selects the last letter of the cell before
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ |yes ¦
+    when: shiftLeft
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circl{e ¦ }yes ¦
+
+  - scenario: shiftRight at the end of a cell selects the first letter of the cell after
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle| ¦ yes ¦
+    when: shiftRight
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle{ ¦ y}es ¦
+
+  - scenario: shiftLeft inside a cell takes back one letter
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ {yes} ¦
+    when: shiftLeft
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle ¦ {ye}s ¦
+
+  - scenario: shiftLeft at the start of a row selects the last letter of the row above
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ |The unit circle ¦ yes ¦
+    when: shiftLeft
+    after: |
+      ¦= Space ¦= Compac{t ¦
+      ¦ }The unit circle ¦ yes ¦
+
+  - scenario: cmdShiftLeft in a cell selects to the start of the cell
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes| ¦
+    when: cmdShiftLeft
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ {yes} ¦
+
+  - scenario: cmdShiftLeft at the start of a cell selects the cell on the left too
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes| ¦
+    when: [cmdShiftLeft, cmdShiftLeft]
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦« yes ¦ yes »¦
+
+  - scenario: cmdShiftLeft over selected cells adds the cell on the left
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ The unit circle ¦ yes ¦ yes| ¦
+    when: [cmdShiftLeft, cmdShiftLeft, cmdShiftLeft]
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes ¦ yes »¦
+
+  - scenario: cmdShiftRight at the end of a cell selects the cell on the right too
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ |The unit circle ¦ yes ¦ yes ¦
+    when: [cmdShiftRight, cmdShiftRight]
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦« The unit circle ¦ yes »¦ yes ¦
+
+  - scenario: cmdShiftLeft at the start of the first cell changes nothing
+    before: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ |The unit circle ¦ yes ¦ yes ¦
+    when: cmdShiftLeft
+    after: |
+      ¦= Space ¦= Compact ¦= Connected ¦
+      ¦ |The unit circle ¦ yes ¦ yes ¦

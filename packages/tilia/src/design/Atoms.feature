@@ -500,6 +500,32 @@ Feature: Atoms
     Then the box holds "U \in \tau"
     And the box is read-only
 
+  Scenario: The box opens three rows high and 48 columns wide
+    Given a section
+      | block | text                                   |
+      | a     | A set {{a8f1}} is open by definition.║ |
+    And its atoms
+      | atom | format | value      | uses |
+      | a8f1 | latex  | U \in \tau |      |
+    When the person clicks atom "a8f1"
+    Then the box is 3 rows by 48 columns
+
+  Scenario: The box grows with the lines of its source
+    Given a section
+      | block | text                                   |
+      | a     | A set {{a8f1}} is open by definition.║ |
+    And its atoms
+      | atom | format | value      | uses |
+      | a8f1 | latex  | U \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person edits atom "a8f1" to read the lines
+      | text                                                                 |
+      | \begin{aligned}                                                      |
+      | U \in \tau &\iff \forall x \in U,\ \exists \varepsilon > 0,          |
+      | &\quad B(x, \varepsilon) \subseteq U                                 |
+      | \end{aligned}                                                        |
+    Then the box is 4 rows by 61 columns
+
   # ── The editor ─────────────────────────────────────────────────────────
 
   Scenario: An atom whose rule has an editor draws it with no click

@@ -95,18 +95,14 @@ let standing = (binding: RadifTilia.t, ~account) => {
     switch (inboxes->Array.get(0), personals->Array.get(0)) {
     | (Some(inbox), Some(personal)) =>
       let personal = personal.entity.id
-      let edges = binding.edges(Some(Edge.From(personal)))
-      let domains = binding.load(Radif.under(RadifStore.Domain.klass)(personal))
-      switch (edges, domains) {
-      | (Loaded({data: edges}), Loaded({data: domains})) =>
+      switch binding.load(Radif.under(RadifStore.Domain.klass)(personal)) {
+      | Loaded({data: domains}) =>
         switch domains->Array.get(0) {
         | Some(domain) =>
           Some(
             Ok({
               domain: domain.entity.id,
-              founder: edges->Array.some(edge =>
-                edge.to == domain.entity.id && edge.cap == Radif.Access.admin
-              ),
+              founder: domain.entity.access == Radif.Access.admin,
               inbox: inbox.entity.id,
               personal,
             }),
@@ -374,7 +370,7 @@ let editing = (
   )
   let _ = client.state(state =>
     self.synced = switch state {
-    | Offline | Pulling => false
+    | Stopped(_) | Offline | Pulling => false
     | Refused(_) | Pushing | Synced => true
     }
   )

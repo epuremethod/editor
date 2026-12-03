@@ -10,7 +10,7 @@ This is `@epure/pen` itself. Its palette is the tray of
 [Wells](#wells-w-a-tray-of-tools): tap a well to take its color or its brush, and hold the pen
 on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
 press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
-A new pad starts with the tray hidden. A finger tap on the page shows it, and the next one hides it. A reload keeps it hidden or shown.
+A new pad starts with the tray hidden. A finger tap on the page shows it three rows above the finger, with the marked well over it, and the next one hides it. A reload keeps it hidden or shown.
 The Settings cell opens the hand and the theme. The Picker cell goes through R, P and T. Under
 P, a hold on a well opens the hexagons of All colors in place of the ring. Under T, the first
 row shows the Teacher colors. The drawing saves itself in this browser. The bar shows the size
@@ -1015,8 +1015,8 @@ two. One rule says what a well gives: **a well gives what it shows.**
 | The well holds | It shows | A tap |
 | --- | --- | --- |
 | a color | a square of the color | the pen takes the color and keeps its brush |
-| a brush | a grey diagonal line, with its opacity, and the width in small numbers | the pen takes the brush and keeps its color |
-| a color and a brush | a horizontal line in the color, and the width in small numbers | the pen takes the color and the brush |
+| a brush | a grey horizontal line, with its opacity, and the width in small numbers | the pen takes the brush and keeps its color |
+| a color and a brush | a diagonal line in the color, and the width in small numbers | the pen takes the color and the brush |
 | nothing | one small dot | the well takes the pen's color |
 
 **The line is a sign of the width.** Its thickness grows with the logarithm

@@ -526,6 +526,32 @@ let deleteRange = (doc: Doc.t, selection: Doc.selection): Doc.t =>
   | None => deleteText(doc, selection)
   }
 
+// Backspace or Delete over cells that cover every column of their rows
+// removes those rows. The header stays: its cells are cleared. The caret
+// goes to the first cell of the row under them, or else of the row above.
+// Other cells are cleared.
+let deleteCells = (doc: Doc.t, {top, bottom, left, right} as cells: cells) => {
+  let header = headerOf(doc, top)
+  let first = top == header ? top + 1 : top
+  if left > 0 || right < Table.count(blockAt(doc, top).content.text) - 1 || first > bottom {
+    clearCells(doc, cells)
+  } else {
+    let doc = top == header ? clearCells(doc, {...cells, bottom: header}) : doc
+    let doc = splice(doc, ~from=first, ~to=bottom + 1, [])
+    let under = doc.blocks->Array.get(first)->Option.filter(Doc.isRow)
+    let row = under->Option.getOr(blockAt(doc, first - 1))
+    cellStart(doc, row.id, 0)
+  }
+}
+
+// Removes what a selection over a range holds, as Backspace and Delete do:
+// whole rows of selected cells, or else what `deleteRange` removes.
+let deleteSelected = (doc: Doc.t, selection: Doc.selection): Doc.t =>
+  switch cellsOf(doc, selection) {
+  | Some(cells) => deleteCells(doc, cells)
+  | None => deleteText(doc, selection)
+  }
+
 type side = First | Second
 
 // Two texts put end to end. A space parts them when both hold text and
@@ -637,7 +663,7 @@ let deleteBackward = (doc: Doc.t): Doc.t =>
     | None => doc
     }
   | None => doc
-  | Some(selection) if !collapsed(selection) => deleteRange(doc, selection)
+  | Some(selection) if !collapsed(selection) => deleteSelected(doc, selection)
   | Some({focus: {block}}) if bare(blockOf(doc, block)) => blanked(doc, block)
   | Some({focus: {block, offset}}) =>
     let index = indexOf(doc, block)
@@ -682,7 +708,7 @@ let forwardChar = (doc: Doc.t, index, offset) => {
 let deleteForward = (doc: Doc.t): Doc.t =>
   switch doc.selection {
   | None => doc
-  | Some(selection) if !collapsed(selection) => deleteRange(doc, selection)
+  | Some(selection) if !collapsed(selection) => deleteSelected(doc, selection)
   | Some({focus: {block}}) if bare(blockOf(doc, block)) => blanked(doc, block)
   | Some({focus: {block, offset}}) =>
     let index = indexOf(doc, block)
@@ -1509,6 +1535,43 @@ let down = (doc: Doc.t): Doc.t =>
   | None => doc
   }
 
+// Whether both ends of the selection are in one table.
+let inOneTable = (doc: Doc.t) =>
+  switch doc.selection {
+  | Some({anchor, focus}) =>
+    tableHolds(doc, anchor) &&
+    tableHolds(doc, focus) &&
+    headerOf(doc, indexOf(doc, anchor.block)) == headerOf(doc, indexOf(doc, focus.block))
+  | None => false
+  }
+
+// Shift+Up and Shift+Down in a table select cells, as a spreadsheet does:
+// the anchor's cell stays, and the focus goes to the cell one row up or
+// down, in its column. A caret or a range in the table starts from its
+// cells. Past the header or the last row the selection stays as it is.
+let shiftRow = (doc: Doc.t, ~by): Doc.t =>
+  switch doc.selection {
+  | Some({anchor, focus}) if inOneTable(doc) =>
+    let index = indexOf(doc, focus.block)
+    let column = Table.at(blockAt(doc, index).content.text, focus.offset).index
+    let moves =
+      by < 0
+        ? Doc.isRow(blockAt(doc, index))
+        : doc.blocks->Array.get(index + 1)->Option.mapOr(false, Doc.isRow)
+    if moves {
+      let row = blockAt(doc, index + by)
+      let offset = Table.nth(row.content.text, column).stop
+      selectCells(doc, ~anchor, ~focus={block: row.id, offset})
+    } else {
+      doc
+    }
+  | _ => doc
+  }
+
+let shiftUp = (doc: Doc.t): Doc.t => shiftRow(doc, ~by=-1)
+
+let shiftDown = (doc: Doc.t): Doc.t => shiftRow(doc, ~by=1)
+
 // The row and the column that hold the selection's focus, in a table.
 let inTable = (doc: Doc.t) =>
   switch doc.selection {
@@ -1636,6 +1699,67 @@ let left = (doc: Doc.t, ~enters: enters): Doc.t =>
       }
     }
   }
+
+// One step of a range end, `by` -1 or 1, as Left or Right moves the caret.
+// The edge between two cells or two rows of one table is no character, so
+// the step passes it and takes the character beyond. A range end never
+// enters an atom's box: it steps over the atom whole.
+let rec stepFocus = (doc: Doc.t, point: Doc.point, ~by): Doc.point => {
+  let placed = {...doc, selection: Some({anchor: point, focus: point, pending: []}), editing: None}
+  let enters = _ => false
+  let moved = (by < 0 ? left(placed, ~enters) : right(placed, ~enters)).selection
+  let next = moved->Option.mapOr(point, selection => selection.focus)
+  let edge =
+    tableHolds(doc, point) &&
+    tableHolds(doc, next) &&
+    headerOf(doc, indexOf(doc, point.block)) == headerOf(doc, indexOf(doc, next.block)) &&
+    (next.block != point.block ||
+      blockOf(doc, point.block).content.text->String.slice(
+        ~start=Math.Int.min(point.offset, next.offset),
+        ~end=Math.Int.max(point.offset, next.offset),
+      ) == Fields.separator)
+  edge ? stepFocus(doc, next, ~by) : next
+}
+
+// Shift+Left and Shift+Right in a table, `by` -1 or 1: the anchor stays and
+// the focus moves one character. Selected cells, and a focus outside a
+// table, change nothing.
+let shiftCharacter = (doc: Doc.t, ~by): Doc.t =>
+  switch doc.selection {
+  | Some({anchor, focus}) if tableHolds(doc, focus) && selectedCells(doc) == None =>
+    select(doc, ~anchor, ~focus=stepFocus(doc, focus, ~by), ~forward=by > 0)
+  | _ => doc
+  }
+
+let shiftLeft = (doc: Doc.t): Doc.t => shiftCharacter(doc, ~by=-1)
+
+let shiftRight = (doc: Doc.t): Doc.t => shiftCharacter(doc, ~by=1)
+
+// Cmd+Shift+Left and Cmd+Shift+Right in a table, `by` -1 or 1. The anchor
+// stays. A focus inside its cell goes to the cell's start or end. A focus
+// already there, or selected cells, select cells: the focus's cell moves one
+// column in its row. Past the first or last column the selection stays.
+let shiftCell = (doc: Doc.t, ~by): Doc.t =>
+  switch doc.selection {
+  | Some({anchor, focus}) if tableHolds(doc, focus) =>
+    let text = blockOf(doc, focus.block).content.text
+    let cell = Table.at(text, focus.offset)
+    let edge = by < 0 ? cell.start : cell.stop
+    let column = cell.index + by
+    if selectedCells(doc) == None && focus.offset != edge {
+      select(doc, ~anchor, ~focus={...focus, offset: edge}, ~forward=by > 0)
+    } else if column < 0 || column >= Table.count(text) {
+      doc
+    } else {
+      let next = Table.nth(text, column)
+      selectCells(doc, ~anchor, ~focus={...focus, offset: by < 0 ? next.start : next.stop})
+    }
+  | _ => doc
+  }
+
+let cmdShiftLeft = (doc: Doc.t): Doc.t => shiftCell(doc, ~by=-1)
+
+let cmdShiftRight = (doc: Doc.t): Doc.t => shiftCell(doc, ~by=1)
 
 // A numbered item that moves takes the number of the place it moves to,
 // when a numbered item stood there.

@@ -11,6 +11,11 @@ Feature: Cells
   them. jsdom lays nothing out, so the editor finds the cell under the
   pointer from the element the pointer is on. A column is counted from 1.
 
+  A host's styles may give a cell a white space that drops spaces, such as
+  `nowrap` on a first column. A cell the person may edit keeps every space
+  typed in it all the same. A cell the person may only read takes the
+  host's white space.
+
   Background:
     Given a table in a section
       | line                                  |
@@ -71,3 +76,10 @@ Feature: Cells
       | @b ¦ The unit circle ¦ yes ¦ yes ¦    |
       | @c ¦ The real line ¦ no ¦ yes ¦       |
       | @d ¦ The Cantor set ¦ yes ¦ no\| ¦    |
+
+  Scenario: A cell the person may edit keeps the spaces typed in it
+    Then the cell in column 1 of row "b" keeps its spaces
+
+  Scenario: A cell the person may only read takes the host's white space
+    Given the person may only read the section
+    Then the cell in column 1 of row "b" takes the host's white space

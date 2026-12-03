@@ -52,7 +52,8 @@ Hello world
   `cmdEnter`, `shiftEnter`, `kind(proposed)`, `resolve(b)`, `rowBelow`, `rowAbove`, `columnRight`,
   `columnLeft`, `deleteRow`, `deleteColumn`, `cells(b:0, c:14)`, which
   selects cells as a drag with Alt does, from one point to another, `up`,
-  `down` and
+  `down`, `shiftUp`, `shiftDown`, `shiftLeft`, `shiftRight`, `cmdShiftLeft`,
+  `cmdShiftRight` and
   `input(For every ε| there is a δ.)`. Several
   acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
   too. The argument of `input` is plain text: the browser knows no marks, so
@@ -198,11 +199,26 @@ selects that column's cells. As the drag goes on, the far corner follows
 the pointer, and a point outside the table leaves the cells as they are. The editor draws each selected cell as selected, with no text
 highlight.
 
+Shift+Up and Shift+Down in a table select cells, as in a spreadsheet. The
+cell of the anchor stays, and the focus goes to the cell one row up or
+down, in its column. A caret or a text selection starts from its cells. At
+the header, Shift+Up changes nothing, and at the last row, Shift+Down
+changes nothing.
+
+Cmd+Shift+Left and Cmd+Shift+Right in a table first move the focus to the
+start or the end of its cell. Pressed again, they select cells: the cell
+of the anchor stays, and the focus goes to the cell one column left or
+right, in its row. At the first column, Cmd+Shift+Left changes nothing, and
+at the last column, Cmd+Shift+Right changes nothing.
+
 Delete and Backspace clear the selected cells: their text goes, the grid
-stays, and the caret goes to the start of the first cell. Copy writes the
-selected cells alone as a GitHub table. Their first row is its header,
-with the alignments of their columns. Cut is copy, then clear, as one
-step.
+stays, and the caret goes to the start of the first cell. When the selected
+cells fill whole rows, Delete and Backspace remove those rows instead. The
+caret goes to the first cell of the row under them, or of the row above at
+the end of the table. The header stays: its cells are cleared. A selected
+column is cleared, not removed. Copy writes the selected cells alone as a
+GitHub table. Their first row is its header, with the alignments of their
+columns. Cut is copy, then delete, as one step.
 
 A table pasted in a cell fills the cells from the caret's cell, to the
 right and down. Its header is written as a plain row. Rows are added when

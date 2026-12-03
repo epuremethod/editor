@@ -493,6 +493,9 @@ given("a blank pad with its first tray", ({step}) => {
   let fingerTaps = () => Fixture.taps(pad.contents, 300., 400.)
   step("one finger taps the page", fingerTaps)
   step("one finger tapped the page", fingerTaps)
+  step("one finger taps the page at ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
+  step("one finger tapped the page at ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
+  step("the pane is at ({number},{number}) in the window", (x, y) => pad.contents.paneAt = {x, y})
   step("the tray is hidden", () => expect(pad.contents.trayHidden).toBe(true))
   step("the tray shows", () => expect(pad.contents.trayHidden).toBe(false))
   step("the pen touches the page", touches)
@@ -830,8 +833,8 @@ given("a blank pad with its first tray", ({step}) => {
       switch Tray.picture(well(name)) {
       | Dot => "a dot"
       | Square(_) => "a square"
-      | Diagonal => "a diagonal line"
-      | Horizontal(_) => "a horizontal line"
+      | Diagonal(_) => "a diagonal line"
+      | Horizontal => "a horizontal line"
       },
     ).toBe(picture)
   )

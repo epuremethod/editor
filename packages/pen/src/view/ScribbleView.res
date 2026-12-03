@@ -269,6 +269,7 @@ let make = leaf((
         // One read of the surface's place for each DOM event: the coalesced
         // events share it.
         let pointer = (~origin=element->Browser.rect, event: Browser.pointerEvent): Gesture.pointer => {
+          pad.paneAt = {x: origin.left, y: origin.top}
           let tilted = Brush.asksForTilt(Pad.brushNow(pad))
           {
             id: event.pointerId,

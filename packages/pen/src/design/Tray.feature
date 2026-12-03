@@ -33,7 +33,9 @@ Feature: Tray
   The tray has a place in the window. A finger drags it, and the pen drags it
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
   with the tray hidden. A finger tap on the page shows the tray, and the
-  next one hides it. A reload keeps it hidden or shown. A tap that clears a
+  next one hides it. The tray shows three rows above the finger, with the
+  marked well over it: the pen is then right above the tray. With no marked well, the
+  middle of the wells is over the finger. A reload keeps it hidden or shown. A tap that clears a
   selection keeps the tray.
 
   While lines are selected, a change of color or width goes to the selected
@@ -633,11 +635,11 @@ Feature: Tray
   Scenario: A color shows a square
     Then the "red" well shows "a square"
 
-  Scenario: A brush shows a grey diagonal line
-    Then the "brush 8" well shows "a diagonal line"
+  Scenario: A brush shows a grey horizontal line
+    Then the "brush 8" well shows "a horizontal line"
 
-  Scenario: A color with a brush shows a horizontal line in the color
-    Then the "highlighter" well shows "a horizontal line"
+  Scenario: A color with a brush shows a diagonal line in the color
+    Then the "highlighter" well shows "a diagonal line"
 
   Scenario: The thinnest line shows 1 px thick
     Then a width of 0.0625 shows a line 1 px thick
@@ -1018,13 +1020,47 @@ Feature: Tray
     Then the tray is hidden
     And the host has the tap at (300,400)
 
-  Scenario: A shown tray is at the place it had
+  # The tray shows above the finger, with the marked well over it
+
+  Scenario: The tray shows above the finger with the marked well over it
     Given the tray is at (700,16) in a window of 1024 by 768
-    And a finger dragged from the "red" well by (-200,300)
-    And one finger tapped the page
-    And one finger tapped the page
-    When one finger taps the page
-    Then the tray is at (500,316)
+    And the pen tapped the "red" well
+    When one finger taps the page at (300,400)
+    Then the tray is at (210,184)
+
+  Scenario: A left hand shows the marked well over the finger
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And a left hand
+    And the pen tapped the "red" well
+    When one finger taps the page at (300,400)
+    Then the tray is at (192,184)
+
+  Scenario: With no marked well the middle of the wells is over the finger
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the pen tapped the tool "eraser"
+    When one finger taps the page at (300,400)
+    Then the tray is at (156,184)
+
+  Scenario: The tray shows above the finger in a pane away from the corner
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the pane is at (100,50) in the window
+    And the pen tapped the "red" well
+    When one finger taps the page at (300,400)
+    Then the tray is at (310,234)
+
+  Scenario: The tray shows inside the window
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the pen tapped the "red" well
+    When one finger taps the page at (20,50)
+    Then the tray is at (0,0)
+
+  Scenario: A tap that hides the tray keeps its place
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the pen tapped the "red" well
+    And one finger tapped the page at (300,400)
+    When one finger taps the page at (600,600)
+    Then the tray is hidden
+    And the tray is at (210,184)
 
   Scenario: The pen on the page keeps the tray
     Given one finger tapped the page

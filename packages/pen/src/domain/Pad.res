@@ -62,6 +62,8 @@ type t = {
   selectionLook: option<Tray.pen>,
   /** The pane's size in CSS pixels, as the view gives it. */
   mutable pane: size,
+  /** The top left corner of the pane in the window, as the view gives it. */
+  mutable paneAt: Ink.place,
   /** The middle of the delete cross on the screen, while a selection shows. */
   crossAt: option<Gesture.spot>,
   mutable view: Gesture.view,
@@ -638,10 +640,40 @@ let hasWell = (pad: t, index: int) =>
     Tray.has(well, trayPen(pad), ~same=(a, b) => sameColor(pad, a, b))
   )
 
+/** The well shows its outline. */
+let marks = (pad: t, index: int) =>
+  fixed(pad, index)
+    ? pad.settings.tool != "eraser" && pad.settings.color == Tray.teacher(index)
+    : hasWell(pad, index)
+
 /** The board of paint is part of the tray while the picker is the Board. */
 let boardOn = (pad: t) => pad.settings.picker == "B"
 
 let boardShows = (pad: t) => boardOn(pad) && !pad.trayHidden
+
+/** The place of the tray that a finger tap at this pad point shows: three
+ * rows above the finger, with the first marked well over it, or the middle of the
+ * wells when no well is marked. */
+let shownAt = (pad: t, spot: Gesture.spot): Ink.place => {
+  let finger: Gesture.spot = {
+    x: pad.paneAt.x +. (spot.x -. pad.view.x) *. pad.view.zoom,
+    y: pad.paneAt.y +. (spot.y -. pad.view.y) *. pad.view.zoom,
+  }
+  let hand = pad.settings.hand
+  let marked = Array.fromInitializer(~length=Tray.wells, index => index)->Array.find(index => marks(pad, index))
+  let over = switch marked {
+  | Some(index) => Tray.middleOf(~column=mod(index, Tray.cols), ~row=0, ~place={x: 0., y: 0.}, ~hand).x
+  | None => (hand == "left" ? Tray.grip : 0.) +. Tray.side *. Int.toFloat(Tray.cols) /. 2.
+  }
+  let {height} = Tray.size(~panel=pad.panel)
+  let inside = Tray.placed(
+    {x: finger.x -. over, y: finger.y -. height -. Tray.lifted},
+    ~window=pad.window,
+    ~panel=pad.panel,
+    ~board=boardOn(pad),
+  )
+  {x: inside.x, y: inside.y}
+}
 
 /** Where the tray is in the window: the top left corner of its wells. */
 let trayPlace = (pad: t): Ink.place => {
@@ -859,10 +891,13 @@ let make = (
     // selects nothing: a loop selects. With no selection, it hides the tray
     // or shows it.
     | Taps(spot) if onTap->Option.mapOr(false, takes => takes(spot)) => ()
-    | Taps(_) =>
+    | Taps(spot) =>
       if pad.selection->Array.length > 0 {
         pad.selection = []
       } else {
+        if pad.trayHidden {
+          pad.trayAt = Some(shownAt(pad, spot))
+        }
         pad.trayHidden = !pad.trayHidden
         tells(pad)
       }
@@ -1181,6 +1216,7 @@ let make = (
     selectionBox: derived(selectionBoxOf),
     selectionLook: derived(selectionLookOf),
     pane: {width: 1000., height: 800.},
+    paneAt: {x: 0., y: 0.},
     crossAt: derived(crossOf),
     view: origin,
     wells,

@@ -136,11 +136,7 @@ module Well = {
     let teacher = useComputed(() =>
       Pad.fixed(pad, index) ? Some(index < 5 ? Pad.shownColor(pad, Tray.teacher(index)) : "") : None
     )
-    let on = useComputed(() =>
-      Pad.fixed(pad, index)
-        ? pad.settings.tool != "eraser" && pad.settings.color == Tray.teacher(index)
-        : Pad.hasWell(pad, index)
-    )
+    let on = useComputed(() => Pad.marks(pad, index))
     let well = useComputed(() =>
       Tray.shownWell(pad.tray, index, pad.wells[index]->Option.flatMap(well => well), ~selected=Pad.selects(pad))
     )
@@ -151,12 +147,12 @@ module Well = {
     | None =>
       switch (Tray.picture(well), well) {
       | (Square(color), _) => <i className="tray__square" style={{backgroundColor: cssOf(pad, color)}} />
-      | ((Diagonal | Horizontal(_)) as picture, Some({width} as well)) => {
+      | ((Diagonal(_) | Horizontal) as picture, Some({width} as well)) => {
           let thick = Tray.thickness(width)
           let inset = 7. +. thick /. 2.
           let (slant, color) = switch picture {
-          | Horizontal(color) => (0., cssOf(pad, color))
-          | _ => (half -. inset, "currentColor")
+          | Diagonal(color) => (half -. inset, cssOf(pad, color))
+          | _ => (0., "currentColor")
           }
           <>
             <svg className="tray__line" viewBox="0 0 36 36" width="36" height="36" ariaHidden=true>

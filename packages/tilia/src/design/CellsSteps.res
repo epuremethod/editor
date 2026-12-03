@@ -23,6 +23,7 @@ given1("a table in a section", (on, table) => {
     merge: (~base as _, ~local as _, ~remote) => remote,
   }
   let pressed: ref<option<Dom.event>> = ref(None)
+  let editable = ref(true)
 
   let built: ref<option<(View.state, Dom.element)>> = ref(None)
   let ensure = () =>
@@ -31,7 +32,7 @@ given1("a table in a section", (on, table) => {
     | None =>
       let state = View.prepare(Storage.write(given, ~id="s"))
       View.load(state, given)
-      let container = render(on, <View state storage />)
+      let container = render(on, <View state storage editable=editable.contents />)
       built := Some((state, container))
       (state, container)
     }
@@ -90,6 +91,7 @@ given1("a table in a section", (on, table) => {
     press(cell)
     ignore(mouse(cell, "mouseup", ~buttons=0))
   })
+  on.step("the person may only read the section", () => editable := false)
   on.step("the person presses Backspace", () => beforeInput("deleteContentBackward"))
   on.step("the person pastes", table =>
     beforeInput(
@@ -124,4 +126,12 @@ given1("a table in a section", (on, table) => {
     expect(drawnSelected()).toEqual(written->String.split(", "))
   )
   on.step("no cell draws as selected", () => expect(drawnSelected()).toEqual([]))
+  on.step("the cell in column {number} of row {string} keeps its spaces", (
+    column: int,
+    row: string,
+  ) => expect(cellOf(column, row)->whiteSpace).toBe("pre-wrap"))
+  on.step("the cell in column {number} of row {string} takes the host's white space", (
+    column: int,
+    row: string,
+  ) => expect(cellOf(column, row)->whiteSpace).toBe(""))
 })

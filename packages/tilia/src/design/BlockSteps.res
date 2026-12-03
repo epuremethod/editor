@@ -94,6 +94,33 @@ let editor = (on: given, written: string, ~tag: Block.tag, ~editable=true) => {
     | other => key(other)
     }
   )
+  on.step("the person selects {string}", (text: string) => {
+    let root = editor()
+    let start = switch Browser.plainText(root)->String.indexOf(text) {
+    | -1 => panic(`The block editor shows no ${text}`)
+    | start => start
+    }
+    let (anchor, anchorOffset) = Browser.pointAt(root, start)
+    let (focus, focusOffset) = Browser.pointAt(root, start + text->String.length)
+    act(() => {
+      root->Browser.focus
+      Browser.selectionIn(root)
+      ->Nullable.getUnsafe
+      ->Browser.place(anchor, anchorOffset, focus, focusOffset)
+      dispatchOnDocument(event("selectionchange", {"bubbles": false}))
+    })
+  })
+  on.step("the person cuts", () => {
+    let cut = cancelableEvent("cut", {"bubbles": true, "cancelable": true})
+    let copied = Dict.make()
+    cut->defineCopied({
+      "value": {
+        getData: kind => copied->Dict.get(kind)->Option.getOr(""),
+        setData: (kind, data) => copied->Dict.set(kind, data),
+      },
+    })
+    act(() => editor()->dispatchEvent(cut))
+  })
   on.step("the person leaves the editor", () => act(() => editor()->blur))
   on.step("the host focuses the editor at its end", () => focus(End))
   on.step("the host focuses the editor at its start", () => focus(Start))

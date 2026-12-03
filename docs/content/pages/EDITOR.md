@@ -806,13 +806,21 @@ paragraph's grip opens nothing.
 
 A drag with Alt selects cells, not text: a rectangle from the cell where
 the drag starts to the cell under the pointer. The selection is still two
-points, and its `cells` says that they are opposite corners.
+points, and its `cells` says that they are opposite corners. Shift+Up and
+Shift+Down select cells too, as a spreadsheet does: the anchor's cell
+stays, and the focus goes one row up or down in its column.
+Shift+Left and Shift+Right are the core's too: the anchor stays, the focus
+moves one character, and the edge between two cells or two rows counts as
+no character.
+Cmd+Shift+Left and Cmd+Shift+Right take the focus to its cell's edge, then
+select cells, one column left or right in the focus's row.
 `Edit.cellsOf` names the rows and the columns they hold, and every edit
 over cells reads it. A selection of cells is never a caret, so an edit
 that takes a range first clears the cells: their text goes and the grid
-stays. Delete and Backspace do only that. Copy writes the cells alone as a
-GitHub table, their first row its header, and cut is copy then clear, as
-one step. A table pasted in a cell fills the cells from the caret's cell,
+stays. Delete and Backspace do only that, except over whole rows: the
+rows go, and a header among them is cleared. Copy writes the cells alone
+as a GitHub table, their first row its header, and cut is copy then
+delete, as one step. A table pasted in a cell fills the cells from the caret's cell,
 to the right and down, its header as a plain row. Rows and columns are
 added when it runs past the table's last. Over selected cells, a paste
 clears them, then fills from the first of them.
@@ -828,7 +836,8 @@ each block a `<tr>`. Every cell but the first opens with a mark that draws
 nothing and counts as the newline, and an empty cell holds a zero-width
 space. So the browser hands a row back as the model holds it. The browser
 edits inside one cell, and a break or a deletion at a cell's edge is the
-model's. Up and Down are the browser's inside a cell that wraps. The rules
+model's. Up and Down, with or without Shift, are the browser's inside a
+cell that wraps, until the focus reaches its first or last line. The rules
 are the cards of the Table group on the Operations page.
 
 ## Undo

@@ -1,18 +1,18 @@
-open RadifDb.Data
 open Radif.Query
 
 // A small browser over the client's own database. The Account is the one
 // node nothing points to, so every node the client holds hangs under it.
-// The browser walks down the edges from there, one row an edge, and keeps
-// the path in local storage so a reload opens where the person left. Every
-// read goes through the binding, so the rows move as the client's do.
+// The browser walks down from there by `Entity.parent`, one row a child,
+// and keeps the path in local storage so a reload opens where the person
+// left. Every read goes through the binding, so the rows move as the
+// client's do.
 
 @val @scope("localStorage") external kept: string => Nullable.t<string> = "getItem"
 @val @scope("localStorage") external keep: (string, string) => unit = "setItem"
 let key = "radif-browse"
 
 type node = {id: Radif.id, klass: option<Radif.id>, title: string, icon: array<Radif.Icon.layer>}
-type row = {node: node, level: Radif.access}
+type row = {node: node, level: option<Radif.access>}
 type t = {
   actor: Radif.id,
   /** The ids walked down from the Account, the Account left out. */
@@ -149,9 +149,19 @@ let node = (binding, id) =>
   | None => {id, klass: None, title: "not held", icon: dot}
   }
 
-let edges = (binding: RadifTilia.t, from) =>
-  switch binding.edges(Some(Edge.From(from))) {
-  | Loaded({data}) => data
+// The children of a row: the rows whose `Entity.parent` it is, each with
+// the level a pull wrote into it, `Entity.access`.
+let children = (binding: RadifTilia.t, parent) =>
+  switch binding.load(Radif.under(Radif.klassOfId(Radif.Root.entity))(parent)) {
+  | Loaded({data}) =>
+    data->Array.map(record => {
+      let entity = Radif.pack(record)
+      let level = switch field(entity, ~facet=Radif.Root.entity, ~field=Radif.Root.Entity.access) {
+      | Some(Number(level)) => Some(level->Float.toInt)
+      | _ => None
+      }
+      (Radif.recordId(record), level)
+    })
   | _ => []
   }
 
@@ -170,7 +180,7 @@ let climb = (self, at) =>
 
 // The path is the kept ids walked down from the Account: each id has to
 // hang under the one before, so a path into rows since removed stops where
-// it fails, and grows back while the edges load.
+// it fails, and grows back while the children load.
 let make = (~actor, ~binding) => {
   let ids =
     kept(key)
@@ -188,17 +198,17 @@ let make = (~actor, ~binding) => {
     path: derived(self => {
       let rec walk = (path, ids) =>
         switch ids->Array.get(0) {
-        | Some(next) if edges(binding, last(path).id)->Array.some(edge => edge.to == next) =>
+        | Some(next) if children(binding, last(path).id)->Array.some(((id, _)) => id == next) =>
           walk([...path, node(binding, next)], ids->Array.slice(~start=1))
         | _ => path
         }
       walk([node(binding, actor)], self.ids)
     }),
     rows: derived(self =>
-      edges(binding, last(self.path).id)->Array.map(
-        edge => {
-          node: node(binding, edge.to),
-          level: edge.cap,
+      children(binding, last(self.path).id)->Array.map(
+        ((id, level)) => {
+          node: node(binding, id),
+          level,
         },
       )
     ),
@@ -284,9 +294,13 @@ module View = {
             <Drawn layers=row.node.icon size=16 />
             <span className="title"> {React.string(row.node.title)} </span>
             <span className="id"> {React.string(tag(browse, row.node.id))} </span>
-            <span className="level" title={Radif.Access.name(row.level)}>
-              <Drawn layers={levelIcon(row.level)} size=16 />
-            </span>
+            {switch row.level {
+            | Some(level) =>
+              <span className="level" title={Radif.Access.name(level)}>
+                <Drawn layers={levelIcon(level)} size=16 />
+              </span>
+            | None => React.null
+            }}
           </li>
         )
         ->React.array}

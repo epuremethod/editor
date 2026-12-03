@@ -22,6 +22,7 @@ open Editor
 @get external alt: Dom.element => string = "alt"
 @get @scope("style") external styleWidth: Dom.element => string = "width"
 @get @scope("style") external aspectRatio: Dom.element => string = "aspectRatio"
+@get @scope("style") external whiteSpace: Dom.element => string = "whiteSpace"
 @send external getAttribute: (Dom.element, string) => Nullable.t<string> = "getAttribute"
 @get external value: Dom.element => string = "value"
 @get external readOnly: Dom.element => bool = "readOnly"
@@ -29,6 +30,8 @@ open Editor
 @send external querySelectorAll: (Dom.element, string) => Dom.nodeList = "querySelectorAll"
 @val @scope("Array") external elements: Dom.nodeList => array<Dom.element> = "from"
 @new external event: (string, {"bubbles": bool}) => Dom.event = "Event"
+@new
+external cancelableEvent: (string, {"bubbles": bool, "cancelable": bool}) => Dom.event = "Event"
 @new external file: (array<string>, string) => Browser.file = "File"
 @get external name: Browser.file => string = "name"
 @val @scope("Object")
@@ -80,6 +83,10 @@ external defineTransfer: (Dom.event, @as("dataTransfer") _, {"value": transfer})
   "defineProperty"
 @val @scope("Object")
 external defineClipboard: (Dom.event, @as("clipboardData") _, {"value": transfer}) => unit =
+  "defineProperty"
+type clipboard = {getData: string => string, setData: (string, string) => unit}
+@val @scope("Object")
+external defineCopied: (Dom.event, @as("clipboardData") _, {"value": clipboard}) => unit =
   "defineProperty"
 @get external defaultPrevented: Dom.event => bool = "defaultPrevented"
 @set external setSelectionRange: (Dom.element, int) => unit = "selectionStart"

@@ -248,7 +248,7 @@ module MeterButtons = {
 }
 
 /** Raised at each change the page serves, so a reload shows that it took. */
-let version = "v2"
+let version = "v5"
 
 /** The frame rate of the page and the painter's own time, over the last
  * second, with the buttons that show the ink several times. */
