@@ -8,7 +8,8 @@
     "src/written",
     "written/glyphs.mjs",
     "!src/**/*.res.mjs",
-    "rescript.json"
+    "rescript.json",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "engines": {
@@ -24,7 +25,10 @@
     "pretest": "rescript",
     "test": "vitest run",
     "demo": "rescript && vite build --config vite.demo.mjs",
-    "glyphs": "node written/glyphs.mjs"
+    "glyphs": "node written/glyphs.mjs",
+    "pub": "./bin/publish.sh",
+    "beta": "./bin/publish.sh --beta",
+    "canary": "./bin/publish.sh --canary"
   },
   "devDependencies": {
     "@epure/vitest": "2.1.0",

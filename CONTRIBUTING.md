@@ -124,11 +124,25 @@ describe an API, ask before using it.
 
 ## Release
 
-`@epure/text` releases to npm by hand, from `packages/editor`:
+Each package publishes on its own, as tilia publishes `@tilia/query`. Its
+`bin/publish.sh` runs the steps of `bin/publish-package.sh`:
 
-1. Set its `version`, and add the entry to its `CHANGELOG.md`.
-2. Run `pnpm publish --access public` in `packages/editor`.
-3. Tag `text-v<version>`, push the tag, and make the GitHub release.
+| Package | Folder | Tag |
+| --- | --- | --- |
+| `@epure/text` | `packages/editor` | `text-v<version>` |
+| `@epure/editor` | `packages/tilia` | `editor-v<version>` |
+| `@epure/pen` | `packages/pen` | `pen-v<version>` |
 
-`bin/publish.sh` publishes the betas of the three packages to the local
-registry, between two releases.
+1. Set the `version` in `package.json`, and add its entry to `CHANGELOG.md`.
+   Commit both.
+2. In the package's folder, run `pnpm pub`. npmjs asks for a one-time
+   password: `NPM_CONFIG_OTP=123456 pnpm pub`.
+3. The script checks that the repository is clean and the changelog has the
+   entry, installs, tests, publishes, tags, pushes the tag, and makes the
+   GitHub release.
+
+`pnpm beta` and `pnpm canary` publish a version with a date suffix, under
+their own npm tag, and leave `package.json` as it was.
+
+`bin/publish.sh`, at the root, publishes the betas of the three packages
+together to the local registry, between two releases.

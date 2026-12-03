@@ -5,7 +5,8 @@
   "files": [
     "src",
     "dist",
-    "rescript.json"
+    "rescript.json",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "main": "./dist/index.cjs",
@@ -47,7 +48,10 @@
     "prebuild": "pnpm clean && rescript",
     "build": "node esbuild.js",
     "prepack": "pnpm build && clean-package",
-    "postpack": "clean-package restore"
+    "postpack": "clean-package restore",
+    "pub": "./bin/publish.sh",
+    "beta": "./bin/publish.sh --beta",
+    "canary": "./bin/publish.sh --canary"
   },
   "dependencies": {
     "@epure/text": "workspace:^",

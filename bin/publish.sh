@@ -6,8 +6,9 @@
 # package.json, so what was published is what is committed.
 #
 # This is temporary. @radif/editor moves to radif once it is stable, and
-# publishes with radif then. @epure/text publishes its releases to npm by
-# hand (see CONTRIBUTING.md); this script makes the local betas between them.
+# publishes with radif then. A release of one package to npm goes through
+# its own bin/publish.sh (see CONTRIBUTING.md); this script makes the local
+# betas of the three packages together.
 #
 # Each tarball carries ReScript sources and no compiled output: the app that
 # installs it compiles it. That is also why nothing is built here. A
